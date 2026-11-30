@@ -76,7 +76,7 @@ for (const canvas of [false, true]) {
     for (let channel = 0; channel < 3; channel++) expect(Math.abs(actual[channel] - [180, 100, 60][channel])).toBeLessThan(8);
     expect(await pixel(page, 1704, 324)).toEqual([0, 220, 80]);
     const requested = fixture.requests.map(value => new URL(value));
-    expect(requested.some(value => !value.searchParams.has('blur') && value.searchParams.get('w') === '1920' && value.searchParams.get('h') === '622')).toBe(true);
+    expect(requested.some(value => value.searchParams.get('blur') === '60' && value.searchParams.get('w') === '1920' && value.searchParams.get('h') === '622')).toBe(true);
     writeFileSync(info.outputPath('portrait-scene.json'), JSON.stringify({portrait, requests: fixture.requests}, null, 2));
     await page.screenshot({path: info.outputPath('poster-full-width.png')});
     await page.keyboard.press('ArrowUp');
