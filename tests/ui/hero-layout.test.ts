@@ -29,15 +29,15 @@ describe('branding clearance throughout shared motion', () => {
       expect(metadataTop - (top + 120)).toBeCloseTo(24, 8);
     }
   });
-  it('the ambient band runs past the carousel line and every band mode is sharp', () => {
-    // The hero is a sharp band above the poster carousel, running a fifth of
-    // the poster row past its title line.
-    for (const [mode, height] of [['hero', 901], ['landscape', 738], ['portrait', 622]] as const) {
+  it('the ambient band runs past the carousel line and only the poster row is blurred', () => {
+    // The band is the sharp design reference, except behind a poster row
+    // (popular series), where the wash is proxy-blurred.
+    for (const [mode, height, blur] of [['hero', 901, 0], ['landscape', 738, 0], ['portrait', 622, 60]] as const) {
       const layout = heroArtworkLayout(mode);
       expect(layout.viewport).toEqual({ x: 0, y: 0, width: 1920, height });
       expect(layout.image).toEqual(layout.viewport);
       expect(layout.clipped).toBe(false);
-      expect(layout.blur).toBe(0);
+      expect(layout.blur).toBe(blur);
       expect(layout.scrim).toBe(true);
       expect(layout.decodeWidth).toBe(1920);
       expect(layout.decodeHeight).toBe(height);
@@ -48,17 +48,18 @@ describe('branding clearance throughout shared motion', () => {
     expect(detail.scrim).toBe(false);
     expect(detail.viewport).toEqual({ x: 0, y: 0, width: 1920, height: 1080 });
   });
-  it('never asks the proxy for a blur and keeps the trusted source', () => {
+  it('asks the proxy for the poster-row blur only and keeps the trusted source', () => {
     const raw = 'https://wsrv.nl/?url=image.tmdb.org/t/p/original/xJHokMbljvjADYdit5fK5VQsXEG.jpg&w=1280&h=720&fit=cover&blur=60&output=webp&q=75';
     const portrait = heroArtworkLayout('portrait');
     const image = new URL(imageSource(raw, portrait.decodeWidth, portrait.decodeHeight, 'cover', portrait.blur));
     expect(image.searchParams.get('url')).toBe('image.tmdb.org/t/p/original/xJHokMbljvjADYdit5fK5VQsXEG.jpg');
-    expect(image.searchParams.has('blur')).toBe(false);
+    expect(image.searchParams.get('blur')).toBe('60');
     expect(image.searchParams.get('w')).toBe('1920'); expect(image.searchParams.get('h')).toBe('622');
     expect(image.searchParams.get('q')).toBe('75'); expect(image.searchParams.get('output')).toBe('webp');
-    const detail = heroArtworkLayout('detail');
+    const detail = heroArtworkLayout('detail'), hero = heroArtworkLayout('hero'), landscape = heroArtworkLayout('landscape');
     const plain = 'https://wsrv.nl/?url=image.tmdb.org/t/p/original/xJHokMbljvjADYdit5fK5VQsXEG.jpg&w=1280&h=720&fit=cover&output=webp&q=75';
     expect(new URL(imageSource(plain, detail.decodeWidth, detail.decodeHeight, 'cover', detail.blur)).searchParams.has('blur')).toBe(false);
-    expect(new URL(imageSource(plain, portrait.decodeWidth, portrait.decodeHeight, 'cover', portrait.blur)).searchParams.has('blur')).toBe(false);
+    expect(new URL(imageSource(plain, hero.decodeWidth, hero.decodeHeight, 'cover', hero.blur)).searchParams.has('blur')).toBe(false);
+    expect(new URL(imageSource(plain, landscape.decodeWidth, landscape.decodeHeight, 'cover', landscape.blur)).searchParams.has('blur')).toBe(false);
   });
 });

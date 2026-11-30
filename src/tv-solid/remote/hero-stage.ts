@@ -1,10 +1,11 @@
 /** The ambient band behind Home's hero.
  *
- * The hero artwork is a sharp wash across the top of the frame. It starts at
- * the top, runs past the poster carousel's title line by a fifth of the poster
- * row, and dissolves into the page ground over its bottom 35%. The band is the
- * only part of the hero that moves with the carousel, so its geometry lives
- * here instead of in the components that draw it.
+ * The band starts at the top, runs past the poster carousel's title line by a
+ * fifth of the poster row, and dissolves into the page ground over its bottom
+ * 35%. Where a poster row sets its cards in front of the band the wash is
+ * proxy-blurred; the bare hero and Continue rows keep the sharp artwork. The
+ * band is the only part of the hero that moves with the carousel, so its
+ * geometry lives here instead of in the components that draw it.
  */
 
 import { FRAME } from "./layout";
@@ -15,8 +16,13 @@ export const FRAME_HEIGHT = FRAME.height;
 
 /** The share of the band that dissolves into the page ground. */
 export const HERO_FADE_RATIO = 0.35;
-/** The artwork is sharp: no proxy blur on any band mode. */
-export const HERO_BAND_BLUR = 0;
+/** The band's proxy blur per mode. A row that sets a poster card in front of
+ * the band (the popular-series carousel) is atmosphere, not the subject, so
+ * its artwork is blurred by the proxy itself: the renderer has no cheap blur
+ * filter and the blurred pixels never have to be sharpened or decoded at the
+ * frame width. The bare hero and Continue rows carry the sharp design
+ * reference and are never blurred. */
+export const HERO_BAND_BLUR = { hero: 0, portrait: 60, continue: 0 } as const;
 /** The band is decoded at the frame's width so the 1920 frame stays sharp. */
 export const HERO_BAND_DECODE_WIDTH = FRAME_WIDTH;
 /** How far the band runs past the carousel's title line, as a fifth of the row's poster height. */
@@ -81,6 +87,6 @@ export function heroStage(mode: HeroStageMode, carouselTop?: number): HeroStage 
     clipped: false,
     decodeWidth: HERO_BAND_DECODE_WIDTH,
     decodeHeight: Math.round((HERO_BAND_DECODE_WIDTH * height) / FRAME_WIDTH),
-    blur: HERO_BAND_BLUR,
+    blur: HERO_BAND_BLUR[mode],
   };
 }
