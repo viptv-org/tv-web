@@ -1,28 +1,28 @@
 import { describe, expect, it } from 'vitest';
-import { CAROUSEL_TOP, FRAME_HEIGHT, FRAME_WIDTH, HERO_BAND_DECODE_WIDTH, HERO_FADE_RATIO, heroStage } from '../../src/tv-solid/remote/hero-stage';
+import { CAROUSEL_TOP, FRAME_HEIGHT, FRAME_WIDTH, HERO_BAND_DECODE_WIDTH, HERO_BAND_OVERHANG, HERO_FADE_RATIO, heroStage } from '../../src/tv-solid/remote/hero-stage';
 
 describe('the ambient hero band', () => {
-  it('ends where the poster carousel begins for every mode', () => {
-    expect(heroStage('hero').band).toEqual({ x: 0, y: 0, width: FRAME_WIDTH, height: 824 });
-    expect(heroStage('continue').band.height).toBe(690);
-    expect(heroStage('portrait').band.height).toBe(545);
+  it('runs a fifth of the poster row past the carousel title line for every mode', () => {
+    expect(heroStage('hero').band).toEqual({ x: 0, y: 0, width: FRAME_WIDTH, height: 901 });
+    expect(heroStage('continue').band.height).toBe(738);
+    expect(heroStage('portrait').band.height).toBe(622);
     for (const mode of ['hero', 'continue', 'portrait'] as const)
-      expect(heroStage(mode).band.height).toBe(Math.round(CAROUSEL_TOP[mode]));
+      expect(heroStage(mode).band.height).toBe(Math.round(CAROUSEL_TOP[mode]) + HERO_BAND_OVERHANG[mode]);
   });
 
   it('follows the live carousel line rather than a per-mode constant', () => {
     // A shelf geometry change must move the band with it, not leave a seam.
-    expect(heroStage('portrait', 600).band.height).toBe(600);
-    expect(heroStage('hero', 900).band.height).toBe(900);
-    expect(heroStage('portrait', 600).decodeHeight).toBe(Math.round(HERO_BAND_DECODE_WIDTH * 600 / FRAME_WIDTH));
+    expect(heroStage('portrait', 600).band.height).toBe(600 + HERO_BAND_OVERHANG.portrait);
+    expect(heroStage('hero', 900).band.height).toBe(900 + HERO_BAND_OVERHANG.hero);
+    expect(heroStage('portrait', 600).decodeHeight).toBe(Math.round(HERO_BAND_DECODE_WIDTH * (600 + HERO_BAND_OVERHANG.portrait) / FRAME_WIDTH));
   });
 
   it('dissolves over its own bottom 35% into the page ground', () => {
     for (const top of [545, 690, 824, 900]) {
       const stage = heroStage('hero', top);
-      const fade = Math.round(top * HERO_FADE_RATIO);
-      expect(stage.fade).toEqual({ x: 0, y: top - fade, width: FRAME_WIDTH, height: fade });
-      expect(stage.fade.y + stage.fade.height).toBe(top);
+      const fade = Math.round(stage.band.height * HERO_FADE_RATIO);
+      expect(stage.fade).toEqual({ x: 0, y: stage.band.height - fade, width: FRAME_WIDTH, height: fade });
+      expect(stage.fade.y + stage.fade.height).toBe(stage.band.height);
       expect(stage.fade.height / stage.band.height).toBeCloseTo(HERO_FADE_RATIO, 2);
     }
   });
@@ -32,7 +32,7 @@ describe('the ambient hero band', () => {
     expect(stage.image).toEqual(stage.band);
     expect(stage.clipped).toBe(false);
     expect(stage.scrim).toBe(true);
-    expect(stage.blur).toBe(60);
+    expect(stage.blur).toBe(0);
   });
 
   it('keeps the detail backdrop full bleed and unblurred', () => {

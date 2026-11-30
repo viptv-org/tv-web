@@ -65,10 +65,10 @@ for (const canvas of [false, true]) {
     const portrait = await scene(page);
     // The poster row's band ends on its own title line and keeps its own scrim;
     // no full-screen mask covers the frame any more.
-    const backdrop = portrait.images.find(image => image.src.startsWith('https://wsrv.nl/') && image.w === 1920 && image.h === 545)!;
+    const backdrop = portrait.images.find(image => image.src.startsWith('https://wsrv.nl/') && image.w === 1920 && image.h === 622)!;
     expect(backdrop).toBeTruthy(); expect({x: backdrop.x, y: backdrop.y}).toEqual({x: 0, y: 0});
     expect(portrait.images.filter(image => image.w === 1920 && image.h === 1080 && image.src.includes('/tv-artwork/'))).toHaveLength(0);
-    expect(portrait.images.filter(image => image.w === 1920 && image.h === 545 && image.src.includes('/tv-artwork/'))).toHaveLength(1);
+    expect(portrait.images.filter(image => image.w === 1920 && image.h === 622 && image.src.includes('/tv-artwork/'))).toHaveLength(1);
     // The band's wash protects the summary column and leaves the artwork clear
     // on the right, where the old design kept a gradient across the whole width.
     expect(Math.max(...await pixel(page, 30, 260))).toBeLessThan(80);
@@ -76,12 +76,12 @@ for (const canvas of [false, true]) {
     for (let channel = 0; channel < 3; channel++) expect(Math.abs(actual[channel] - [180, 100, 60][channel])).toBeLessThan(8);
     expect(await pixel(page, 1704, 324)).toEqual([0, 220, 80]);
     const requested = fixture.requests.map(value => new URL(value));
-    expect(requested.some(value => value.searchParams.get('blur') === '60' && value.searchParams.get('w') === '1280' && value.searchParams.get('h') === '363')).toBe(true);
+    expect(requested.some(value => !value.searchParams.has('blur') && value.searchParams.get('w') === '1920' && value.searchParams.get('h') === '622')).toBe(true);
     writeFileSync(info.outputPath('portrait-scene.json'), JSON.stringify({portrait, requests: fixture.requests}, null, 2));
     await page.screenshot({path: info.outputPath('poster-full-width.png')});
     await page.keyboard.press('ArrowUp');
     await expect(page.locator('html')).toHaveAttribute('data-tv-focus', /^hero:/);
-    await expect.poll(async () => (await scene(page)).images.some(image => image.w === 1920 && image.h === 824 && image.src.includes('/tv-artwork/'))).toBe(true);
+    await expect.poll(async () => (await scene(page)).images.some(image => image.w === 1920 && image.h === 901 && image.src.includes('/tv-artwork/'))).toBe(true);
     await expect.poll(async () => Math.max(...await pixel(page, 30, 260))).toBeLessThan(45);
     await page.keyboard.press('ArrowDown');
     await expect.poll(async () => (await scene(page)).images.some(image => image.w === 240 && image.h === 360 && image.src.endsWith('/portrait-poster.png'))).toBe(true);

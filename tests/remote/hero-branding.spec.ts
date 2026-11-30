@@ -111,15 +111,15 @@ for (const canvas of [false, true]) for (const viewport of viewports) {
     expect(moving!.bottom).toBeLessThan(metadata.y - 16);
     const sharp = (await scene(page)).images.find(image => image.src.includes('133-continue') && image.w > 1000)!;
     // The continue row's artwork is the ambient band: full width, its bottom on
-    // the carousel title line, and softly blurred like every band mode.
-    expect(sharp).toMatchObject({ w: 1920, h: 690, rightClip: false });
+    // the carousel title line plus a fifth of the poster row, and sharp like every band mode.
+    expect(sharp).toMatchObject({ w: 1920, h: 738, rightClip: false });
     const sharpUrl = new URL(sharp.src), stageScale = Math.min(viewport.width / 1920, viewport.height / 1080);
-    expect(sharpUrl.searchParams.get('fit')).toBe('cover'); expect(sharpUrl.searchParams.get('blur')).toBe('60');
-    expect(Number(sharpUrl.searchParams.get('w'))).toBe(Math.ceil(1280 * stageScale));
+    expect(sharpUrl.searchParams.get('fit')).toBe('cover'); expect(sharpUrl.searchParams.has('blur')).toBe(false);
+    expect(Number(sharpUrl.searchParams.get('w'))).toBe(Math.ceil(1920 * stageScale));
     release(); await expect.poll(async () => { await page.clock.runFor(32); return (await scene(page)).texts.some(text => text.text === next.description); }).toBe(true); await page.clock.runFor(250);
-    const portrait = (await scene(page)).images.find(image => image.w === 1920 && image.h === 545 && image.src.includes('133-subject'))!;
-    expect(portrait).toBeDefined(); const url = new URL(portrait.src); expect(url.searchParams.get('blur')).toBe('60'); expect(url.searchParams.get('fit')).toBe('cover');
-    const scale = Math.min(viewport.width / 1920, viewport.height / 1080); expect(Number(url.searchParams.get('w'))).toBe(Math.ceil(1280 * scale));
+    const portrait = (await scene(page)).images.find(image => image.w === 1920 && image.h === 622 && image.src.includes('133-subject'))!;
+    expect(portrait).toBeDefined(); const url = new URL(portrait.src); expect(url.searchParams.has('blur')).toBe(false); expect(url.searchParams.get('fit')).toBe('cover');
+    const scale = Math.min(viewport.width / 1920, viewport.height / 1080); expect(Number(url.searchParams.get('w'))).toBe(Math.ceil(1920 * scale));
     expect(proxy.some(raw => new URL(raw).searchParams.get('url')?.includes('133-poster'))).toBe(true);
     await paintedLogo(page, info, 'portrait-ready-branding');
     await page.keyboard.press('ArrowUp'); await page.clock.runFor(70); await page.keyboard.press('ArrowDown'); await page.clock.runFor(300);

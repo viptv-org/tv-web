@@ -1,10 +1,10 @@
 /** The ambient band behind Home's hero.
  *
- * The hero artwork is no longer a sharp panel beside the title. It is a
- * blurred wash across the top of the frame that ends where the poster
- * carousel begins and dissolves into the page ground over its bottom 35%.
- * The band is the only part of the hero that moves with the carousel, so its
- * geometry lives here instead of in the components that draw it.
+ * The hero artwork is a sharp wash across the top of the frame. It starts at
+ * the top, runs past the poster carousel's title line by a fifth of the poster
+ * row, and dissolves into the page ground over its bottom 35%. The band is the
+ * only part of the hero that moves with the carousel, so its geometry lives
+ * here instead of in the components that draw it.
  */
 
 import { FRAME } from "./layout";
@@ -15,13 +15,15 @@ export const FRAME_HEIGHT = FRAME.height;
 
 /** The share of the band that dissolves into the page ground. */
 export const HERO_FADE_RATIO = 0.35;
-/** A soft wash, not a photograph: the art is atmosphere behind the title. */
-export const HERO_BAND_BLUR = 60;
-/** The band is decoded once at this width and stretched to the frame. */
-export const HERO_BAND_DECODE_WIDTH = 1280;
+/** The artwork is sharp: no proxy blur on any band mode. */
+export const HERO_BAND_BLUR = 0;
+/** The band is decoded at the frame's width so the 1920 frame stays sharp. */
+export const HERO_BAND_DECODE_WIDTH = FRAME_WIDTH;
+/** How far the band runs past the carousel's title line, as a fifth of the row's poster height. */
+export const HERO_BAND_OVERHANG = { hero: 77, portrait: 77, continue: 48 } as const;
 
-/** Where the poster carousel's title line sits for each kind of row. The
- * band's bottom is that line, so the two must never disagree. */
+/** Where the poster carousel's title line sits for each kind of row. The band
+ * follows that line, so the two must never disagree. */
 export const CAROUSEL_TOP = {
   hero: 824,
   portrait: 545.2,
@@ -53,7 +55,7 @@ export interface HeroStage {
   blur?: number;
 }
 
-/** The band's bottom is the carousel's title line. */
+/** The band runs from the top to the carousel's title line, then a fifth of the poster row past it. */
 export function heroStage(mode: HeroStageMode, carouselTop?: number): HeroStage {
   if (mode === "detail") {
     const full = { x: 0, y: 0, width: FRAME_WIDTH, height: FRAME_HEIGHT };
@@ -67,7 +69,8 @@ export function heroStage(mode: HeroStageMode, carouselTop?: number): HeroStage 
       decodeHeight: FRAME_HEIGHT,
     };
   }
-  const height = Math.max(1, Math.round(carouselTop ?? CAROUSEL_TOP[mode]));
+  const line = Math.max(1, Math.round(carouselTop ?? CAROUSEL_TOP[mode]));
+  const height = line <= 1 ? 1 : line + HERO_BAND_OVERHANG[mode];
   const fade = Math.round(height * HERO_FADE_RATIO);
   const band = { x: 0, y: 0, width: FRAME_WIDTH, height };
   return {
