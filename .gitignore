@@ -11,3 +11,5 @@ DEV.local.md
 data/
 *.sqlite*
 .typecheck-*
+
+roku/dist-roku/
