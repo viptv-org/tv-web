@@ -14,6 +14,10 @@ node scripts/package-tv.mjs webos
 TIZEN_PROFILE=viptv node scripts/package-tv.mjs tizen
 ```
 
+The install builds the pinned SolidTV source archive against the renderer version
+in the application lockfile. TypeScript stores incremental check results in `node_modules/.cache`.
+Use `npm run typecheck:low-memory` to check groups in separate processes.
+
 LG produces `artifacts/webos/*.ipk` for developer-mode webOS 22+ TVs. Samsung
 produces `artifacts/tizen/*.wgt` only with a valid SDK certificate profile.
 Configure Actions secrets TIZEN_AUTHOR_P12 and TIZEN_DISTRIBUTOR_P12 with base64
