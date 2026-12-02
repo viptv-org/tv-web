@@ -732,3 +732,38 @@ above only for these observed states.
 Full-screen video, navigation scrims, idle backdrop, QR modules, progress segments,
 calendar/guide alignment marks and continuous hero backgrounds keep their original edges.
 Private screenshot and hardware results are recorded separately from source coverage.
+
+### State coverage for rounded TV controls
+
+| State | Surfaces and evidence |
+|---|---|
+| Startup failure and retry | DOM recovery button and startup mark; source review of the pre-render shell |
+| Empty, pending, failed and partial shelves | Poster ground, artwork, caption and action retain their positions; search and failed-guide browser fixtures |
+| Focused, unfocused, selected, disabled and destructive | Shared button, row and artwork shapes; focus at both visible rail edges measured in Canvas and WebGL at 720p and 1080p |
+| Missing metadata and transport failure | Status dialog and its action; deterministic browser 404 and native fixture with a single metadata read on return |
+| Signed-in and pairing expiry | Profile avatar silhouette, branded entry mark, renewal button and QR surround; pairing acknowledgement browser path |
+| Profile add, selection, edit, locked and PIN | Avatar ground, photo, rings, editor, numeric keys and masked slots; profile/entry browser cases; known editor Back exception below |
+| Settings Account / Profiles | Account actions, profile switch and management routes use the same settings row, editor and confirmation surfaces |
+| Settings Playback / Subtitles & audio | Action rows, booleans and selectable lists; playback settings and track-focus browser cases |
+| Settings Add-ons / Source integrations | Ready, failed and retry actions, provider fields, hidden secrets and connection choices use settings, field and drawer components |
+| Settings Display / Parental controls / About | Swatches, calibration bounds, PIN entry, disabled permissions and informational rows; Display and calibration browser cases |
+| Choices | Source filters, sort, season and settings pickers; shared right drawer and focused option |
+| Confirm | Cancel, destructive action and return focus; Library Clear and held-select cases |
+| Text / numeric | Field, caret, focus frame and keys; text-entry browser case. System keyboards inherit device styling |
+| Calibration | Rounded adjustment panel; screen measurement box retains square edges |
+| Sources | Discovery pending, partial, empty, failed, ready, best match, options and source actions; source-preparation browser cases |
+| Tracks | Bottom-attached sheet and selected track; playback-authority browser case |
+| Next | Countdown, cancellation, keep watching and focused actions; episode-autoplay browser cases |
+| Transient layers | Loading, saving, busy spinner, playback buffering, notice, idle and wake use existing bounds and paint order; layout-audit and display browser cases |
+
+The Samsung hosted launcher contains a full-screen background and text. The webOS
+host opens the shared TV entry. Roku's native video and text-entry system UI keep
+platform geometry. Hardware inspection was on a TCL 50S435. Browser tests supply
+fixtures for routes requiring a profile capability or specific media. Physical
+Samsung, LG, and protected-content playback are separate qualification tracks.
+
+Two existing browser probes also fail on the unchanged a2f7891 baseline in this
+environment: the profile editor child-form Back expectation and the 120-channel
+audit's fixed header navigation. These cases do not establish successful
+interaction coverage. The guide-window fixtures and controlled Roku traversal
+were run separately.
