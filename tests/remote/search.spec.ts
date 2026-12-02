@@ -288,3 +288,28 @@ test('movie results stay visible when focus returns to the keyboard with channel
   await expect(state(page)).toHaveAttribute('data-tv-focus', /^keyboard:/);
   await expect.poll(() => texts(page)).toContain('Movie result');
 });
+
+test('search uses packaged artwork when both poster and landscape fail', async ({page, baseURL}) => {
+  const fixture = await installRemoteBackend(page, baseURL!);
+  const poster = new URL('/missing-test-poster.png', baseURL).href;
+  const landscape = new URL('/missing-test-landscape.png', baseURL).href;
+  const requests: string[] = [];
+  await page.route('**/missing-test-*.png', route => {
+    requests.push(route.request().url());
+    return route.fulfill({status: 404});
+  });
+  const card = {...fixture.card, identity: {kind: 'movie', id: 'missing-art', ids: []},
+    title: 'Missing artwork fixture', poster, landscape};
+  await page.route('**/api/search?**', route => route.fulfill({json: media([card])}));
+  await search(page);
+  await page.keyboard.press('a');
+  await expect.poll(() => [...new Set(requests)]).toEqual([poster, landscape]);
+  const {readFileSync} = await import('node:fs');
+  const expected = 'data:image/png;base64,' + readFileSync('roku/pkg/assets/fallback.png').toString('base64');
+  await expect.poll(() => page.evaluate(expected => {
+    const visit = (node: any): boolean =>
+      node.props?.src === expected || !!node.children?.some(visit);
+    return visit((window as any).__viptvRenderer.stage.root);
+  }, expected)).toBe(true);
+  await expect.poll(() => texts(page)).toContain('Missing artwork fixture');
+});

@@ -1,5 +1,6 @@
 /** @jsxImportSource @solidtv/solid */
 import { createEffect, createMemo, createSignal, Show } from "solid-js";
+import missingPoster from "../../../roku/pkg/assets/fallback.png";
 import { KeyedFor, TvView } from "../runtime";
 import { focusFrameEdges } from "./focus-frame";
 import { imagePixels, imageSource } from "./image-source";
@@ -32,22 +33,22 @@ export function MediaTile(props: {
         props.card.landscape ??
         props.card.poster));
   const identity = createMemo(() => cardKey(props.card));
-  const primary = createMemo(() => imageSource(source(), imagePixels(props.w), imagePixels(props.h)));
-  const alternative = createMemo(() => imageSource(props.fallbackArtwork, imagePixels(props.w), imagePixels(props.h)));
+  const artwork = createMemo(() => {
+    const { id, ids } = props.card.identity;
+    const imdb = [id, ...ids.filter(value => value.namespace === "imdb").map(value => value.value)]
+      .find(value => /^tt[0-9]{1,16}$/.test(value));
+    return [source(), props.poster ? props.card.landscape : undefined, props.fallbackArtwork,
+      props.poster && imdb ? `https://images.metahub.space/poster/medium/${imdb}/img` : undefined]
+      .map(url => imageSource(url, imagePixels(props.w), imagePixels(props.h)))
+      .filter(Boolean);
+  });
   const captionVisible = () => !props.poster || props.focused || props.focusedCaptions;
-  const [primaryFailed, setPrimaryFailed] = createSignal(false);
-  const [alternativeFailed, setAlternativeFailed] = createSignal(false);
+  const [failed, setFailed] = createSignal<string[]>([]);
   createEffect(() => {
-    identity(); primary(); setPrimaryFailed(false);
+    identity(); artwork(); setFailed([]);
   });
-  createEffect(() => {
-    identity(); alternative(); setAlternativeFailed(false);
-  });
-  const request = createMemo(() => {
-    if (primary() && !primaryFailed()) return primary();
-    const fallback = alternative();
-    return fallback && fallback !== primary() && !alternativeFailed() ? fallback : "";
-  });
+  const request = createMemo(() =>
+    artwork().find(url => !failed().includes(url)) || (props.poster ? missingPoster : ""));
   const label = () =>
     props.card.view?.tile_badge?.label ??
     props.card.badges.find((badge) => !/simkl/i.test(badge)) ??
@@ -77,21 +78,6 @@ export function MediaTile(props: {
           <Show
             when={request()}
             keyed
-            fallback={
-              <Show when={props.poster}>
-              <Label
-                x={14}
-                y={props.h - 70}
-                size={props.poster ? 24 : 22}
-                lineheight={1.2}
-                font="Onest600"
-                maxwidth={props.w - 28}
-                maxlines={2}
-                content={props.card.title}
-                color="rgba(244,242,238,.9)"
-              />
-              </Show>
-            }
           >
           {uri => <TvView
             w={props.w}
@@ -101,8 +87,7 @@ export function MediaTile(props: {
             fit="cover"
             onError={() => {
               if (request() !== uri) return;
-              if (uri === primary()) setPrimaryFailed(true);
-              else setAlternativeFailed(true);
+              if (uri !== missingPoster) setFailed(urls => [...urls, uri]);
             }}
           />}
           </Show>
@@ -206,7 +191,6 @@ export function MediaTile(props: {
       </TvView>
       <Show when={captionVisible()}>
         <TvView y={props.h + 14} w={props.w} h={66} clipping>
-          <Show when={!props.poster || request()}>
           <Label
             y={0}
             size={24}
@@ -217,7 +201,6 @@ export function MediaTile(props: {
             content={props.card.title}
             color={palette.text}
           />
-          </Show>
           <Label
             y={33}
             size={20}
