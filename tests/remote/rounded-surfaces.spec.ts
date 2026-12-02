@@ -47,3 +47,22 @@ for (const canvas of [false, true]) for (const width of [1920, 1280]) test(
     }).toBe(true);
   }
 });
+
+test("the Live time line paints through the selected programme and adjacent rows", async ({page, baseURL}) => {
+  const {openNavigation} = await import("./navigation-helpers");
+  await installRemoteBackend(page, baseURL!, {liveChannels: 6, liveGuideWindows: true});
+  await page.goto("/tv/?platform=vizio&focusdebug=1");
+  await expect(page.locator("html")).toHaveAttribute("data-tv-ready", "true");
+  await openNavigation(page, "live");
+  await expect.poll(async () => {
+    const shot = PNG.sync.read(await page.screenshot());
+    const red = (x: number, y: number) => {
+      const i = 4 * (Math.floor(y * shot.height / 1080) * shot.width + Math.floor(x * shot.width / 1920));
+      return shot.data[i] > 220 && shot.data[i+1] < 130 && shot.data[i+2] < 130;
+    };
+    for (let x = 424; x < 1824; x++) {
+      if (red(x, 712) && red(x, 649) && red(x, 728)) return true;
+    }
+    return false;
+  }).toBe(true);
+});
