@@ -88,7 +88,6 @@ export function createSessionScene(options: {
     options.setCanManageAccount(undefined);
     options.overlays.retireAnimations();
     options.abortScope();
-    options.search.reset();
     options.settings.reset();
     options.paging.reset();
     const signal = options.newScope();

@@ -32,6 +32,7 @@ const parentPinCodes = [
 
 /** The user-facing message for a refused request. */
 export function refusalMessage(status: number, code: string): string {
+  if (status === 404 && code === "metadata_not_found") return "This title is no longer available.";
   if (status === 401) return "Sign in again to continue.";
   if (status === 403) {
     if (code === "account_session_required") return ACCOUNT_SESSION_REQUIRED;
