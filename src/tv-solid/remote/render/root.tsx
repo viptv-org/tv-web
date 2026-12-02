@@ -176,8 +176,8 @@ export interface AppView {
   key: any; search: any; searchCapabilities: any; searchResults: any; searchError: any;
   library: any; libraryType: any; librarySort: any; libraryFilters: any; catalog: any; page: any;
   gridStart: any; gridCount: any; gridColumns: any; gridOffset: any; searchMediaPending: any;
-  searchNeedsRetry: any; searchRowIndex: any; searchMediaFocus: any; searchRowPositions: any;
-  searchChannels: any; edgeRequest: any; searchChannelPages: any; searchChannelFocus: any;
+  searchNeedsRetry: any; searchRowIndex: any; searchMediaFocus: () => number; searchRowPositions: any;
+  searchChannels: any; edgeRequest: any; searchChannelPages: any; searchChannelFocus: () => number;
   searchChannelsPending: any; searchChannelPaging: any; searchChannelError: any;
   liveSpread: any; liveViewer: any; liveEmptyFocus: any; livePages: any; liveRecovery: any;
   liveFailure: any; channels: any; liveChannelIndex: any; currentProgram: any; groups: any;

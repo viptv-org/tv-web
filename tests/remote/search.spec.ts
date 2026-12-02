@@ -260,3 +260,31 @@ test('a failed retry retains the current catalog and reports the failure beneath
   for(let i=0;i<6;i++)await page.keyboard.press('ArrowRight');
   await expect(state(page)).toHaveAttribute('data-tv-focus',/^content:0:/);
 });
+
+test('movie results stay visible when focus returns to the keyboard with channel search enabled', async ({page, baseURL}) => {
+  const fixture = await installRemoteBackend(page, baseURL!, {channelSearch: true, searchChannelCount: 2});
+  const rows = ['Top results', 'Movies'].map((title, index) => ({
+    id: 'row-' + index, title, provider_id: 'stremio', state: 'Ready',
+    cards: [{...fixture.card, title: index ? 'Movie result' : 'Top result'}],
+  }));
+  await page.route('**/api/search?**', route => route.fulfill({json: {rows, complete: true}}));
+  await search(page);
+  await page.keyboard.press('a');
+  await expect.poll(() => texts(page)).toContain('Movie result');
+  for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowDown');
+  await expect(state(page)).toHaveAttribute('data-tv-search-row', 'row-1');
+  await page.keyboard.press('ArrowLeft');
+  await expect(state(page)).toHaveAttribute('data-tv-focus', /^keyboard:/);
+  await expect.poll(() => texts(page)).toContain('Movie result');
+  await page.keyboard.press('ArrowRight');
+  await expect(state(page)).toHaveAttribute('data-tv-focus', /^content:/);
+  await page.keyboard.press('ArrowDown');
+  await expect(state(page)).toHaveAttribute('data-tv-focus', /^search-channels:/);
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowUp');
+  await expect(state(page)).toHaveAttribute('data-tv-search-row', 'row-0');
+  await page.keyboard.press('ArrowLeft');
+  await expect(state(page)).toHaveAttribute('data-tv-focus', /^keyboard:/);
+  await expect.poll(() => texts(page)).toContain('Movie result');
+});

@@ -40,17 +40,23 @@ export function BrowseScreen(props: {
   gridFocus: GridProps["focus"];
   gridSearch: GridProps["search"];
   searchRowIndex: number;
-  searchMediaFocus: number;
+  searchMediaFocus: Accessor<number>;
   searchMediaPending: Accessor<boolean>;
   searchNeedsRetry: Accessor<boolean>;
   searchRemembered: RowsProps["remembered"];
   searchChannels: ChannelsProps["channels"];
   hasPreviousChannelPage: boolean;
-  searchChannelFocus: number;
+  searchChannelFocus: Accessor<number>;
   searchChannelsPending: boolean;
   searchChannelPaging: boolean;
   searchChannelError: string;
 }) {
+  // Channels follow the media shelves in the same order as D-pad navigation.
+  const showChannels = () => props.searchCapabilities.channels && (
+    !props.searchCapabilities.media ||
+    props.searchRowIndex >= props.searchResults.rows.length - 1 ||
+    props.zone() === "search-channels" || props.zone() === "search-channel-retry"
+  );
   return (
     <Show when={["movie", "series", "anime", "library", "search"].includes(props.screen)}>
       <Show when={props.screen === "library"}>
@@ -98,21 +104,21 @@ export function BrowseScreen(props: {
         <SearchRows
           rows={props.searchResults.rows}
           row={props.searchRowIndex}
-          column={props.zone() === "content" ? props.column() : props.searchMediaFocus}
+          column={props.zone() === "content" ? props.column() : props.searchMediaFocus()}
           focused={props.zone() === "content"}
           retryFocused={props.zone() === "search-retry"}
           pending={props.searchMediaPending()}
           error={props.searchError()}
           query={props.search()}
-          channels={props.searchCapabilities.channels}
+          channels={showChannels()}
           remembered={props.searchRemembered}
         />
       </Show>
-      <Show when={props.screen === "search" && props.searchCapabilities.channels && props.search()}>
+      <Show when={props.screen === "search" && showChannels() && props.search()}>
         <SearchChannels
           channels={props.searchChannels}
           hasPrevious={props.hasPreviousChannelPage}
-          index={props.zone() === "search-channels" ? props.column() : props.searchChannelFocus}
+          index={props.zone() === "search-channels" ? props.column() : props.searchChannelFocus()}
           focused={props.zone() === "search-channels"}
           y={props.searchCapabilities.media ? 650 : 140}
           pending={props.searchChannelsPending || props.searchChannelPaging}
