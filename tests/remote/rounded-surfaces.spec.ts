@@ -6,19 +6,35 @@ import { installRemoteBackend } from "../preview/remote-backend";
 test("search field and movie artwork paint rounded corners at stage scale", async ({page, baseURL}) => {
   const fixture = await installRemoteBackend(page, baseURL!);
   const image = new PNG({width: 16, height: 24});
-  image.data.fill(255);
+  for (let i = 0; i < image.data.length; i += 4) image.data.set([45, 100, 180, 255], i);
   const poster = baseURL + "/rounding-poster.png";
   await page.route(poster, route => route.fulfill({contentType: "image/png", body: PNG.sync.write(image)}));
   await page.route("**/api/search?**", route => route.fulfill({json: {complete: true, rows: [{
-    id: "movies", title: "Movies", provider_id: "stremio", state: "Ready", cards: [{...fixture.card, poster}],
+    id: "movies", title: "Movies", provider_id: "stremio", state: "Ready", cards: Array.from({length: 6}, (_, i) => ({
+      ...fixture.card, identity: {...fixture.card.identity, id: "rounded-" + i}, poster,
+    })),
   }]}}));
   await page.goto("/tv/?platform=vizio&focusdebug=1");
   await expect(page.locator("html")).toHaveAttribute("data-tv-ready", "true");
   for (const key of ["ArrowUp", "ArrowLeft", "Enter", "a"]) await page.keyboard.press(key);
-  await expect.poll(async () => {
+  async function pixels() {
     const shot = PNG.sync.read(await page.screenshot());
-    const at = (x: number, y: number) => shot.data[4 * (Math.floor(y * shot.height / 1080) * shot.width + Math.floor(x * shot.width / 1920))];
-    return at(705, 198) < 60 && at(805, 200) > 200 &&
-      at(97, 141) < at(356, 143) - 8;
+    return (x: number, y: number) => shot.data[4 * (Math.floor(y * shot.height / 1080) * shot.width + Math.floor(x * shot.width / 1920))];
+  }
+  await expect.poll(async () => {
+    const at = await pixels();
+    return at(701, 197) < 25 && Math.abs(at(805, 203) - 45) < 3 && at(97, 141) < at(356, 143) - 8;
   }).toBe(true);
+  for (let i = 0; i < 6; i++) {
+    if ((await page.locator("html").getAttribute("data-tv-focus"))?.startsWith("content:")) break;
+    await page.keyboard.press("ArrowRight");
+  }
+  for (const column of [0, 5]) {
+    if (column) for (let i = 0; i < column; i++) await page.keyboard.press("ArrowRight");
+    await expect(page.locator("html")).toHaveAttribute("data-tv-focus", new RegExp("^content:" + column + ":"));
+    await expect.poll(async () => {
+      const at = await pixels(), x = column ? 1612 : 700;
+      return at(x + 1, 197) < 50 && at(x + 106, 197) > 210 && at(x + 1, 352) > 210;
+    }).toBe(true);
+  }
 });

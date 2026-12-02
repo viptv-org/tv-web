@@ -119,7 +119,7 @@ it("renders only authoritative positive progress independently from focus and fa
     latestImage().props.onError();
     scene.setFocus(true);
     expect(bars()).toHaveLength(progress ? 1 : 0);
-    if (progress) expect(bars()[0].props.w).toBeCloseTo((414 - 6) * progress);
+    if (progress) expect(bars()[0].props.w).toBeCloseTo((414 - 10) * progress);
     expect(visible(scene.root).filter(node => node.props.focusRing)).toHaveLength(1);
     scene.setFocus(false);
     expect(bars()).toHaveLength(progress ? 1 : 0);

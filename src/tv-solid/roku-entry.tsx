@@ -836,7 +836,14 @@ function iconSource(svg: string, width: number, height: number): { uri: string; 
       if (p.logo)
         setProp(visual, "translation", [record.fitX ?? 0, record.fitY ?? 0]);
       const svgRadius = Number(/data-radius="([\d.]+)"/.exec(svg)?.[1] ?? 0);
-      applyShape(record, svgRadius || p.radius, borderWidth, borderColor);
+      // SceneGraph draws the stroke outside the rectangle. Inset its path so
+      // clipped shelves and fields retain their complete outer edge.
+      if (borderWidth || record.effectWidth) {
+        setProp(visual, "width", Math.max(1, width - 2 * borderWidth));
+        setProp(visual, "height", Math.max(1, height - 2 * borderWidth));
+        setProp(visual, "translation", [borderWidth, borderWidth]);
+      }
+      applyShape(record, borderWidth ? Math.max(0, svgRadius - borderWidth) : p.radius, borderWidth, borderColor);
     }
     if (kind === "poster") applyShape(record, p.radius, 0, "0x00000000");
     if (record.holder) {

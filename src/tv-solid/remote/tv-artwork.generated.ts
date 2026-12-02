@@ -2,7 +2,7 @@
 export function welcomeWallSource() {
   return typeof (globalThis as any).__SolidTVRokuRenderer !== "undefined"
     ? "pkg:/assets/welcome-wall.webp"
-    : `${import.meta.env.BASE_URL}tv-artwork/b1e715feceeb80c8ca5f.webp`;
+    : `${import.meta.env.BASE_URL}tv-artwork/5327606242f95feebedd.webp`;
 }
 export function backdropScrimSource() {
   return typeof (globalThis as any).__SolidTVRokuRenderer !== "undefined"

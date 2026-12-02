@@ -22,6 +22,7 @@ export function MediaTile(props: {
   preload?: boolean;
   fallbackArtwork?: string | null;
 }) {
+  const progressInset = () => props.poster ? 8 : 5;
   const progress = () =>
     props.card.progress ?? props.card.view?.progress ?? null;
   const source = createMemo(() =>
@@ -141,14 +142,14 @@ export function MediaTile(props: {
         </Show>
         <TvView w={props.w} h={props.h} show={(progress() ?? 0) > 0}>
           <TvView
-            x={3}
+            x={progressInset()}
             y={props.h - 8}
-            w={props.w - 6}
+            w={props.w - 2 * progressInset()}
             h={5}
             color="rgba(255,255,255,.25)"
           >
             <TvView
-              w={(props.w - 6) * Math.max(0, Math.min(1, progress() ?? 0))}
+              w={(props.w - 2 * progressInset()) * Math.max(0, Math.min(1, progress() ?? 0))}
               h={5}
               color={palette.accent}
             />
