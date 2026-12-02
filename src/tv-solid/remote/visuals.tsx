@@ -56,6 +56,8 @@ export function outline(w:number,h:number,radius:number,width:number,color:strin
   return value;
 }
 export function cardOutline(w: number, h: number, focused: boolean, radius = 16) {
+  if (focused && typeof (globalThis as any).__SolidTVRokuRenderer !== "undefined")
+    return `pkg:/assets/focus/${w}x${h}.png`;
   const key = `card-outline:${w}:${h}:${focused}:${radius}`;
   let value = cache.get(key);
   if (!value) {

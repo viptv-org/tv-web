@@ -133,6 +133,9 @@ type NativeRecord = {
   visual: any;
   layer?: any;
   effect?: any;
+  effectRadius?: number | number[];
+  effectWidth?: number;
+  effectColor?: string;
   key?: string;
   alpha?: number;
   fitWidth?: number;
@@ -611,9 +614,12 @@ function applyShape(record: NativeRecord, radius: number | number[], width: numb
     insertNode(record.visual, record.effect);
     setProp(record.visual, "effect", record.effect);
   }
-  setProp(record.effect, "borderRadius", radius || 0);
-  setProp(record.effect, "borderWidth", width);
-  if (width) setProp(record.effect, "borderColor", color);
+  if (record.effectRadius !== radius) setProp(record.effect, "borderRadius", radius || 0);
+  if (record.effectWidth !== width) setProp(record.effect, "borderWidth", width);
+  if (width && record.effectColor !== color) setProp(record.effect, "borderColor", color);
+  record.effectRadius = radius;
+  record.effectWidth = width;
+  record.effectColor = color;
 }
 
 function clearEffect(record: NativeRecord) {
@@ -628,7 +634,7 @@ function clearEffect(record: NativeRecord) {
   } catch (error) {
     // Optional field on this firmware.
   }
-  record.effect = undefined;
+  record.effect = record.effectRadius = record.effectWidth = record.effectColor = undefined;
 }
 
 function renderQr(record: NativeRecord, uri: string, width: number, height: number) {

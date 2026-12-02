@@ -21,7 +21,7 @@ export function CalibrationPanel(props: { title: string; value: number }) {
           8,
           Math.round(1080 * (1 - (2 * props.value) / 100)),
         ),
-        4,
+        0,
         3,
         palette.accent,
       )}

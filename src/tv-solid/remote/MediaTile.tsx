@@ -66,10 +66,9 @@ export function MediaTile(props: {
     "";
   return (
     <TvView x={props.x} y={props.y} w={props.w} h={props.h + 80} clipping>
-      <TvView shape={props.poster ? "poster" : "thumbnail"}
+      <TvView
         w={props.w}
         h={props.h}
-        color={palette.surface}
         clipping
       >
         <TvView shape={props.poster ? "poster" : "thumbnail"} w={props.w} h={props.h} color="#1A1A1C">

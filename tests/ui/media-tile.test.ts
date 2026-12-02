@@ -120,12 +120,12 @@ it("renders only authoritative positive progress independently from focus and fa
     scene.setFocus(true);
     expect(bars()).toHaveLength(progress ? 1 : 0);
     if (progress) expect(bars()[0].props.w).toBeCloseTo((414 - 6) * progress);
-    expect(visible(scene.root).filter(node => node.props.focusRing)).toHaveLength(4);
+    expect(visible(scene.root).filter(node => node.props.focusRing)).toHaveLength(1);
     scene.setFocus(false);
     expect(bars()).toHaveLength(progress ? 1 : 0);
     expect(visible(scene.root).filter(node => node.props.focusRing)).toHaveLength(0);
     scene.setFocus(true);
-    expect(visible(scene.root).filter(node => node.props.focusRing)).toHaveLength(4);
+    expect(visible(scene.root).filter(node => node.props.focusRing)).toHaveLength(1);
   }
 });
 

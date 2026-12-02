@@ -13,6 +13,7 @@ import { sdfFontFamily, sdfLineHeight } from "../fonts";
 import { getRenderer } from "@solidtv/solid";
 import type { RendererMain } from "@solidtv/renderer";
 import { PosterWall } from "./PosterWall";
+import { buttonShadow } from "./button-shadow";
 import { Label, palette } from "./visuals";
 import { animateProp, type AnimationSettings, type RunningAnimation } from "./animate";
 
@@ -27,29 +28,6 @@ const SWEEP: AnimationSettings = { duration: 1200, easing: "cubic-bezier(0.4,0,0
 const SWEEP_START = -96;
 const SWEEP_END = SWEEP_START + 345.6;
 
-let shadow: ImageData | undefined;
-function signInShadow() {
-  if (!shadow) {
-    const canvas = document.createElement("canvas");
-    canvas.width = 280;
-    canvas.height = 136;
-    const ctx = canvas.getContext("2d")!;
-    ctx.shadowColor = "rgba(0,0,0,.45)";
-    ctx.shadowBlur = 25;
-    ctx.shadowOffsetY = 9;
-    ctx.fillStyle = "#000";
-    ctx.beginPath();
-    // A half-resolution cached mask keeps the 50px blur off the animation path.
-    ctx.moveTo(56, 50);
-    ctx.arcTo(230, 50, 230, 86, 6);
-    ctx.arcTo(230, 86, 50, 86, 6);
-    ctx.arcTo(50, 86, 50, 50, 6);
-    ctx.arcTo(50, 50, 230, 50, 6);
-    ctx.fill();
-    shadow = ctx.getImageData(0, 0, 280, 136);
-  }
-  return shadow;
-}
 function Brand(props: { splash: boolean }) {
   const size = () => (props.splash ? 104 : 92),
     mark = () => (props.splash ? 88 : 80),
@@ -153,7 +131,7 @@ export function EntryScreen(props: { loading: boolean; focused: boolean }) {
             lineheight={1.45}
             content="Your shows, channels and progress. All in one place."
           />
-          <TvView x={680} y={484} w={560} h={272} src={signInShadow()} />
+          <TvView x={680} y={484} w={560} h={272} src={buttonShadow(360, 72, 36)} />
           <TvView shape="pill"
             x={780}
             y={584}
