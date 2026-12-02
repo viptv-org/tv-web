@@ -16,7 +16,7 @@ export function installPerfDebug(options: {
   livePages: Accessor<readonly { channels: unknown[] }[]>;
   searchChannelPages: Accessor<readonly { channels: unknown[] }[]>;
   home: Accessor<Home | undefined>;
-  historyEntries: number;
+  historyEntries: () => number;
 }) {
   const target = window as Window & { __viptvRemoteMetrics?: () => Record<string, number> };
   target.__viptvRemoteMetrics = () => ({
@@ -28,7 +28,7 @@ export function installPerfDebug(options: {
     searchPayloadPages: options.searchChannelPages().length,
     searchPayloadChannels: options.searchChannelPages().reduce((sum, page) => sum + page.channels.length, 0),
     homeCards: (options.home()?.rows ?? []).reduce((sum, row) => sum + row.cards.length, 0),
-    historyEntries: options.historyEntries,
+    historyEntries: options.historyEntries(),
   });
   onCleanup(() => {
     delete target.__viptvRemoteMetrics;

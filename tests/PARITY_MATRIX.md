@@ -742,7 +742,7 @@ Private screenshot and hardware results are recorded separately from source cove
 | Focused, unfocused, selected, disabled and destructive | Shared button, row and artwork shapes; focus at both visible rail edges measured in Canvas and WebGL at 720p and 1080p |
 | Missing metadata and transport failure | Status dialog and its action; deterministic browser 404 and native fixture with a single metadata read on return |
 | Signed-in and pairing expiry | Profile avatar silhouette, branded entry mark, renewal button and QR surround; pairing acknowledgement browser path |
-| Profile add, selection, edit, locked and PIN | Avatar ground, photo, rings, editor, numeric keys and masked slots; profile/entry browser cases; known editor Back exception below |
+| Profile add, selection, edit, locked and PIN | Avatar ground, photo, rings, editor, numeric keys and masked slots; profile/entry browser cases; child-form Back regression verified |
 | Settings Account / Profiles | Account actions, profile switch and management routes use the same settings row, editor and confirmation surfaces |
 | Settings Playback / Subtitles & audio | Action rows, booleans and selectable lists; playback settings and track-focus browser cases |
 | Settings Add-ons / Source integrations | Ready, failed and retry actions, provider fields, hidden secrets and connection choices use settings, field and drawer components |
@@ -762,8 +762,6 @@ platform geometry. Hardware inspection was on a TCL 50S435. Browser tests supply
 fixtures for routes requiring a profile capability or specific media. Physical
 Samsung, LG, and protected-content playback are separate qualification tracks.
 
-Two existing browser probes also fail on the unchanged a2f7891 baseline in this
-environment: the profile editor child-form Back expectation and the 120-channel
-audit's fixed header navigation. These cases do not establish successful
-interaction coverage. The guide-window fixtures and controlled Roku traversal
-were run separately.
+The release review verified Back from the profile-name editor restores its
+parent form and that guide snapshots and in-flight requests stay bounded
+during traversal of the 120-channel fixture.

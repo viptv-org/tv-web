@@ -1,5 +1,6 @@
 /** @jsxImportSource @solidtv/solid */
 import { createMemo } from "solid-js";
+import { installPerfDebug } from "./perf-debug";
 import { reloadImages } from "./image-source";
 import { clearLogoCache, palette } from "./visuals";
 
@@ -96,6 +97,13 @@ export function createRemoteTvApp(
       shell, start, searchFocus, setPage, setPreferences, setSaved,
       replacePage, loadLibrary,
     } = scenes;
+    if (typeof location !== "undefined" && new URLSearchParams(location.search).has("perfdebug")) {
+      installPerfDebug({
+        programs: scenes.programs, guideRequestsInFlight: scenes.liveScene.guides.inFlight,
+        page: tv.page, livePages: scenes.livePages, searchChannelPages: scenes.searchChannelPages,
+        home, historyEntries: () => scenes.history.length,
+      });
+    }
     const searchMediaFocus = searchFocus.media.get;
     const searchChannelFocus = searchFocus.channel.get;
 

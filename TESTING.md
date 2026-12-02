@@ -4918,4 +4918,6 @@ A TV restart recovered launch after hot sideloads. Physical fixture captures
 showed the red marker at x=482–483 through both programme rows and the gap,
 before and after moving focus down. The restored 1.0.20046 release reached Home,
 accepted “sponge” via D-pad, opened a movie and restored its search results on Back.
-See the coverage matrix for the two baseline browser-test failures.
+The subsequent beta-web review repaired the two baseline checks. The profile
+editor now restores its parent on Back, and the guide audit reads the active
+navigation and live request counters. All 13 targeted browser checks passed.

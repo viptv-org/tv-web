@@ -1,3 +1,4 @@
+import { openNavigation } from "./navigation-helpers";
 import { test, expect, type Page } from "@playwright/test";
 import { installRemoteBackend } from "../preview/remote-backend";
 
@@ -70,9 +71,7 @@ test("Back refetches a revision-invalidated catalog instead of reviving its cach
 async function live(page: Page) {
   await page.goto("/tv/?platform=vizio&focusdebug=1&perfdebug=1");
   await expect(screen(page)).toHaveAttribute("data-tv-screen", "home");
-  await page.keyboard.press("ArrowUp");
-  for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowRight");
-  await page.keyboard.press("Enter");
+  await openNavigation(page, "live");
   await expect(screen(page)).toHaveAttribute("data-tv-screen", "live");
   await expect(screen(page)).toHaveAttribute("data-tv-ready", "true");
 }

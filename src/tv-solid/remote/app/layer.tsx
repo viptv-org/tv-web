@@ -196,7 +196,11 @@ export function createScreenLayer(options: {
     });
     const profileEntry = createProfileEntry({
       api, call, signal: () => scopeSignal(), management, available, run, refreshProfiles: () => refreshProfiles(),
-      closeOverlay: () => closeOverlay(), openOverlay: value => openOverlay(value),
+      closeOverlay: () => closeOverlay(), openOverlay: value => {
+        const parent = overlay();
+        const editing = parent?.kind === "choices" && !!parent.profile;
+        openOverlay(value, editing, editing);
+      },
       clear: {
         stopPlayer: () => player.stop(), resetScope: () => resetScope(), history,
         setHome: value => setHome(value), setPage: value => setPage(value), setDetail: value => setDetail(value),
