@@ -5,6 +5,7 @@ import { Button, cardOutline, Label, palette } from "./visuals";
 import { imageSource } from "./image-source";
 import type { Channel } from "./types";
 
+const native = typeof (globalThis as any).__SolidTVRokuRenderer !== "undefined";
 let backdrop: ImageData | undefined;
 function channelBackdrop() {
   if (!backdrop) {
@@ -71,7 +72,7 @@ export function SearchChannels(props: {
       <For each={props.channels.slice(first(), start() + 3)}>
         {(channel, i) => (
           <TvView x={(first() - start() + i()) * 376} y={56}>
-            <TvView shape="channel" w={356} h={200} src={channelBackdrop()}>
+            <TvView shape="channel" w={356} h={200} src={native ? undefined : channelBackdrop()} color={native ? "#1D2230" : "#FFFFFF"}>
               <Show
                 when={channel.card.landscape}
                 fallback={

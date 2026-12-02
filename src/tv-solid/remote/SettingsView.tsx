@@ -100,7 +100,7 @@ export function SettingsView(props: SettingsViewProps) {
       )}
     >
       {(item, i) => (
-        <TvView shape="row"
+        <TvView shape="settingsRow"
           x={640}
           y={220 + i() * 108}
           w={1184}
