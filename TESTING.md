@@ -4914,6 +4914,8 @@ In matched Home traversals, native render-plus-swap p95 was 21.99 ms on
 1.0.20039 and 21.97 ms on 1.0.20042 (642 and 764 paired samples). Both exceed
 the existing 16.67 ms budget. These are render-work measurements, not presented
 FPS. The final marker build, 1.0.20046, passed ZIP validation and installed.
-Its launch stalled before the debugger became available after hot sideloads;
-final on-device time-marker pixels remain unqualified pending device recovery.
+A TV restart recovered launch after hot sideloads. Physical fixture captures
+showed the red marker at x=482–483 through both programme rows and the gap,
+before and after moving focus down. The restored 1.0.20046 release reached Home,
+accepted “sponge” via D-pad, opened a movie and restored its search results on Back.
 See the coverage matrix for the two baseline browser-test failures.
