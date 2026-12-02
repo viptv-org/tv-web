@@ -55,6 +55,7 @@ export function createShell(options: {
       options.retry(() => void options.start());
     }
     options.tv.setError(e instanceof Error ? e.message : "Couldn’t load. Try again.");
+    options.tv.setErrorCode(e instanceof RemoteError ? e.code : "");
     if (options.tv.screen() === "player" && !["playing", "paused"].includes(options.tv.snapshot()?.state ?? ""))
       options.tv.setPlaybackError(options.tv.error());
     options.tv.setLoading(false);

@@ -71,6 +71,7 @@ export function AppOverlays(props: {
   countdown: Parameters<typeof NextEpisodePanel>[0]["countdown"];
   calibration: Parameters<typeof CalibrationPanel>[0]["value"];
   error: string;
+  errorCode?: string;
   notice: string;
   pending: boolean;
   paletteBg: string;
@@ -140,7 +141,7 @@ export function AppOverlays(props: {
     <Show when={props.error}>
       <OverlayViewport order={20} shade="rgba(0,0,0,.55)">
         <StatusDialog title="Couldn’t continue" message={props.error}
-          action={props.screen === "player" ? "Choose a source" : "Try again"} />
+          action={props.errorCode === "metadata_not_found" ? props.screen === "search" ? "Back to search" : "Back" : props.screen === "player" ? "Choose a source" : "Try again"} />
       </OverlayViewport>
     </Show>
     <Show when={props.notice || props.pending}>

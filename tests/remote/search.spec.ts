@@ -317,13 +317,31 @@ test('search uses packaged artwork when both poster and landscape fail', async (
 test('an unavailable search title restores results before its error is dismissed', async ({page,baseURL}) => {
   const fixture = await installRemoteBackend(page,baseURL!);
   await page.route('**/api/search?**',route=>route.fulfill({json:media(fixture.cards)}));
-  await page.route('**/api/meta/**',route=>route.fulfill({status:404,json:{error:'This title is no longer available.',error_code:'metadata_not_found'}}));
+  let metadataRequests = 0;
+  await page.route('**/api/meta/**',route=>{metadataRequests++;return route.fulfill({status:404,json:{error:'This title is no longer available.',error_code:'metadata_not_found'}});});
   await search(page); await page.keyboard.press('a');
   await expect.poll(()=>texts(page)).toContain(fixture.cards[0].title);
   await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight'); await page.keyboard.press('Enter');
   await expect(state(page)).toHaveAttribute('data-tv-screen','search');
   await expect.poll(()=>texts(page)).toContain('This title is no longer available.');
-  await page.keyboard.press('Escape');
+  await expect.poll(()=>texts(page)).toContain('Back to search');
+  const before = metadataRequests;
+  await page.keyboard.press('Enter');
+  expect(metadataRequests).toBe(before);
   await expect(state(page)).toHaveAttribute('data-tv-screen','search');
   await expect.poll(()=>texts(page)).toContain(fixture.cards[0].title);
+});
+
+test('a transient title failure retains a working retry action', async ({page,baseURL}) => {
+  const fixture = await installRemoteBackend(page,baseURL!);
+  await page.route('**/api/search?**',route=>route.fulfill({json:media(fixture.cards)}));
+  let metadataRequests = 0;
+  await page.route('**/api/meta/**',route=>{metadataRequests++;return route.fulfill({status:503,json:{error_code:'addon_timeout'}});});
+  await search(page); await page.keyboard.press('a');
+  await expect.poll(()=>texts(page)).toContain(fixture.cards[0].title);
+  await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight'); await page.keyboard.press('Enter');
+  await expect.poll(()=>metadataRequests).toBe(1);
+  await expect.poll(()=>texts(page)).toContain('Try again');
+  await page.keyboard.press('Enter');
+  await expect.poll(()=>metadataRequests).toBe(2);
 });

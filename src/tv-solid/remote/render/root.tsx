@@ -53,6 +53,7 @@ export function appView(input: {
     fontsReady: scenes.fontsReady,
     loading: tv.loading,
     error: tv.error,
+    errorCode: tv.errorCode,
     pairing: tv.pairing,
     qr: tv.qr,
     pairingDeadline: tv.pairingDeadline,
@@ -166,7 +167,7 @@ export function appView(input: {
 export interface AppView {
   screen: any; screenSaver: any; profileEditor: any; overlay: any; zone: any;
   heroPresentation: any; heroLogoBox: any; navs: any; column: any; management: any; api: any;
-  fontsReady: any; loading: any; error: any; pairing: any; qr: any; pairingDeadline: any;
+  fontsReady: any; loading: any; error: any; errorCode: any; pairing: any; qr: any; pairingDeadline: any;
   pairingFocused: any; signedIn: any; finishSignIn: any; available: any; canManageProfiles: any;
   calendar: any; calendarDaysList: any; calendarDay: any; calendarEntry: any;
   home: any; hero: any; displayHero: any; row: any; heroAction: any; displayedFeatured: any;
@@ -306,7 +307,7 @@ export function RootScreen(props: { view: AppView }) {
             sourceProviderValue={sourceProviderValue()} failedSources={failedSources()} choice={choice()}
             profileEditor={profileEditor()} management={management()} trackColumn={trackColumn()} text={text()}
             keyboard={keyboard} activeAction={activeAction()} episode={episodeState().item} countdown={countdownState()}
-            calibration={calibrationValue()} error={error()} notice={notice()} pending={pending()}
+            calibration={calibrationValue()} error={error()} errorCode={props.view.errorCode()} notice={notice()} pending={pending()}
             paletteBg={palette.bg} />
         </TvView>
         <IdleSaver active={screenSaver()} featured={home()?.featured} slide={heroSlide()} />

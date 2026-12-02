@@ -310,7 +310,7 @@ export function createScreenLayer(options: {
       request: (card, cursor, signal) => api.detail(card, cursor, signal), open: openOverlay, close: closeOverlay});
     const activateScene = createActivateScene({
       api, signal: () => scopeSignal(), screen, zone, column, row, choice, key, heroAction,
-      overlay: () => overlay(), overlayClosing, pending, loading, error, setError: value => setError(value),
+      overlay: () => overlay(), overlayClosing, pending, loading, error, unavailable: () => tv.errorCode() === "metadata_not_found", setError: value => setError(value),
       setZone: value => setZone(value), setColumn: value => setColumn(value), setHome: value => setHome(value),
       home, page, detail, management, navs, groups, channels, searchChannels, search,
       searchChannelFocus, settingsItems: () => settingsItems(),

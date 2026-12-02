@@ -32,6 +32,7 @@ export function createActivateScene(options: {
   pending: Accessor<boolean>;
   loading: Accessor<boolean>;
   error: Accessor<string>;
+  unavailable?: Accessor<boolean>;
   setError: (value: string) => void;
   setZone: (value: string) => void;
   setColumn: (value: number) => void;
@@ -103,8 +104,9 @@ export function createActivateScene(options: {
         (options.screen() === "search" && options.zone() === "keyboard"));
     if (options.pending() || options.overlayClosing() || (options.loading() && !canLeaveLoading)) return;
     if (options.error()) {
+      const unavailable = options.unavailable?.();
       options.setError("");
-      options.retry();
+      if (!unavailable) options.retry();
       return;
     }
     const modal = options.overlay();

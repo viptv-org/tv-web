@@ -1,4 +1,4 @@
-import { createSignal, type Accessor, type Setter } from "solid-js";
+import { batch, createSignal, type Accessor, type Setter } from "solid-js";
 import type { Bootstrap, Card, Catalog, Controls, Pairing, Page, Source, TitleAction } from "./types";
 import type { Screen } from "./app-types";
 import type { CountdownState } from "./autoplay-countdown";
@@ -24,7 +24,9 @@ type CaptionOverride = {
 export function createTvState(options: { initialLoading?: boolean }) {
   // Session and page status.
   const [loading, setLoading] = createSignal(options.initialLoading ?? true);
-  const [error, setError] = createSignal("");
+  const [error, writeError] = createSignal("");
+  const [errorCode, setErrorCode] = createSignal("");
+  const setError: Setter<string> = value => batch(() => { setErrorCode(""); return writeError(value); });
   const [playbackError, setPlaybackError] = createSignal("");
   const [pending, setPending] = createSignal(false);
 
@@ -86,7 +88,7 @@ export function createTvState(options: { initialLoading?: boolean }) {
   const [calibrationValue, setCalibrationValue] = createSignal(0);
 
   return {
-    loading, setLoading, error, setError, playbackError, setPlaybackError, pending, setPending,
+    loading, setLoading, error, setError, errorCode, setErrorCode, playbackError, setPlaybackError, pending, setPending,
     screen, setScreen, zone, setZone, column, setColumn, row, setRow, heroAction, setHeroAction, choice, setChoice,
     page, setPage, controls, setControls, catalog, setCatalog, filters, setFilters, selected, setSelected,
     pairing, setPairing, pairingDeadline, setPairingDeadline, pairingFocused, setPairingFocused,
