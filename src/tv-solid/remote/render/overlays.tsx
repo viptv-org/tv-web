@@ -145,7 +145,7 @@ export function AppOverlays(props: {
       </OverlayViewport>
     </Show>
     <Show when={props.notice || props.pending}>
-      <TvView x={560} y={960} w={800} h={72} color={palette.surface}>
+      <TvView shape="panel" x={560} y={960} w={800} h={72} color={palette.surface}>
         <Label w={800} centerY={36} align="center" size={24}
           content={props.pending ? (props.screen === "settings" || editor() ? "Saving…" : "Loading…") : props.notice} />
       </TvView>

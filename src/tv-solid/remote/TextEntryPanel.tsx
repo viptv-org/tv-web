@@ -12,7 +12,7 @@ export function TextEntryPanel(props: { title: string; numeric: boolean; secret:
           props.numeric
         }
       >
-        <TvView
+        <TvView shape="button"
           x={900}
           y={150}
           w={120}
@@ -34,7 +34,7 @@ export function TextEntryPanel(props: { title: string; numeric: boolean; secret:
           )}
         >
           {(i) => (
-            <TvView
+            <TvView shape="field"
               x={
                 (1920 -
                   Math.max(4, Math.min(8, props.text.length)) * 106 +
@@ -49,7 +49,7 @@ export function TextEntryPanel(props: { title: string; numeric: boolean; secret:
                 i === props.text.length ? palette.text : "#3B3B3A"
               }
             >
-              <TvView
+              <TvView shape="field"
                 x={2}
                 y={2}
                 w={84}
@@ -57,7 +57,7 @@ export function TextEntryPanel(props: { title: string; numeric: boolean; secret:
                 color="#202020"
               />
               <Show when={i < props.text.length}>
-                <TvView
+                <TvView shape="dense"
                   x={33}
                   y={41}
                   w={22}
@@ -94,7 +94,7 @@ export function TextEntryPanel(props: { title: string; numeric: boolean; secret:
         font="Onest700"
         content={props.title}
       />
-      <TvView
+      <TvView shape="field"
         show={
           !props.numeric
         }

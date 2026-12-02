@@ -6,7 +6,7 @@ import type { Overlay } from "./app-types";
 
 export function TracksDrawer(props: { columns: Extract<Overlay, { kind: "tracks" }>["columns"]; column: number; selected: number }) {
   return <>
-    <TvView
+    <TvView shape="sheetBottom"
       y={540}
       w={1920}
       h={540}
@@ -37,7 +37,7 @@ export function TracksDrawer(props: { columns: Extract<Overlay, { kind: "tracks"
               )}
             >
               {(item, i) => (
-                <TvView
+                <TvView shape="row"
                   x={-20}
                   y={92 + i() * 70}
                   w={520}

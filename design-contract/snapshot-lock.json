@@ -1,7 +1,7 @@
 {
   "version": 1,
   "repository": "viptv-org/design",
-  "commit": "059b76344f4fed0639bedf8f89e0bd6e2b22cecd",
+  "commit": "1cac925a9bc12a343359479cc8706d14e50aaee3",
   "files": {
     "design-contract/.github/pull_request_template.md": {
       "source": ".github/pull_request_template.md",
@@ -81,7 +81,7 @@
     },
     "design-contract/docs/platforms/TV_IMPLEMENTATION.md": {
       "source": "docs/platforms/TV_IMPLEMENTATION.md",
-      "sha256": "8951090a0fbc5cdc8afbd854cfdcec26d80a21bccb5d85864066fbf2aed453a9"
+      "sha256": "1e72fa68fc20e6bd61997aaa2326fdbd422b0f950a0cb8e4956896abb30875d1"
     },
     "design-contract/docs/platforms/TV_POLISH.md": {
       "source": "docs/platforms/TV_POLISH.md",

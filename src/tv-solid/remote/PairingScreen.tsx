@@ -103,7 +103,7 @@ export function PairingScreen(props: {
         color={palette.muted}
         content="You’ll finish on your phone and this TV signs in by itself."
       />
-      <TvView
+      <TvView shape="qr"
         x={LAYOUT.inset}
         y={422.9}
         w={340}
@@ -115,7 +115,7 @@ export function PairingScreen(props: {
         </Show>
       </TvView>
       <TvView x={959} y={250} w={2} h={560} color="rgba(255,255,255,.12)" />
-      <TvView x={930} y={500} w={60} h={60} color={palette.bg}>
+      <TvView shape="pill" x={930} y={500} w={60} h={60} color={palette.bg}>
         <TvView w={60} h={60} src={outline(60, 60, 30, 2, "#FFFFFF", 0.12)} />
         <Label
           w={60}
@@ -171,7 +171,7 @@ export function PairingScreen(props: {
         maxlines={2}
         content={address()}
       />
-      <TvView
+      <TvView shape="button"
         x={1126}
         y={codeY()}
         w={640}
@@ -201,7 +201,7 @@ export function PairingScreen(props: {
           color="#8F8D89"
           content={`Code expires in ${remainingText()}`}
         />
-        <TvView
+        <TvView shape="pill"
           x={refreshX()}
           y={codeY() + 142}
           w={refreshWidth()}
@@ -225,7 +225,7 @@ export function PairingScreen(props: {
           />
         </TvView>
       </Show>
-      <TvView
+      <TvView shape="pill"
         x={LAYOUT.inset}
         y={909}
         w={12}

@@ -35,7 +35,7 @@ function FilterPill(props: {
     titleWidth(props.title) +
     Math.ceil(sdfTextMetrics("24px Onest600").measureText(props.value).width);
   return (
-    <TvView
+    <TvView shape="pill"
       x={props.x}
       y={0}
       w={width()}
@@ -118,7 +118,7 @@ export function LibraryToolbar(props: {
         />
       </Show>
       <Show when={clearVisible()}>
-        <TvView
+        <TvView shape="button"
           x={clearX()}
           y={0}
           w={138}

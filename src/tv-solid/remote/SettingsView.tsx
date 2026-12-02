@@ -24,7 +24,7 @@ type SettingsViewProps = {
 
 export function SettingsView(props: SettingsViewProps) {
   return <>
-    <TvView w={560} h={1080} color={palette.surface} />
+    <TvView shape="drawerLeft" w={560} h={1080} color={palette.surface} />
     <Label
       x={LAYOUT.inset}
       y={96}
@@ -34,7 +34,7 @@ export function SettingsView(props: SettingsViewProps) {
     />
     <For each={props.tabs}>
       {(tab, i) => (
-        <TvView
+        <TvView shape="row"
           x={72}
           y={196 + i() * 80}
           w={440}
@@ -100,7 +100,7 @@ export function SettingsView(props: SettingsViewProps) {
       )}
     >
       {(item, i) => (
-        <TvView
+        <TvView shape="row"
           x={640}
           y={220 + i() * 108}
           w={1184}
@@ -143,14 +143,14 @@ export function SettingsView(props: SettingsViewProps) {
             }
           />
           <Show when={item.toggle !== undefined}>
-            <TvView
+            <TvView shape="pill"
               x={1088}
               centerY={48}
               w={68}
               h={38}
               color={item.toggle ? palette.accent : "#494949"}
             >
-              <TvView
+              <TvView shape="pill"
                 x={item.toggle ? 34 : 4}
                 y={4}
                 w={30}
@@ -163,7 +163,7 @@ export function SettingsView(props: SettingsViewProps) {
             {(colors: () => string[]) => (
               <For each={colors()}>
                 {(swatch, index) => (
-                  <TvView
+                  <TvView shape="pill"
                     x={926 + index() * 62}
                     centerY={48}
                     w={44}

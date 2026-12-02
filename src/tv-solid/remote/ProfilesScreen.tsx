@@ -49,7 +49,7 @@ function ProfileTile(props: {
             }
       }
     >
-      <TvView
+      <TvView shape="avatar"
         w={200}
         h={200}
         clipping
@@ -94,7 +94,7 @@ function ProfileTile(props: {
           }
         >
           {(src) => (
-            <TvView
+            <TvView shape="avatar"
               w={200}
               h={200}
               src={imageSource(src())}
@@ -107,17 +107,17 @@ function ProfileTile(props: {
         <TvView
           w={200}
           h={200}
-          src={outline(200, 200, 28, 2, "#FFFFFF", 0.18)}
+          src={outline(200, 200, 40, 2, "#FFFFFF", 0.18)}
         />
       </Show>
       <Show when={props.focused}>
-        <TvView w={200} h={200} src={outline(200, 200, 28, 4, "#FFFFFF")} />
+        <TvView w={200} h={200} src={outline(200, 200, 40, 4, "#FFFFFF")} />
         <TvView
           x={4}
           y={4}
           w={192}
           h={192}
-          src={outline(192, 192, 24, 1, "#000000", 0.35)}
+          src={outline(192, 192, 36, 1, "#000000", 0.35)}
         />
       </Show>
       <Show when={props.profile.locked}>
@@ -187,7 +187,7 @@ export function ProfilesScreen(props: {
           color={palette.muted}
             content={props.loading ? "Loading profiles…" : "No profiles available"}
         />
-        <TvView show={!props.loading}
+        <TvView shape="button" show={!props.loading}
           x={810}
           y={780}
           w={300}
@@ -215,7 +215,7 @@ export function ProfilesScreen(props: {
         )}
       </KeyedFor>
       <Show when={props.manage}>
-        <TvView
+        <TvView shape="button"
           x={810}
           y={720}
           w={300}

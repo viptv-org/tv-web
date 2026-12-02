@@ -11,7 +11,7 @@ export function SourceOptionsMenu(props: { kind: "quality" | "provider"; options
       h={1080}
       color="rgba(0,0,0,.55)"
     />
-    <TvView
+    <TvView shape="panel"
       x={64}
       y={170}
       w={800}
@@ -41,7 +41,7 @@ export function SourceOptionsMenu(props: { kind: "quality" | "provider"; options
           const selected = () =>
             props.matches(option);
           return (
-            <TvView
+            <TvView shape="row"
               x={24}
               y={84 + i() * 60}
               w={752}

@@ -14,7 +14,7 @@ export function SourceFilters(props: { quality: string; provider: string; focuse
       maxlines={1}
       content="Hold OK on a source for direct play"
     />
-    <TvView
+    <TvView shape="pill"
       x={64}
       y={216}
       w={
@@ -80,7 +80,7 @@ export function SourceFilters(props: { quality: string; provider: string; focuse
         )}
       />
     </TvView>
-    <TvView
+    <TvView shape="pill"
       x={
         64 +
         sourceFilterPillWidth(

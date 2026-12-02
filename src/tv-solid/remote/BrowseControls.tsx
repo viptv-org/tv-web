@@ -18,7 +18,7 @@ export function BrowseControls(props: { catalog: string; filters: boolean; focus
       ]}
     >
       {(control, index) => (
-        <TvView
+        <TvView shape="pill"
           x={index() === 0 ? LAYOUT.inset : 480 + (index() - 1) * 224}
           y={140}
           w={index() === 0 ? 360 : 200}

@@ -29,7 +29,7 @@ export function PosterWall(props: {featured?: Card[]; slide?: number}) {
   return <TvView w={1920} h={1080}>
     <TvView w={1920} h={1080} src={welcomeWallSource()} fit="cover" />
     <For each={posterSlots}>{slot => <Show when={slot < items().length && cardAt(slot) && (cardAt(slot)!.poster ?? cardAt(slot)!.landscape)}>
-      {source => <TvView x={(wallSlot(slot) % COLUMNS) * STEP_X} y={Math.round(Math.floor(wallSlot(slot) / COLUMNS) * STEP_Y)}
+      {source => <TvView shape="channel" x={(wallSlot(slot) % COLUMNS) * STEP_X} y={Math.round(Math.floor(wallSlot(slot) / COLUMNS) * STEP_Y)}
         w={TILE_WIDTH} h={TILE_HEIGHT} fit="cover" alpha={.72}
         src={imageSource(source(), TILE_WIDTH, TILE_HEIGHT, "cover")} />}
     </Show>}</For>

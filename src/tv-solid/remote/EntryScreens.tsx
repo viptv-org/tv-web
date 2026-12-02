@@ -81,7 +81,7 @@ function Brand(props: { splash: boolean }) {
       w={mark() + gap() + width()}
       h={size()}
     >
-      <TvView
+      <TvView shape="brand"
         y={(size() - mark()) / 2}
         w={mark()}
         h={mark()}
@@ -154,7 +154,7 @@ export function EntryScreen(props: { loading: boolean; focused: boolean }) {
             content="Your shows, channels and progress. All in one place."
           />
           <TvView x={680} y={484} w={560} h={272} src={signInShadow()} />
-          <TvView
+          <TvView shape="pill"
             x={780}
             y={584}
             w={360}

@@ -52,18 +52,18 @@ const cache = new Map<string, string>();
 export function outline(w:number,h:number,radius:number,width:number,color:string,opacity=1) {
   const key=`outline:${w}:${h}:${radius}:${width}:${color}:${opacity}`;
   let value=cache.get(key);
-  if(!value){value="data:image/svg+xml,"+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" fill="none"><rect x="${width/2}" y="${width/2}" width="${w-width}" height="${h-width}" rx="0" stroke="${color}" stroke-opacity="${opacity}" stroke-width="${width}"/></svg>`);cache.set(key,value);}
+  if(!value){value="data:image/svg+xml,"+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" data-radius="${radius}" fill="none"><rect x="${width/2}" y="${width/2}" width="${w-width}" height="${h-width}" rx="${Math.max(0,radius-width/2)}" stroke="${color}" stroke-opacity="${opacity}" stroke-width="${width}"/></svg>`);cache.set(key,value);}
   return value;
 }
-export function cardOutline(w: number, h: number, focused: boolean) {
-  const key = `card-outline:${w}:${h}:${focused}`;
+export function cardOutline(w: number, h: number, focused: boolean, radius = 16) {
+  const key = `card-outline:${w}:${h}:${focused}:${radius}`;
   let value = cache.get(key);
   if (!value) {
     value = "data:image/svg+xml," + encodeURIComponent(
-      `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" fill="none">` +
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" data-radius="${radius}" fill="none">` +
       (focused
-        ? `<rect x="1.5" y="1.5" width="${w-3}" height="${h-3}" rx="0" stroke="white" stroke-width="3"/><rect x="4" y="4" width="${w-8}" height="${h-8}" rx="0" stroke="black" stroke-opacity=".35" stroke-width="2"/>`
-        : `<rect x=".5" y=".5" width="${w-1}" height="${h-1}" rx="0" stroke="white" stroke-opacity=".08"/>`) + '</svg>',
+        ? `<rect x="1.5" y="1.5" width="${w-3}" height="${h-3}" rx="${Math.max(0,radius-1.5)}" stroke="white" stroke-width="3"/><rect x="4" y="4" width="${w-8}" height="${h-8}" rx="${Math.max(0,radius-4)}" stroke="black" stroke-opacity=".35" stroke-width="2"/>`
+        : `<rect x=".5" y=".5" width="${w-1}" height="${h-1}" rx="${Math.max(0,radius-0.5)}" stroke="white" stroke-opacity=".08"/>`) + '</svg>',
     );
     cache.set(key, value);
   }
@@ -140,8 +140,8 @@ export function Button(props: {
 }) {
   return (
     <TvView x={props.x} y={props.y}>
-    <Show when={props.shadow}><TvView x={-100} y={-100} w={(props.w??72)+200} h={(props.h??72)+200} src={buttonShadow(props.w??72,props.h??72,0)} show={props.focused}/></Show>
-    <TvView
+    <Show when={props.shadow}><TvView x={-100} y={-100} w={(props.w??72)+200} h={(props.h??72)+200} src={buttonShadow(props.w??72,props.h??72,16)} show={props.focused}/></Show>
+    <TvView shape="button"
       w={props.w ?? 72}
       h={props.h ?? 72}
       color={props.focused ? palette.text : "rgba(255,255,255,.16)"}

@@ -31,7 +31,7 @@ export function TopNavigation(props: { items: readonly NavigationItem[]; screen:
   });
   return <>
     <TvView w={FRAME.width} h={LAYOUT.topBand} src={topBarGradient()} fit="cover" />
-    <TvView
+    <TvView shape="brand"
       x={LAYOUT.inset}
       y={44}
       w={44}
@@ -58,7 +58,7 @@ export function TopNavigation(props: { items: readonly NavigationItem[]; screen:
     />
     <For each={props.items}>
       {(nav, index) => (
-        <TvView
+        <TvView shape={nav.id === "search" || nav.id === "profiles" ? "pill" : "dense"}
           x={layout()[index()].x}
           y={38}
           w={layout()[index()].w}
@@ -106,14 +106,14 @@ export function TopNavigation(props: { items: readonly NavigationItem[]; screen:
             />
           </Show>
           <Show when={nav.id === "profiles"}>
-            <TvView
+            <TvView shape="pill"
               x={-2}
               y={-2}
               w={60}
               h={60}
               color="#212124"
             />
-            <TvView
+            <TvView shape="pill"
               w={56}
               h={56}
               color="#212124"
@@ -133,7 +133,7 @@ export function TopNavigation(props: { items: readonly NavigationItem[]; screen:
                 }
               />}>
                 {(src) => (
-                  <TvView
+                  <TvView shape="pill"
                     w={56}
                     h={56}
                     src={imageSource(src())}

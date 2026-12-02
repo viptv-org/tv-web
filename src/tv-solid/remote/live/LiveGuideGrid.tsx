@@ -49,7 +49,7 @@ export function LiveGuideGrid(props: { channels: readonly Channel[]; programs: R
               80
             }
           >
-            <TvView
+            <TvView shape="dense"
               w={300}
               h={72}
               color="rgba(255,255,255,.06)"
@@ -82,7 +82,7 @@ export function LiveGuideGrid(props: { channels: readonly Channel[]; programs: R
               <Show
                 when={props.programs[channel.id]?.length}
                 fallback={
-                  <TvView
+                  <TvView shape="dense"
                     w={1400}
                     h={72}
                     color={
@@ -117,7 +117,7 @@ export function LiveGuideGrid(props: { channels: readonly Channel[]; programs: R
                     .slice(0, 12)}
                 >
                   {(program) => (
-                    <TvView
+                    <TvView shape="dense"
                       x={Math.max(
                         0,
                         ((program.start_millis - props.window.start()) /

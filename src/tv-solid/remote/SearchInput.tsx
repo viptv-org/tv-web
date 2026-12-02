@@ -49,7 +49,7 @@ export function SearchInput(props: {
   });
   return (
     <>
-      <TvView
+      <TvView shape="field"
         x={LAYOUT.inset}
         y={140}
         w={520}
@@ -86,7 +86,7 @@ export function SearchInput(props: {
           {(value, index) => {
             const selected = () => props.focused && props.index === index();
             return (
-              <TvView
+              <TvView shape="dense"
                 x={index() < 2 ? index() * 264 : ((index() - 2) % 6) * 88}
                 y={index() < 2 ? 0 : (1 + Math.floor((index() - 2) / 6)) * 76}
                 w={index() < 2 ? 254 : 80}

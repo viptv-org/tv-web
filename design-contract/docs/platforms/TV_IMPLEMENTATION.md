@@ -83,3 +83,20 @@ native core pins, built artifacts and served renderer verification. A branch
 merge alone is not a deployment. Keep immutable history backups before removing
 superseded branch names. Earlier responsive prototype branches are historical
 studies superseded by the committed design system, not alternate production UIs.
+
+## Rounded viewing surfaces
+
+At the 1920 × 1080 reference size, app-owned TV controls and media frames use
+the design system radius scale. Use the specified component radius where one
+exists. The shared defaults are 8 for dense keys, badges and guide cells, 12
+for landscape art and compact actions, 16 for posters and standard buttons,
+20 for fields, 22 for settings rows and 24 for floating dialogs. Attached
+panels round their exposed corners. Avatars use 20% of their side, the brand
+tile 30%, the QR surround 12.5%, and pill controls half their height.
+
+The outer silhouette includes the image, placeholder and focus treatment.
+Inset strokes follow concentric curves. Keep captions, hit regions, focus
+travel, card aspect ratios and row spacing at their original coordinates.
+Full-screen artwork, scrims, video, QR modules, calibration bounds, timeline
+segments and alignment markers retain their geometry. Native system keyboards
+use platform styling.

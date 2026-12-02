@@ -10,7 +10,7 @@ import { LAYOUT } from "../layout";
 
 export function LiveHero(props: { channel?: Channel; program?: Program }) {
   return <>
-    <TvView x={LAYOUT.inset} y={130} w={64} h={30} color="#FF5A4E">
+    <TvView shape="dense" x={LAYOUT.inset} y={130} w={64} h={30} color="#FF5A4E">
       <Label
         w={64}
         centerY={15}
@@ -77,7 +77,7 @@ export function LiveHero(props: { channel?: Channel; program?: Program }) {
       }
     >
       {(art) => (
-      <TvView
+      <TvView shape="thumbnail"
         x={1184}
         y={120}
         w={640}
@@ -85,7 +85,7 @@ export function LiveHero(props: { channel?: Channel; program?: Program }) {
         src={imageSource(art(), 1280)}
         fit="contain"
       >
-        <TvView y={270} w={640} h={90} src={livePreviewScrim()} fit="cover" />
+        <TvView shape="thumbnailBottom" y={270} w={640} h={90} src={livePreviewScrim()} fit="cover" />
         <TvView
           x={404}
           y={322}

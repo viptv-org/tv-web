@@ -1,8 +1,7 @@
 /** @jsxImportSource @solidtv/solid */
 import { createEffect, createMemo, createSignal, Show } from "solid-js";
 import missingPoster from "../../../roku/pkg/assets/fallback.png";
-import { KeyedFor, TvView } from "../runtime";
-import { focusFrameEdges } from "./focus-frame";
+import { TvView } from "../runtime";
 import { imagePixels, imageSource } from "./image-source";
 import { sdfTextMetrics } from "./text-measure";
 import { cardOutline, icon, Label, Logo, palette } from "./visuals";
@@ -23,7 +22,6 @@ export function MediaTile(props: {
   preload?: boolean;
   fallbackArtwork?: string | null;
 }) {
-  const edges = createMemo(() => focusFrameEdges(props.w,props.h));
   const progress = () =>
     props.card.progress ?? props.card.view?.progress ?? null;
   const source = createMemo(() =>
@@ -68,18 +66,18 @@ export function MediaTile(props: {
     "";
   return (
     <TvView x={props.x} y={props.y} w={props.w} h={props.h + 80} clipping>
-      <TvView
+      <TvView shape={props.poster ? "poster" : "thumbnail"}
         w={props.w}
         h={props.h}
         color={palette.surface}
         clipping
       >
-        <TvView w={props.w} h={props.h} color="#1A1A1C">
+        <TvView shape={props.poster ? "poster" : "thumbnail"} w={props.w} h={props.h} color="#1A1A1C">
           <Show
             when={request()}
             keyed
           >
-          {uri => <TvView
+          {uri => <TvView shape={props.poster ? "poster" : "thumbnail"}
             w={props.w}
             h={props.h}
             src={uri}
@@ -113,7 +111,7 @@ export function MediaTile(props: {
           </TvView>
         </Show>
         <Show when={label()}>
-          <TvView
+          <TvView shape="dense"
             x={10}
             y={10}
             w={badgeWidth()}
@@ -142,13 +140,6 @@ export function MediaTile(props: {
             />
           </TvView>
         </Show>
-        <Show when={isRokuUi}>
-        <TvView w={props.w} h={props.h} show={props.focused && props.focusBorder !== false}>
-          <KeyedFor each={edges()} keyOf={edge => edge.id}>
-            {edge => <TvView x={edge().x} y={edge().y} w={edge().w} h={edge().h} color={palette.text} focusRing />}
-          </KeyedFor>
-        </TvView>
-        </Show>
         <TvView w={props.w} h={props.h} show={(progress() ?? 0) > 0}>
           <TvView
             x={3}
@@ -164,14 +155,13 @@ export function MediaTile(props: {
             />
           </TvView>
         </TvView>
-        <Show when={!isRokuUi}>
         <TvView w={props.w} h={props.h} show={props.focused && props.focusBorder !== false}>
           <TvView
             w={props.w}
             h={props.h}
-            src={cardOutline(props.w, props.h, true)}
+            focusRing src={cardOutline(props.w, props.h, true, props.poster ? 16 : 12)}
           />
-          <TvView
+          <Show when={!isRokuUi}><TvView shape="pill"
             x={(props.w - 72) / 2}
             y={(props.h - 72) / 2}
             w={72}
@@ -185,9 +175,8 @@ export function MediaTile(props: {
               h={30}
               src={icon("play", false, 0, "#F4F2EE")}
             />
-          </TvView>
+          </TvView></Show>
         </TvView>
-        </Show>
       </TvView>
       <Show when={captionVisible()}>
         <TvView y={props.h + 14} w={props.w} h={66} clipping>

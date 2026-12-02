@@ -132,7 +132,7 @@ function EmptyButton(props: {
     actionWidth(props.label, props.size, props.padding, props.font),
   );
   return (
-    <TvView
+    <TvView shape="pill"
       x={props.box.x}
       y={props.box.y}
       w={width()}

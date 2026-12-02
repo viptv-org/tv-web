@@ -71,7 +71,7 @@ export function SearchChannels(props: {
       <For each={props.channels.slice(first(), start() + 3)}>
         {(channel, i) => (
           <TvView x={(first() - start() + i()) * 376} y={56}>
-            <TvView w={356} h={200} src={channelBackdrop()}>
+            <TvView shape="channel" w={356} h={200} src={channelBackdrop()}>
               <Show
                 when={channel.card.landscape}
                 fallback={
@@ -87,7 +87,7 @@ export function SearchChannels(props: {
                   />
                 }
               >
-                <TvView
+                <TvView shape="thumbnail"
                   x={20}
                   y={20}
                   w={316}
@@ -96,7 +96,7 @@ export function SearchChannels(props: {
                   fit="contain"
                 />
               </Show>
-              <TvView x={12} y={12} w={60} h={28} color="#E5484D">
+              <TvView shape="dense" x={12} y={12} w={60} h={28} color="#E5484D">
                 <Label
                   w={60}
                   centerY={14}
@@ -109,7 +109,7 @@ export function SearchChannels(props: {
               </TvView>
             </TvView>
             <Show when={props.focused && props.index === first() + i()}>
-              <TvView w={356} h={200} src={cardOutline(356, 200, true)} />
+              <TvView w={356} h={200} src={cardOutline(356, 200, true, 10)} />
             </Show>
             <Label
               y={212}

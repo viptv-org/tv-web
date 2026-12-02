@@ -87,7 +87,7 @@ export function CalendarBoard(props: {
               ) +
               10;
           return (
-            <TvView
+            <TvView shape="button"
               x={x}
               y={140}
               w={width()}
@@ -148,7 +148,7 @@ export function CalendarBoard(props: {
             props.listFocused && index() + start() === props.active;
           const date = new Date(entry.date);
           return (
-            <TvView
+            <TvView shape="row"
               x={LAYOUT.inset}
               y={250 + index() * 128}
               w={1100}
@@ -166,7 +166,7 @@ export function CalendarBoard(props: {
                 content={timeLabel(date)}
                 color={focused() ? "#111113" : palette.text}
               />
-              <TvView
+              <TvView shape="thumbnail"
                 x={174}
                 y={14}
                 w={56}
@@ -174,7 +174,7 @@ export function CalendarBoard(props: {
                 color={palette.surface}
               >
                 <Show when={entry.card.poster ?? entry.card.landscape}>
-                  <TvView
+                  <TvView shape="thumbnail"
                     w={56}
                     h={84}
                     src={imageSource(
@@ -231,7 +231,7 @@ export function CalendarBoard(props: {
           const date = new Date(entry().date);
           return (
             <>
-              <TvView
+              <TvView shape="thumbnail"
                 x={1292}
                 y={250}
                 w={580}
@@ -239,7 +239,7 @@ export function CalendarBoard(props: {
                 color={palette.surface}
               >
                 <Show when={entry().card.landscape ?? entry().card.poster}>
-                  <TvView
+                  <TvView shape="thumbnail"
                     w={580}
                     h={326}
                     src={imageSource(

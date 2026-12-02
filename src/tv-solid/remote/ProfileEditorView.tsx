@@ -16,7 +16,7 @@ export function ProfileEditorView(props: { profile: Profile; items: readonly Ite
         font="Onest700"
         content="Edit profile"
       />
-      <TvView
+      <TvView shape="avatar"
         x={156}
         y={220}
         w={280}
@@ -36,7 +36,7 @@ export function ProfileEditorView(props: { profile: Profile; items: readonly Ite
             />
           }
         >
-          <TvView
+          <TvView shape="avatar"
             w={280}
             h={280}
             src={avatar(props.profile.avatar_id)}
@@ -63,7 +63,7 @@ export function ProfileEditorView(props: { profile: Profile; items: readonly Ite
         )}
       >
         {(item, index) => (
-          <TvView
+          <TvView shape="row"
             x={640}
             y={
               item.id === "delete" ? 784 : 220 + index() * 108

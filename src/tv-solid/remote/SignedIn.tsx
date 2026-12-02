@@ -36,10 +36,10 @@ export function SignedIn(props: {
         alpha={entered() ? 1 : 0}
         transition={motion()}
       >
-        <TvView x={876} w={168} h={168} color="#0E0E10">
+        <TvView shape="brand" x={876} w={168} h={168} color="#0E0E10">
           <Show when={avatar(profile()?.avatar_id)}>
             {(src) => (
-              <TvView w={168} h={168} src={src()} fit="cover" />
+              <TvView shape="brand" w={168} h={168} src={src()} fit="cover" />
             )}
           </Show>
           <Show when={!avatar(profile()?.avatar_id)}>

@@ -89,10 +89,10 @@ export function PlayerControlsView(props: { playback: PlaybackChrome; focus: Pla
         color={palette.accent}
       />
       <Show when={props.focus.timeline()}>
-        <TvView x={LAYOUT.inset + CONTENT_WIDTH * timelineFraction() - 6} y={930} w={12} h={20} color={palette.text} />
+        <TvView shape="pill" x={LAYOUT.inset + CONTENT_WIDTH * timelineFraction() - 6} y={930} w={12} h={20} color={palette.text} />
       </Show>
       <Show when={props.focus.preview() !== undefined}>
-        <TvView x={Math.max(LAYOUT.inset, Math.min(LAYOUT.rightEdge - 120, LAYOUT.inset + CONTENT_WIDTH * timelineFraction() - 60))} y={878} w={120} h={44} color={palette.surface}>
+        <TvView shape="dense" x={Math.max(LAYOUT.inset, Math.min(LAYOUT.rightEdge - 120, LAYOUT.inset + CONTENT_WIDTH * timelineFraction() - 60))} y={878} w={120} h={44} color={palette.surface}>
           <Label centerY={22} w={120} align="center" size={22} font="Onest700" content={clock(props.focus.preview() ?? 0)} />
         </TvView>
       </Show>

@@ -604,10 +604,22 @@ function markModal(node: any, modal: boolean) {
   if (node) removeRecord(node);
 };
 
+function applyShape(record: NativeRecord, radius: number | number[], width: number, color: string) {
+  if (!radius && !width) return clearEffect(record);
+  if (!record.effect) {
+    record.effect = createElement("effect");
+    insertNode(record.visual, record.effect);
+    setProp(record.visual, "effect", record.effect);
+  }
+  setProp(record.effect, "borderRadius", radius || 0);
+  setProp(record.effect, "borderWidth", width);
+  if (width) setProp(record.effect, "borderColor", color);
+}
+
 function clearEffect(record: NativeRecord) {
   if (!record.effect) return;
   try {
-    tmTransaction.removeNode(record.holder.dom, record.effect);
+    tmTransaction.removeNode(record.visual, record.effect);
   } catch (error) {
     // Already removed.
   }
@@ -817,19 +829,10 @@ function iconSource(svg: string, width: number, height: number): { uri: string; 
       setProp(visual, "height", record.fitHeight ?? height);
       if (p.logo)
         setProp(visual, "translation", [record.fitX ?? 0, record.fitY ?? 0]);
-      if (borderWidth > 0) {
-        if (!record.effect) {
-          record.effect = createElement("effect");
-          insertNode(record.holder.dom, record.effect);
-        }
-        setProp(record.effect, "borderRadius", 0);
-        setProp(record.effect, "borderWidth", borderWidth);
-        setProp(record.effect, "borderColor", borderColor);
-        try { setProp(visual, "effect", record.effect); } catch (error) { /* optional field */ }
-      } else {
-        clearEffect(record);
-      }
+      const svgRadius = Number(/data-radius="([\d.]+)"/.exec(svg)?.[1] ?? 0);
+      applyShape(record, svgRadius || p.radius, borderWidth, borderColor);
     }
+    if (kind === "poster") applyShape(record, p.radius, 0, "0x00000000");
     if (record.holder) {
       record.holder.w = width;
       record.holder.h = height;

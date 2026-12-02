@@ -702,3 +702,33 @@ above only for these observed states.
 | Contract and states | Implementation/evidence | Device limits |
 |---|---|---|
 | Pinned TV focus fill and dark ink; focus/unfocus, cold/warm text, rapid reversals and disposal | Ready Canvas glyph pixels upload within the tree update; zero invisible frames in each 22-frame Canvas/WebGL probe, including occupied Canvas artwork slots; one text child and no pending replacement at paint; existing Canvas regressions and shared/native units pass | PS4 user-agent is simulated; physical TV color timing and performance unqualified |
+
+## Rounded surfaces on the shared TV stage
+
+| Route or overlay | Surfaces and states reviewed in source | Verification |
+|---|---|---|
+| Welcome | Wall posters, startup mark, recovery and sign-in buttons, busy spinner | Entry spec and host startup |
+| Pairing | Code well, refresh, QR surround, pending and error | Pairing completion spec; QR pixels retain quiet zone |
+| Signed-in | Brand tile and handoff progress | Entry path |
+| Profiles | Add, selected, locked, manage and profile editor; avatar image and focus frame | Profile and pairing paths |
+| Home | Billboard poster, primary actions, continue and portrait rails, missing art, badge, progress, focus ring | Home focus and visual comparison |
+| Movies | Toolbar, filters, grid, selection, empty and failed | Browse specs and shared MediaTile |
+| Series | Toolbar, filters, grid and selection | Shared browse controls and MediaTile |
+| Anime | Toolbar, filters, grid and selection | Shared browse controls and MediaTile |
+| Calendar | Day selector, agenda rows, thumbnail and preview | Calendar specs |
+| Search | Query, keys, shelves, fallback art, channels, retry, returning to keyboard | Search regression and corner pixel test |
+| Live | Preview, channel column, empty/failed guide cells and recovery | Guide fixture; time cursor stays straight |
+| Library | Scope, sort, filters, remove confirmation, empty and populated grids | Library controls and MediaTile |
+| Detail | Movie/series hero, actions, season selector, episodes, artwork failure and unavailable recovery | Detail focus and physical search path |
+| Settings | Account, profiles, playback, tracks, add-ons, integrations, device preferences, parental, display, About; navigation, rows, swatches, toggles and disabled items | Settings and playback settings specs |
+| Player | Preparation, buffered/playing/paused/failure controls, seek thumb, skip and next | Pause/controls and source specs |
+| Choices and confirm | Right drawer, choice rows, confirm/cancel and destructive actions | Overlay and Back paths |
+| Calibration | Panel and exact overscan measurement boundary | Display settings |
+| Text | Fields, PIN slots, keyboard, buttons | Shared keyboard; Roku system-owned input returns to app field |
+| Sources | Filters, loading, ready, failure, source rows, badges, options and actions | Source picker paths |
+| Next | Countdown, next and keep-watching actions | Episode autoplay path |
+| Tracks | Bottom sheet, selected audio/subtitle row and checkmark | Player tracks path |
+
+Full-screen video, navigation scrims, idle backdrop, QR modules, progress segments,
+calendar/guide alignment marks and continuous hero backgrounds keep their original edges.
+Private screenshot and hardware results are recorded separately from source coverage.

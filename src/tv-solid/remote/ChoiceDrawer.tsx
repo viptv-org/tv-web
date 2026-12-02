@@ -35,7 +35,7 @@ export function ChoiceDrawer(props: { dialog: Extract<Overlay, { kind: "choices"
         )}
       >
         {(item, i) => (
-          <TvView
+          <TvView shape="row"
             x={64}
             y={230 + i() * 104}
             w={692}

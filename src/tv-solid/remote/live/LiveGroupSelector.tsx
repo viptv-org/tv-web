@@ -36,7 +36,7 @@ export function LiveGroupSelector(props: { groups: LivePage["groups"]; group?: s
         );
       };
       return (
-        <TvView
+        <TvView shape="pill"
           x={LAYOUT.inset}
           y={512}
           w={width() + 6}

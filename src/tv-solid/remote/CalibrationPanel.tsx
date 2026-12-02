@@ -26,7 +26,7 @@ export function CalibrationPanel(props: { title: string; value: number }) {
         palette.accent,
       )}
     />
-    <TvView
+    <TvView shape="panel"
       x={610}
       y={430}
       w={700}

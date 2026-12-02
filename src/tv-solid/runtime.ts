@@ -1,3 +1,4 @@
+import { surfaceRadius } from "./surface-shape";
 import {
   For,
   batch,
@@ -347,9 +348,13 @@ function visualNode(
     : { color: 0x00000000, width: 0, height: 0 };
   // Roku's JS engine loses per-iteration `const` bindings captured by
   // closures; use forEach so each mapped getter closes over its own key.
+  const radius = () => props.shape ? surfaceRadius(props.shape, props.w, props.h) : 0;
+  if (props.shape && !ROKU) Object.defineProperty(mapped, "shader", {
+    enumerable: true, get: () => ["rounded", { radius: radius() }],
+  });
   Object.keys(props).forEach((key) => {
     if (
-      ["children", "show", "alpha", "fit", "preload", "decodeWidth", "decodeHeight", "focusRing", "centeredLogo", "nativePaintBand", "nodeRef", "onError", "onLoad", "cssLineBox"].includes(key)
+      ["shape", "children", "show", "alpha", "fit", "preload", "decodeWidth", "decodeHeight", "focusRing", "centeredLogo", "nativePaintBand", "nodeRef", "onError", "onLoad", "cssLineBox"].includes(key)
     )
       return;
     if (key === "src" && props[key] == null) {
@@ -482,6 +487,7 @@ function visualNode(
     ) {
       const spec = () => ({
         color: props.color,
+        radius: radius(),
         src: topBarScrim
           ? "pkg:/assets/topbar-scrim.png"
           : typeof props.src === "string"

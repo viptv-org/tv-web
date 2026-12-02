@@ -24,7 +24,7 @@ export function NativeWelcomeWall() {
     <>
       <For each={entryArt}>
         {(src, index) => (
-          <TvView
+          <TvView shape="channel"
             x={(index() % 10) * STEP_X}
             y={Math.floor(index() / 10) * STEP_Y}
             w={TILE_W + 1}

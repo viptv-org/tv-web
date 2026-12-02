@@ -2,10 +2,10 @@
 import { createEffect, createMemo, createSignal, onCleanup, Show, type Accessor, type JSX } from "solid-js";
 import type { ElementNode } from "@solidtv/solid";
 import { KeyedFor, TvView } from "../runtime";
-import { Button, icon, Label, palette } from "./visuals";
+import { Button, cardOutline, icon, Label, palette } from "./visuals";
 import { reducedMotion } from "./motion";
 import { railLayout } from "./rail-layout";
-import { homeCardSize, focusFrameEdges } from "./focus-frame";
+import { homeCardSize } from "./focus-frame";
 import type { Card, Row } from "./types";
 import { CONTENT_WIDTH, LAYOUT } from "./layout";
 
@@ -74,7 +74,6 @@ export function HomeShelves(props: {
           const width = createMemo(() => homeCardSize(portrait()).width);
           const height = createMemo(() => homeCardSize(portrait()).height);
           const step = createMemo(() => homeCardSize(portrait()).step);
-          const edges = createMemo(() => focusFrameEdges(width(),height()));
           const index = createMemo(() => selected() && props.focused ? props.column : props.columnForRow(model().row));
           const layout = createMemo(() => railLayout(cards().length, index(), step(), width()));
           const y = createMemo(() => model().offset);
@@ -122,11 +121,9 @@ export function HomeShelves(props: {
             </TvView>
             <TvView y={y() + 52}>
             <TvView nodeRef={setFocusNode} x={layout().focus} w={width()} h={height()} alpha={selected() && props.focused ? 1 : 0} transition={motion} zIndex={1}>
-              <KeyedFor each={edges()} keyOf={edge => edge.id}>
-                {edge => <TvView x={edge().x} y={edge().y} w={edge().w} h={edge().h} color={palette.text} focusRing />}
-              </KeyedFor>
+              <TvView w={width()} h={height()} focusRing src={cardOutline(width(), height(), true, portrait() ? 16 : 12)} />
               <Show when={typeof (globalThis as any).__SolidTVRokuRenderer === "undefined"}>
-                <TvView x={(width() - 72) / 2} y={(height() - 72) / 2} w={72} h={72} color="rgba(255,255,255,.16)">
+                <TvView shape="pill" x={(width() - 72) / 2} y={(height() - 72) / 2} w={72} h={72} color="rgba(255,255,255,.16)">
                   <TvView x={22} y={21} w={28} h={30} src={icon("play", false, 0, palette.text)} />
                 </TvView>
               </Show>

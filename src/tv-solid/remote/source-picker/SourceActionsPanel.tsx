@@ -9,7 +9,7 @@ import type { Source } from "../types";
 export function SourceActionsPanel(props: { source?: Source; selected: number }) {
   return <>
     <TvView w={960} h={1080} color="rgba(0,0,0,.55)" />
-    <TvView
+    <TvView shape="panel"
       x={64}
       y={250}
       w={800}
@@ -41,7 +41,7 @@ export function SourceActionsPanel(props: { source?: Source; selected: number })
           const focused = () =>
             props.selected === index();
           return (
-            <TvView
+            <TvView shape="row"
               x={24}
               y={128 + index() * 76}
               w={752}

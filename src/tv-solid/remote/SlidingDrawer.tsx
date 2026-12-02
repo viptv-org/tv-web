@@ -86,7 +86,7 @@ export function SlidingDrawer(props: {
   });
 
   return (
-    <TvView nodeRef={setNode} w={props.width} h={1080} color={palette.surface}>
+    <TvView shape="drawerRight" nodeRef={setNode} w={props.width} h={1080} color={palette.surface}>
       {props.children}
     </TvView>
   );
