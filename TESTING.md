@@ -4889,3 +4889,31 @@ loaded artwork/logo positions during a featured change; saver checks verify the
 full-screen wall remains present, no Home title or hero is rendered, and image
 identities change while tile positions remain fixed. Native SDK build and Roku
 packaging are separate evidence; no physical-device qualification is claimed.
+
+## Rounded TV surfaces and Live time marker
+
+The rounded build is based on the accepted Roku 1.0.20039 source, a2f7891.
+The production web build and design integrity checks passed. The marker revision
+passed 535 shared tests and 67 native-host tests. Screenshot pixel tests checked
+poster corners, contrasting fills and both visible focus-ring ends at 1920×1080
+and 1280×720 with WebGL and forced Canvas. The Live marker test sampled the
+line inside the selected programme, in a gap, and inside an adjacent programme
+in both renderers.
+
+The TCL 50S435 drew the rounded artwork, field, buttons, dialog and inset focus
+ring. Search for sponge, keyboard return, opening the first movie and returning
+to its row were exercised. A temporary on-device fixture supplied guide data
+and a metadata 404 because the paired profile did not advertise Live and the
+formerly unavailable title sometimes returned metadata. Back to search restored
+the fixture selection after one metadata request. Both fixture builds scrolled
+from channel 0 to 12 and back; the native renderer reported four loaded textures
+after each of three repeated traversals. This fixture also exposed the time line
+being covered by programme fills.
+
+In matched Home traversals, native render-plus-swap p95 was 21.99 ms on
+1.0.20039 and 21.97 ms on 1.0.20042 (642 and 764 paired samples). Both exceed
+the existing 16.67 ms budget. These are render-work measurements, not presented
+FPS. The final marker build, 1.0.20046, passed ZIP validation and installed.
+Its launch stalled before the debugger became available after hot sideloads;
+final on-device time-marker pixels remain unqualified pending device recovery.
+See the coverage matrix for the two baseline browser-test failures.
