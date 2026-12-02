@@ -36,6 +36,8 @@ describe('TV package check', () => {
       'import{a}from"./lazy-ABC.js";',
       'import"./side-DEF.js";',
       'const load=()=>import("./hls-GHI.js");',
+      'const mime="application/vnd.apple.mpegurl";',
+      'const warning="[solid] renderer.stage.shManager was removed in @solidtv/renderer 2.0: use renderer.registerShaderType";',
       'const deps=["assets/tokens-XYZ.css"];',
       'var R=["Could not find a path from ",e," to ",t,"."].join("");',
       's.warn(`queuing ${t} from "${e}"`);',
@@ -44,6 +46,7 @@ describe('TV package check', () => {
     expect([...references]).toEqual(expect.arrayContaining([
       './lazy-ABC.js', './side-DEF.js', './hls-GHI.js', 'assets/tokens-XYZ.css',
     ]));
+    expect([...references].some(ref => ref.includes("registerShaderType") || ref.startsWith("application/"))).toBe(false);
     expect([...references]).not.toContain(',e,');
     expect([...references]).not.toContain('${e}');
   });

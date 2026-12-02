@@ -20,7 +20,9 @@ export function javascriptReferences(code) {
   // `import"./x.js"`, `from"./x.js"` and `import("./x.js")`.
   for (const match of code.matchAll(/\b(?:from|import)(?:\(\s*)?["']([^"']+)["']/g)) references.add(match[1]);
   // `__vite__mapDeps` entries and runtime public-asset paths.
-  for (const match of code.matchAll(/["']([^"']*\/[^"']+\.[A-Za-z0-9]+)["']/g)) references.add(match[1]);
+  for (const match of code.matchAll(/["']([./@\w%-][./@\w%+~-]*\/[./@\w%+~-]+\.[A-Za-z0-9]+)["']/g)) {
+    if (match[1] !== "application/vnd.apple.mpegurl") references.add(match[1]);
+  }
   return references;
 }
 
