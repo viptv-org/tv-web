@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-vi.mock("solid-js", () => import("solid-js/dist/solid.js"));
+vi.mock("solid-js", () => import("solid-js/dist/" + "solid.js"));
 import { createRoot, createSignal } from "solid-js";
 import { mountWindow } from "../../src/tv-solid/remote/search/mount-window";
 afterEach(() => vi.useRealTimers());
