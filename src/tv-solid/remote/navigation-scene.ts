@@ -290,6 +290,10 @@ export function createNavigationScene(options: {
         options.setLoading(false);
       });
     } catch (e) {
+      if (signal.aborted) return;
+      const previous = history.pop();
+      if (previous) await restore(previous);
+      options.retry(() => void openDetail(card));
       options.fail(e);
     }
   }

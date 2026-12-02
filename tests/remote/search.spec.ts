@@ -313,3 +313,17 @@ test('search uses packaged artwork when both poster and landscape fail', async (
   }, expected)).toBe(true);
   await expect.poll(() => texts(page)).toContain('Missing artwork fixture');
 });
+
+test('an unavailable search title restores results before its error is dismissed', async ({page,baseURL}) => {
+  const fixture = await installRemoteBackend(page,baseURL!);
+  await page.route('**/api/search?**',route=>route.fulfill({json:media(fixture.cards)}));
+  await page.route('**/api/meta/**',route=>route.fulfill({status:404,json:{error:'This title is no longer available.',error_code:'metadata_not_found'}}));
+  await search(page); await page.keyboard.press('a');
+  await expect.poll(()=>texts(page)).toContain(fixture.cards[0].title);
+  await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight'); await page.keyboard.press('Enter');
+  await expect(state(page)).toHaveAttribute('data-tv-screen','search');
+  await expect.poll(()=>texts(page)).toContain('This title is no longer available.');
+  await page.keyboard.press('Escape');
+  await expect(state(page)).toHaveAttribute('data-tv-screen','search');
+  await expect.poll(()=>texts(page)).toContain(fixture.cards[0].title);
+});
