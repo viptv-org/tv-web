@@ -101,7 +101,7 @@ function ArtworkFrame(props: ArtworkProps & { frame: Accessor<Frame>; foreground
     transition={frame().staged ? undefined : {alpha:{duration:reducedMotion() ? 0 : 150,easing:"ease-out"}}}>
     {props.foreground ? <>
       <Show when={frame().poster && !frame().failed.has("poster")}>
-        <TvView shape="poster" x={POSTER_BOX.x} y={POSTER_BOX.y} w={POSTER_BOX.width} h={POSTER_BOX.height} fit="cover" preload src={imageSource(frame().poster,imagePixels(POSTER_BOX.width),imagePixels(POSTER_BOX.height))}
+        <TvView shape="catalogArt" x={POSTER_BOX.x} y={POSTER_BOX.y} w={POSTER_BOX.width} h={POSTER_BOX.height} fit="cover" preload src={imageSource(frame().poster,imagePixels(POSTER_BOX.width),imagePixels(POSTER_BOX.height))}
           onLoad={() => done("poster")} onError={() => done("poster",true)} />
       </Show>
     </> : <>

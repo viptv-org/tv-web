@@ -14,9 +14,9 @@ const scene = (page: Page) => page.evaluate(() => {
       const src = node.texture?.props?.src;
       if (typeof src === 'string' && src.includes('/api/images/clearlogo/v1/tt125') && node.absY < 500) logos.push(src);
       if (node.props.w === 1920 && [901, 738, 622].includes(node.props.h) && typeof src === 'string' && src.includes('/continue-125-')) backgrounds.push(src);
-      if (node.props.w === 424 && node.props.h === 238 && typeof node.texture?.props?.src === 'string')
+      if (node.props.w === 424 && node.props.h === 238 && typeof src === 'string' && src.includes('/continue-125-'))
         cards.push({ src: node.texture.props.src, x: node.absX, y: node.absY });
-      if (node.props.w === 424 && node.props.h === 4 && node.absY > 500 && (!ring || node.absY < ring.y)) ring = { x: node.absX, y: node.absY };
+      if (node.props.w === 424 && node.props.h === 238 && typeof src === 'string' && src.startsWith('data:image/svg+xml,') && node.absY > 500 && (!ring || node.absY < ring.y)) ring = { x: node.absX, y: node.absY };
     }
     node.children?.forEach(walk);
   }

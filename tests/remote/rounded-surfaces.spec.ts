@@ -3,7 +3,15 @@ import { createRequire } from "node:module";
 const { PNG } = createRequire(import.meta.url)("pngjs");
 import { installRemoteBackend } from "../preview/remote-backend";
 
-test("search field and movie artwork paint rounded corners at stage scale", async ({page, baseURL}) => {
+for (const canvas of [false, true]) for (const width of [1920, 1280]) test(
+  `search field, artwork and inset focus ring at ${width} on ${canvas ? "Canvas" : "WebGL"}`, async ({page, baseURL}) => {
+  await page.setViewportSize({width, height: width * 9 / 16});
+  if (canvas) await page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function(this: HTMLCanvasElement, type: string, ...args: any[]) {
+      return type.includes("webgl") ? null : original.apply(this, [type, ...args] as any);
+    } as typeof original;
+  });
   const fixture = await installRemoteBackend(page, baseURL!);
   const image = new PNG({width: 16, height: 24});
   for (let i = 0; i < image.data.length; i += 4) image.data.set([45, 100, 180, 255], i);
@@ -16,6 +24,7 @@ test("search field and movie artwork paint rounded corners at stage scale", asyn
   }]}}));
   await page.goto("/tv/?platform=vizio&focusdebug=1");
   await expect(page.locator("html")).toHaveAttribute("data-tv-ready", "true");
+  await expect(page.locator("html")).toHaveAttribute("data-renderer-backend", canvas ? "canvas" : "webgl");
   for (const key of ["ArrowUp", "ArrowLeft", "Enter", "a"]) await page.keyboard.press(key);
   async function pixels() {
     const shot = PNG.sync.read(await page.screenshot());

@@ -14,7 +14,7 @@ export function KeyboardView(props: { numeric: boolean; modal: boolean; letters:
     >
       <For each={keys()}>
         {(letter, index) => (
-          <TvView shape="dense"
+          <TvView shape="key"
             x={(index() % (props.numeric ? 3 : 6)) * (props.numeric ? 148 : 78)}
             y={
               Math.floor(index() / (props.numeric ? 3 : 6)) *

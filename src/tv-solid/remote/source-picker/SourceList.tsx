@@ -40,7 +40,7 @@ export function SourceList(props: { sources: readonly Source[]; selected: number
             ),
           );
         return (
-          <TvView shape="row"
+          <TvView shape="settingsRow"
             x={64}
             y={320 + i() * 120}
             w={800}
@@ -86,7 +86,7 @@ export function SourceList(props: { sources: readonly Source[]; selected: number
             <Show
               when={source.id === props.bestMatch}
             >
-              <TvView shape="dense"
+              <TvView shape="bestMatch"
                 x={180 + titleWidth()}
                 y={14}
                 w={136}

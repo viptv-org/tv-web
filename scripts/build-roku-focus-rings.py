@@ -6,7 +6,7 @@ from PIL import Image, ImageDraw
 output = Path(__file__).resolve().parents[1] / "roku/pkg/assets/focus"
 output.mkdir(exist_ok=True)
 scale = 4
-for w, h, radius in [(212, 318, 16), (232, 348, 16), (256, 383, 16),
+for w, h, radius in [(212, 318, 12), (232, 348, 12), (256, 383, 12),
                      (424, 238, 12), (414, 233, 12), (356, 200, 10)]:
     ring = Image.new("RGBA", (w * scale, h * scale))
     draw = ImageDraw.Draw(ring)

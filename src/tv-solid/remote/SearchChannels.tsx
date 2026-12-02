@@ -96,7 +96,7 @@ export function SearchChannels(props: {
                   fit="contain"
                 />
               </Show>
-              <TvView shape="dense" x={12} y={12} w={60} h={28} color="#E5484D">
+              <TvView shape="tag" x={12} y={12} w={60} h={28} color="#E5484D">
                 <Label
                   w={60}
                   centerY={14}

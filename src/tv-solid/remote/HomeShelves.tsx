@@ -121,7 +121,7 @@ export function HomeShelves(props: {
             </TvView>
             <TvView y={y() + 52}>
             <TvView nodeRef={setFocusNode} x={layout().focus} w={width()} h={height()} alpha={selected() && props.focused ? 1 : 0} transition={motion} zIndex={1}>
-              <TvView w={width()} h={height()} focusRing src={cardOutline(width(), height(), true, portrait() ? 16 : 12)} />
+              <TvView w={width()} h={height()} focusRing src={cardOutline(width(), height(), true, 12)} />
               <Show when={typeof (globalThis as any).__SolidTVRokuRenderer === "undefined"}>
                 <TvView shape="pill" x={(width() - 72) / 2} y={(height() - 72) / 2} w={72} h={72} color="rgba(255,255,255,.16)">
                   <TvView x={22} y={21} w={28} h={30} src={icon("play", false, 0, palette.text)} />

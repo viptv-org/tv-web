@@ -22,7 +22,6 @@ export function MediaTile(props: {
   preload?: boolean;
   fallbackArtwork?: string | null;
 }) {
-  const progressInset = () => props.poster ? 8 : 5;
   const progress = () =>
     props.card.progress ?? props.card.view?.progress ?? null;
   const source = createMemo(() =>
@@ -72,12 +71,12 @@ export function MediaTile(props: {
         h={props.h}
         clipping
       >
-        <TvView shape={props.poster ? "poster" : "thumbnail"} w={props.w} h={props.h} color="#1A1A1C">
+        <TvView shape="catalogArt" w={props.w} h={props.h} color="#1A1A1C">
           <Show
             when={request()}
             keyed
           >
-          {uri => <TvView shape={props.poster ? "poster" : "thumbnail"}
+          {uri => <TvView shape="catalogArt"
             w={props.w}
             h={props.h}
             src={uri}
@@ -111,7 +110,7 @@ export function MediaTile(props: {
           </TvView>
         </Show>
         <Show when={label()}>
-          <TvView shape="dense"
+          <TvView shape="tag"
             x={10}
             y={10}
             w={badgeWidth()}
@@ -142,14 +141,14 @@ export function MediaTile(props: {
         </Show>
         <TvView w={props.w} h={props.h} show={(progress() ?? 0) > 0}>
           <TvView
-            x={progressInset()}
+            x={5}
             y={props.h - 8}
-            w={props.w - 2 * progressInset()}
+            w={props.w - 10}
             h={5}
             color="rgba(255,255,255,.25)"
           >
             <TvView
-              w={(props.w - 2 * progressInset()) * Math.max(0, Math.min(1, progress() ?? 0))}
+              w={(props.w - 10) * Math.max(0, Math.min(1, progress() ?? 0))}
               h={5}
               color={palette.accent}
             />
@@ -159,7 +158,7 @@ export function MediaTile(props: {
           <TvView
             w={props.w}
             h={props.h}
-            focusRing src={cardOutline(props.w, props.h, true, props.poster ? 16 : 12)}
+            focusRing src={cardOutline(props.w, props.h, true, 12)}
           />
           <Show when={!isRokuUi}><TvView shape="pill"
             x={(props.w - 72) / 2}

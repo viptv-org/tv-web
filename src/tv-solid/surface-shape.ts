@@ -3,7 +3,9 @@ import { tokens } from "../theme/viptv-tokens.generated";
 const dense = parseFloat(tokens["radius.sm"]);
 const panel = parseFloat(tokens["radius.2xl-plus"]);
 const radii = {
-  dense, thumbnail: parseFloat(tokens["radius.md"]), poster: parseFloat(tokens["radius.xl"]),
+  dense, key: parseFloat(tokens["radius.sm-plus"]), tag: parseFloat(tokens["radius.2xs"]),
+  settingsRow: parseFloat(tokens["radius.lg"]), bestMatch: 5,
+  catalogArt: parseFloat(tokens["radius.md"]), thumbnail: parseFloat(tokens["radius.md"]), poster: parseFloat(tokens["radius.xl"]),
   button: parseFloat(tokens["radius.xl"]), field: parseFloat(tokens["radius.xl-plus"]),
   row: parseFloat(tokens["radius.3xl"]), panel, channel: parseFloat(tokens["radius.sm-plus"]),
   drawerRight: [panel, 0, 0, panel], drawerLeft: [0, panel, panel, 0],
