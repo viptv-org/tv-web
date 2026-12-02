@@ -18,3 +18,9 @@ it("retains legacy backdrops, welcome art, focus, dimming and modal precedence",
   expect(nativeVisualLayer({kind:"poster",width:1440,height:810,paintBand:"backdrop",modal:true})).toBe("modal");
   expect(nativeVisualLayer({kind:"poster",width:1920,height:1080,src:"pkg:/assets/home-scrim.png",paintBand:"scrim",modal:true})).toBe("modal");
 });
+
+it("paints the guide time marker over cells while keeping modal precedence", () => {
+  const marker = {kind: "rect", width: 2, height: 400, paintBand: "chrome"} as const;
+  expect(nativeVisualLayer(marker)).toBe("chrome");
+  expect(nativeVisualLayer({...marker, modal: true})).toBe("modal");
+});

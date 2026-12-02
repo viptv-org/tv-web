@@ -198,6 +198,8 @@ export function LiveGuideGrid(props: { channels: readonly Channel[]; programs: R
               ),
             )
           }
+          zIndex={1}
+          nativePaintBand="chrome"
           w={2}
           h={400}
           color="#FF5A4E"
