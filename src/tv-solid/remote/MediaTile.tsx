@@ -45,7 +45,7 @@ export function MediaTile(props: {
   const captionVisible = () => !props.poster || props.focused || props.focusedCaptions;
   const [failed, setFailed] = createSignal<string[]>([]);
   createEffect(() => {
-    identity(); artwork(); setFailed([]);
+    identity(); source(); setFailed([]);
   });
   const request = createMemo(() =>
     artwork().find(url => !failed().includes(url)) || (props.poster ? missingPoster : ""));

@@ -59,7 +59,7 @@ function mount(card: Card, focused = false, poster = false, fallbackArtwork?: st
     cleanups.push(dispose);
     owner = getOwner();
     root = createComponent(MediaTile, {
-      get card() { return value(); }, get focused() { return focus(); }, poster, x: 0, y: 0, w: 414, h: 233,
+      get card() { return value(); }, get focused() { return focus(); }, poster, focusedCaptions: poster, x: 0, y: 0, w: 414, h: 233,
       get fallbackArtwork() { return fallback(); },
     }) as unknown as SceneNode;
   });
@@ -129,7 +129,7 @@ it("renders only authoritative positive progress independently from focus and fa
   }
 });
 
-it("retains the same missing-poster title node through focus and blur", () => {
+it("retains the same missing-poster caption node through focus and blur when captions are enabled", () => {
   for (const landscape of [null, "/episode-art/missing.jpg"]) {
     const card = episode({landscape}), scene = mount(card, false, true);
     if (landscape) latestImage().props.onError();
