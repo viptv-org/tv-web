@@ -31,6 +31,9 @@ it('persists a series choice across episodes, new instances and five days withou
  const restarted=new DevicePlayback(port);await restarted.ready;
  const next={...card,identity:{...card.identity,id:'episode-2',episode:{order:'aired',season:1,episode:2}}};
  expect((await restarted.context(scope,deviceTitleKey(scope,next))).title).toEqual(a);
+ const crossProviderNext={...next,provider_id:'cinemeta',parent_identity:{kind:'series' as const,id:'tt1561755',ids:[]}};
+ const simklEp={...card,provider_id:'simkl',parent_identity:{kind:'series' as const,id:'simkl:42',ids:[{namespace:'imdb',value:'tt1561755'}]}};
+ expect(deviceTitleKey(scope,simklEp)).toBe(deviceTitleKey(scope,crossProviderNext));
  expect(port.raw()).not.toContain('expired-stream');expect(port.raw()).not.toContain('private-capability');
 });
 it('keeps profiles separate and returns independent observation objects',async()=>{

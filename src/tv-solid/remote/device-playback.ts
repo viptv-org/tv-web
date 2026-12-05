@@ -28,6 +28,11 @@ const validKey = (key: unknown): key is string => typeof key === 'string' && key
 export const deviceProfileKey = (origin: string, profile: string) => JSON.stringify([new URL(origin).origin, profile]);
 export function deviceTitleKey(scope: string, card: Card): string {
   const identity = card.identity.kind === 'series' && card.parent_identity ? card.parent_identity : card.identity;
+  const imdb = /^tt\d{1,16}$/.test(identity.id)
+    ? identity.id
+    : (card.parent_identity ? undefined : card.identity.ids?.find(entry => entry.namespace === 'imdb' && /^tt\d{1,16}$/.test(entry.value))?.value)
+      ?? identity.ids?.find(entry => entry.namespace === 'imdb' && /^tt\d{1,16}$/.test(entry.value))?.value;
+  if (imdb) return JSON.stringify([scope, identity.kind, imdb]);
   return JSON.stringify([scope, card.provider_id, identity.kind, identity.id]);
 }
 

@@ -70,6 +70,7 @@ export class RemotePlayback {
   private pendingEvents = 0;
   private started = false;
   private firstVideo = false;
+  private presentedNotified = false;
   private videoEvidence?: VideoEvidence;
   private pausedForTransition = false;
   private transitionMuted = false;
@@ -136,12 +137,17 @@ export class RemotePlayback {
         if (!this.firstVideo && videoObserved) {
           this.firstVideo = true;
           this.videoEvidence = evidence;
-          if (this.card && this.source) {
+          if (!this.presentedNotified && this.card && this.source) {
+            this.presentedNotified = true;
             try { this.presented?.(lease.id, this.card, this.source); } catch { /* persistence never interrupts video */ }
           }
           // Consumers read `hasPresentedFrame` from the snapshot they receive,
           // so this update must follow the flag rather than precede it.
           this.present(snapshot);
+        }
+        if (!this.presentedNotified && playbackObserved && this.card && this.source) {
+          this.presentedNotified = true;
+          try { this.presented?.(lease.id, this.card, this.source); } catch { /* persistence never interrupts video */ }
         }
         if (!this.started && playbackObserved) {
           this.started = true;
@@ -645,6 +651,7 @@ export class RemotePlayback {
     this.sequence = 0;
     this.started = false;
     this.firstVideo = false;
+    this.presentedNotified = false;
     this.videoEvidence = undefined;
     this.pausedForTransition = false;
     const delivery = lease.delivery!;
@@ -755,6 +762,7 @@ export class RemotePlayback {
     this.providerOperation++; this.providerCaption?.dispose(); this.providerCaption = undefined; this.embeddedCaptionSuppressed = false;
     this.pausedForTransition = false;
     this.firstVideo = false;
+    this.presentedNotified = false;
     this.videoEvidence = undefined;
     // Silent on this JS turn: a native stop may wait for a pending seek, and
     // the picture it keeps for a managed seek must not be hidden.
