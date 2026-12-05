@@ -87,12 +87,19 @@ test("PS4 roundRect fallback without native ctx.roundRect draws rounded corners 
   await expect(page.locator("html")).toHaveAttribute("data-renderer-backend", "canvas");
 
   // PS4 Canvas2D caps the backing canvas to <= 1280x720.
-  const canvasDims = await page.locator("#app canvas").evaluate((el) => ({
-    w: (el as HTMLCanvasElement).width,
-    h: (el as HTMLCanvasElement).height,
-  }));
+  const canvasDims = await page.locator("#app canvas").evaluate((el) => {
+    const rect = (el as HTMLCanvasElement).getBoundingClientRect();
+    return {
+      w: (el as HTMLCanvasElement).width,
+      h: (el as HTMLCanvasElement).height,
+      rect: { width: rect.width, height: rect.height },
+    };
+  });
   expect(canvasDims.w).toBeLessThanOrEqual(1280);
   expect(canvasDims.h).toBeLessThanOrEqual(720);
+  // CSS fills the 1080p viewport; only the backing store is downscaled.
+  expect(canvasDims.rect.width).toBeGreaterThanOrEqual(1900);
+  expect(canvasDims.rect.height).toBeGreaterThanOrEqual(1060);
   expect(await page.evaluate(() => (window as any).__viptvRenderer.stage.options.targetFPS)).toBe(30);
 
   const corners = await page.evaluate(async () => {

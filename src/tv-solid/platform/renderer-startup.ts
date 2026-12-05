@@ -20,14 +20,20 @@ interface StartupOptions<T> {
 
 class StartupContextLost extends Error {}
 
-function effectiveBackingScale(mode: "webgl" | "canvas"): number {
-  const baseLogical = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
-  const basePhysical = window.devicePixelRatio || 1;
+function effectiveBackingScale(mode: "webgl" | "canvas"): { logical: number; physical: number } {
+  // Logical ratio drives the CSS canvas size, so it must always fill the
+  // viewport. The physical ratio then caps the backing store (720p on PS4
+  // Canvas2D) without letterboxing the app inside the window.
+  const logical = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
   const maxScale =
     mode === "canvas" && /PlayStation 4/i.test(navigator.userAgent)
       ? 1280 / 1920
       : 1;
-  return Math.min(maxScale, baseLogical * basePhysical);
+  const physical = Math.min(
+    window.devicePixelRatio || 1,
+    maxScale / Math.max(logical, 0.001),
+  );
+  return { logical, physical };
 }
 
 async function attempt<T>(host: BrowserRendererHost, options: StartupOptions<T>): Promise<void> {
@@ -58,8 +64,8 @@ async function attempt<T>(host: BrowserRendererHost, options: StartupOptions<T>)
         // Software Canvas2D on PS4 needs a 33ms budget; the native <video>
         // still presents at its own framerate, so only the UI cadence drops.
         ...(ps4Canvas ? { targetFPS: 30 } : {}),
-        deviceLogicalPixelRatio: scale,
-        devicePhysicalPixelRatio: 1,
+        deviceLogicalPixelRatio: scale.logical,
+        devicePhysicalPixelRatio: scale.physical,
         canvas: host.canvas,
       },
       options.target,

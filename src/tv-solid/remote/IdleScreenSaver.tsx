@@ -109,17 +109,19 @@ function ShowcaseCard(props: { card: Card }) {
       <Show
         when={props.card.logo && !failed()}
         fallback={
-          <Label w={440} centerY={55} align="center" font="Bricolage800" size={44}
-            maxwidth={440} maxlines={2} content={props.card.title}
-            color="#B6B4AF" alpha={0.78} />
+          <Label x={4} w={420} centerY={55} align="left" font="Bricolage800" size={44}
+            maxwidth={420} maxlines={2} content={props.card.title}
+            color="#A1A1A6" alpha={0.62} />
         }
       >
-        <Logo src={props.card.logo!} w={440} h={110} maxWidth={440} centered
-          alpha={0.78} title={props.card.title} onError={() => setFailed(true)} />
+        <TvView x={4}>
+          <Logo src={props.card.logo!} w={440} h={110} maxWidth={440}
+            alpha={0.62} title={props.card.title} onError={() => setFailed(true)} />
+        </TvView>
       </Show>
       <Show when={metadataLine(props.card)}>
-        <Label x={0} y={116} w={440} maxwidth={440} maxlines={1} size={20}
-          content={metadataLine(props.card)} color="#6E6C68" alpha={0.78} />
+        <Label x={4} y={116} w={420} maxwidth={420} maxlines={1} size={20}
+          content={metadataLine(props.card)} color="#8E8E93" alpha={0.62} />
       </Show>
     </>
   );
@@ -303,17 +305,16 @@ export function IdleScreenSaver(props: {
     <>
       <TvView w={1920} h={1080} color="#000000" nodeRef={setBackdrop}
         alpha={reducedMotion() ? 1 : 0} />
-      <TvView nodeRef={setBox} x={START.x} y={START.y} w={BOX_W} h={BOX_H}
-        shape="channel" color="#060608" alpha={0.62}>
+      <TvView nodeRef={setBox} x={START.x} y={START.y} w={BOX_W} h={BOX_H}>
         <TvView nodeRef={setFade} x={20} y={8} w={440} h={150}>
           <Show when={current()} keyed fallback={<BrandMark />}>
             {(card) => <ShowcaseCard card={card} />}
           </Show>
         </TvView>
         <Label x={24} centerY={184} size={28} font="Onest700Tabular" maxlines={1}
-          content={timeOfDay(now())} color="#8F8D89" alpha={0.78} />
+          content={timeOfDay(now())} color="#A1A1A6" alpha={0.62} />
         <Label x={166} centerY={184} size={28} font="Onest700Tabular" maxlines={1}
-          content=" · VIPTV" color="#5A5855" alpha={0.78} />
+          content=" · VIPTV" color="#8E8E93" alpha={0.55} />
       </TvView>
     </>
   );
