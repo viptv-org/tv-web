@@ -203,7 +203,7 @@ export function RootScreen(props: { view: AppView }) {
     management, api, fontsReady, loading, error, pairing, qr, pairingDeadline, pairingFocused,
     signedIn, finishSignIn, available, canManageProfiles, calendar, calendarDaysList, calendarDay,
     calendarEntry, home, hero, displayHero, row, heroAction, displayedFeatured, heroCycle,
-    shelfTitleY, homeRowFocus, isSaved, heroSlide, palette, detailForDisplay, detailHasEpisodes,
+    shelfTitleY, homeRowFocus, isSaved, palette, detailForDisplay, detailHasEpisodes,
     detailEpisodes, seasonIndex, detailColumn, detailActionLabel, detailPlayProgress, key, search,
     searchCapabilities, searchResults, searchError, library, libraryType, librarySort, libraryFilters,
     catalog, page, gridStart, gridCount, gridColumns, gridOffset, searchMediaPending, searchNeedsRetry,
@@ -310,7 +310,7 @@ export function RootScreen(props: { view: AppView }) {
             calibration={calibrationValue()} error={error()} errorCode={props.view.errorCode()} notice={notice()} pending={pending()}
             paletteBg={palette.bg} />
         </TvView>
-        <IdleSaver active={screenSaver()} featured={home()?.featured} slide={heroSlide()} />
+        <IdleSaver active={screenSaver()} featured={home()?.featured} rows={home()?.rows} />
       </TvView>
     </>
   );

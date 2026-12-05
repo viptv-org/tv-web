@@ -4,6 +4,7 @@ import type { Overlay, Screen } from "../app-types";
 export function createKeyboardInput(options: {
   screen: Accessor<Screen>; overlay: Accessor<Overlay | undefined>; zone: Accessor<string>;
   cancelCountdown: () => void; hideControls: () => void; pair: () => Promise<void>; stop: () => Promise<void>;
+  handleIdleInput: () => boolean;
   media: (event: KeyboardEvent) => boolean; text: Setter<string>; query: Accessor<string>; search: (value: string) => void;
   fail: (error: unknown) => void;
 }) {
@@ -12,6 +13,14 @@ export function createKeyboardInput(options: {
     options.cancelCountdown();
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (screen() === "player" && !overlay()) hideControls();
+    // Wake first: no wake press may also start pairing, resume playback or
+    // reach the page underneath the saver. The capture binding in
+    // window-bindings.ts runs before SolidTV's document listener.
+    if (options.handleIdleInput()) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     if (
       screen() === "welcome" &&
       (event.key === "Enter" || event.keyCode === 13)

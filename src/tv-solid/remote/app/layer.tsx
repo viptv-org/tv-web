@@ -397,15 +397,14 @@ export function createScreenLayer(options: {
       if (inputRequested) return;
       inputRequested = true;
       const input = createKeyboardInput({screen, overlay, zone, cancelCountdown: () => countdown.cancel(), hideControls,
+        handleIdleInput: () => handleIdleInput(),
         pair: beginPairing, stop: leavePlayer, text: setText, query: search, search: updateSearch, fail,
         media: createPlayerMediaKeys({player, snapshot, setPlaying: playerTransport.setPlaying, actions: playerActions, active: activeAction, seeking: {current: seeking, set: setSeeking},
           revealEnded: revealEndedControls, play: playIntent, chrome: {show: setShowControls, hide: hideControls},
           segments: {clear: segments.clear, refresh: refreshPlaybackSegments,
             active: activeSegment, skipEnabled: skipEnabled}, fail})});
-      onCleanup(installWindowInputs({keyboard: event => {
-        if (event.key.length === 1 && handleIdleInput()) { event.preventDefault(); return; }
-        input(event);
-      }, screen, overlay, loading, error, pair: beginPairing, stop: leavePlayer,
+      onCleanup(installWindowInputs({keyboard: input, screen, overlay, loading, error, pair: beginPairing, stop: leavePlayer,
+        handleIdleInput: () => handleIdleInput(),
         textInput,
         next: {advance: advanceEpisode, dismiss: dismissNext}, cancelHold: () => {heldSelect.cancel(); playerNavigation.cancel();}, cancelCountdown: () => countdown.cancel(),
         visible: setHeroVisible, wake: reloadIdleImages, fail}));

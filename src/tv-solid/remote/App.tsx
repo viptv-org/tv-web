@@ -1,5 +1,5 @@
 /** @jsxImportSource @solidtv/solid */
-import { createMemo } from "solid-js";
+import { createEffect, createMemo } from "solid-js";
 import { installPerfDebug } from "./perf-debug";
 import { reloadImages } from "./image-source";
 import { clearLogoCache, palette } from "./visuals";
@@ -65,8 +65,19 @@ export function createRemoteTvApp(
       clearLogoCache();
       reloadImages();
     }
-    const { active: screenSaver, dismiss: dismissIdleSaver } = createIdleScreenSaver({
-      minutes: screenSaverMinutes, playing: () => screen() === "player", onWake: reloadIdleImages,
+    const { active: screenSaver, dismiss: dismissIdleSaver, touch: touchIdleSaver } = createIdleScreenSaver({
+      minutes: screenSaverMinutes,
+      playing: () => screen() === "player" && snapshot()?.state === "playing",
+      onWake: reloadIdleImages,
+    });
+    // A pause or a departure from the player is deliberate input: start the
+    // idle window there instead of letting the next timer tick jump straight
+    // to the saver.
+    let wasPlaying = false;
+    createEffect(() => {
+      const playing = screen() === "player" && snapshot()?.state === "playing";
+      if (wasPlaying && !playing) touchIdleSaver();
+      wasPlaying = playing;
     });
     function handleIdleInput() {
       interruptHero();

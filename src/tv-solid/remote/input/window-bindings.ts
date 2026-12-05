@@ -5,6 +5,7 @@ import type { TvTextInputEvent } from "./text";
 /** The root registers this disposer at the same point as its other host effects. */
 export function installWindowInputs(options: {
   keyboard: (event: KeyboardEvent) => void; screen: Accessor<Screen>; overlay: Accessor<Overlay | undefined>;
+  handleIdleInput?: () => boolean;
   textInput?: (event: TvTextInputEvent) => void;
   loading: Accessor<boolean>; error: Accessor<string>; pair: () => Promise<void>; stop: () => Promise<void>;
   next: {advance: () => Promise<void>; dismiss: () => void};
@@ -13,9 +14,24 @@ export function installWindowInputs(options: {
   const {keyboard: input, screen, overlay, loading, error, pair: beginPairing, stop: leavePlayer, visible: setHeroVisible, wake: reloadIdleImages, fail} = options;
   const {advance: advanceEpisode, dismiss: dismissNext} = options.next;
   const cancelHold = options.cancelHold;
-  const textInput = (event: Event) => options.textInput?.(event as unknown as TvTextInputEvent);
+  const handleIdleInput = options.handleIdleInput ?? (() => false);
+  let suppressWelcomeClick = false;
+  const textInput = (event: Event) => {
+    // A hardware text event is still a wake press: consume it rather than
+    // letting it type into the page behind the saver.
+    if (handleIdleInput()) { event.preventDefault(); return; }
+    options.textInput?.(event as unknown as TvTextInputEvent);
+  };
   const pointer = (event: PointerEvent) => {
     options.cancelCountdown();
+    if (handleIdleInput()) {
+      // The click that follows this pointerdown must not start pairing on the
+      // welcome screen. Remember it for the one click that belongs to it.
+      suppressWelcomeClick = true;
+      event.preventDefault();
+      return;
+    }
+    suppressWelcomeClick = false;
     if (overlay()?.kind !== "next") return;
     const bounds = document.getElementById("app")?.getBoundingClientRect();
     if (!bounds || !bounds.width || !bounds.height) return;
@@ -28,6 +44,11 @@ export function installWindowInputs(options: {
   };
   const cancelCountdown = () => options.cancelCountdown();
   const welcomeClick = (event: MouseEvent) => {
+    if (suppressWelcomeClick) {
+      suppressWelcomeClick = false;
+      event.preventDefault();
+      return;
+    }
     if (screen() !== "welcome" || loading() || error() || overlay() ||
         document.documentElement.dataset.tvStartup === "failed" || event.button !== 0) return;
     const canvas = document.querySelector<HTMLCanvasElement>("#app canvas");
@@ -70,7 +91,7 @@ export function installWindowInputs(options: {
   window.addEventListener("blur", cancelHold);
   window.addEventListener("blur", away);
   window.addEventListener("focus", back);
-  window.addEventListener("keydown", input);
+  window.addEventListener("keydown", input, true);
   window.addEventListener("viptvtextinput", textInput);
   window.addEventListener("pagehide", suspend);
   document.addEventListener("visibilitychange", visibility);
@@ -79,7 +100,7 @@ export function installWindowInputs(options: {
     window.removeEventListener("pointerdown", pointer);
     window.removeEventListener("click", welcomeClick);
     window.removeEventListener("touchstart", cancelCountdown);
-    window.removeEventListener("keydown", input);
+    window.removeEventListener("keydown", input, true);
     window.removeEventListener("viptvtextinput", textInput);
     window.removeEventListener("blur", cancelHold);
     window.removeEventListener("blur", away);
