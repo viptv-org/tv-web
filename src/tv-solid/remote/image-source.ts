@@ -6,8 +6,11 @@ import { createSignal } from "solid-js";
 const [imageEpoch, setImageEpoch] = createSignal(0);
 const [clearlogosSupported, setClearlogosSupported] = createSignal(false);
 export function configureImageDelivery(clearlogos: boolean) { setClearlogosSupported(clearlogos); }
+const IMAGE_SOURCE_CACHE_LIMIT = 256;
+const imageSourceCache = new Map<string, string>();
 let imageApiOrigin: string | undefined;
 export function configureImageApiOrigin(origin?: string) {
+  imageSourceCache.clear();
   if (origin === undefined) { imageApiOrigin = undefined; return; }
   const url = new URL(origin);
   if (url.protocol !== "https:" || url.username || url.password || url.pathname !== "/" || url.search || url.hash)
@@ -28,6 +31,7 @@ export function clearlogoSource(raw: string): string | undefined {
   } catch { return; }
 }
 export function reloadImages() {
+  imageSourceCache.clear();
   setImageEpoch((value) => value + 1);
 }
 export const imageVersion = () => imageEpoch();
@@ -86,14 +90,26 @@ export function imageSource(
   blur?: number,
 ): string {
   if (!url) return "";
+  const version = imageEpoch();
+  const originKey = typeof location !== "undefined" ? location.href : "";
+  const cacheKey = `${version}|${originKey}|${url}|${width ?? ""}|${height ?? ""}|${fit}|${blur ?? ""}`;
+  const cached = imageSourceCache.get(cacheKey);
+  if (cached !== undefined) return cached;
+  const store = (result: string) => {
+    if (imageSourceCache.size >= IMAGE_SOURCE_CACHE_LIMIT) {
+      const oldest = imageSourceCache.keys().next().value;
+      if (oldest !== undefined) imageSourceCache.delete(oldest);
+    }
+    imageSourceCache.set(cacheKey, result);
+    return result;
+  };
   const applyBlur = (parameters: URLSearchParams) => {
     if (blur === undefined) return;
     if (Number.isFinite(blur) && blur > 0) parameters.set("blur", String(Math.max(0.3, Math.min(1000, blur))));
     else parameters.delete("blur");
   };
   try {
-    const source = new URL(url, location.href),
-      version = imageEpoch();
+    const source = new URL(url, location.href);
     if (
       source.protocol === "https:" && source.hostname === "wsrv.nl" &&
       !source.username && !source.password && source.searchParams.has("url") &&
@@ -107,14 +123,14 @@ export function imageSource(
       source.searchParams.set("fit", fit);
       source.searchParams.set("we", "true");
       applyBlur(source.searchParams);
-      return versioned(source.toString(), version);
+      return store(versioned(source.toString(), version));
     }
     const publicProxy = source.origin === (imageApiOrigin ?? location.origin) && source.protocol === "https:" &&
       !source.search && !source.hash && !source.username && !source.password &&
       !/^\d+(?:\.\d+){3}$/.test(source.hostname) && !/^(?:localhost)$|\.(?:local|test|internal)$/.test(source.hostname) &&
       /^\/api\/images\/simkl\/(?:posters|fanart|episodes)\/[A-Za-z0-9/]+_(?:s|cm|c|ca|m|w|medium|mobile|s48|d)\.(?:webp|jpg|png|gif)$/.test(source.pathname);
     if (!publicProxy && (source.origin === location.origin || !publicHosts.has(source.hostname)))
-      return versioned(url, version);
+      return store(versioned(url, version));
     const proxy = new URL("https://wsrv.nl/");
     proxy.searchParams.set("url", source.toString());
     if (width) proxy.searchParams.set("w", String(Math.round(width)));
@@ -124,7 +140,7 @@ export function imageSource(
     proxy.searchParams.set("q", "65");
     proxy.searchParams.set("we", "true");
     applyBlur(proxy.searchParams);
-    return versioned(proxy.toString(), version);
+    return store(versioned(proxy.toString(), version));
   } catch {
     return url;
   }

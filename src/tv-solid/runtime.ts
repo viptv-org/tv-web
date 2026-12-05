@@ -334,8 +334,8 @@ function tvColor(value: string | number): number {
   colorCache.set(value, color);
   return color;
 }
-const imageTextures = new WeakMap<ImageData, ImageTexture>();
-function imageTexture(image: ImageData) {
+const imageTextures = new WeakMap<ImageData | HTMLCanvasElement, ImageTexture>();
+function imageTexture(image: ImageData | HTMLCanvasElement) {
   let texture = imageTextures.get(image);
   if (!texture) {
     texture = ROKU
@@ -345,7 +345,7 @@ function imageTexture(image: ImageData) {
           h: image.height,
         })
       : getRenderer().createTexture("ImageTexture", {
-          src: image,
+          src: image as ImageData,
           premultiplyAlpha: true,
         });
     imageTextures.set(image, texture);
@@ -414,7 +414,11 @@ function visualNode(
       Object.defineProperty(mapped, "src", { enumerable: true, get: () => "" });
       return;
     }
-    if (key === "src" && props.src instanceof ImageData) {
+    if (
+      key === "src" &&
+      (props.src instanceof ImageData ||
+        (typeof HTMLCanvasElement !== "undefined" && props.src instanceof HTMLCanvasElement))
+    ) {
       if (ROKU && props.src.width === 480 && props.src.height === 33) {
         // The shared top-bar scrim is a canvas-generated alpha gradient. Use
         // the packaged equivalent so the nav remains legible on SceneGraph.

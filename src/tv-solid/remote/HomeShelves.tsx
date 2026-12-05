@@ -37,21 +37,24 @@ export function HomeShelves(props: {
     const timer = setTimeout(() => setMoving(false), 220);
     onCleanup(() => clearTimeout(timer));
   });
+  const emptyFocusedRow = createMemo(() => {
+    const r = props.rows[props.row];
+    return r && !r.cards.length && r.state !== "Failed" ? props.row : -1;
+  });
   const models = createMemo(() => {
+    const emptyRow = emptyFocusedRow();
     let offset = 0;
     return props.rows.map((row, index) => {
       const value = { row, index, offset };
-      if (row.cards.length || row.state === "Failed" || index === props.row)
+      if (row.cards.length || row.state === "Failed" || index === emptyRow)
         offset += (row.id === "continue" ? 237.6 : 382.8) + 156;
       return value;
-    }).filter(model => model.row.cards.length || model.row.state === "Failed" || model.index === props.row)
+    }).filter(model => model.row.cards.length || model.row.state === "Failed" || model.index === emptyRow)
       .map((model, ordinal) => ({ ...model, slot: ordinal % 3 }));
   });
   const active = createMemo(() => Math.max(0, models().findIndex(model => model.index === props.row)));
-  const window = createMemo(() => {
-    const start = Math.max(0, Math.min(active() - 1, models().length - 3));
-    return models().slice(start, start + 3);
-  });
+  const windowStart = createMemo(() => Math.max(0, Math.min(active() - 1, models().length - 3)));
+  const window = createMemo(() => models().slice(windowStart(), windowStart() + 3));
   const origin = createMemo(() => props.top - (models()[active()]?.offset ?? 0) - 530);
   const markers = createMemo(() => {
     const count = props.rows.length, gap = Math.min(8, 220 / (count * 2));
@@ -96,9 +99,28 @@ export function HomeShelves(props: {
             });
           });
           const alpha = createMemo(() => selected() || moving() ? 1 : 0);
+          const railStart = createMemo(() =>
+            Math.min(layout().start, Math.max(0, cards().length - CARD_SLOTS)),
+          );
+          const slotCache = new Map<number, { card: Card; index: number }>();
           const rendered = createMemo(() => {
-            const start = Math.min(layout().start, Math.max(0, cards().length - CARD_SLOTS));
-            return cards().slice(start, start + CARD_SLOTS).map((card, index) => ({ card, index: start + index }));
+            const list = cards();
+            const start = railStart();
+            const next: { card: Card; index: number }[] = [];
+            for (let i = 0; i < CARD_SLOTS && start + i < list.length; i++) {
+              const idx = start + i;
+              const card = list[idx];
+              const slot = idx % CARD_SLOTS;
+              const prev = slotCache.get(slot);
+              if (prev && prev.card === card && prev.index === idx) {
+                next.push(prev);
+              } else {
+                const entry = { card, index: idx };
+                slotCache.set(slot, entry);
+                next.push(entry);
+              }
+            }
+            return next;
           });
           return <>
             <TvView y={y()} alpha={alpha()}>

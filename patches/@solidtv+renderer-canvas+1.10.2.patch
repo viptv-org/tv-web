@@ -387,10 +387,10 @@ index 2eefef4..7f1ee85 100644
      }
      ////////////////////////
 diff --git a/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasRenderer.js b/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasRenderer.js
-index 359b42f..730aa45 100644
+index 359b42f..600fc7e 100644
 --- a/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasRenderer.js
 +++ b/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasRenderer.js
-@@ -5,12 +5,21 @@ import { parseColor } from '../../lib/colorParser.js';
+@@ -5,12 +5,27 @@ import { parseColor } from '../../lib/colorParser.js';
  import { resolveUvRect } from '../uvRect.js';
  import { CanvasShaderNode } from './CanvasShaderNode.js';
  import { normalizeCanvasColor } from '../../lib/colorCache.js';
@@ -409,10 +409,16 @@ index 359b42f..730aa45 100644
 +    gradientContext;
 +    backingWidth = 0;
 +    backingHeight = 0;
++    clipActive = false;
++    clipX = 0;
++    clipY = 0;
++    clipW = 0;
++    clipH = 0;
++    roundedBakesThisFrame = 0;
      // Scratch state for the preallocated shader renderContext callback below —
      // valid only for the duration of the shader render() call in addQuad.
      shaderContextNode = null;
-@@ -24,14 +33,65 @@ export class CanvasRenderer extends CoreRenderer {
+@@ -24,14 +39,92 @@ export class CanvasRenderer extends CoreRenderer {
          const { canvas } = options;
          this.canvas = canvas;
          this.context = canvas.getContext('2d');
@@ -465,10 +471,37 @@ index 359b42f..730aa45 100644
 +        }
 +        return gradient;
 +    }
++    syncClip(active, x, y, w, h) {
++        if (active === this.clipActive &&
++            (!active || (x === this.clipX && y === this.clipY && w === this.clipW && h === this.clipH))) {
++            return;
++        }
++        const ctx = this.context;
++        if (this.clipActive) {
++            ctx.restore();
++            this.clipActive = false;
++        }
++        if (active) {
++            ctx.save();
++            ctx.beginPath();
++            ctx.rect(x, y, w, h);
++            ctx.clip();
++            this.clipActive = true;
++            this.clipX = x;
++            this.clipY = y;
++            this.clipW = w;
++            this.clipH = h;
++        }
++    }
      reset() {
          const ctx = this.context;
          const w = this.canvas.width;
          const h = this.canvas.height;
++        this.roundedBakesThisFrame = 0;
++        if (this.clipActive) {
++            ctx.restore();
++            this.clipActive = false;
++        }
 +        if (ctx === this.gradientContext && (w !== this.backingWidth || h !== this.backingHeight)) {
 +            // A resized backing store invalidates gradients created for the old
 +            // context; drop them instead of handing out unusable objects.
@@ -479,7 +512,20 @@ index 359b42f..730aa45 100644
          // The frame's save/restore pairs are balanced, so resetting the transform
          // and clearing is equivalent to the `canvas.width = canvas.width` trick
          // without tearing down the backing store every frame.
-@@ -77,9 +137,98 @@ export class CanvasRenderer extends CoreRenderer {
+@@ -41,10 +134,10 @@ export class CanvasRenderer extends CoreRenderer {
+             ctx.fillStyle = this.clearColor;
+             ctx.fillRect(0, 0, w, h);
+         }
+-        ctx.scale(this.pixelRatio, this.pixelRatio);
++        ctx.setTransform(this.pixelRatio, 0, 0, this.pixelRatio, 0, 0);
+     }
+     render() {
+-        // noop
++        this.syncClip(false, 0, 0, 0, 0);
+     }
+     addQuad(node, renderTexture) {
+         const ctx = this.context;
+@@ -77,34 +170,95 @@ export class CanvasRenderer extends CoreRenderer {
              clippingRect.h === 0) {
              return;
          }
@@ -487,6 +533,7 @@ index 359b42f..730aa45 100644
 +        let hasClipping = clippingValid === true && clippingRect.w !== 0 && clippingRect.h !== 0;
          const shader = node.props.shader;
          const hasShader = shader !== null;
+-        let saveAndRestore = hasTransform === true || hasClipping === true;
 +        const isRounded = hasShader === true && shader.shaderKey === 'rounded';
 +        if (hasClipping === true &&
 +            hasTransform === false &&
@@ -506,20 +553,12 @@ index 359b42f..730aa45 100644
 +                if ((color >>> 24) === 0 || node.props.w <= 0 || node.props.h <= 0) {
 +                    return;
 +                }
++                this.syncClip(hasClipping, clippingRect.x, clippingRect.y, clippingRect.w, clippingRect.h);
 +                const radius = shader.computed?.radius;
-+                const sr = hasTransform === true || hasClipping === true;
-+                if (sr)
-+                    ctx.save();
-+                if (hasClipping === true) {
-+                    ctx.beginPath();
-+                    ctx.rect(clippingRect.x, clippingRect.y, clippingRect.w, clippingRect.h);
-+                    ctx.clip();
-+                }
 +                if (hasTransform === true) {
++                    ctx.save();
 +                    const scale = this.pixelRatio;
-+                    ctx.setTransform(ta, tc, tb, td, tx * scale, ty * scale);
-+                    ctx.scale(scale, scale);
-+                    ctx.translate(-tx, -ty);
++                    ctx.setTransform(ta * scale, tc * scale, tb * scale, td * scale, (tx - ta * tx - tb * ty) * scale, (ty - tc * tx - td * ty) * scale);
 +                }
 +                ctx.fillStyle = this.colorString(color);
 +                if (!radius || (radius[0] === 0 && radius[1] === 0 && radius[2] === 0 && radius[3] === 0)) {
@@ -530,7 +569,7 @@ index 359b42f..730aa45 100644
 +                    roundRect(ctx, tx, ty, node.props.w, node.props.h, radius);
 +                    ctx.fill();
 +                }
-+                if (sr)
++                if (hasTransform === true)
 +                    ctx.restore();
 +                return;
 +            }
@@ -540,15 +579,8 @@ index 359b42f..730aa45 100644
 +                }
 +                const radius = shader.computed?.radius;
 +                if (radius && (radius[0] === 0 && radius[1] === 0 && radius[2] === 0 && radius[3] === 0)) {
-+                    if (hasClipping === true) {
-+                        ctx.save();
-+                        ctx.beginPath();
-+                        ctx.rect(clippingRect.x, clippingRect.y, clippingRect.w, clippingRect.h);
-+                        ctx.clip();
-+                    }
++                    this.syncClip(hasClipping, clippingRect.x, clippingRect.y, clippingRect.w, clippingRect.h);
 +                    this.renderContext(node, texture);
-+                    if (hasClipping === true)
-+                        ctx.restore();
 +                    return;
 +                }
 +                if (radius && node.props.w <= 640 && node.props.h <= 400) {
@@ -557,29 +589,57 @@ index 359b42f..730aa45 100644
 +                        const rawImage = texture.ctxTexture.getImage(tintColor);
 +                        if (rawImage === null || rawImage === undefined)
 +                            return;
-+                        const rounded = texture.ctxTexture.getRoundedImage(rawImage, node.props.w, node.props.h, radius, node.textureCoords, this.pixelRatio);
++                        const ctxTex = texture.ctxTexture;
++                        const prevRounded = ctxTex.roundedCache;
++                        const rounded = ctxTex.getRoundedImage(rawImage, node.props.w, node.props.h, radius, node.textureCoords, this.pixelRatio, this.roundedBakesThisFrame < 3);
 +                        if (rounded !== undefined) {
-+                            if (hasClipping === true) {
-+                                ctx.save();
-+                                ctx.beginPath();
-+                                ctx.rect(clippingRect.x, clippingRect.y, clippingRect.w, clippingRect.h);
-+                                ctx.clip();
++                            if (ctxTex.roundedCache !== prevRounded) {
++                                this.roundedBakesThisFrame++;
 +                            }
++                            this.syncClip(hasClipping, clippingRect.x, clippingRect.y, clippingRect.w, clippingRect.h);
++                            const pr = this.pixelRatio;
 +                            ctx.globalAlpha = tintColor.a ?? node.worldAlpha;
-+                            ctx.drawImage(rounded, Math.round(tx), Math.round(ty), node.props.w, node.props.h);
++                            ctx.setTransform(1, 0, 0, 1, 0, 0);
++                            ctx.drawImage(rounded, Math.round(tx * pr), Math.round(ty * pr));
++                            ctx.setTransform(pr, 0, 0, pr, 0, 0);
 +                            ctx.globalAlpha = 1;
-+                            if (hasClipping === true)
-+                                ctx.restore();
 +                            return;
 +                        }
 +                    }
 +                }
 +            }
 +        }
-         let saveAndRestore = hasTransform === true || hasClipping === true;
++        this.syncClip(hasClipping, clippingRect.x, clippingRect.y, clippingRect.w, clippingRect.h);
++        let saveAndRestore = hasTransform === true;
          if (hasShader === true) {
              saveAndRestore = saveAndRestore || shader.applySNR;
-@@ -128,6 +277,9 @@ export class CanvasRenderer extends CoreRenderer {
+         }
+         if (saveAndRestore) {
+             ctx.save();
+         }
+-        if (hasClipping === true) {
+-            ctx.beginPath();
+-            ctx.rect(clippingRect.x, clippingRect.y, clippingRect.w, clippingRect.h);
+-            ctx.clip();
+-        }
+         if (hasTransform === true) {
+-            // Quad transform:
+-            // | ta tb tx |
+-            // | tc td ty |
+-            // | 0  0  1  |
+-            // C2D transform:
+-            // | a  c  e  |
+-            // | b  d  f  |
+-            // | 0  0  1  |
+             const scale = this.pixelRatio;
+-            ctx.setTransform(ta, tc, tb, td, tx * scale, ty * scale);
+-            ctx.scale(scale, scale);
+-            ctx.translate(-tx, -ty);
++            ctx.setTransform(ta * scale, tc * scale, tb * scale, td * scale, (tx - ta * tx - tb * ty) * scale, (ty - tc * tx - td * ty) * scale);
+         }
+         if (hasShader === true) {
+             this.shaderContextNode = node;
+@@ -128,6 +282,9 @@ export class CanvasRenderer extends CoreRenderer {
          const width = node.props.w;
          const height = node.props.h;
          if (textureType !== TextureType.color) {
@@ -589,17 +649,23 @@ index 359b42f..730aa45 100644
              const tintColor = parseColor(color);
              let image;
              if (textureType === TextureType.subTexture) {
-@@ -178,17 +330,20 @@ export class CanvasRenderer extends CoreRenderer {
+@@ -178,17 +335,26 @@ export class CanvasRenderer extends CoreRenderer {
                      this.context.restore();
                  }
                  else {
 -                    this.context.drawImage(image, sx, sy, sw, sh, tx, ty, width, height);
-+                    this.context.drawImage(image, sx, sy, sw, sh, Math.round(tx), Math.round(ty), width, height);
++                    const pr = this.pixelRatio;
++                    const dx = pr === 1 ? Math.round(tx) : Math.round(tx * pr) / pr;
++                    const dy = pr === 1 ? Math.round(ty) : Math.round(ty * pr) / pr;
++                    this.context.drawImage(image, sx, sy, sw, sh, dx, dy, width, height);
                  }
              }
              else {
 -                this.context.drawImage(image, tx, ty, width, height);
-+                this.context.drawImage(image, Math.round(tx), Math.round(ty), width, height);
++                const pr = this.pixelRatio;
++                const dx = pr === 1 ? Math.round(tx) : Math.round(tx * pr) / pr;
++                const dy = pr === 1 ? Math.round(ty) : Math.round(ty * pr) / pr;
++                this.context.drawImage(image, dx, dy, width, height);
              }
              this.context.globalAlpha = 1;
              return;
@@ -612,7 +678,7 @@ index 359b42f..730aa45 100644
          if (hasGradient === true) {
              let endX = tx;
              let endY = ty;
-@@ -217,14 +372,12 @@ export class CanvasRenderer extends CoreRenderer {
+@@ -217,14 +383,12 @@ export class CanvasRenderer extends CoreRenderer {
              else if (endAlpha === 0 && startAlpha > 0) {
                  endColor = ((endColor & 0xff000000) | (startColor & 0x00ffffff)) >>> 0;
              }
@@ -629,7 +695,7 @@ index 359b42f..730aa45 100644
              this.context.fillRect(tx, ty, width, height);
          }
      }
-@@ -287,7 +440,7 @@ export class CanvasRenderer extends CoreRenderer {
+@@ -287,7 +451,7 @@ export class CanvasRenderer extends CoreRenderer {
       * @param color - The color to set as the clear color.
       */
      updateClearColor(color) {
@@ -639,7 +705,7 @@ index 359b42f..730aa45 100644
      }
      getTextureCoords(node) {
 diff --git a/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasTexture.js b/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasTexture.js
-index 0e573b5..74a2826 100644
+index 0e573b5..a115221 100644
 --- a/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasTexture.js
 +++ b/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasTexture.js
 @@ -1,10 +1,11 @@
@@ -655,12 +721,13 @@ index 0e573b5..74a2826 100644
      load() {
          const textureData = this.textureSource.textureData;
          this.textureSource.setState('loading');
-@@ -39,8 +40,23 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -39,8 +40,24 @@ export class CanvasTexture extends CoreContextTexture {
          // This backend took ownership of the bitmap at load (see `load`), so it
          // closes it here to release the native pixel memory deterministically.
          closeImageBitmap(this.image);
 +        if (typeof HTMLCanvasElement !== 'undefined') {
-+            if (this.image instanceof HTMLCanvasElement) {
++            if (this.image instanceof HTMLCanvasElement &&
++                !this.image.__sharedCanvas) {
 +                this.image.width = 0;
 +                this.image.height = 0;
 +            }
@@ -679,7 +746,7 @@ index 0e573b5..74a2826 100644
      }
      free() {
          this.release();
-@@ -49,14 +65,15 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -49,14 +66,15 @@ export class CanvasTexture extends CoreContextTexture {
          this.textureSource.freeTextureData();
      }
      updateMemSize() {
@@ -702,7 +769,7 @@ index 0e573b5..74a2826 100644
          }
      }
      hasImage() {
-@@ -69,12 +86,16 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -69,12 +87,16 @@ export class CanvasTexture extends CoreContextTexture {
          }
          if (color.isWhite) {
              if (this.tintCache) {
@@ -720,11 +787,11 @@ index 0e573b5..74a2826 100644
          if (this.tintCache?.key === key) {
              return this.tintCache.image;
          }
-@@ -86,6 +107,49 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -86,6 +108,51 @@ export class CanvasTexture extends CoreContextTexture {
          this.updateMemSize();
          return tintedImage;
      }
-+    getRoundedImage(source, width, height, radius, txCoords, pixelRatio) {
++    getRoundedImage(source, width, height, radius, txCoords, pixelRatio, allowCreate = true) {
 +        const iw = source.width;
 +        const ih = source.height;
 +        if (typeof iw !== 'number' || typeof ih !== 'number' || iw <= 0 || ih <= 0) {
@@ -746,6 +813,8 @@ index 0e573b5..74a2826 100644
 +        if (this.roundedCache?.key === key) {
 +            return this.roundedCache.image;
 +        }
++        if (!allowCreate)
++            return undefined;
 +        const cw = Math.max(1, Math.round(width * pixelRatio));
 +        const ch = Math.max(1, Math.round(height * pixelRatio));
 +        const canvas = document.createElement('canvas');
@@ -754,7 +823,7 @@ index 0e573b5..74a2826 100644
 +        const ctx = canvas.getContext('2d');
 +        if (!ctx)
 +            return undefined;
-+        ctx.scale(cw / width, ch / height);
++        ctx.setTransform(cw / width, 0, 0, ch / height, 0, 0);
 +        ctx.beginPath();
 +        roundRect(ctx, 0, 0, width, height, radius);
 +        ctx.clip();
@@ -770,7 +839,7 @@ index 0e573b5..74a2826 100644
      tintTexture(source, color) {
          const { width, height } = source;
          const canvas = document.createElement('canvas');
-@@ -129,7 +193,8 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -129,7 +196,8 @@ export class CanvasTexture extends CoreContextTexture {
              return { w: data.width, h: data.height };
          }
          else if ((typeof ImageBitmap !== 'undefined' && data instanceof ImageBitmap) ||
@@ -817,33 +886,67 @@ index 3092be3..9a88bc0 100644
  export function roundedRectWithBorder(ctx, x, y, width, height, radius, g, borderColor, renderContext) {
      //draw node content first
 diff --git a/node_modules/@solidtv/renderer-canvas/dist/src/core/text-rendering/CanvasTextRenderer.js b/node_modules/@solidtv/renderer-canvas/dist/src/core/text-rendering/CanvasTextRenderer.js
-index cfdb587..9c69e05 100644
+index cfdb587..7c49dab 100644
 --- a/node_modules/@solidtv/renderer-canvas/dist/src/core/text-rendering/CanvasTextRenderer.js
 +++ b/node_modules/@solidtv/renderer-canvas/dist/src/core/text-rendering/CanvasTextRenderer.js
-@@ -4,6 +4,8 @@ import { hasZeroWidthSpace } from './Utils.js';
+@@ -4,6 +4,11 @@ import { hasZeroWidthSpace } from './Utils.js';
  import { mapTextLayout } from './TextLayoutEngine.js';
  const type = 'canvas';
  const font = CanvasFontHandler;
 +let platformRef = null;
 +let isCanvasMode = false;
++const TEXT_CACHE_LIMIT = 64;
++const TEXT_CACHE_MAX_PIXELS = 640 * 160;
++const textCache = new Map();
  let canvas = null;
  let context = null;
  // Separate canvas and context for text measurements
-@@ -14,6 +16,8 @@ let measureContext = null;
+@@ -14,6 +19,14 @@ let measureContext = null;
  // to the layout's logical width/height. Context state (transform, text
  // styles) is not set here because every canvas resize resets it.
  const init = (stage) => {
 +    platformRef = stage.platform;
 +    isCanvasMode = (stage.renderer.mode || 'webgl') === 'canvas';
++    for (const entry of textCache.values()) {
++        if (entry.imageData && typeof HTMLCanvasElement !== 'undefined' && entry.imageData instanceof HTMLCanvasElement) {
++            delete entry.imageData.__sharedCanvas;
++        }
++    }
++    textCache.clear();
      // Drawing canvas and context
      canvas = stage.platform.createCanvas();
      context = canvas.getContext('2d', { willReadFrequently: true });
-@@ -57,21 +61,32 @@ const renderText = (props) => {
+@@ -45,6 +58,18 @@ const renderText = (props) => {
+     // Extract already normalized properties
+     const { text, fontFamily, fontStyle, fontSize, textAlign, maxLines, lineHeight, verticalAlign, overflowSuffix, maxWidth, maxHeight, wordBreak, } = props;
+     const font = `${fontStyle} ${fontSize}px Unknown, ${fontFamily}`;
++    const color = props.color ?? 0xffffffff;
++    const letterSpacing = props.letterSpacing;
++    let cacheKey = '';
++    if (isCanvasMode) {
++        cacheKey = `${font}|${color}|${letterSpacing}|${lineHeight}|${maxWidth}|${maxHeight}|${maxLines}|${textAlign}|${wordBreak}|${overflowSuffix}|${text}`;
++        const hit = textCache.get(cacheKey);
++        if (hit !== undefined) {
++            textCache.delete(cacheKey);
++            textCache.set(cacheKey, hit);
++            return hit;
++        }
++    }
+     // Get font metrics and calculate line height
+     measureContext.font = font;
+     // The layout engine emits line[4] as the alphabetic baseline Y, matching
+@@ -52,26 +77,35 @@ const renderText = (props) => {
+     // the baseline exactly at line[4].
+     measureContext.textBaseline = 'alphabetic';
+     const metrics = CanvasFontHandler.getFontMetrics(fontFamily, fontSize);
+-    const letterSpacing = props.letterSpacing;
+     const [lines, remainingLines, hasRemainingText, bareLineHeight, lineHeightPx, effectiveWidth, effectiveHeight,] = mapTextLayout(CanvasFontHandler.measureText, metrics, text, textAlign, fontFamily, lineHeight, overflowSuffix, wordBreak, letterSpacing, maxLines, maxWidth, maxHeight);
      const lineAmount = lines.length;
      const canvasW = Math.ceil(effectiveWidth);
      const canvasH = Math.ceil(effectiveHeight);
 -    canvas.width = canvasW;
 -    canvas.height = canvasH;
+-    const color = props.color ?? 0xffffffff;
 +    const useDirectCanvas = isCanvasMode && platformRef !== null && canvasW > 0 && canvasH > 0;
 +    let outCanvas = null;
 +    let drawContext = context;
@@ -857,7 +960,6 @@ index cfdb587..9c69e05 100644
 +        canvas.width = canvasW;
 +        canvas.height = canvasH;
 +    }
-     const color = props.color ?? 0xffffffff;
      const r = (color >>> 24) & 0xff;
      const g = (color >>> 16) & 0xff;
      const b = (color >>> 8) & 0xff;
@@ -879,7 +981,7 @@ index cfdb587..9c69e05 100644
      }
      for (let i = 0; i < lineAmount; i++) {
          const line = lines[i];
-@@ -79,7 +94,7 @@ const renderText = (props) => {
+@@ -79,7 +113,7 @@ const renderText = (props) => {
          let currentX = Math.ceil(line[3]);
          const currentY = Math.ceil(line[4]);
          if (letterSpacing === 0) {
@@ -888,7 +990,7 @@ index cfdb587..9c69e05 100644
          }
          else {
              const textLineLength = textLine.length;
-@@ -88,11 +103,20 @@ const renderText = (props) => {
+@@ -88,11 +122,35 @@ const renderText = (props) => {
                  if (hasZeroWidthSpace(char) === true) {
                      continue;
                  }
@@ -899,13 +1001,28 @@ index cfdb587..9c69e05 100644
          }
      }
 +    if (useDirectCanvas && outCanvas !== null) {
-+        return {
++        const result = {
 +            imageData: outCanvas,
 +            width: effectiveWidth,
 +            height: effectiveHeight,
 +            remainingLines,
 +            hasRemainingText,
 +        };
++        if (cacheKey && canvasW * canvasH <= TEXT_CACHE_MAX_PIXELS) {
++            outCanvas.__sharedCanvas = true;
++            if (textCache.size >= TEXT_CACHE_LIMIT) {
++                const oldestKey = textCache.keys().next().value;
++                if (oldestKey !== undefined) {
++                    const evicted = textCache.get(oldestKey);
++                    if (evicted?.imageData && typeof HTMLCanvasElement !== 'undefined' && evicted.imageData instanceof HTMLCanvasElement) {
++                        delete evicted.imageData.__sharedCanvas;
++                    }
++                    textCache.delete(oldestKey);
++                }
++            }
++            textCache.set(cacheKey, result);
++        }
++        return result;
 +    }
      // Extract image data
      let imageData = null;
@@ -1348,7 +1465,7 @@ index a8059da..3e7189a 100644
    }
  
 diff --git a/node_modules/@solidtv/renderer-canvas/src/core/renderers/canvas/CanvasRenderer.ts b/node_modules/@solidtv/renderer-canvas/src/core/renderers/canvas/CanvasRenderer.ts
-index ebdaea6..f202945 100644
+index ebdaea6..f982c24 100644
 --- a/node_modules/@solidtv/renderer-canvas/src/core/renderers/canvas/CanvasRenderer.ts
 +++ b/node_modules/@solidtv/renderer-canvas/src/core/renderers/canvas/CanvasRenderer.ts
 @@ -12,6 +12,8 @@ import { parseColor } from '../../lib/colorParser.js';
@@ -1360,7 +1477,7 @@ index ebdaea6..f202945 100644
  
  export class CanvasRenderer extends CoreRenderer {
    private context: CanvasRenderingContext2D;
-@@ -19,6 +21,14 @@ export class CanvasRenderer extends CoreRenderer {
+@@ -19,6 +21,20 @@ export class CanvasRenderer extends CoreRenderer {
    private readonly pixelRatio: number;
    private clearColor: string;
    private clearColorAlpha: number;
@@ -1372,10 +1489,16 @@ index ebdaea6..f202945 100644
 +  private gradientContext: CanvasRenderingContext2D | null;
 +  private backingWidth = 0;
 +  private backingHeight = 0;
++  private clipActive = false;
++  private clipX = 0;
++  private clipY = 0;
++  private clipW = 0;
++  private clipH = 0;
++  private roundedBakesThisFrame = 0;
    // Scratch state for the preallocated shader renderContext callback below —
    // valid only for the duration of the shader render() call in addQuad.
    private shaderContextNode: CoreNode | null = null;
-@@ -34,16 +44,73 @@ export class CanvasRenderer extends CoreRenderer {
+@@ -34,15 +50,103 @@ export class CanvasRenderer extends CoreRenderer {
      const { canvas } = options;
      this.canvas = canvas as HTMLCanvasElement;
      this.context = canvas.getContext('2d') as CanvasRenderingContext2D;
@@ -1434,11 +1557,42 @@ index ebdaea6..f202945 100644
 +    return gradient;
 +  }
 +
++  private syncClip(active: boolean, x: number, y: number, w: number, h: number): void {
++    if (
++      active === this.clipActive &&
++      (!active || (x === this.clipX && y === this.clipY && w === this.clipW && h === this.clipH))
++    ) {
++      return;
++    }
++    const ctx = this.context;
++    if (this.clipActive) {
++      ctx.restore();
++      this.clipActive = false;
++    }
++    if (active) {
++      ctx.save();
++      ctx.beginPath();
++      ctx.rect(x, y, w, h);
++      ctx.clip();
++      this.clipActive = true;
++      this.clipX = x;
++      this.clipY = y;
++      this.clipW = w;
++      this.clipH = h;
++    }
++  }
++
    reset(): void {
      const ctx = this.context;
      const w = this.canvas.width;
      const h = this.canvas.height;
- 
++    this.roundedBakesThisFrame = 0;
++
++    if (this.clipActive) {
++      ctx.restore();
++      this.clipActive = false;
++    }
++
 +    if (ctx === this.gradientContext && (w !== this.backingWidth || h !== this.backingHeight)) {
 +      // A resized backing store invalidates gradients created for the old
 +      // context; drop them instead of handing out unusable objects.
@@ -1446,11 +1600,24 @@ index ebdaea6..f202945 100644
 +      this.backingWidth = w;
 +      this.backingHeight = h;
 +    }
-+
+ 
      // The frame's save/restore pairs are balanced, so resetting the transform
      // and clearing is equivalent to the `canvas.width = canvas.width` trick
-     // without tearing down the backing store every frame.
-@@ -102,10 +169,107 @@ export class CanvasRenderer extends CoreRenderer {
+@@ -55,11 +159,11 @@ export class CanvasRenderer extends CoreRenderer {
+       ctx.fillRect(0, 0, w, h);
+     }
+ 
+-    ctx.scale(this.pixelRatio, this.pixelRatio);
++    ctx.setTransform(this.pixelRatio, 0, 0, this.pixelRatio, 0, 0);
+   }
+ 
+   render(): void {
+-    // noop
++    this.syncClip(false, 0, 0, 0, 0);
+   }
+ 
+   addQuad(node: CoreNode, renderTexture?: Texture): void {
+@@ -102,12 +206,107 @@ export class CanvasRenderer extends CoreRenderer {
        return;
      }
  
@@ -1461,7 +1628,8 @@ index ebdaea6..f202945 100644
      const hasShader = shader !== null;
 +    const isRounded =
 +      hasShader === true && (shader as CanvasShaderNode).shaderKey === 'rounded';
-+
+ 
+-    let saveAndRestore = hasTransform === true || hasClipping === true;
 +    if (
 +      hasClipping === true &&
 +      hasTransform === false &&
@@ -1484,19 +1652,19 @@ index ebdaea6..f202945 100644
 +        if ((color >>> 24) === 0 || node.props.w <= 0 || node.props.h <= 0) {
 +          return;
 +        }
++        this.syncClip(hasClipping, clippingRect.x, clippingRect.y, clippingRect.w, clippingRect.h);
 +        const radius = (shader as CanvasShaderNode).computed?.radius as Vec4 | undefined;
-+        const sr = hasTransform === true || hasClipping === true;
-+        if (sr) ctx.save();
-+        if (hasClipping === true) {
-+          ctx.beginPath();
-+          ctx.rect(clippingRect.x, clippingRect.y, clippingRect.w, clippingRect.h);
-+          ctx.clip();
-+        }
 +        if (hasTransform === true) {
++          ctx.save();
 +          const scale = this.pixelRatio;
-+          ctx.setTransform(ta, tc, tb, td, tx * scale, ty * scale);
-+          ctx.scale(scale, scale);
-+          ctx.translate(-tx, -ty);
++          ctx.setTransform(
++            ta * scale,
++            tc * scale,
++            tb * scale,
++            td * scale,
++            (tx - ta * tx - tb * ty) * scale,
++            (ty - tc * tx - td * ty) * scale,
++          );
 +        }
 +        ctx.fillStyle = this.colorString(color);
 +        if (!radius || (radius[0] === 0 && radius[1] === 0 && radius[2] === 0 && radius[3] === 0)) {
@@ -1506,7 +1674,7 @@ index ebdaea6..f202945 100644
 +          roundRect(ctx, tx, ty, node.props.w, node.props.h, radius);
 +          ctx.fill();
 +        }
-+        if (sr) ctx.restore();
++        if (hasTransform === true) ctx.restore();
 +        return;
 +      }
 +
@@ -1516,14 +1684,8 @@ index ebdaea6..f202945 100644
 +        }
 +        const radius = (shader as CanvasShaderNode).computed?.radius as Vec4 | undefined;
 +        if (radius && (radius[0] === 0 && radius[1] === 0 && radius[2] === 0 && radius[3] === 0)) {
-+          if (hasClipping === true) {
-+            ctx.save();
-+            ctx.beginPath();
-+            ctx.rect(clippingRect.x, clippingRect.y, clippingRect.w, clippingRect.h);
-+            ctx.clip();
-+          }
++          this.syncClip(hasClipping, clippingRect.x, clippingRect.y, clippingRect.w, clippingRect.h);
 +          this.renderContext(node, texture);
-+          if (hasClipping === true) ctx.restore();
 +          return;
 +        }
 +        if (radius && node.props.w <= 640 && node.props.h <= 400) {
@@ -1531,35 +1693,75 @@ index ebdaea6..f202945 100644
 +          if (tintColor.isWhite) {
 +            const rawImage = (texture.ctxTexture as CanvasTexture).getImage(tintColor);
 +            if (rawImage === null || rawImage === undefined) return;
-+            const rounded = (texture.ctxTexture as CanvasTexture).getRoundedImage(
++            const ctxTex = texture.ctxTexture as CanvasTexture;
++            const prevRounded = (ctxTex as any).roundedCache;
++            const rounded = ctxTex.getRoundedImage(
 +              rawImage,
 +              node.props.w,
 +              node.props.h,
 +              radius,
 +              node.textureCoords,
 +              this.pixelRatio,
++              this.roundedBakesThisFrame < 3,
 +            );
 +            if (rounded !== undefined) {
-+              if (hasClipping === true) {
-+                ctx.save();
-+                ctx.beginPath();
-+                ctx.rect(clippingRect.x, clippingRect.y, clippingRect.w, clippingRect.h);
-+                ctx.clip();
++              if ((ctxTex as any).roundedCache !== prevRounded) {
++                this.roundedBakesThisFrame++;
 +              }
++              this.syncClip(hasClipping, clippingRect.x, clippingRect.y, clippingRect.w, clippingRect.h);
++              const pr = this.pixelRatio;
 +              ctx.globalAlpha = tintColor.a ?? node.worldAlpha;
-+              ctx.drawImage(rounded, Math.round(tx), Math.round(ty), node.props.w, node.props.h);
++              ctx.setTransform(1, 0, 0, 1, 0, 0);
++              ctx.drawImage(rounded, Math.round(tx * pr), Math.round(ty * pr));
++              ctx.setTransform(pr, 0, 0, pr, 0, 0);
 +              ctx.globalAlpha = 1;
-+              if (hasClipping === true) ctx.restore();
 +              return;
 +            }
 +          }
 +        }
 +      }
 +    }
- 
-     let saveAndRestore = hasTransform === true || hasClipping === true;
++
++    this.syncClip(hasClipping, clippingRect.x, clippingRect.y, clippingRect.w, clippingRect.h);
++    let saveAndRestore = hasTransform === true;
      if (hasShader === true) {
-@@ -161,6 +325,9 @@ export class CanvasRenderer extends CoreRenderer {
+       saveAndRestore = saveAndRestore || (shader as CanvasShaderNode).applySNR;
+     }
+@@ -116,25 +315,16 @@ export class CanvasRenderer extends CoreRenderer {
+       ctx.save();
+     }
+ 
+-    if (hasClipping === true) {
+-      ctx.beginPath();
+-      ctx.rect(clippingRect.x, clippingRect.y, clippingRect.w, clippingRect.h);
+-      ctx.clip();
+-    }
+-
+     if (hasTransform === true) {
+-      // Quad transform:
+-      // | ta tb tx |
+-      // | tc td ty |
+-      // | 0  0  1  |
+-      // C2D transform:
+-      // | a  c  e  |
+-      // | b  d  f  |
+-      // | 0  0  1  |
+       const scale = this.pixelRatio;
+-      ctx.setTransform(ta, tc, tb, td, tx * scale, ty * scale);
+-      ctx.scale(scale, scale);
+-      ctx.translate(-tx, -ty);
++      ctx.setTransform(
++        ta * scale,
++        tc * scale,
++        tb * scale,
++        td * scale,
++        (tx - ta * tx - tb * ty) * scale,
++        (ty - tc * tx - td * ty) * scale,
++      );
+     }
+ 
+     if (hasShader === true) {
+@@ -161,6 +351,9 @@ export class CanvasRenderer extends CoreRenderer {
      const height = node.props.h;
  
      if (textureType !== TextureType.color) {
@@ -1569,20 +1771,26 @@ index ebdaea6..f202945 100644
        const tintColor = parseColor(color);
        let image: ImageBitmap | HTMLCanvasElement | HTMLImageElement | null;
  
-@@ -225,10 +392,10 @@ export class CanvasRenderer extends CoreRenderer {
+@@ -225,10 +418,16 @@ export class CanvasRenderer extends CoreRenderer {
            this.context.drawImage(image, sx, sy, sw, sh, 0, 0, width, height);
            this.context.restore();
          } else {
 -          this.context.drawImage(image, sx, sy, sw, sh, tx, ty, width, height);
-+          this.context.drawImage(image, sx, sy, sw, sh, Math.round(tx), Math.round(ty), width, height);
++          const pr = this.pixelRatio;
++          const dx = pr === 1 ? Math.round(tx) : Math.round(tx * pr) / pr;
++          const dy = pr === 1 ? Math.round(ty) : Math.round(ty * pr) / pr;
++          this.context.drawImage(image, sx, sy, sw, sh, dx, dy, width, height);
          }
        } else {
 -        this.context.drawImage(image, tx, ty, width, height);
-+        this.context.drawImage(image, Math.round(tx), Math.round(ty), width, height);
++        const pr = this.pixelRatio;
++        const dx = pr === 1 ? Math.round(tx) : Math.round(tx * pr) / pr;
++        const dy = pr === 1 ? Math.round(ty) : Math.round(ty * pr) / pr;
++        this.context.drawImage(image, dx, dy, width, height);
        }
        this.context.globalAlpha = 1;
        return;
-@@ -236,6 +403,9 @@ export class CanvasRenderer extends CoreRenderer {
+@@ -236,6 +435,9 @@ export class CanvasRenderer extends CoreRenderer {
      const hasGradient =
        node.premultipliedColorTl !== node.premultipliedColorTr ||
        node.premultipliedColorTl !== node.premultipliedColorBr;
@@ -1592,7 +1800,7 @@ index ebdaea6..f202945 100644
      if (hasGradient === true) {
        let endX: number = tx;
        let endY: number = ty;
-@@ -265,13 +435,11 @@ export class CanvasRenderer extends CoreRenderer {
+@@ -265,13 +467,11 @@ export class CanvasRenderer extends CoreRenderer {
          endColor = ((endColor & 0xff000000) | (startColor & 0x00ffffff)) >>> 0;
        }
  
@@ -1608,7 +1816,7 @@ index ebdaea6..f202945 100644
        this.context.fillRect(tx, ty, width, height);
      }
    }
-@@ -349,7 +517,7 @@ export class CanvasRenderer extends CoreRenderer {
+@@ -349,7 +549,7 @@ export class CanvasRenderer extends CoreRenderer {
     * @param color - The color to set as the clear color.
     */
    updateClearColor(color: number) {
@@ -1618,7 +1826,7 @@ index ebdaea6..f202945 100644
    }
  
 diff --git a/node_modules/@solidtv/renderer-canvas/src/core/renderers/canvas/CanvasTexture.ts b/node_modules/@solidtv/renderer-canvas/src/core/renderers/canvas/CanvasTexture.ts
-index b437807..92c7ba1 100644
+index b437807..fea4b24 100644
 --- a/node_modules/@solidtv/renderer-canvas/src/core/renderers/canvas/CanvasTexture.ts
 +++ b/node_modules/@solidtv/renderer-canvas/src/core/renderers/canvas/CanvasTexture.ts
 @@ -1,8 +1,10 @@
@@ -1647,12 +1855,15 @@ index b437807..92c7ba1 100644
  
    load(): void {
      const textureData = this.textureSource.textureData;
-@@ -55,8 +63,23 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -55,8 +63,26 @@ export class CanvasTexture extends CoreContextTexture {
      // This backend took ownership of the bitmap at load (see `load`), so it
      // closes it here to release the native pixel memory deterministically.
      closeImageBitmap(this.image);
 +    if (typeof HTMLCanvasElement !== 'undefined') {
-+      if (this.image instanceof HTMLCanvasElement) {
++      if (
++        this.image instanceof HTMLCanvasElement &&
++        !(this.image as HTMLCanvasElement & { __sharedCanvas?: boolean }).__sharedCanvas
++      ) {
 +        this.image.width = 0;
 +        this.image.height = 0;
 +      }
@@ -1671,7 +1882,7 @@ index b437807..92c7ba1 100644
    }
  
    free(): void {
-@@ -67,16 +90,15 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -67,16 +93,15 @@ export class CanvasTexture extends CoreContextTexture {
    }
  
    updateMemSize(): void {
@@ -1696,7 +1907,7 @@ index b437807..92c7ba1 100644
      }
    }
  
-@@ -94,12 +116,16 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -94,12 +119,16 @@ export class CanvasTexture extends CoreContextTexture {
  
      if (color.isWhite) {
        if (this.tintCache) {
@@ -1714,7 +1925,7 @@ index b437807..92c7ba1 100644
      if (this.tintCache?.key === key) {
        return this.tintCache.image;
      }
-@@ -113,6 +139,55 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -113,6 +142,57 @@ export class CanvasTexture extends CoreContextTexture {
      return tintedImage;
    }
  
@@ -1725,6 +1936,7 @@ index b437807..92c7ba1 100644
 +    radius: Vec4,
 +    txCoords: TextureCoords | undefined,
 +    pixelRatio: number,
++    allowCreate = true,
 +  ): HTMLCanvasElement | undefined {
 +    const iw = source.width;
 +    const ih = source.height;
@@ -1746,6 +1958,7 @@ index b437807..92c7ba1 100644
 +    if (this.roundedCache?.key === key) {
 +      return this.roundedCache.image;
 +    }
++    if (!allowCreate) return undefined;
 +    const cw = Math.max(1, Math.round(width * pixelRatio));
 +    const ch = Math.max(1, Math.round(height * pixelRatio));
 +    const canvas = document.createElement('canvas');
@@ -1753,7 +1966,7 @@ index b437807..92c7ba1 100644
 +    canvas.height = ch;
 +    const ctx = canvas.getContext('2d');
 +    if (!ctx) return undefined;
-+    ctx.scale(cw / width, ch / height);
++    ctx.setTransform(cw / width, 0, 0, ch / height, 0, 0);
 +    ctx.beginPath();
 +    roundRect(ctx, 0, 0, width, height, radius);
 +    ctx.clip();
@@ -1770,7 +1983,7 @@ index b437807..92c7ba1 100644
    protected tintTexture(
      source: ImageBitmap | HTMLCanvasElement | HTMLImageElement,
      color: string,
-@@ -167,7 +242,8 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -167,7 +247,8 @@ export class CanvasTexture extends CoreContextTexture {
        return { w: data.width, h: data.height };
      } else if (
        (typeof ImageBitmap !== 'undefined' && data instanceof ImageBitmap) ||
@@ -1809,29 +2022,66 @@ index 5c2d07b..c1eafdf 100644
  
  export function roundedRectWithBorder(
 diff --git a/node_modules/@solidtv/renderer-canvas/src/core/text-rendering/CanvasTextRenderer.ts b/node_modules/@solidtv/renderer-canvas/src/core/text-rendering/CanvasTextRenderer.ts
-index 03a2470..7bb6caf 100644
+index 03a2470..dc07632 100644
 --- a/node_modules/@solidtv/renderer-canvas/src/core/text-rendering/CanvasTextRenderer.ts
 +++ b/node_modules/@solidtv/renderer-canvas/src/core/text-rendering/CanvasTextRenderer.ts
-@@ -13,6 +13,9 @@ import { mapTextLayout } from './TextLayoutEngine.js';
+@@ -13,6 +13,12 @@ import { mapTextLayout } from './TextLayoutEngine.js';
  const type = 'canvas' as const;
  const font: FontHandler = CanvasFontHandler;
  
 +let platformRef: Stage['platform'] | null = null;
 +let isCanvasMode = false;
++const TEXT_CACHE_LIMIT = 64;
++const TEXT_CACHE_MAX_PIXELS = 640 * 160;
++const textCache = new Map<string, TextRenderInfo>();
 +
  let canvas: HTMLCanvasElement | OffscreenCanvas | null = null;
  let context:
    | CanvasRenderingContext2D
-@@ -31,6 +34,8 @@ let measureContext:
+@@ -31,6 +37,14 @@ let measureContext:
  // to the layout's logical width/height. Context state (transform, text
  // styles) is not set here because every canvas resize resets it.
  const init = (stage: Stage): void => {
 +  platformRef = stage.platform;
 +  isCanvasMode = (stage.renderer.mode || 'webgl') === 'canvas';
++  for (const entry of textCache.values()) {
++    if (entry.imageData && typeof HTMLCanvasElement !== 'undefined' && entry.imageData instanceof HTMLCanvasElement) {
++      delete (entry.imageData as HTMLCanvasElement & { __sharedCanvas?: boolean }).__sharedCanvas;
++    }
++  }
++  textCache.clear();
    // Drawing canvas and context
    canvas = stage.platform.createCanvas() as HTMLCanvasElement | OffscreenCanvas;
    context = canvas.getContext('2d', { willReadFrequently: true }) as
-@@ -124,23 +129,41 @@ const renderText = (props: CoreTextNodeProps): TextRenderInfo => {
+@@ -88,6 +102,18 @@ const renderText = (props: CoreTextNodeProps): TextRenderInfo => {
+   } = props;
+ 
+   const font = `${fontStyle} ${fontSize}px Unknown, ${fontFamily}`;
++  const color = props.color ?? 0xffffffff;
++  const letterSpacing = props.letterSpacing;
++  let cacheKey = '';
++  if (isCanvasMode) {
++    cacheKey = `${font}|${color}|${letterSpacing}|${lineHeight}|${maxWidth}|${maxHeight}|${maxLines}|${textAlign}|${wordBreak}|${overflowSuffix}|${text}`;
++    const hit = textCache.get(cacheKey);
++    if (hit !== undefined) {
++      textCache.delete(cacheKey);
++      textCache.set(cacheKey, hit);
++      return hit;
++    }
++  }
+   // Get font metrics and calculate line height
+   measureContext.font = font;
+   // The layout engine emits line[4] as the alphabetic baseline Y, matching
+@@ -97,8 +123,6 @@ const renderText = (props: CoreTextNodeProps): TextRenderInfo => {
+ 
+   const metrics = CanvasFontHandler.getFontMetrics(fontFamily, fontSize);
+ 
+-  const letterSpacing = props.letterSpacing;
+-
+   const [
+     lines,
+     remainingLines,
+@@ -124,23 +148,40 @@ const renderText = (props: CoreTextNodeProps): TextRenderInfo => {
    const lineAmount = lines.length;
    const canvasW = Math.ceil(effectiveWidth);
    const canvasH = Math.ceil(effectiveHeight);
@@ -1858,7 +2108,7 @@ index 03a2470..7bb6caf 100644
  
 -  canvas.width = canvasW;
 -  canvas.height = canvasH;
-   const color = props.color ?? 0xffffffff;
+-  const color = props.color ?? 0xffffffff;
    const r = (color >>> 24) & 0xff;
    const g = (color >>> 16) & 0xff;
    const b = (color >>> 8) & 0xff;
@@ -1881,7 +2131,7 @@ index 03a2470..7bb6caf 100644
    }
  
    for (let i = 0; i < lineAmount; i++) {
-@@ -149,7 +172,7 @@ const renderText = (props: CoreTextNodeProps): TextRenderInfo => {
+@@ -149,7 +190,7 @@ const renderText = (props: CoreTextNodeProps): TextRenderInfo => {
      let currentX = Math.ceil(line[3]);
      const currentY = Math.ceil(line[4]);
      if (letterSpacing === 0) {
@@ -1890,7 +2140,7 @@ index 03a2470..7bb6caf 100644
      } else {
        const textLineLength = textLine.length;
        for (let j = 0; j < textLineLength; j++) {
-@@ -157,7 +180,7 @@ const renderText = (props: CoreTextNodeProps): TextRenderInfo => {
+@@ -157,7 +198,7 @@ const renderText = (props: CoreTextNodeProps): TextRenderInfo => {
          if (hasZeroWidthSpace(char) === true) {
            continue;
          }
@@ -1899,18 +2149,33 @@ index 03a2470..7bb6caf 100644
          currentX += CanvasFontHandler.measureText(
            char,
            fontFamily,
-@@ -167,6 +190,16 @@ const renderText = (props: CoreTextNodeProps): TextRenderInfo => {
+@@ -167,6 +208,31 @@ const renderText = (props: CoreTextNodeProps): TextRenderInfo => {
      }
    }
  
 +  if (useDirectCanvas && outCanvas !== null) {
-+    return {
++    const result: TextRenderInfo = {
 +      imageData: outCanvas as HTMLCanvasElement,
 +      width: effectiveWidth,
 +      height: effectiveHeight,
 +      remainingLines,
 +      hasRemainingText,
 +    };
++    if (cacheKey && canvasW * canvasH <= TEXT_CACHE_MAX_PIXELS) {
++      (outCanvas as HTMLCanvasElement & { __sharedCanvas?: boolean }).__sharedCanvas = true;
++      if (textCache.size >= TEXT_CACHE_LIMIT) {
++        const oldestKey = textCache.keys().next().value;
++        if (oldestKey !== undefined) {
++          const evicted = textCache.get(oldestKey);
++          if (evicted?.imageData && typeof HTMLCanvasElement !== 'undefined' && evicted.imageData instanceof HTMLCanvasElement) {
++            delete (evicted.imageData as HTMLCanvasElement & { __sharedCanvas?: boolean }).__sharedCanvas;
++          }
++          textCache.delete(oldestKey);
++        }
++      }
++      textCache.set(cacheKey, result);
++    }
++    return result;
 +  }
 +
    // Extract image data

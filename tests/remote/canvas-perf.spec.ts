@@ -47,7 +47,10 @@ test("Canvas2D alpha fades allocate zero offscreen canvases for white-RGB nodes"
     });
     const frame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
     for (let i = 0; i < 40 && !label.textureLoaded; i++) await frame();
-    for (let i = 0; i < 4; i++) await frame();
+    for (let i = 0; i < 8; i++) {
+      renderer.requestRender();
+      await frame();
+    }
 
     let createdCanvases = 0;
     const origCreate = document.createElement.bind(document);

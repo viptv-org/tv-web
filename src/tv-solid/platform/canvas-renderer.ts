@@ -20,6 +20,9 @@ const shaderTypes: Record<string, unknown> = {
   holePunch: shaders.HolePunch, radialGradient: shaders.RadialGradient, linearGradient: shaders.LinearGradient,
 };
 
+const MEASURE_CACHE_LIMIT = 256;
+const measureCache = new Map<string, { w: number; h: number }>();
+
 export function createCanvasRenderer(settings: object, root: string | HTMLElement) {
   const renderer = new RendererMain({ ...settings, renderEngine: CanvasRenderer, fontEngines: [CanvasTextRenderer] } as Partial<RendererMainSettings>, root);
   const adapter = renderer as RendererMain & {
@@ -33,10 +36,28 @@ export function createCanvasRenderer(settings: object, root: string | HTMLElemen
   adapter.memoryInfo = () => renderer.stage.txMemManager.getMemoryInfo();
   adapter.measureText = spec => {
     const family = spec.fontFamily ?? "Onest", size = spec.fontSize ?? 32;
-    const measure = (text: string, _family: string, spacing: number) => canvasTextWidth(`${size}px ${family}`, text, spacing);
+    const text = spec.text ?? "";
+    const align = spec.textAlign ?? "left";
+    const lineHeight = spec.lineHeight ?? 1.2;
+    const suffix = spec.overflowSuffix ?? "…";
+    const wordBreak = spec.wordBreak ?? "break-word";
+    const letterSpacing = spec.letterSpacing ?? 0;
+    const maxLines = spec.maxLines ?? 0;
+    const maxWidth = spec.maxWidth ?? 0;
+    const maxHeight = spec.maxHeight ?? 0;
+    const key = `${family}|${size}|${align}|${lineHeight}|${suffix}|${wordBreak}|${letterSpacing}|${maxLines}|${maxWidth}|${maxHeight}|${text}`;
+    const hit = measureCache.get(key);
+    if (hit !== undefined) return hit;
+    const measure = (value: string, _family: string, spacing: number) => canvasTextWidth(`${size}px ${family}`, value, spacing);
     const metrics = normalizeFontMetrics({ ...sdfFontMetrics(family), lineGap: 0 }, size);
-    const layout = mapTextLayout(measure, metrics, spec.text ?? "", spec.textAlign ?? "left", family, spec.lineHeight ?? 1.2, spec.overflowSuffix ?? "…", spec.wordBreak ?? "break-word", spec.letterSpacing ?? 0, spec.maxLines ?? 0, spec.maxWidth ?? 0, spec.maxHeight ?? 0);
-    return { w: layout[5], h: layout[6] };
+    const layout = mapTextLayout(measure, metrics, text, align, family, lineHeight, suffix, wordBreak, letterSpacing, maxLines, maxWidth, maxHeight);
+    const result = { w: layout[5], h: layout[6] };
+    if (measureCache.size >= MEASURE_CACHE_LIMIT) {
+      const oldest = measureCache.keys().next().value;
+      if (oldest !== undefined) measureCache.delete(oldest);
+    }
+    measureCache.set(key, result);
+    return result;
   };
   return adapter;
 }
@@ -49,7 +70,10 @@ export function loadCanvasFonts(renderer: unknown) {
     [["Onest700", "Onest700Tabular"], onest700], [["Bricolage700"], bricolage700],
     [["Bricolage800", ...optical], bricolage800],
   ];
-  return Promise.all(faces.map(([families, fontUrl]) => stage.loadFont("canvas", { fontFamily: families, fontUrl, metrics: { ...sdfFontMetrics(families[0]), lineGap: 0 } })));
+  return Promise.all(faces.map(([families, fontUrl]) => stage.loadFont("canvas", { fontFamily: families, fontUrl, metrics: { ...sdfFontMetrics(families[0]), lineGap: 0 } }))).then((res) => {
+    measureCache.clear();
+    return res;
+  });
 }
 
 export function disposeCanvasRenderer(renderer: unknown): void {

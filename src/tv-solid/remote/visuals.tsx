@@ -260,11 +260,17 @@ export const avatar = (id?: string | null) =>
   id === "vynxc" ? vynxcAvatar : id === "zayne" ? zayneAvatar : undefined;
 /** The reference uses lighten blending for monochrome title artwork. Convert
  * the black matte to alpha in a bounded render texture, preserving its aspect. */
-type LogoPixels = { pixels: ImageData; w: number; h: number };
+type LogoPixels = { pixels: ImageData | HTMLCanvasElement; w: number; h: number };
 const logoCache = new Map<string, LogoPixels>();
+function releaseLogoCanvas(entry: LogoPixels | undefined) {
+  if (entry && typeof HTMLCanvasElement !== "undefined" && entry.pixels instanceof HTMLCanvasElement) {
+    delete (entry.pixels as HTMLCanvasElement & { __sharedCanvas?: boolean }).__sharedCanvas;
+  }
+}
 /** An idle wake invalidates converted logo pixels too; the source URLs are not
  * enough because a cached logo never reaches the renderer's texture loader. */
 export function clearLogoCache() {
+  for (const entry of logoCache.values()) releaseLogoCanvas(entry);
   logoCache.clear();
 }
 
@@ -285,7 +291,7 @@ function convertLogo(image: HTMLImageElement, load: LogoLoad): LogoPixels {
   const canvas = document.createElement("canvas");
   canvas.width = Math.ceil(w);
   canvas.height = Math.ceil(h);
-  const context = canvas.getContext("2d")!;
+  const context = canvas.getContext("2d", { willReadFrequently: true })!;
   context.drawImage(image, 0, 0, canvas.width, canvas.height);
   const data = context.getImageData(0, 0, canvas.width, canvas.height);
   // A transparent wordmark already carries its alpha; treating its dark RGB
@@ -308,6 +314,11 @@ function convertLogo(image: HTMLImageElement, load: LogoLoad): LogoPixels {
         data.data[i + 2] = (data.data[i + 2] * 255) / white;
       }
     }
+  }
+  if (typeof document !== "undefined" && document.documentElement.dataset.rendererBackend === "canvas") {
+    if (!hasAlpha) context.putImageData(data, 0, 0);
+    (canvas as HTMLCanvasElement & { __sharedCanvas?: boolean }).__sharedCanvas = true;
+    return { pixels: canvas, w, h };
   }
   return { pixels: data, w, h };
 }
@@ -446,7 +457,11 @@ export function Logo(props: {
         try {
           const value = convertLogo(await loadLogo(url), load);
           if (cancelled) return;
-          if (logoCache.size >= 48) logoCache.delete(logoCache.keys().next().value!);
+          if (logoCache.size >= 48) {
+            const oldestKey = logoCache.keys().next().value!;
+            releaseLogoCanvas(logoCache.get(oldestKey));
+            logoCache.delete(oldestKey);
+          }
           logoCache.set(cacheKey, value);
           setArt(value);
           setFailed(false);

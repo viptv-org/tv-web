@@ -1,5 +1,5 @@
 /** @jsxImportSource @solidtv/solid */
-import { createMemo, For } from "solid-js";
+import { createMemo, Index } from "solid-js";
 import { TvView } from "../runtime";
 import { Label, outline, palette } from "./visuals";
 import { letterSpacingSupported, sdfTextMetrics } from "./text-measure";
@@ -44,25 +44,25 @@ export function TitleMetadata(props: {
   });
   return (
     <TvView y={props.y} w={1100} h={30}>
-      <For each={layout().text}>
+      <Index each={layout().text}>
         {(part) => (
           <Label
-            x={part.x}
+            x={part().x}
             centerY={15}
             size={24}
             font="Onest500"
-            color={part.separator ? "#8F8D89" : palette.body}
-            content={part.value}
+            color={part().separator ? "#8F8D89" : palette.body}
+            content={part().value}
           />
         )}
-      </For>
-      <For each={layout().badges}>
+      </Index>
+      <Index each={layout().badges}>
         {(badge) => (
-          <TvView x={badge.x} w={badge.width} h={30}>
+          <TvView x={badge().x} w={badge().width} h={30}>
             <TvView
-              w={badge.width}
+              w={badge().width}
               h={30}
-              src={outline(badge.width, 30, 5, 1.5, "#F4F2EE", 0.55)}
+              src={outline(badge().width, 30, 5, 1.5, "#F4F2EE", 0.55)}
             />
             <Label
               x={8}
@@ -71,11 +71,11 @@ export function TitleMetadata(props: {
               font="Onest700"
               letterspacing={0.36}
               color={palette.body}
-              content={badge.label}
+              content={badge().label}
             />
           </TvView>
         )}
-      </For>
+      </Index>
     </TvView>
   );
 }
