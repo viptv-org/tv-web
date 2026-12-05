@@ -183,17 +183,19 @@ let browseWideScrim: ImageData | undefined;
  * ambient plane under the browse summary so the sharp art has no visible edge. */
 export function browseWideScrimGradient() {
   if (!browseWideScrim) {
-    browseWideScrim = new ImageData(480, 155);
-    for (let y = 0; y < 155; y++)
-      for (let x = 0; x < 480; x++) {
-        const t = x / 479,
-          alpha = t < 0.625 ? 0.92 * Math.pow(1 - t / 0.625, 1.15) : 0,
-          i = (y * 480 + x) * 4;
+    browseWideScrim = new ImageData(480, 2);
+    for (let x = 0; x < 480; x++) {
+      const t = x / 479,
+        alpha = t < 0.625 ? 0.92 * Math.pow(1 - t / 0.625, 1.15) : 0,
+        a = Math.round(alpha * 255);
+      for (let y = 0; y < 2; y++) {
+        const i = (y * 480 + x) * 4;
         browseWideScrim.data[i] = 11;
         browseWideScrim.data[i + 1] = 11;
         browseWideScrim.data[i + 2] = 12;
-        browseWideScrim.data[i + 3] = Math.round(alpha * 255);
+        browseWideScrim.data[i + 3] = a;
       }
+    }
   }
   return browseWideScrim;
 }
@@ -202,16 +204,17 @@ let leftScrim: ImageData | undefined;
 /** The browsing plane's 560px horizontal dissolve into the page background. */
 export function leftScrimGradient() {
   if (!leftScrim) {
-    leftScrim = new ImageData(140, 155);
-    for (let y = 0; y < 155; y++)
-      for (let x = 0; x < 140; x++) {
-        const alpha = Math.pow(1 - x / 139, 1.25),
-          i = (y * 140 + x) * 4;
+    leftScrim = new ImageData(140, 2);
+    for (let x = 0; x < 140; x++) {
+      const a = Math.round(Math.pow(1 - x / 139, 1.25) * 255);
+      for (let y = 0; y < 2; y++) {
+        const i = (y * 140 + x) * 4;
         leftScrim.data[i] = 11;
         leftScrim.data[i + 1] = 11;
         leftScrim.data[i + 2] = 12;
-        leftScrim.data[i + 3] = Math.round(alpha * 255);
+        leftScrim.data[i + 3] = a;
       }
+    }
   }
   return leftScrim;
 }
@@ -220,15 +223,15 @@ let bottomScrim: ImageData | undefined;
 /** The 240px bottom fade under the browsing artwork. */
 export function bottomScrimGradient() {
   if (!bottomScrim) {
-    bottomScrim = new ImageData(480, 60);
+    bottomScrim = new ImageData(2, 60);
     for (let y = 0; y < 60; y++) {
-      const alpha = Math.pow(y / 59, 1.25);
-      for (let x = 0; x < 480; x++) {
-        const i = (y * 480 + x) * 4;
+      const a = Math.round(Math.pow(y / 59, 1.25) * 255);
+      for (let x = 0; x < 2; x++) {
+        const i = (y * 2 + x) * 4;
         bottomScrim.data[i] = 11;
         bottomScrim.data[i + 1] = 11;
         bottomScrim.data[i + 2] = 12;
-        bottomScrim.data[i + 3] = Math.round(alpha * 255);
+        bottomScrim.data[i + 3] = a;
       }
     }
   }
@@ -239,15 +242,15 @@ let liveScrim: ImageData | undefined;
 /** The 90px bottom scrim under the Live preview's "OK to watch" row. */
 export function livePreviewScrim() {
   if (!liveScrim) {
-    liveScrim = new ImageData(512, 72);
+    liveScrim = new ImageData(2, 72);
     for (let y = 0; y < 72; y++) {
-      const alpha = 0.65 * Math.pow(y / 71, 1.35);
-      for (let x = 0; x < 512; x++) {
-        const i = (y * 512 + x) * 4;
+      const a = Math.round(0.65 * Math.pow(y / 71, 1.35) * 255);
+      for (let x = 0; x < 2; x++) {
+        const i = (y * 2 + x) * 4;
         liveScrim.data[i] = 0;
         liveScrim.data[i + 1] = 0;
         liveScrim.data[i + 2] = 0;
-        liveScrim.data[i + 3] = Math.round(alpha * 255);
+        liveScrim.data[i + 3] = a;
       }
     }
   }
@@ -298,20 +301,24 @@ function convertLogo(image: HTMLImageElement, load: LogoLoad): LogoPixels {
   // as a black matte erased black logos completely. Only remove a matte when
   // the source is fully opaque.
   let hasAlpha = false;
-  for (let i = 3; i < data.data.length; i += 4) {
-    if (data.data[i] < 250) {
+  const pixels32 = new Uint32Array(data.data.buffer);
+  for (let i = 0; i < pixels32.length; i++) {
+    if ((pixels32[i] >>> 24) < 250) {
       hasAlpha = true;
       break;
     }
   }
   if (!hasAlpha) {
-    for (let i = 0; i < data.data.length; i += 4) {
-      const white = Math.max(data.data[i], data.data[i + 1], data.data[i + 2]);
-      data.data[i + 3] = Math.round((data.data[i + 3] * white) / 255);
+    const bytes = data.data;
+    for (let i = 0; i < bytes.length; i += 4) {
+      const r = bytes[i], g = bytes[i + 1], b = bytes[i + 2];
+      const white = r >= g ? (r >= b ? r : b) : (g >= b ? g : b);
+      bytes[i + 3] = Math.round((bytes[i + 3] * white) / 255);
       if (white) {
-        data.data[i] = (data.data[i] * 255) / white;
-        data.data[i + 1] = (data.data[i + 1] * 255) / white;
-        data.data[i + 2] = (data.data[i + 2] * 255) / white;
+        const scale = 255 / white;
+        bytes[i] = r * scale;
+        bytes[i + 1] = g * scale;
+        bytes[i + 2] = b * scale;
       }
     }
   }

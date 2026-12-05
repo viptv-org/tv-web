@@ -66,11 +66,10 @@ export function MediaTile(props: {
     props.card.view?.compact_metadata_parts?.join(" · ") ||
     "";
   return (
-    <TvView x={props.x} y={props.y} w={props.w} h={props.h + 80} clipping>
+    <TvView x={props.x} y={props.y} w={props.w} h={props.h + 80}>
       <TvView
         w={props.w}
         h={props.h}
-        clipping
       >
         <Show when={!request() || loadedUri() !== request()}>
           <TvView shape="catalogArt" w={props.w} h={props.h} color="#1A1A1C" />
@@ -103,7 +102,6 @@ export function MediaTile(props: {
             y={props.h - 74}
             w={props.w * 0.62}
             h={56}
-            clipping
           >
             <Logo
               src={props.card.logo!}
@@ -183,7 +181,7 @@ export function MediaTile(props: {
         </TvView>
       </TvView>
       <Show when={captionVisible()}>
-        <TvView y={props.h + 14} w={props.w} h={66} clipping>
+        <TvView y={props.h + 14} w={props.w} h={66}>
           <Label
             y={0}
             size={24}

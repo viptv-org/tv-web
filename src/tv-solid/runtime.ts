@@ -384,6 +384,12 @@ function visualNode(
   if (props.shape && !ROKU) Object.defineProperty(mapped, "shader", {
     enumerable: true,
     get: () => {
+      // A node with a shader stays renderable even at 0 alpha color; skip the
+      // rounded shader while transparent with no image so unfocused chrome
+      // pills emit zero draw calls and uniform uploads.
+      if (!props.src && !props.texture && (tvColor(props.color) & 0xff) === 0) {
+        return null;
+      }
       const value = radius();
       if (!cachedShader || !sameRadius(value, lastRadius)) {
         lastRadius = Array.isArray(value) ? value.slice() : value;
@@ -394,7 +400,8 @@ function visualNode(
   });
   Object.keys(props).forEach((key) => {
     if (
-      ["shape", "children", "show", "alpha", "fit", "preload", "decodeWidth", "decodeHeight", "focusRing", "centeredLogo", "nativePaintBand", "nodeRef", "onError", "onLoad", "cssLineBox"].includes(key)
+      ["shape", "children", "show", "alpha", "fit", "preload", "decodeWidth", "decodeHeight", "focusRing", "centeredLogo", "nativePaintBand", "nodeRef", "onError", "onLoad", "cssLineBox"].includes(key) ||
+      (ROKU && key === "atlasGroup")
     )
       return;
     if (key === "src" && props[key] == null) {

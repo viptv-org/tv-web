@@ -32,6 +32,7 @@ export function CatalogGrid(props: { screen: Screen; cards: readonly Card[]; win
           : 844
       }
       clipping={true}
+      atlasGroup={`grid:${props.screen}`}
     >
       <Show
         when={

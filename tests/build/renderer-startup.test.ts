@@ -268,4 +268,38 @@ describe("renderer startup ownership", () => {
     expect(replacement.renderer.destroy).toHaveBeenCalledOnce();
     expect(mocks.fallback).toHaveBeenCalledOnce();
   });
+
+  test("applies Vizio Chrome 85 WebGL decode and upload budgets without overriding caller settings", async () => {
+    const origUa = Object.getOwnPropertyDescriptor(navigator, "userAgent");
+    const prevPlatform = document.documentElement.dataset.tvPlatform;
+    try {
+      Object.defineProperty(navigator, "userAgent", {
+        configurable: true,
+        value:
+          "Mozilla/5.0 (Linux; arm) Model/V655-G9 FW/2.600.596.0-10 Conjure/MTKB-7.600.259.0-prod Chrome/85.0.4183.0",
+      });
+      document.documentElement.dataset.tvPlatform = "vizio";
+      const gl = host("webgl"),
+        active = setup();
+      mocks.prepare.mockResolvedValue(gl);
+      mocks.create.mockReturnValue(active);
+      mocks.fonts.mockResolvedValue(undefined);
+      await startBrowserRenderer({
+        settings: { boundsMargin: [10, 20, 30, 40] },
+        target: "app",
+        ready: Promise.resolve(),
+        mount: vi.fn(),
+      });
+      const passed = mocks.create.mock.calls[0][0];
+      expect(passed.imageAtlas).toBe(true);
+      expect(passed.textureProcessingTimeLimit).toBe(6);
+      expect(passed.imageDecodeConcurrency).toBe(4);
+      expect(passed.boundsMargin).toEqual([10, 20, 30, 40]);
+    } finally {
+      if (origUa) Object.defineProperty(navigator, "userAgent", origUa);
+      else delete (navigator as { userAgent?: string }).userAgent;
+      if (prevPlatform === undefined) delete document.documentElement.dataset.tvPlatform;
+      else document.documentElement.dataset.tvPlatform = prevPlatform;
+    }
+  });
 });

@@ -131,7 +131,7 @@ export function HomeShelves(props: {
                   content={model().row.state === "Pending" ? "Loading…" : model().row.message ?? (model().row.state === "Failed" ? "Couldn’t load this row." : "No titles in this row yet.")} />
               </Show>
             </TvView>
-            <TvView y={y() + 52} alpha={alpha()}>
+            <TvView y={y() + 52} alpha={alpha()} atlasGroup={`shelf:${model().row.id}`}>
             <TvView nodeRef={setRailNode} x={-layout().offset} transition={motion}>
               <KeyedFor each={rendered()} keyOf={entry => entry.index % CARD_SLOTS}>
                 {entry => {
@@ -141,7 +141,7 @@ export function HomeShelves(props: {
               </KeyedFor>
             </TvView>
             </TvView>
-            <TvView y={y() + 52}>
+            <TvView y={y() + 52} atlasGroup="chrome">
             <TvView nodeRef={setFocusNode} x={layout().focus} w={width()} h={height()} alpha={selected() && props.focused ? 1 : 0} transition={motion} zIndex={1}>
               <TvView w={width()} h={height()} focusRing src={cardOutline(width(), height(), true, 12)} />
               <Show when={typeof (globalThis as any).__SolidTVRokuRenderer === "undefined"}>

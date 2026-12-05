@@ -29,7 +29,7 @@ export function TopNavigation(props: { items: readonly NavigationItem[]; screen:
       return box;
     });
   });
-  return <>
+  return <TvView w={FRAME.width} h={LAYOUT.topBand} atlasGroup="chrome">
     <TvView w={FRAME.width} h={LAYOUT.topBand} src={topBarGradient()} fit="cover" />
     <TvView shape="brand"
       x={LAYOUT.inset}
@@ -113,11 +113,7 @@ export function TopNavigation(props: { items: readonly NavigationItem[]; screen:
               h={60}
               color="#212124"
             />
-            <TvView shape="pill"
-              w={56}
-              h={56}
-              color="#212124"
-            >
+            <TvView w={56} h={56}>
               <Show when={profileAvatar()} fallback={<Label
                 w={56}
                 centerY={28}
@@ -184,5 +180,5 @@ export function TopNavigation(props: { items: readonly NavigationItem[]; screen:
       )}
     </For>
 
-  </>;
+  </TvView>;
 }

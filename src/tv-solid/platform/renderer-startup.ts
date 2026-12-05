@@ -36,6 +36,29 @@ function effectiveBackingScale(mode: "webgl" | "canvas"): { logical: number; phy
   return { logical, physical };
 }
 
+function webglPerformanceSettings(): Partial<StartupOptions<unknown>["settings"]> {
+  const ua = typeof navigator !== "undefined" ? navigator.userAgent : "";
+  const platform =
+    typeof document !== "undefined" ? document.documentElement.dataset.tvPlatform : "";
+  const chromeMatch = /Chrome\/(\d+)\./.exec(ua);
+  const legacyChrome = chromeMatch !== null && Number(chromeMatch[1]) <= 90;
+  const constrainedTv =
+    platform === "vizio" ||
+    platform === "tizen" ||
+    platform === "webos" ||
+    legacyChrome ||
+    /\b(?:VIZIO|SmartCast|Conjure|Tizen|Web0S|webOS)\b/i.test(ua);
+  return {
+    imageAtlas: true,
+    // Keep per-frame GL texture uploads inside the 16.6ms frame budget instead
+    // of the 25ms default so decode bursts never stall TV navigation.
+    textureProcessingTimeLimit: constrainedTv ? 6 : 8,
+    // Default 14 concurrent decodes saturates ARMv7l TV CPUs (e.g. Vizio Chrome 85).
+    imageDecodeConcurrency: constrainedTv ? 4 : 6,
+    boundsMargin: [80, 80, 200, 80],
+  };
+}
+
 async function attempt<T>(host: BrowserRendererHost, options: StartupOptions<T>): Promise<void> {
   let setup: RendererSetup | undefined;
   let lost = false;
@@ -59,8 +82,8 @@ async function attempt<T>(host: BrowserRendererHost, options: StartupOptions<T>)
       /PlayStation 4/i.test(navigator.userAgent);
     setup = createRenderer(
       {
+        ...(host.mode === "webgl" ? webglPerformanceSettings() : {}),
         ...options.settings,
-        ...(host.mode === "webgl" ? { imageAtlas: true } : {}),
         // Software Canvas2D on PS4 needs a 33ms budget; the native <video>
         // still presents at its own framerate, so only the UI cadence drops.
         ...(ps4Canvas ? { targetFPS: 30 } : {}),

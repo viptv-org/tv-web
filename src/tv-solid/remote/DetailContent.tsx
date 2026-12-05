@@ -114,6 +114,7 @@ export function DetailContent(props: DetailContentProps) {
             w={LAYOUT.rightSpan}
             h={850}
             clipping={true}
+            atlasGroup="detail-cards"
           >
             <Show when={!value().seasons.length}>
               <Label
@@ -183,7 +184,7 @@ export function DetailContent(props: DetailContentProps) {
               )
             }
           >
-            <TvView x={LAYOUT.inset} y={676} w={LAYOUT.rightSpan} h={404} clipping>
+            <TvView x={LAYOUT.inset} y={676} w={LAYOUT.rightSpan} h={404} clipping atlasGroup="detail-cards">
               <Label
                 size={30}
                 font="Onest600"

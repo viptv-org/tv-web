@@ -85,7 +85,7 @@ export function LiveHero(props: { channel?: Channel; program?: Program }) {
         src={imageSource(art(), imagePixels(640), imagePixels(360))}
         fit="contain"
       >
-        <TvView shape="thumbnailBottom" y={270} w={640} h={90} src={livePreviewScrim()} fit="cover" />
+        <TvView shape="thumbnailBottom" y={270} w={640} h={90} src={livePreviewScrim()} />
         <TvView
           x={404}
           y={322}
