@@ -24,6 +24,7 @@ import type { Overlay } from "../app-types";
 import type { Card, Management, Source, SourcePage } from "../types";
 import type { SourceMenuOption } from "../source-picker/options";
 import type { SourcePickerSpread } from "../sourceStatus";
+import type { StartupProgress } from "../startup-progress";
 
 /** Everything above the app chrome: the modal drawer, the preparation screen,
  * the error card, the toast, and the idle saver.
@@ -39,6 +40,10 @@ export function AppOverlays(props: {
   entered: boolean;
   closing: boolean;
   settled: (state: "open" | "closed") => void;
+  loading: boolean;
+  hasPresentedFrame: boolean;
+  startupProgress: StartupProgress;
+  parentCard: Card | undefined;
   sourceLoading: boolean;
   pickerCard: Card | undefined;
   sources: Source[];
@@ -66,7 +71,6 @@ export function AppOverlays(props: {
   trackColumn: number;
   text: string;
   keyboard: (modal: boolean) => JSX.Element;
-  activeAction: { card: Card } | undefined;
   episode: Parameters<typeof NextEpisodePanel>[0]["episode"];
   countdown: Parameters<typeof NextEpisodePanel>[0]["countdown"];
   calibration: Parameters<typeof CalibrationPanel>[0]["value"];
@@ -82,7 +86,7 @@ export function AppOverlays(props: {
       {(modal) => (
         <OverlayViewport order={10} shade={modal().kind !== "next" ? "rgba(0,0,0,.6)" : undefined} shadeWidth={1920}>
           <Show when={modal().kind === "next"}>
-            <NextEpisodePanel currentTitle={props.activeAction?.card.title ?? "Episode"} episode={props.episode}
+            <NextEpisodePanel episode={props.episode}
               countdown={props.countdown} selected={props.choice} entered={props.entered} />
           </Show>
           <Show when={modal().kind === "calibration"}>
@@ -133,9 +137,12 @@ export function AppOverlays(props: {
         </OverlayViewport>
       )}
     </Show>
-    <Show when={(props.openingSource || props.sourceLoading && !props.overlay && props.screen !== "player") && !props.error}>
+    <Show when={props.openingSource ||
+      (props.sourceLoading && !props.overlay && props.screen !== "player") ||
+      (props.screen === "player" && !props.hasPresentedFrame && !props.error && !props.overlay && props.loading)}>
       <OverlayViewport order={15} shade={props.paletteBg} shadeWidth={1920}>
-        <PlaybackPreparation card={props.pickerCard} />
+        <PlaybackPreparation card={props.pickerCard} parentCard={props.parentCard}
+          fill={props.startupProgress.fill} status={props.startupProgress.status} />
       </OverlayViewport>
     </Show>
     <Show when={props.error}>
