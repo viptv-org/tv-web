@@ -1,5 +1,5 @@
 /** @jsxImportSource @solidtv/solid */
-import { For, Show, type Accessor } from "solid-js";
+import { createMemo, createSelector, For, Show, type Accessor } from "solid-js";
 import { TvView } from "../../runtime";
 import { Label, palette } from "../visuals";
 import { timeOfDay } from "../time";
@@ -11,6 +11,14 @@ interface GuideWindow { row: Accessor<number>; start: Accessor<number>; now: Acc
 interface GuideSelection { index: Accessor<number>; active: Accessor<boolean>; program: Accessor<string | undefined> }
 
 export function LiveGuideGrid(props: { channels: readonly Channel[]; programs: Record<string, Program[]>; window: GuideWindow; selection: GuideSelection }) {
+  const isRowSelected = createSelector(() => (props.selection.active() ? props.selection.index() : -1));
+  const isProgramSelected = createSelector(() =>
+    props.selection.active() ? `${props.selection.index()}:${props.selection.program() ?? ""}` : "",
+  );
+  const visibleChannels = createMemo(() => {
+    const start = Math.max(0, props.window.row());
+    return props.channels.slice(start, props.window.row() + 5);
+  });
   return <>
     {/* The header belongs to the grid, not to one row: it reads the
         page's window for as long as there are channels to draw. */}
@@ -36,16 +44,20 @@ export function LiveGuideGrid(props: { channels: readonly Channel[]; programs: R
       </For>
     </Show>
     <TvView x={LAYOUT.inset} y={636} w={CONTENT_WIDTH} h={408} clipping={true}>
-      <For
-        each={props.channels.slice(
-          Math.max(0, props.window.row()),
-          props.window.row() + 5,
-        )}
-      >
-        {(channel, i) => (
+      <For each={visibleChannels()}>
+        {(channel, i) => {
+          const rowIndex = () => i() + Math.max(0, props.window.row());
+          const visiblePrograms = createMemo(() => {
+            const winStart = props.window.start();
+            const winEnd = winStart + 7200000;
+            return (props.programs[channel.id] ?? [])
+              .filter((p) => p.end_millis > winStart && p.start_millis < winEnd)
+              .slice(0, 12);
+          });
+          return (
           <TvView
             y={
-              (i() + Math.max(0, props.window.row()) - props.window.row()) *
+              (rowIndex() - props.window.row()) *
               80
             }
           >
@@ -86,8 +98,7 @@ export function LiveGuideGrid(props: { channels: readonly Channel[]; programs: R
                     w={1400}
                     h={72}
                     color={
-                      i() + Math.max(0, props.window.row()) ===
-                        props.selection.index() && props.selection.active()
+                      isRowSelected(rowIndex())
                         ? palette.text
                         : palette.surface
                     }
@@ -98,8 +109,7 @@ export function LiveGuideGrid(props: { channels: readonly Channel[]; programs: R
                       size={24}
                       content="Programme information unavailable"
                       color={
-                        i() + Math.max(0, props.window.row()) ===
-                          props.selection.index() && props.selection.active()
+                        isRowSelected(rowIndex())
                           ? "#111113"
                           : palette.muted
                       }
@@ -107,16 +117,10 @@ export function LiveGuideGrid(props: { channels: readonly Channel[]; programs: R
                   </TvView>
                 }
               >
-                <For
-                  each={(props.programs[channel.id] ?? [])
-                    .filter(
-                      (p) =>
-                        p.end_millis > props.window.start() &&
-                        p.start_millis < props.window.start() + 7200000,
-                    )
-                    .slice(0, 12)}
-                >
-                  {(program) => (
+                <For each={visiblePrograms()}>
+                  {(program) => {
+                    const selectedCell = () => isProgramSelected(`${rowIndex()}:${program.id}`);
+                    return (
                     <TvView shape="dense"
                       x={Math.max(
                         0,
@@ -139,14 +143,7 @@ export function LiveGuideGrid(props: { channels: readonly Channel[]; programs: R
                           8,
                       )}
                       h={72}
-                      color={
-                        i() + Math.max(0, props.window.row()) ===
-                          props.selection.index() &&
-                        program.id === props.selection.program() &&
-                        props.selection.active()
-                          ? palette.text
-                          : "#212124"
-                      }
+                      color={selectedCell() ? palette.text : "#212124"}
                     >
                       <Label
                         x={20}
@@ -168,22 +165,17 @@ export function LiveGuideGrid(props: { channels: readonly Channel[]; programs: R
                         )}
                         maxlines={1}
                         content={program.title}
-                        color={
-                          i() + Math.max(0, props.window.row()) ===
-                            props.selection.index() &&
-                          program.id === props.selection.program() &&
-                          props.selection.active()
-                            ? "#111113"
-                            : palette.text
-                        }
+                        color={selectedCell() ? "#111113" : palette.text}
                       />
                     </TvView>
-                  )}
+                    );
+                  }}
                 </For>
               </Show>
             </TvView>
           </TvView>
-        )}
+          );
+        }}
       </For>
       <Show when={props.channels.length}>
         <TvView

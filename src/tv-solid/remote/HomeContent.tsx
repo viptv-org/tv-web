@@ -1,5 +1,5 @@
 /** @jsxImportSource @solidtv/solid */
-import { For, Show, type Accessor } from "solid-js";
+import { createSelector, For, Show, type Accessor } from "solid-js";
 import { TvView } from "../runtime";
 import { HomeShelves } from "./HomeShelves";
 import { BrowsePreview } from "./BrowsePreview";
@@ -35,6 +35,7 @@ type HomeContentProps = {
 };
 
 export function HomeContent(props: HomeContentProps) {
+  const isSlide = createSelector(props.billboard.slide);
   return <>
     <Show when={props.home?.complete && !props.hasHero}>
       <Label
@@ -122,7 +123,7 @@ export function HomeContent(props: HomeContentProps) {
                 y={450}
               >
                 <Show
-                  when={i() === props.billboard.slide()}
+                  when={isSlide(i())}
                   fallback={
                     <TvView
                       w={16}

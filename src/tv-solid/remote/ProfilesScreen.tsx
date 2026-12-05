@@ -1,5 +1,5 @@
 /** @jsxImportSource @solidtv/solid */
-import { createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js";
+import { createMemo, createSignal, Index, onCleanup, onMount, Show } from "solid-js";
 import { KeyedFor, TvView } from "../runtime";
 import { avatar, icon, Label, outline, palette } from "./visuals";
 import { imageSource } from "./image-source";
@@ -352,18 +352,18 @@ export function ProfilesScreen(props: {
             <TvView x={14} y={14} w={28} h={28} src={icon("chevron", false, 2.4, palette.text)} />
           </TvView>
         </Show>
-        <For each={indicator().dots}>
+        <Index each={indicator().dots}>
           {(dot) => (
             <TvView
               shape="pill"
-              x={dot.x}
+              x={dot().x}
               y={664}
-              w={dot.width}
+              w={dot().width}
               h={8}
-              color={dot.active ? palette.text : "rgba(255,255,255,.28)"}
+              color={dot().active ? palette.text : "rgba(255,255,255,.28)"}
             />
           )}
-        </For>
+        </Index>
         <Label
           x={indicator().labelX}
           centerY={668}

@@ -387,10 +387,10 @@ index 2eefef4..7f1ee85 100644
      }
      ////////////////////////
 diff --git a/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasRenderer.js b/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasRenderer.js
-index 359b42f..600fc7e 100644
+index 359b42f..9a738b3 100644
 --- a/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasRenderer.js
 +++ b/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasRenderer.js
-@@ -5,12 +5,27 @@ import { parseColor } from '../../lib/colorParser.js';
+@@ -5,12 +5,29 @@ import { parseColor } from '../../lib/colorParser.js';
  import { resolveUvRect } from '../uvRect.js';
  import { CanvasShaderNode } from './CanvasShaderNode.js';
  import { normalizeCanvasColor } from '../../lib/colorCache.js';
@@ -415,10 +415,12 @@ index 359b42f..600fc7e 100644
 +    clipW = 0;
 +    clipH = 0;
 +    roundedBakesThisFrame = 0;
++    physicalSpace = false;
++    hasNodeTransform = false;
      // Scratch state for the preallocated shader renderContext callback below —
      // valid only for the duration of the shader render() call in addQuad.
      shaderContextNode = null;
-@@ -24,14 +39,92 @@ export class CanvasRenderer extends CoreRenderer {
+@@ -24,14 +41,107 @@ export class CanvasRenderer extends CoreRenderer {
          const { canvas } = options;
          this.canvas = canvas;
          this.context = canvas.getContext('2d');
@@ -471,11 +473,24 @@ index 359b42f..600fc7e 100644
 +        }
 +        return gradient;
 +    }
++    enterPhysicalSpace() {
++        if (!this.physicalSpace) {
++            this.context.setTransform(1, 0, 0, 1, 0, 0);
++            this.physicalSpace = true;
++        }
++    }
++    enterLogicalSpace() {
++        if (this.physicalSpace) {
++            this.context.setTransform(this.pixelRatio, 0, 0, this.pixelRatio, 0, 0);
++            this.physicalSpace = false;
++        }
++    }
 +    syncClip(active, x, y, w, h) {
 +        if (active === this.clipActive &&
 +            (!active || (x === this.clipX && y === this.clipY && w === this.clipW && h === this.clipH))) {
 +            return;
 +        }
++        this.enterLogicalSpace();
 +        const ctx = this.context;
 +        if (this.clipActive) {
 +            ctx.restore();
@@ -498,6 +513,8 @@ index 359b42f..600fc7e 100644
          const w = this.canvas.width;
          const h = this.canvas.height;
 +        this.roundedBakesThisFrame = 0;
++        this.physicalSpace = false;
++        this.hasNodeTransform = false;
 +        if (this.clipActive) {
 +            ctx.restore();
 +            this.clipActive = false;
@@ -512,7 +529,7 @@ index 359b42f..600fc7e 100644
          // The frame's save/restore pairs are balanced, so resetting the transform
          // and clearing is equivalent to the `canvas.width = canvas.width` trick
          // without tearing down the backing store every frame.
-@@ -41,10 +134,10 @@ export class CanvasRenderer extends CoreRenderer {
+@@ -41,10 +151,11 @@ export class CanvasRenderer extends CoreRenderer {
              ctx.fillStyle = this.clearColor;
              ctx.fillRect(0, 0, w, h);
          }
@@ -521,11 +538,12 @@ index 359b42f..600fc7e 100644
      }
      render() {
 -        // noop
++        this.enterLogicalSpace();
 +        this.syncClip(false, 0, 0, 0, 0);
      }
      addQuad(node, renderTexture) {
          const ctx = this.context;
-@@ -77,34 +170,95 @@ export class CanvasRenderer extends CoreRenderer {
+@@ -77,36 +188,100 @@ export class CanvasRenderer extends CoreRenderer {
              clippingRect.h === 0) {
              return;
          }
@@ -554,6 +572,7 @@ index 359b42f..600fc7e 100644
 +                    return;
 +                }
 +                this.syncClip(hasClipping, clippingRect.x, clippingRect.y, clippingRect.w, clippingRect.h);
++                this.enterLogicalSpace();
 +                const radius = shader.computed?.radius;
 +                if (hasTransform === true) {
 +                    ctx.save();
@@ -598,10 +617,9 @@ index 359b42f..600fc7e 100644
 +                            }
 +                            this.syncClip(hasClipping, clippingRect.x, clippingRect.y, clippingRect.w, clippingRect.h);
 +                            const pr = this.pixelRatio;
++                            this.enterPhysicalSpace();
 +                            ctx.globalAlpha = tintColor.a ?? node.worldAlpha;
-+                            ctx.setTransform(1, 0, 0, 1, 0, 0);
 +                            ctx.drawImage(rounded, Math.round(tx * pr), Math.round(ty * pr));
-+                            ctx.setTransform(pr, 0, 0, pr, 0, 0);
 +                            ctx.globalAlpha = 1;
 +                            return;
 +                        }
@@ -615,6 +633,7 @@ index 359b42f..600fc7e 100644
              saveAndRestore = saveAndRestore || shader.applySNR;
          }
          if (saveAndRestore) {
++            this.enterLogicalSpace();
              ctx.save();
          }
 -        if (hasClipping === true) {
@@ -637,9 +656,23 @@ index 359b42f..600fc7e 100644
 -            ctx.translate(-tx, -ty);
 +            ctx.setTransform(ta * scale, tc * scale, tb * scale, td * scale, (tx - ta * tx - tb * ty) * scale, (ty - tc * tx - td * ty) * scale);
          }
++        this.hasNodeTransform = hasTransform;
          if (hasShader === true) {
++            this.enterLogicalSpace();
              this.shaderContextNode = node;
-@@ -128,6 +282,9 @@ export class CanvasRenderer extends CoreRenderer {
+             this.shaderContextTexture = texture;
+             shader.render(ctx, node, this.shaderRenderContext);
+@@ -116,7 +291,9 @@ export class CanvasRenderer extends CoreRenderer {
+         else {
+             this.renderContext(node, texture);
+         }
++        this.hasNodeTransform = false;
+         if (saveAndRestore) {
++            this.enterLogicalSpace();
+             ctx.restore();
+         }
+     }
+@@ -128,6 +305,9 @@ export class CanvasRenderer extends CoreRenderer {
          const width = node.props.w;
          const height = node.props.h;
          if (textureType !== TextureType.color) {
@@ -649,12 +682,43 @@ index 359b42f..600fc7e 100644
              const tintColor = parseColor(color);
              let image;
              if (textureType === TextureType.subTexture) {
-@@ -178,17 +335,26 @@ export class CanvasRenderer extends CoreRenderer {
+@@ -151,6 +331,31 @@ export class CanvasRenderer extends CoreRenderer {
+             }
+             this.context.globalAlpha = tintColor.a ?? node.worldAlpha;
+             const txCoords = node.textureCoords;
++            const pr = this.pixelRatio;
++            const onMainUnrotated = this.context === this.gradientContext && !this.hasNodeTransform;
++            if (onMainUnrotated && !txCoords && image.__physPx === true) {
++                this.enterPhysicalSpace();
++                this.context.drawImage(image, Math.round(tx * pr), Math.round(ty * pr));
++                this.context.globalAlpha = 1;
++                return;
++            }
++            if (onMainUnrotated && textureType === TextureType.image && tintColor.isWhite) {
++                const ctxTex = texture.ctxTexture;
++                const prevPre = ctxTex.prescaledCache;
++                const prescaled = ctxTex.getPrescaledImage(image, width, height, txCoords, pr, this.roundedBakesThisFrame < 3);
++                if (prescaled !== undefined) {
++                    if (ctxTex.prescaledCache !== prevPre) {
++                        this.roundedBakesThisFrame++;
++                    }
++                    this.enterPhysicalSpace();
++                    this.context.drawImage(prescaled, Math.round(tx * pr), Math.round(ty * pr));
++                    this.context.globalAlpha = 1;
++                    return;
++                }
++            }
++            if (onMainUnrotated) {
++                this.enterLogicalSpace();
++            }
+             if (txCoords) {
+                 const ix = imageWidth;
+                 const iy = imageHeight;
+@@ -178,17 +383,27 @@ export class CanvasRenderer extends CoreRenderer {
                      this.context.restore();
                  }
                  else {
 -                    this.context.drawImage(image, sx, sy, sw, sh, tx, ty, width, height);
-+                    const pr = this.pixelRatio;
 +                    const dx = pr === 1 ? Math.round(tx) : Math.round(tx * pr) / pr;
 +                    const dy = pr === 1 ? Math.round(ty) : Math.round(ty * pr) / pr;
 +                    this.context.drawImage(image, sx, sy, sw, sh, dx, dy, width, height);
@@ -662,7 +726,6 @@ index 359b42f..600fc7e 100644
              }
              else {
 -                this.context.drawImage(image, tx, ty, width, height);
-+                const pr = this.pixelRatio;
 +                const dx = pr === 1 ? Math.round(tx) : Math.round(tx * pr) / pr;
 +                const dy = pr === 1 ? Math.round(ty) : Math.round(ty * pr) / pr;
 +                this.context.drawImage(image, dx, dy, width, height);
@@ -675,10 +738,13 @@ index 359b42f..600fc7e 100644
 +        if (hasGradient === false && (color >>> 24) === 0) {
 +            return;
 +        }
++        if (this.context === this.gradientContext && !this.hasNodeTransform) {
++            this.enterLogicalSpace();
++        }
          if (hasGradient === true) {
              let endX = tx;
              let endY = ty;
-@@ -217,14 +383,12 @@ export class CanvasRenderer extends CoreRenderer {
+@@ -217,14 +432,12 @@ export class CanvasRenderer extends CoreRenderer {
              else if (endAlpha === 0 && startAlpha > 0) {
                  endColor = ((endColor & 0xff000000) | (startColor & 0x00ffffff)) >>> 0;
              }
@@ -695,7 +761,7 @@ index 359b42f..600fc7e 100644
              this.context.fillRect(tx, ty, width, height);
          }
      }
-@@ -287,7 +451,7 @@ export class CanvasRenderer extends CoreRenderer {
+@@ -287,7 +500,7 @@ export class CanvasRenderer extends CoreRenderer {
       * @param color - The color to set as the clear color.
       */
      updateClearColor(color) {
@@ -705,10 +771,10 @@ index 359b42f..600fc7e 100644
      }
      getTextureCoords(node) {
 diff --git a/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasTexture.js b/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasTexture.js
-index 0e573b5..a115221 100644
+index 0e573b5..6244ffe 100644
 --- a/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasTexture.js
 +++ b/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasTexture.js
-@@ -1,10 +1,11 @@
+@@ -1,10 +1,14 @@
  import { assertTruthy } from '../../../utils.js';
 -import { formatRgba } from '../../lib/colorParser.js';
 +import { roundRect } from '../../shaders/canvas/utils/render.js';
@@ -718,10 +784,13 @@ index 0e573b5..a115221 100644
      image;
      tintCache;
 +    roundedCache;
++    prescaledCache;
++    prescalePendingKey = '';
++    prescalePendingHits = 0;
      load() {
          const textureData = this.textureSource.textureData;
          this.textureSource.setState('loading');
-@@ -39,8 +40,24 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -39,8 +43,31 @@ export class CanvasTexture extends CoreContextTexture {
          // This backend took ownership of the bitmap at load (see `load`), so it
          // closes it here to release the native pixel memory deterministically.
          closeImageBitmap(this.image);
@@ -739,14 +808,21 @@ index 0e573b5..a115221 100644
 +                this.roundedCache.image.width = 0;
 +                this.roundedCache.image.height = 0;
 +            }
++            if (this.prescaledCache) {
++                this.prescaledCache.image.width = 0;
++                this.prescaledCache.image.height = 0;
++            }
 +        }
          this.image = undefined;
          this.tintCache = undefined;
 +        this.roundedCache = undefined;
++        this.prescaledCache = undefined;
++        this.prescalePendingKey = '';
++        this.prescalePendingHits = 0;
      }
      free() {
          this.release();
-@@ -49,14 +66,15 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -49,14 +76,18 @@ export class CanvasTexture extends CoreContextTexture {
          this.textureSource.freeTextureData();
      }
      updateMemSize() {
@@ -764,12 +840,15 @@ index 0e573b5..a115221 100644
 +        const rounded = this.roundedCache
 +            ? this.roundedCache.image.width * this.roundedCache.image.height * 4
 +            : 0;
-+        if (base > 0 || rounded > 0) {
-+            this.setTextureMemUse(base + rounded);
++        const prescaled = this.prescaledCache
++            ? this.prescaledCache.image.width * this.prescaledCache.image.height * 4
++            : 0;
++        if (base > 0 || rounded > 0 || prescaled > 0) {
++            this.setTextureMemUse(base + rounded + prescaled);
          }
      }
      hasImage() {
-@@ -69,12 +87,16 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -69,12 +100,16 @@ export class CanvasTexture extends CoreContextTexture {
          }
          if (color.isWhite) {
              if (this.tintCache) {
@@ -787,7 +866,7 @@ index 0e573b5..a115221 100644
          if (this.tintCache?.key === key) {
              return this.tintCache.image;
          }
-@@ -86,6 +108,51 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -86,6 +121,110 @@ export class CanvasTexture extends CoreContextTexture {
          this.updateMemSize();
          return tintedImage;
      }
@@ -836,10 +915,69 @@ index 0e573b5..a115221 100644
 +        this.updateMemSize();
 +        return canvas;
 +    }
++    getPrescaledImage(source, width, height, txCoords, pixelRatio, allowCreate = true) {
++        const iw = source.width;
++        const ih = source.height;
++        if (typeof iw !== 'number' || typeof ih !== 'number' || iw <= 0 || ih <= 0) {
++            return undefined;
++        }
++        let sx = 0;
++        let sy = 0;
++        let sw = iw;
++        let sh = ih;
++        if (txCoords) {
++            sx = txCoords.x1 * iw;
++            sy = txCoords.y1 * ih;
++            sw = (txCoords.x2 - txCoords.x1) * iw;
++            sh = (txCoords.y2 - txCoords.y1) * ih;
++            if (sw <= 0 || sh <= 0)
++                return undefined;
++        }
++        const dstW = Math.max(1, Math.round(width * pixelRatio));
++        const dstH = Math.max(1, Math.round(height * pixelRatio));
++        if (Math.abs(sw - dstW) <= 1 && Math.abs(sh - dstH) <= 1) {
++            return undefined;
++        }
++        if (dstW * dstH > 140000) {
++            return undefined;
++        }
++        const key = `${dstW}:${dstH}:${sx},${sy},${sw},${sh}`;
++        if (this.prescaledCache?.key === key) {
++            return this.prescaledCache.image;
++        }
++        if (this.prescalePendingKey !== key) {
++            this.prescalePendingKey = key;
++            this.prescalePendingHits = 1;
++            return undefined;
++        }
++        if (this.prescalePendingHits < 2) {
++            this.prescalePendingHits++;
++            return undefined;
++        }
++        if (!allowCreate)
++            return undefined;
++        const canvas = document.createElement('canvas');
++        canvas.width = dstW;
++        canvas.height = dstH;
++        const ctx = canvas.getContext('2d');
++        if (!ctx)
++            return undefined;
++        if ('imageSmoothingQuality' in ctx)
++            ctx.imageSmoothingQuality = 'low';
++        ctx.drawImage(source, sx, sy, sw, sh, 0, 0, dstW, dstH);
++        canvas.__physPx = true;
++        if (this.prescaledCache) {
++            this.prescaledCache.image.width = 0;
++            this.prescaledCache.image.height = 0;
++        }
++        this.prescaledCache = { key, image: canvas };
++        this.updateMemSize();
++        return canvas;
++    }
      tintTexture(source, color) {
          const { width, height } = source;
          const canvas = document.createElement('canvas');
-@@ -129,7 +196,8 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -129,7 +268,8 @@ export class CanvasTexture extends CoreContextTexture {
              return { w: data.width, h: data.height };
          }
          else if ((typeof ImageBitmap !== 'undefined' && data instanceof ImageBitmap) ||
@@ -886,27 +1024,29 @@ index 3092be3..9a88bc0 100644
  export function roundedRectWithBorder(ctx, x, y, width, height, radius, g, borderColor, renderContext) {
      //draw node content first
 diff --git a/node_modules/@solidtv/renderer-canvas/dist/src/core/text-rendering/CanvasTextRenderer.js b/node_modules/@solidtv/renderer-canvas/dist/src/core/text-rendering/CanvasTextRenderer.js
-index cfdb587..7c49dab 100644
+index cfdb587..a91d15c 100644
 --- a/node_modules/@solidtv/renderer-canvas/dist/src/core/text-rendering/CanvasTextRenderer.js
 +++ b/node_modules/@solidtv/renderer-canvas/dist/src/core/text-rendering/CanvasTextRenderer.js
-@@ -4,6 +4,11 @@ import { hasZeroWidthSpace } from './Utils.js';
+@@ -4,6 +4,12 @@ import { hasZeroWidthSpace } from './Utils.js';
  import { mapTextLayout } from './TextLayoutEngine.js';
  const type = 'canvas';
  const font = CanvasFontHandler;
 +let platformRef = null;
 +let isCanvasMode = false;
++let textPixelRatio = 1;
 +const TEXT_CACHE_LIMIT = 64;
 +const TEXT_CACHE_MAX_PIXELS = 640 * 160;
 +const textCache = new Map();
  let canvas = null;
  let context = null;
  // Separate canvas and context for text measurements
-@@ -14,6 +19,14 @@ let measureContext = null;
+@@ -14,6 +20,15 @@ let measureContext = null;
  // to the layout's logical width/height. Context state (transform, text
  // styles) is not set here because every canvas resize resets it.
  const init = (stage) => {
 +    platformRef = stage.platform;
 +    isCanvasMode = (stage.renderer.mode || 'webgl') === 'canvas';
++    textPixelRatio = Math.min(1, stage.pixelRatio || 1);
 +    for (const entry of textCache.values()) {
 +        if (entry.imageData && typeof HTMLCanvasElement !== 'undefined' && entry.imageData instanceof HTMLCanvasElement) {
 +            delete entry.imageData.__sharedCanvas;
@@ -916,7 +1056,7 @@ index cfdb587..7c49dab 100644
      // Drawing canvas and context
      canvas = stage.platform.createCanvas();
      context = canvas.getContext('2d', { willReadFrequently: true });
-@@ -45,6 +58,18 @@ const renderText = (props) => {
+@@ -45,6 +60,18 @@ const renderText = (props) => {
      // Extract already normalized properties
      const { text, fontFamily, fontStyle, fontSize, textAlign, maxLines, lineHeight, verticalAlign, overflowSuffix, maxWidth, maxHeight, wordBreak, } = props;
      const font = `${fontStyle} ${fontSize}px Unknown, ${fontFamily}`;
@@ -924,7 +1064,7 @@ index cfdb587..7c49dab 100644
 +    const letterSpacing = props.letterSpacing;
 +    let cacheKey = '';
 +    if (isCanvasMode) {
-+        cacheKey = `${font}|${color}|${letterSpacing}|${lineHeight}|${maxWidth}|${maxHeight}|${maxLines}|${textAlign}|${wordBreak}|${overflowSuffix}|${text}`;
++        cacheKey = `${textPixelRatio}|${font}|${color}|${letterSpacing}|${lineHeight}|${maxWidth}|${maxHeight}|${maxLines}|${textAlign}|${wordBreak}|${overflowSuffix}|${text}`;
 +        const hit = textCache.get(cacheKey);
 +        if (hit !== undefined) {
 +            textCache.delete(cacheKey);
@@ -935,7 +1075,7 @@ index cfdb587..7c49dab 100644
      // Get font metrics and calculate line height
      measureContext.font = font;
      // The layout engine emits line[4] as the alphabetic baseline Y, matching
-@@ -52,26 +77,35 @@ const renderText = (props) => {
+@@ -52,26 +79,41 @@ const renderText = (props) => {
      // the baseline exactly at line[4].
      measureContext.textBaseline = 'alphabetic';
      const metrics = CanvasFontHandler.getFontMetrics(fontFamily, fontSize);
@@ -951,10 +1091,16 @@ index cfdb587..7c49dab 100644
 +    let outCanvas = null;
 +    let drawContext = context;
 +    if (useDirectCanvas) {
++        const physW = Math.max(1, Math.ceil(effectiveWidth * textPixelRatio));
++        const physH = Math.max(1, Math.ceil(effectiveHeight * textPixelRatio));
 +        outCanvas = platformRef.createCanvas();
-+        outCanvas.width = canvasW;
-+        outCanvas.height = canvasH;
++        outCanvas.width = physW;
++        outCanvas.height = physH;
 +        drawContext = outCanvas.getContext('2d') ?? context;
++        if (textPixelRatio !== 1) {
++            drawContext.setTransform(textPixelRatio, 0, 0, textPixelRatio, 0, 0);
++        }
++        outCanvas.__physPx = true;
 +    }
 +    else {
 +        canvas.width = canvasW;
@@ -981,7 +1127,7 @@ index cfdb587..7c49dab 100644
      }
      for (let i = 0; i < lineAmount; i++) {
          const line = lines[i];
-@@ -79,7 +113,7 @@ const renderText = (props) => {
+@@ -79,7 +121,7 @@ const renderText = (props) => {
          let currentX = Math.ceil(line[3]);
          const currentY = Math.ceil(line[4]);
          if (letterSpacing === 0) {
@@ -990,7 +1136,7 @@ index cfdb587..7c49dab 100644
          }
          else {
              const textLineLength = textLine.length;
-@@ -88,11 +122,35 @@ const renderText = (props) => {
+@@ -88,11 +130,35 @@ const renderText = (props) => {
                  if (hasZeroWidthSpace(char) === true) {
                      continue;
                  }
@@ -1465,7 +1611,7 @@ index a8059da..3e7189a 100644
    }
  
 diff --git a/node_modules/@solidtv/renderer-canvas/src/core/renderers/canvas/CanvasRenderer.ts b/node_modules/@solidtv/renderer-canvas/src/core/renderers/canvas/CanvasRenderer.ts
-index ebdaea6..f982c24 100644
+index ebdaea6..86ae642 100644
 --- a/node_modules/@solidtv/renderer-canvas/src/core/renderers/canvas/CanvasRenderer.ts
 +++ b/node_modules/@solidtv/renderer-canvas/src/core/renderers/canvas/CanvasRenderer.ts
 @@ -12,6 +12,8 @@ import { parseColor } from '../../lib/colorParser.js';
@@ -1477,7 +1623,7 @@ index ebdaea6..f982c24 100644
  
  export class CanvasRenderer extends CoreRenderer {
    private context: CanvasRenderingContext2D;
-@@ -19,6 +21,20 @@ export class CanvasRenderer extends CoreRenderer {
+@@ -19,6 +21,22 @@ export class CanvasRenderer extends CoreRenderer {
    private readonly pixelRatio: number;
    private clearColor: string;
    private clearColorAlpha: number;
@@ -1495,10 +1641,12 @@ index ebdaea6..f982c24 100644
 +  private clipW = 0;
 +  private clipH = 0;
 +  private roundedBakesThisFrame = 0;
++  private physicalSpace = false;
++  private hasNodeTransform = false;
    // Scratch state for the preallocated shader renderContext callback below —
    // valid only for the duration of the shader render() call in addQuad.
    private shaderContextNode: CoreNode | null = null;
-@@ -34,15 +50,103 @@ export class CanvasRenderer extends CoreRenderer {
+@@ -34,15 +52,120 @@ export class CanvasRenderer extends CoreRenderer {
      const { canvas } = options;
      this.canvas = canvas as HTMLCanvasElement;
      this.context = canvas.getContext('2d') as CanvasRenderingContext2D;
@@ -1557,6 +1705,20 @@ index ebdaea6..f982c24 100644
 +    return gradient;
 +  }
 +
++  private enterPhysicalSpace(): void {
++    if (!this.physicalSpace) {
++      this.context.setTransform(1, 0, 0, 1, 0, 0);
++      this.physicalSpace = true;
++    }
++  }
++
++  private enterLogicalSpace(): void {
++    if (this.physicalSpace) {
++      this.context.setTransform(this.pixelRatio, 0, 0, this.pixelRatio, 0, 0);
++      this.physicalSpace = false;
++    }
++  }
++
 +  private syncClip(active: boolean, x: number, y: number, w: number, h: number): void {
 +    if (
 +      active === this.clipActive &&
@@ -1564,6 +1726,7 @@ index ebdaea6..f982c24 100644
 +    ) {
 +      return;
 +    }
++    this.enterLogicalSpace();
 +    const ctx = this.context;
 +    if (this.clipActive) {
 +      ctx.restore();
@@ -1587,6 +1750,8 @@ index ebdaea6..f982c24 100644
      const w = this.canvas.width;
      const h = this.canvas.height;
 +    this.roundedBakesThisFrame = 0;
++    this.physicalSpace = false;
++    this.hasNodeTransform = false;
 +
 +    if (this.clipActive) {
 +      ctx.restore();
@@ -1603,7 +1768,7 @@ index ebdaea6..f982c24 100644
  
      // The frame's save/restore pairs are balanced, so resetting the transform
      // and clearing is equivalent to the `canvas.width = canvas.width` trick
-@@ -55,11 +159,11 @@ export class CanvasRenderer extends CoreRenderer {
+@@ -55,11 +178,12 @@ export class CanvasRenderer extends CoreRenderer {
        ctx.fillRect(0, 0, w, h);
      }
  
@@ -1613,11 +1778,12 @@ index ebdaea6..f982c24 100644
  
    render(): void {
 -    // noop
++    this.enterLogicalSpace();
 +    this.syncClip(false, 0, 0, 0, 0);
    }
  
    addQuad(node: CoreNode, renderTexture?: Texture): void {
-@@ -102,12 +206,107 @@ export class CanvasRenderer extends CoreRenderer {
+@@ -102,42 +226,131 @@ export class CanvasRenderer extends CoreRenderer {
        return;
      }
  
@@ -1628,8 +1794,7 @@ index ebdaea6..f982c24 100644
      const hasShader = shader !== null;
 +    const isRounded =
 +      hasShader === true && (shader as CanvasShaderNode).shaderKey === 'rounded';
- 
--    let saveAndRestore = hasTransform === true || hasClipping === true;
++
 +    if (
 +      hasClipping === true &&
 +      hasTransform === false &&
@@ -1641,7 +1806,8 @@ index ebdaea6..f982c24 100644
 +    ) {
 +      hasClipping = false;
 +    }
-+
+ 
+-    let saveAndRestore = hasTransform === true || hasClipping === true;
 +    if (isRounded === true && texture !== null) {
 +      const color = node.premultipliedColorTl;
 +      const isSolidColor =
@@ -1653,6 +1819,7 @@ index ebdaea6..f982c24 100644
 +          return;
 +        }
 +        this.syncClip(hasClipping, clippingRect.x, clippingRect.y, clippingRect.w, clippingRect.h);
++        this.enterLogicalSpace();
 +        const radius = (shader as CanvasShaderNode).computed?.radius as Vec4 | undefined;
 +        if (hasTransform === true) {
 +          ctx.save();
@@ -1710,10 +1877,9 @@ index ebdaea6..f982c24 100644
 +              }
 +              this.syncClip(hasClipping, clippingRect.x, clippingRect.y, clippingRect.w, clippingRect.h);
 +              const pr = this.pixelRatio;
++              this.enterPhysicalSpace();
 +              ctx.globalAlpha = tintColor.a ?? node.worldAlpha;
-+              ctx.setTransform(1, 0, 0, 1, 0, 0);
 +              ctx.drawImage(rounded, Math.round(tx * pr), Math.round(ty * pr));
-+              ctx.setTransform(pr, 0, 0, pr, 0, 0);
 +              ctx.globalAlpha = 1;
 +              return;
 +            }
@@ -1727,7 +1893,9 @@ index ebdaea6..f982c24 100644
      if (hasShader === true) {
        saveAndRestore = saveAndRestore || (shader as CanvasShaderNode).applySNR;
      }
-@@ -116,25 +315,16 @@ export class CanvasRenderer extends CoreRenderer {
+ 
+     if (saveAndRestore) {
++      this.enterLogicalSpace();
        ctx.save();
      }
  
@@ -1760,8 +1928,24 @@ index ebdaea6..f982c24 100644
 +      );
      }
  
++    this.hasNodeTransform = hasTransform;
      if (hasShader === true) {
-@@ -161,6 +351,9 @@ export class CanvasRenderer extends CoreRenderer {
++      this.enterLogicalSpace();
+       this.shaderContextNode = node;
+       this.shaderContextTexture = texture;
+       (shader as CanvasShaderNode).render(ctx, node, this.shaderRenderContext);
+@@ -146,8 +359,10 @@ export class CanvasRenderer extends CoreRenderer {
+     } else {
+       this.renderContext(node, texture);
+     }
++    this.hasNodeTransform = false;
+ 
+     if (saveAndRestore) {
++      this.enterLogicalSpace();
+       ctx.restore();
+     }
+   }
+@@ -161,6 +376,9 @@ export class CanvasRenderer extends CoreRenderer {
      const height = node.props.h;
  
      if (textureType !== TextureType.color) {
@@ -1771,36 +1955,89 @@ index ebdaea6..f982c24 100644
        const tintColor = parseColor(color);
        let image: ImageBitmap | HTMLCanvasElement | HTMLImageElement | null;
  
-@@ -225,10 +418,16 @@ export class CanvasRenderer extends CoreRenderer {
+@@ -192,6 +410,51 @@ export class CanvasRenderer extends CoreRenderer {
+       this.context.globalAlpha = tintColor.a ?? node.worldAlpha;
+ 
+       const txCoords = node.textureCoords;
++      const pr = this.pixelRatio;
++      const onMainUnrotated =
++        this.context === this.gradientContext && !this.hasNodeTransform;
++
++      if (
++        onMainUnrotated &&
++        !txCoords &&
++        (image as HTMLCanvasElement & { __physPx?: boolean }).__physPx === true
++      ) {
++        this.enterPhysicalSpace();
++        this.context.drawImage(image, Math.round(tx * pr), Math.round(ty * pr));
++        this.context.globalAlpha = 1;
++        return;
++      }
++
++      if (
++        onMainUnrotated &&
++        textureType === TextureType.image &&
++        tintColor.isWhite
++      ) {
++        const ctxTex = texture.ctxTexture as CanvasTexture;
++        const prevPre = (ctxTex as any).prescaledCache;
++        const prescaled = ctxTex.getPrescaledImage(
++          image,
++          width,
++          height,
++          txCoords,
++          pr,
++          this.roundedBakesThisFrame < 3,
++        );
++        if (prescaled !== undefined) {
++          if ((ctxTex as any).prescaledCache !== prevPre) {
++            this.roundedBakesThisFrame++;
++          }
++          this.enterPhysicalSpace();
++          this.context.drawImage(prescaled, Math.round(tx * pr), Math.round(ty * pr));
++          this.context.globalAlpha = 1;
++          return;
++        }
++      }
++
++      if (onMainUnrotated) {
++        this.enterLogicalSpace();
++      }
++
+       if (txCoords) {
+         const ix = imageWidth;
+         const iy = imageHeight;
+@@ -225,10 +488,14 @@ export class CanvasRenderer extends CoreRenderer {
            this.context.drawImage(image, sx, sy, sw, sh, 0, 0, width, height);
            this.context.restore();
          } else {
 -          this.context.drawImage(image, sx, sy, sw, sh, tx, ty, width, height);
-+          const pr = this.pixelRatio;
 +          const dx = pr === 1 ? Math.round(tx) : Math.round(tx * pr) / pr;
 +          const dy = pr === 1 ? Math.round(ty) : Math.round(ty * pr) / pr;
 +          this.context.drawImage(image, sx, sy, sw, sh, dx, dy, width, height);
          }
        } else {
 -        this.context.drawImage(image, tx, ty, width, height);
-+        const pr = this.pixelRatio;
 +        const dx = pr === 1 ? Math.round(tx) : Math.round(tx * pr) / pr;
 +        const dy = pr === 1 ? Math.round(ty) : Math.round(ty * pr) / pr;
 +        this.context.drawImage(image, dx, dy, width, height);
        }
        this.context.globalAlpha = 1;
        return;
-@@ -236,6 +435,9 @@ export class CanvasRenderer extends CoreRenderer {
+@@ -236,6 +503,12 @@ export class CanvasRenderer extends CoreRenderer {
      const hasGradient =
        node.premultipliedColorTl !== node.premultipliedColorTr ||
        node.premultipliedColorTl !== node.premultipliedColorBr;
 +    if (hasGradient === false && (color >>> 24) === 0) {
 +      return;
 +    }
++    if (this.context === this.gradientContext && !this.hasNodeTransform) {
++      this.enterLogicalSpace();
++    }
      if (hasGradient === true) {
        let endX: number = tx;
        let endY: number = ty;
-@@ -265,13 +467,11 @@ export class CanvasRenderer extends CoreRenderer {
+@@ -265,13 +538,11 @@ export class CanvasRenderer extends CoreRenderer {
          endColor = ((endColor & 0xff000000) | (startColor & 0x00ffffff)) >>> 0;
        }
  
@@ -1816,7 +2053,7 @@ index ebdaea6..f982c24 100644
        this.context.fillRect(tx, ty, width, height);
      }
    }
-@@ -349,7 +549,7 @@ export class CanvasRenderer extends CoreRenderer {
+@@ -349,7 +620,7 @@ export class CanvasRenderer extends CoreRenderer {
     * @param color - The color to set as the clear color.
     */
    updateClearColor(color: number) {
@@ -1826,7 +2063,7 @@ index ebdaea6..f982c24 100644
    }
  
 diff --git a/node_modules/@solidtv/renderer-canvas/src/core/renderers/canvas/CanvasTexture.ts b/node_modules/@solidtv/renderer-canvas/src/core/renderers/canvas/CanvasTexture.ts
-index b437807..fea4b24 100644
+index b437807..2c03e32 100644
 --- a/node_modules/@solidtv/renderer-canvas/src/core/renderers/canvas/CanvasTexture.ts
 +++ b/node_modules/@solidtv/renderer-canvas/src/core/renderers/canvas/CanvasTexture.ts
 @@ -1,8 +1,10 @@
@@ -1842,7 +2079,7 @@ index b437807..fea4b24 100644
  
  export class CanvasTexture extends CoreContextTexture {
    protected image:
-@@ -16,6 +18,12 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -16,6 +18,20 @@ export class CanvasTexture extends CoreContextTexture {
          image: HTMLCanvasElement;
        }
      | undefined;
@@ -1852,10 +2089,18 @@ index b437807..fea4b24 100644
 +        image: HTMLCanvasElement;
 +      }
 +    | undefined;
++  protected prescaledCache:
++    | {
++        key: string;
++        image: HTMLCanvasElement;
++      }
++    | undefined;
++  protected prescalePendingKey = '';
++  protected prescalePendingHits = 0;
  
    load(): void {
      const textureData = this.textureSource.textureData;
-@@ -55,8 +63,26 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -55,8 +71,33 @@ export class CanvasTexture extends CoreContextTexture {
      // This backend took ownership of the bitmap at load (see `load`), so it
      // closes it here to release the native pixel memory deterministically.
      closeImageBitmap(this.image);
@@ -1875,14 +2120,21 @@ index b437807..fea4b24 100644
 +        this.roundedCache.image.width = 0;
 +        this.roundedCache.image.height = 0;
 +      }
++      if (this.prescaledCache) {
++        this.prescaledCache.image.width = 0;
++        this.prescaledCache.image.height = 0;
++      }
 +    }
      this.image = undefined;
      this.tintCache = undefined;
 +    this.roundedCache = undefined;
++    this.prescaledCache = undefined;
++    this.prescalePendingKey = '';
++    this.prescalePendingHits = 0;
    }
  
    free(): void {
-@@ -67,16 +93,15 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -67,16 +108,18 @@ export class CanvasTexture extends CoreContextTexture {
    }
  
    updateMemSize(): void {
@@ -1902,12 +2154,15 @@ index b437807..fea4b24 100644
 +    const rounded = this.roundedCache
 +      ? this.roundedCache.image.width * this.roundedCache.image.height * 4
 +      : 0;
-+    if (base > 0 || rounded > 0) {
-+      this.setTextureMemUse(base + rounded);
++    const prescaled = this.prescaledCache
++      ? this.prescaledCache.image.width * this.prescaledCache.image.height * 4
++      : 0;
++    if (base > 0 || rounded > 0 || prescaled > 0) {
++      this.setTextureMemUse(base + rounded + prescaled);
      }
    }
  
-@@ -94,12 +119,16 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -94,12 +137,16 @@ export class CanvasTexture extends CoreContextTexture {
  
      if (color.isWhite) {
        if (this.tintCache) {
@@ -1925,7 +2180,7 @@ index b437807..fea4b24 100644
      if (this.tintCache?.key === key) {
        return this.tintCache.image;
      }
-@@ -113,6 +142,57 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -113,6 +160,120 @@ export class CanvasTexture extends CoreContextTexture {
      return tintedImage;
    }
  
@@ -1980,10 +2235,73 @@ index b437807..fea4b24 100644
 +    return canvas;
 +  }
 +
++  getPrescaledImage(
++    source: ImageBitmap | HTMLCanvasElement | HTMLImageElement,
++    width: number,
++    height: number,
++    txCoords: TextureCoords | undefined,
++    pixelRatio: number,
++    allowCreate = true,
++  ): HTMLCanvasElement | undefined {
++    const iw = source.width;
++    const ih = source.height;
++    if (typeof iw !== 'number' || typeof ih !== 'number' || iw <= 0 || ih <= 0) {
++      return undefined;
++    }
++    let sx = 0;
++    let sy = 0;
++    let sw = iw;
++    let sh = ih;
++    if (txCoords) {
++      sx = txCoords.x1 * iw;
++      sy = txCoords.y1 * ih;
++      sw = (txCoords.x2 - txCoords.x1) * iw;
++      sh = (txCoords.y2 - txCoords.y1) * ih;
++      if (sw <= 0 || sh <= 0) return undefined;
++    }
++    const dstW = Math.max(1, Math.round(width * pixelRatio));
++    const dstH = Math.max(1, Math.round(height * pixelRatio));
++    if (Math.abs(sw - dstW) <= 1 && Math.abs(sh - dstH) <= 1) {
++      return undefined;
++    }
++    if (dstW * dstH > 140000) {
++      return undefined;
++    }
++    const key = `${dstW}:${dstH}:${sx},${sy},${sw},${sh}`;
++    if (this.prescaledCache?.key === key) {
++      return this.prescaledCache.image;
++    }
++    if (this.prescalePendingKey !== key) {
++      this.prescalePendingKey = key;
++      this.prescalePendingHits = 1;
++      return undefined;
++    }
++    if (this.prescalePendingHits < 2) {
++      this.prescalePendingHits++;
++      return undefined;
++    }
++    if (!allowCreate) return undefined;
++    const canvas = document.createElement('canvas');
++    canvas.width = dstW;
++    canvas.height = dstH;
++    const ctx = canvas.getContext('2d');
++    if (!ctx) return undefined;
++    if ('imageSmoothingQuality' in ctx) ctx.imageSmoothingQuality = 'low';
++    ctx.drawImage(source, sx, sy, sw, sh, 0, 0, dstW, dstH);
++    (canvas as HTMLCanvasElement & { __physPx?: boolean }).__physPx = true;
++    if (this.prescaledCache) {
++      this.prescaledCache.image.width = 0;
++      this.prescaledCache.image.height = 0;
++    }
++    this.prescaledCache = { key, image: canvas };
++    this.updateMemSize();
++    return canvas;
++  }
++
    protected tintTexture(
      source: ImageBitmap | HTMLCanvasElement | HTMLImageElement,
      color: string,
-@@ -167,7 +247,8 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -167,7 +328,8 @@ export class CanvasTexture extends CoreContextTexture {
        return { w: data.width, h: data.height };
      } else if (
        (typeof ImageBitmap !== 'undefined' && data instanceof ImageBitmap) ||
@@ -2022,15 +2340,16 @@ index 5c2d07b..c1eafdf 100644
  
  export function roundedRectWithBorder(
 diff --git a/node_modules/@solidtv/renderer-canvas/src/core/text-rendering/CanvasTextRenderer.ts b/node_modules/@solidtv/renderer-canvas/src/core/text-rendering/CanvasTextRenderer.ts
-index 03a2470..dc07632 100644
+index 03a2470..7d7700c 100644
 --- a/node_modules/@solidtv/renderer-canvas/src/core/text-rendering/CanvasTextRenderer.ts
 +++ b/node_modules/@solidtv/renderer-canvas/src/core/text-rendering/CanvasTextRenderer.ts
-@@ -13,6 +13,12 @@ import { mapTextLayout } from './TextLayoutEngine.js';
+@@ -13,6 +13,13 @@ import { mapTextLayout } from './TextLayoutEngine.js';
  const type = 'canvas' as const;
  const font: FontHandler = CanvasFontHandler;
  
 +let platformRef: Stage['platform'] | null = null;
 +let isCanvasMode = false;
++let textPixelRatio = 1;
 +const TEXT_CACHE_LIMIT = 64;
 +const TEXT_CACHE_MAX_PIXELS = 640 * 160;
 +const textCache = new Map<string, TextRenderInfo>();
@@ -2038,12 +2357,13 @@ index 03a2470..dc07632 100644
  let canvas: HTMLCanvasElement | OffscreenCanvas | null = null;
  let context:
    | CanvasRenderingContext2D
-@@ -31,6 +37,14 @@ let measureContext:
+@@ -31,6 +38,15 @@ let measureContext:
  // to the layout's logical width/height. Context state (transform, text
  // styles) is not set here because every canvas resize resets it.
  const init = (stage: Stage): void => {
 +  platformRef = stage.platform;
 +  isCanvasMode = (stage.renderer.mode || 'webgl') === 'canvas';
++  textPixelRatio = Math.min(1, stage.pixelRatio || 1);
 +  for (const entry of textCache.values()) {
 +    if (entry.imageData && typeof HTMLCanvasElement !== 'undefined' && entry.imageData instanceof HTMLCanvasElement) {
 +      delete (entry.imageData as HTMLCanvasElement & { __sharedCanvas?: boolean }).__sharedCanvas;
@@ -2053,7 +2373,7 @@ index 03a2470..dc07632 100644
    // Drawing canvas and context
    canvas = stage.platform.createCanvas() as HTMLCanvasElement | OffscreenCanvas;
    context = canvas.getContext('2d', { willReadFrequently: true }) as
-@@ -88,6 +102,18 @@ const renderText = (props: CoreTextNodeProps): TextRenderInfo => {
+@@ -88,6 +104,18 @@ const renderText = (props: CoreTextNodeProps): TextRenderInfo => {
    } = props;
  
    const font = `${fontStyle} ${fontSize}px Unknown, ${fontFamily}`;
@@ -2061,7 +2381,7 @@ index 03a2470..dc07632 100644
 +  const letterSpacing = props.letterSpacing;
 +  let cacheKey = '';
 +  if (isCanvasMode) {
-+    cacheKey = `${font}|${color}|${letterSpacing}|${lineHeight}|${maxWidth}|${maxHeight}|${maxLines}|${textAlign}|${wordBreak}|${overflowSuffix}|${text}`;
++    cacheKey = `${textPixelRatio}|${font}|${color}|${letterSpacing}|${lineHeight}|${maxWidth}|${maxHeight}|${maxLines}|${textAlign}|${wordBreak}|${overflowSuffix}|${text}`;
 +    const hit = textCache.get(cacheKey);
 +    if (hit !== undefined) {
 +      textCache.delete(cacheKey);
@@ -2072,7 +2392,7 @@ index 03a2470..dc07632 100644
    // Get font metrics and calculate line height
    measureContext.font = font;
    // The layout engine emits line[4] as the alphabetic baseline Y, matching
-@@ -97,8 +123,6 @@ const renderText = (props: CoreTextNodeProps): TextRenderInfo => {
+@@ -97,8 +125,6 @@ const renderText = (props: CoreTextNodeProps): TextRenderInfo => {
  
    const metrics = CanvasFontHandler.getFontMetrics(fontFamily, fontSize);
  
@@ -2081,7 +2401,7 @@ index 03a2470..dc07632 100644
    const [
      lines,
      remainingLines,
-@@ -124,23 +148,40 @@ const renderText = (props: CoreTextNodeProps): TextRenderInfo => {
+@@ -124,23 +150,46 @@ const renderText = (props: CoreTextNodeProps): TextRenderInfo => {
    const lineAmount = lines.length;
    const canvasW = Math.ceil(effectiveWidth);
    const canvasH = Math.ceil(effectiveHeight);
@@ -2093,14 +2413,20 @@ index 03a2470..dc07632 100644
 +    | OffscreenCanvasRenderingContext2D = context;
 +
 +  if (useDirectCanvas) {
++    const physW = Math.max(1, Math.ceil(effectiveWidth * textPixelRatio));
++    const physH = Math.max(1, Math.ceil(effectiveHeight * textPixelRatio));
 +    outCanvas = platformRef!.createCanvas() as
 +      | HTMLCanvasElement
 +      | OffscreenCanvas;
-+    outCanvas.width = canvasW;
-+    outCanvas.height = canvasH;
++    outCanvas.width = physW;
++    outCanvas.height = physH;
 +    drawContext = (outCanvas.getContext('2d') as
 +      | CanvasRenderingContext2D
 +      | OffscreenCanvasRenderingContext2D) ?? context;
++    if (textPixelRatio !== 1) {
++      drawContext.setTransform(textPixelRatio, 0, 0, textPixelRatio, 0, 0);
++    }
++    (outCanvas as HTMLCanvasElement & { __physPx?: boolean }).__physPx = true;
 +  } else {
 +    canvas.width = canvasW;
 +    canvas.height = canvasH;
@@ -2131,7 +2457,7 @@ index 03a2470..dc07632 100644
    }
  
    for (let i = 0; i < lineAmount; i++) {
-@@ -149,7 +190,7 @@ const renderText = (props: CoreTextNodeProps): TextRenderInfo => {
+@@ -149,7 +198,7 @@ const renderText = (props: CoreTextNodeProps): TextRenderInfo => {
      let currentX = Math.ceil(line[3]);
      const currentY = Math.ceil(line[4]);
      if (letterSpacing === 0) {
@@ -2140,7 +2466,7 @@ index 03a2470..dc07632 100644
      } else {
        const textLineLength = textLine.length;
        for (let j = 0; j < textLineLength; j++) {
-@@ -157,7 +198,7 @@ const renderText = (props: CoreTextNodeProps): TextRenderInfo => {
+@@ -157,7 +206,7 @@ const renderText = (props: CoreTextNodeProps): TextRenderInfo => {
          if (hasZeroWidthSpace(char) === true) {
            continue;
          }
@@ -2149,7 +2475,7 @@ index 03a2470..dc07632 100644
          currentX += CanvasFontHandler.measureText(
            char,
            fontFamily,
-@@ -167,6 +208,31 @@ const renderText = (props: CoreTextNodeProps): TextRenderInfo => {
+@@ -167,6 +216,31 @@ const renderText = (props: CoreTextNodeProps): TextRenderInfo => {
      }
    }
  

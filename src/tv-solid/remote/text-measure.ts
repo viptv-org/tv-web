@@ -43,22 +43,34 @@ export function sdfTextWidth(
     metrics = SDF_METRICS[family] ?? SDF_METRICS[family.replace(/Tabular$/, "")];
   if (!metrics) return undefined;
   let total = 0,
-    previous = "";
-  for (const character of Array.from(text)) {
+    previous = "",
+    glyphs = 0;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    let character: string;
+    if (code >= 0xd800 && code <= 0xdbff && i + 1 < text.length) {
+      character = text.slice(i, i + 2);
+      i++;
+    } else {
+      character = text[i];
+    }
     const advance = metrics.advance[character];
     if (advance === undefined) return undefined;
     total += advance;
     if (previous) total += metrics.kern[previous + character] ?? 0;
     previous = character;
+    glyphs++;
   }
   return (
     (total * size) / metrics.size +
-    Math.max(0, Array.from(text).length - 1) * letterSpacing
+    Math.max(0, glyphs - 1) * letterSpacing
   );
 }
 
 let shared: TextMeasureContext | undefined;
 let nativeSpacing = false;
+let lastFont = "";
+let lastSpacing = "";
 
 /** True when the engine applies `letterSpacing` to measured advances, so the
  * caller can use CSS-parity widths instead of its manual spacing fallback. */
@@ -115,8 +127,17 @@ export function textMetrics(
   letterSpacing = 0,
 ): TextMeasureContext {
   const context = measureContext();
-  context.font = font;
-  if (nativeSpacing) context.letterSpacing = `${letterSpacing}px`;
+  if (lastFont !== font) {
+    context.font = font;
+    lastFont = font;
+  }
+  if (nativeSpacing) {
+    const spacing = `${letterSpacing}px`;
+    if (lastSpacing !== spacing) {
+      context.letterSpacing = spacing;
+      lastSpacing = spacing;
+    }
+  }
   return context;
 }
 
