@@ -38,7 +38,7 @@ export function createSessionScene(options: {
   hero: { reset: () => void };
   detail: { reset: () => void };
   calendar: { reset: () => void };
-  player: { reset: () => void };
+  player: { reset: () => void; player: { stop: () => Promise<void>; leaseId?: string } };
   settings: { reset: () => void };
   paging: { reset: () => void };
   overlays: { retireAnimations: () => void; hide: () => void };
@@ -83,6 +83,9 @@ export function createSessionScene(options: {
 
   /** A new scope for this screen: every request that outlived it is retired. */
   function resetScope(): AbortSignal {
+    // A session or screen scope that ends while the decoder still owns a lease
+    // is an exit from playback: hiding the layer alone would leave it talking.
+    if (options.player.player.leaseId) void options.player.player.stop();
     options.player.reset();
     options.setSignedIn(undefined);
     options.setCanManageAccount(undefined);
@@ -132,6 +135,8 @@ export function createSessionScene(options: {
   }
 
   function applyBootstrap(value: Bootstrap): void {
+    // A new profile (or a re-authorized session) never inherits a decoder.
+    void options.player.player.stop();
     clearProfileView();
     batch(() => {
       options.setManagement(value.profile_management);

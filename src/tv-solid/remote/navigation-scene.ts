@@ -97,6 +97,8 @@ export function createNavigationScene(options: {
   }
 
   async function restore(previous: HistoryEntry): Promise<void> {
+    // Navigation out of the player is an exit from playback.
+    if (options.screen() === "player") void options.player.stop();
     if (["movie", "series", "anime", "search", "live", "calendar", "library"].includes(previous.screen) &&
       !options.navs().some(item => item.id === previous.screen)) {
       history.length = 0;
@@ -174,6 +176,8 @@ export function createNavigationScene(options: {
   }
 
   async function navigate(target: Screen): Promise<void> {
+    // Navigation out of the player is an exit from playback.
+    if (options.screen() === "player") void options.player.stop();
     options.contentFocus.clear();
     const signal = options.resetScope();
     if (target === "settings") {
@@ -260,6 +264,8 @@ export function createNavigationScene(options: {
   }
 
   async function openDetail(card: Card): Promise<void> {
+    // Opening a title from the player is an exit from playback.
+    if (options.screen() === "player") void options.player.stop();
     options.remember();
     const signal = options.resetScope();
     options.setSelected(card);

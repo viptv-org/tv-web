@@ -112,6 +112,18 @@ export function createPlayerScene(options: {
     engineWarmed = true;
     whenIdle(() => player.prewarm());
   });
+  // Defensive: no decoder of ours outlives the player screen. Exits other than
+  // Back (navigation, profile switch, session failure) must not leave audio
+  // playing behind another page.
+  createEffect(() => {
+    if (options.screen() === "player" || options.openingSource()) return;
+    const video = options.video();
+    if (!video || (!player.leaseId && video.paused)) return;
+    if (!video.paused) {
+      try { video.pause(); } catch { /* native surfaces own the media element */ }
+    }
+    void player.stop();
+  });
 
   async function sourceMemory(card: Card) {
     if (options.preferences()?.preferences.remembered_source_reuse === false) return {};
@@ -192,6 +204,10 @@ export function createPlayerScene(options: {
 
   async function advanceEpisode(forcePicker = false): Promise<void> {
     if (options.advancing()) return;
+    // The outgoing episode stops talking now, before any revision or
+    // continuation request can take time; Back restores it if admission is
+    // cancelled.
+    player.pauseForTransition();
     const ticket = ++nextIntent;
     options.countdown.cancel(); options.setAdvancing(true);
     try {

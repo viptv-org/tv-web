@@ -56,7 +56,7 @@ export function ensureTizenSurface(): void {
   const surface = document.createElement('object');
   surface.id = 'tv-avplay';
   surface.type = 'application/avplayer';
-  surface.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
+  surface.style.cssText = 'position:absolute;inset:0;top:0;right:0;bottom:0;left:0;width:100%;height:100%;pointer-events:none';
   layer.appendChild(surface);
   const video = document.getElementById('tv-video');
   if (video) video.style.display = 'none';
