@@ -71,6 +71,11 @@ export class RemotePlayback {
   private started = false;
   private firstVideo = false;
   private videoEvidence?: VideoEvidence;
+  private pausedForTransition = false;
+  private transitionMuted = false;
+  private mutedBeforeTransition = false;
+  private awaitingFirstFrame = false;
+  private frameTimer?: ReturnType<typeof setTimeout>;
   private failing = false;
   private lastProgress = 0;
   private startPosition = 0;
@@ -134,6 +139,9 @@ export class RemotePlayback {
           if (this.card && this.source) {
             try { this.presented?.(lease.id, this.card, this.source); } catch { /* persistence never interrupts video */ }
           }
+          // Consumers read `hasPresentedFrame` from the snapshot they receive,
+          // so this update must follow the flag rather than precede it.
+          this.present(snapshot);
         }
         if (!this.started && playbackObserved) {
           this.started = true;
@@ -165,6 +173,9 @@ export class RemotePlayback {
       // to that paused outgoing picture, not the incoming admission.
       if (snapshot.error && !(this.seekView && !this.lease)) this.fail(new Error(snapshot.error.message));
     });
+    this.video.addEventListener("loadeddata", this.videoHint);
+    this.video.addEventListener("playing", this.videoPlaying);
+    this.video.addEventListener("resize", this.videoHint);
     document.addEventListener("visibilitychange", this.foreground);
     window.addEventListener("keydown", this.interaction, true);
     window.addEventListener("pointerdown", this.interaction, true);
@@ -186,6 +197,79 @@ export class RemotePlayback {
   private interaction = () => {
     this.activity++;
   };
+  /** Hold the decoder picture black until the incoming stream has a real frame.
+   * Before metadata a `<video>` reports an intrinsic 300x150, so revealing it
+   * early draws a full-width, short picture that snaps to the stream's aspect
+   * ratio once the first frame decodes. */
+  private hideUntilFrame() {
+    this.awaitingFirstFrame = true;
+    clearTimeout(this.frameTimer);
+    this.frameTimer = undefined;
+    this.video.style.visibility = "hidden";
+    this.video.style.opacity = "0";
+  }
+  private revealVideo = () => {
+    clearTimeout(this.frameTimer);
+    this.frameTimer = undefined;
+    this.awaitingFirstFrame = false;
+    this.video.style.visibility = "visible";
+    this.video.style.opacity = "1";
+  };
+  private presentedPicture() {
+    const video = this.video;
+    if (video.readyState < 2 || video.videoWidth <= 0 || video.videoHeight <= 0) return false;
+    return this.player.snapshot.state === "playing" || (!video.paused && !video.ended && video.currentTime > 0);
+  }
+  private videoHint = () => {
+    if (this.awaitingFirstFrame && this.presentedPicture()) this.revealVideo();
+  };
+  private videoPlaying = () => {
+    if (!this.awaitingFirstFrame) return;
+    this.videoHint();
+    if (!this.awaitingFirstFrame) return;
+    // A presented frame callback is the strictest evidence of a picture. The
+    // timer covers audio-only streams and engines that never call back.
+    if (typeof this.video.requestVideoFrameCallback === "function") {
+      try {
+        this.video.requestVideoFrameCallback(() => {
+          if (this.awaitingFirstFrame && this.presentedPicture()) this.revealVideo();
+        });
+      } catch { /* an unsupported callback must not block the fallback */ }
+    }
+    clearTimeout(this.frameTimer);
+    this.frameTimer = setTimeout(() => {
+      if (!this.awaitingFirstFrame) return;
+      if (this.video.readyState >= 2 && !this.video.paused && !this.video.ended) this.revealVideo();
+    }, 1500);
+  };
+  /** Silence the outgoing stream the moment the viewer commits to a transition.
+   * The lease stays alive so a cancelled admission can restore its picture. */
+  pauseForTransition(): void {
+    if (!this.lease) return;
+    if (!this.pausedForTransition)
+      this.pausedForTransition = !this.video.paused && !this.video.ended &&
+        this.player.snapshot.state !== "paused" && this.player.snapshot.state !== "ended";
+    if (!this.video.paused) {
+      try { this.video.pause(); } catch { /* native surfaces own the media element */ }
+    }
+    void this.player.pause().catch(() => {});
+  }
+  /** Resume only what the transition itself paused; a viewer's own pause stays. */
+  async resumeFromCancelledTransition(): Promise<void> {
+    const resume = this.pausedForTransition;
+    this.pausedForTransition = false;
+    if (!resume) return;
+    try { await this.player.play(); } catch { /* the retained lease may have ended */ }
+  }
+  /** Mute the decoder while an opaque preparation screen covers it. */
+  setTransitionMute(active: boolean): void {
+    if (active === this.transitionMuted) return;
+    this.transitionMuted = active;
+    try {
+      if (active) { this.mutedBeforeTransition = this.video.muted; this.video.muted = true; }
+      else this.video.muted = this.mutedBeforeTransition;
+    } catch { /* native surfaces own the media element */ }
+  }
   get subtitleAppearance() {
     return (this.lease ?? this.seekView?.lease)?.delivery?.subtitle_appearance;
   }
@@ -245,7 +329,10 @@ export class RemotePlayback {
         selection,
         context.request,
         false,
-        this.player.snapshot.state === "paused",
+        // A transition pauses the outgoing picture, so its own pause must not
+        // turn the replacement into a paused stream: the viewer chose to keep
+        // watching. A pause the viewer made before the transition does.
+        this.player.snapshot.state === "paused" && !this.pausedForTransition,
       );
       if (this.sourceRetry === context) this.sourceRetry = undefined;
     } catch (error) {
@@ -532,7 +619,7 @@ export class RemotePlayback {
     }
     const retainedProvider = previousProviderContext ? this.providerCaption?.intent : undefined;
     const retainedProviderGeneration = this.providerIntentGeneration;
-    const retiring = this.stopCurrent(true);
+    const retiring = this.stopCurrent(true, retireForSeek);
     const handoff = new AbortController();
     this.operation = handoff;
     this.admitting = true;
@@ -559,13 +646,14 @@ export class RemotePlayback {
     this.started = false;
     this.firstVideo = false;
     this.videoEvidence = undefined;
+    this.pausedForTransition = false;
     const delivery = lease.delivery!;
     this.startPosition =
       (delivery.position ?? 0) + (delivery.timeline_offset_seconds ?? 0);
     this.schedule();
     this.present({ ...this.player.snapshot });
     try {
-      if (generation !== this.generation)
+      if (generation !== this.generation || intent !== this.intentGeneration)
         throw new DOMException("Playback cancelled", "AbortError");
       await this.player.open({
         url: delivery.url,
@@ -584,19 +672,38 @@ export class RemotePlayback {
         ...(delivery.subtitle_tracks && !delivery.subtitle_tracks.some(track => track.selected)
           ? { textTrackId: null } : {}),
       });
-      if (generation !== this.generation)
+      if (generation !== this.generation || intent !== this.intentGeneration) {
+        await this.dropIncoming(lease);
         throw new DOMException("Playback cancelled", "AbortError");
+      }
       if (paused) await this.player.pause();
       else await this.player.play();
-      if (generation !== this.generation)
+      if (generation !== this.generation || intent !== this.intentGeneration) {
+        await this.dropIncoming(lease);
         throw new DOMException("Playback cancelled", "AbortError");
+      }
       if (retainedProvider && retainedProviderGeneration === this.providerIntentGeneration && previousProviderContext === this.providerContext()) {
         void this.applyProviderSubtitle(retainedProvider.selected, retainedProviderGeneration, retainedProvider).catch(() => {});
       }
     } catch (error) {
-      if (generation === this.generation) await this.stopCurrent(false);
+      // A superseded start already dropped its decoder; stopping again here
+      // would abort the admission that superseded it.
+      if (generation === this.generation && intent === this.intentGeneration) await this.stopCurrent(false);
       throw error;
     }
+  }
+  /** Stop and release a decoder whose start a newer intent superseded. */
+  private async dropIncoming(lease: Lease): Promise<void> {
+    if (this.lease && this.lease.id !== lease.id) return;
+    if (this.lease?.id === lease.id) {
+      this.lease = undefined;
+      this.leaseScopeEpoch = undefined;
+      this.card = undefined;
+      this.source = undefined;
+      this.retireHeartbeat();
+    }
+    try { await this.player.stop(); } catch { /* the decoder may already be closed */ }
+    await this.api.release(`/api/playback/${segment(lease.id)}`);
   }
   /** Seek without losing the current track selection, direct-play mode, or
    * paused intent. */
@@ -631,6 +738,7 @@ export class RemotePlayback {
     this.sourceRetry = undefined;
     this.directMode = false;
     await this.stopCurrent(false);
+    this.setTransitionMute(false);
   }
   flushProgress(): Promise<void> {
     const captured = this.events;
@@ -643,8 +751,17 @@ export class RemotePlayback {
     this.operation?.abort();
     return true;
   }
-  private async stopCurrent(waitForControl: boolean) {
+  private async stopCurrent(waitForControl: boolean, keepPicture = false) {
     this.providerOperation++; this.providerCaption?.dispose(); this.providerCaption = undefined; this.embeddedCaptionSuppressed = false;
+    this.pausedForTransition = false;
+    this.firstVideo = false;
+    this.videoEvidence = undefined;
+    // Silent on this JS turn: a native stop may wait for a pending seek, and
+    // the picture it keeps for a managed seek must not be hidden.
+    if (!keepPicture) this.hideUntilFrame();
+    if (!this.video.paused) {
+      try { this.video.pause(); } catch { /* native surfaces own the media element */ }
+    }
     this.generation++;
     this.operation?.abort();
     this.retireHeartbeat();
@@ -673,6 +790,10 @@ export class RemotePlayback {
     else void complete.catch(() => {});
   }
   async dispose() {
+    this.video.removeEventListener("loadeddata", this.videoHint);
+    this.video.removeEventListener("playing", this.videoPlaying);
+    this.video.removeEventListener("resize", this.videoHint);
+    clearTimeout(this.frameTimer);
     document.removeEventListener("visibilitychange", this.foreground);
     window.removeEventListener("keydown", this.interaction, true);
     window.removeEventListener("pointerdown", this.interaction, true);

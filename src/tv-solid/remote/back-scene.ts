@@ -42,7 +42,7 @@ export function createBackScene(options: {
   restartPaging: () => AbortSignal;
   player: { stop: () => Promise<void>; cancelPendingStart: () => boolean; leaseId?: string; flushProgress: () => Promise<void> | void };
   transport: { retire: () => void };
-  playerScene: Pick<PlayerScene, "next" | "dismissedEnd" | "endScope" | "dismissNext">;
+  playerScene: Pick<PlayerScene, "next" | "dismissedEnd" | "endScope" | "dismissNext" | "player">;
   playerNavigation: { cancel: () => void };
   segments: { clear: () => void };
   seeking: Accessor<boolean>;
@@ -78,6 +78,16 @@ export function createBackScene(options: {
 }) {
   /** Leaving the player puts the viewer back on the page that asked for it. */
   async function leavePlayer(): Promise<void> {
+    // Every path out of the player retires the transition: a pending automatic
+    // retry must not reopen the stream after Back, and the decoder goes silent
+    // on this turn rather than when its native stop resolves.
+    options.sourcePlay.cancel();
+    options.picker.operation.get()?.abort();
+    options.picker.setSourceLoading(false);
+    options.setOpeningSource(undefined);
+    options.playerScene.next.bump();
+    options.setAdvancing(false);
+    options.countdown.cancel();
     options.transport.retire();
     options.resetScope();
     options.setSeek(undefined);
@@ -126,6 +136,10 @@ export function createBackScene(options: {
         if (!options.player.leaseId && options.screen() === "player") {
           options.closeOverlay();
           await leavePlayer();
+        } else if (options.player.leaseId) {
+          // Cancelling admission returns to the retained outgoing lease: resume
+          // it only if the transition itself had paused it.
+          await options.playerScene.player.resumeFromCancelledTransition();
         }
         return;
       }
@@ -155,6 +169,9 @@ export function createBackScene(options: {
         return;
       }
       options.dismissOverlay();
+      // Closing the drawer over a retained stream restores the picture and
+      // audio the transition paused.
+      if (options.screen() === "player") await options.playerScene.player.resumeFromCancelledTransition();
       return;
     }
     if (options.screen() === "player") {

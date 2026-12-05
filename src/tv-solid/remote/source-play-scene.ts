@@ -68,6 +68,9 @@ export function createSourcePlayScene(options: {
 }) {
   let sourceIntent = 0;
   let sourceAttempt = 0;
+  // Captured when the intent starts: `resetScope()` installs a fresh signal, so
+  // reading the live scope later would report a cancelled intent as alive.
+  let intentSignal = options.signal();
   let returnScreen: string | undefined;
   let returnFocus = { zone: "hero", column: 0, row: 0 };
 
@@ -75,6 +78,8 @@ export function createSourcePlayScene(options: {
     api: options.api,
     begin: (card, restart, channel, replaceCurrent, position) => {
       const id = ++sourceIntent, epoch = options.api.scopeEpoch;
+      intentSignal = options.signal();
+      if (options.screen() === "player" && !replaceCurrent) options.player.pauseForTransition();
       options.playerScene.manual.clear();
       options.countdown.cancel();
       options.picker.startPosition.begin(card, restart, position);
@@ -87,7 +92,7 @@ export function createSourcePlayScene(options: {
       intent: () => sourceIntent, epoch: () => options.api.scopeEpoch,
       operation: () => options.picker.operation.get(),
       replace: operation => { options.picker.operation.set(operation); },
-      aborted: () => options.signal().aborted,
+      aborted: () => intentSignal.aborted,
     },
     position: options.picker.startPosition.current,
     manual: () => options.picker.manual.get(),
@@ -111,6 +116,9 @@ export function createSourcePlayScene(options: {
   async function playSource(source: Source, direct = false, manual = true): Promise<boolean> {
     const current = options.picker.action();
     if (!current) return false;
+    // Choosing a source is a committed transition: the outgoing stream goes
+    // quiet before admission, not when the new one eventually opens.
+    options.player.pauseForTransition();
     options.transport.retire();
     const attempt = ++sourceAttempt;
     if (manual) sourceIntent++;
@@ -152,6 +160,9 @@ export function createSourcePlayScene(options: {
     // preparation instead of a timer, and a second press cannot start a
     // duplicate stream.
     options.setOpeningSource(source);
+    // An automatic start may play seconds before the preparation screen lifts;
+    // until then its audio has no picture to belong to.
+    options.player.setTransitionMute(!manual);
     options.setLoading(true);
     document.getElementById("video-layer")!.style.display = "block";
     let started = false;
@@ -179,8 +190,12 @@ export function createSourcePlayScene(options: {
       // A replacement admission failure leaves the outgoing lease alive. Keep it
       // (and the retry) so the open picker can try another source.
       if (attempt === sourceAttempt) options.playerScene.manual.clear();
-      if (!retained && (!options.picker.replacing() || !options.player.leaseId))
-        await options.player.stop().catch(() => {});
+      // A failed admission that replaced the decoder leaves no outgoing picture
+      // to keep: stop it so the picker is silent. Only a retained lease from a
+      // manual source replacement resumes; a failed episode start stays paused
+      // behind its picker so the previous episode cannot talk over it.
+      if (!retained) await options.player.stop().catch(() => {});
+      else if (manual && options.picker.replacing()) await options.player.resumeFromCancelledTransition();
       options.setLoading(false);
       options.setError("");
       options.setPlaybackError("");
@@ -196,7 +211,10 @@ export function createSourcePlayScene(options: {
       }
       options.picker.setFailure("This source couldn't start. Choose another source.");
     } finally {
-      if (attempt === sourceAttempt) options.setOpeningSource(undefined);
+      if (attempt === sourceAttempt) {
+        options.setOpeningSource(undefined);
+        options.player.setTransitionMute(false);
+      }
       // Only the drawer this stream was successfully chosen from. A failed start
       // stays open so the next source is one press away.
       if (started && options.overlay()?.kind === "sources") options.overlays.hide();
