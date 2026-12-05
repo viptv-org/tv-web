@@ -39,13 +39,13 @@ it("opts into the public prepared clearlogo only on capable backends", () => {
   configureImageDelivery(false);
 });
 
-it("requests the physical stage pixels instead of doubling every TV image", () => {
+it("requests the physical stage pixels without upscaling past the Canvas backing", () => {
   const width=Object.getOwnPropertyDescriptor(window,"innerWidth")!,height=Object.getOwnPropertyDescriptor(window,"innerHeight")!;
   try {
     Object.defineProperty(window,"innerWidth",{value:1280,configurable:true});Object.defineProperty(window,"innerHeight",{value:720,configurable:true});
     expect(imagePixels(1920)).toBe(1280);expect(imagePixels(255.2)).toBe(171);
     Object.defineProperty(window,"innerWidth",{value:3840});Object.defineProperty(window,"innerHeight",{value:2160});
-    expect(imagePixels(255.2)).toBe(511);
+    expect(imagePixels(255.2)).toBe(256);
   } finally {Object.defineProperty(window,"innerWidth",width);Object.defineProperty(window,"innerHeight",height);}
 });
 

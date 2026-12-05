@@ -252,7 +252,7 @@ test("search uses server results after text input", async ({
   await page.keyboard.type("monster");
   await expect
     .poll(
-      () => fixture.requests.filter((r) => r.path === "/api/discover").length,
+      () => fixture.requests.filter((r) => r.path === "/api/search").length,
     )
     .toBeGreaterThan(0);
 });

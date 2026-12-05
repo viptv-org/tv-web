@@ -2,6 +2,7 @@ import { createEffect, onCleanup, type Accessor } from "solid-js";
 import { RemoteError, type RemoteTvApi } from "./api";
 import { stremioHome } from "./stremio-home";
 import { applyCaptionAppearance } from "./player/caption-appearance";
+import { setRendererPaused } from "../renderer-loop";
 import type { Card, Home, Preferences } from "./types";
 import type { PlayerSnapshot } from "../../../vendor/video/src/types";
 
@@ -23,6 +24,7 @@ export function createAppEffects(options: {
   seasonIndex: Accessor<number>;
   preferences: Accessor<Preferences | undefined>;
   snapshot: Accessor<PlayerSnapshot | undefined>;
+  pauseRenderer?: Accessor<boolean>;
   captionOverride: Accessor<{ leaseId: string; appearance: unknown } | undefined>;
   replaceHome: (value: Home | undefined) => void;
   fail: (error: unknown) => void;
@@ -96,6 +98,13 @@ export function createAppEffects(options: {
     const appearance = override?.leaseId === options.player.leaseId ? override?.appearance : options.player.subtitleAppearance;
     applyCaptionAppearance(appearance as never, options.preferences()?.preferences as never);
   });
+
+  /** Uninterrupted fullscreen playback needs no UI frames; sleep the renderer
+   * until controls, an overlay, buffering or the next-episode offer returns. */
+  createEffect(() => {
+    setRendererPaused(Boolean(options.pauseRenderer?.()));
+  });
+  onCleanup(() => setRendererPaused(false));
 
   // Roku's native host mounts the shared root without running the component's
   // onMount in some launch paths, so boot from a one-shot effect.

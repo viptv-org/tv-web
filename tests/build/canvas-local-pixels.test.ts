@@ -41,7 +41,7 @@ for (const [name, Manager] of [['source', SourceManager], ['dist', DistManager]]
 
   test(`${name}: URL textures still await the initialized decode pipeline`, async () => {
     const manager = Object.create(Manager.prototype) as any;
-    Object.assign(manager, { initialized: false, uploadTextureQueue: { add: vi.fn() }, uploadTexture: vi.fn() });
+    Object.assign(manager, { initialized: false, uploadTextureQueue: { add: vi.fn() }, uploadTexture: vi.fn(), stage: { wakeLoop: vi.fn() } });
     const texture = { type: TextureType.image, state: 'initial', props: { src: '/artwork.png' }, getTextureData: vi.fn() };
     await manager.loadTexture(texture);
     expect(manager.uploadTextureQueue.add).toHaveBeenCalledWith(texture);

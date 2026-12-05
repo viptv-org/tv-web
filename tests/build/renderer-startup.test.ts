@@ -88,7 +88,9 @@ describe("renderer startup ownership", () => {
     expect(mocks.prefetch.mock.invocationCallOrder[0]).toBeLessThan(
       mocks.fonts.mock.invocationCallOrder[0],
     );
-    expect(active.renderer.listenerCount()).toBe(0);
+    // Startup listeners are gone; the runtime context-loss listener stays so a
+    // loss after mount can reload instead of freezing the TV UI.
+    expect(active.renderer.listenerCount()).toBe(1);
     expect(active.renderer.destroy).not.toHaveBeenCalled();
     gl.canvas.dispatchEvent(new Event("webglcontextlost"));
     expect(mocks.fallback).not.toHaveBeenCalled();

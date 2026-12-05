@@ -177,6 +177,38 @@ test("Canvas2D home hero bounds redraw rate and wakes cleanly on navigation inpu
   await expect(html).toHaveAttribute("data-tv-focus", /^rows:/);
 });
 
+test("renderer loop sleeps during uninterrupted fullscreen playback", async ({ page, baseURL }) => {
+  test.setTimeout(60000);
+  await forceCanvasBackend(page, true);
+  const fixture = await installRemoteBackend(page, baseURL!, { media: true });
+  await page.route("**/api/playback/*/segments", route => route.fulfill({ contentType: "application/json", body: '{"segments":[]}' }));
+  const html = page.locator("html");
+  await page.goto("/tv/?focusdebug=1");
+  await expect(html).toHaveAttribute("data-tv-ready", "true");
+  await page.keyboard.press("Enter");
+  await expect(html).toHaveAttribute("data-tv-sources", "8");
+  await page.keyboard.press("Enter");
+  await expect(html).toHaveAttribute("data-tv-player-state", "playing", { timeout: 15000 });
+  await page.locator("video").evaluate(video => { (video as HTMLVideoElement).loop = true; });
+  const paused = () => page.evaluate(() => Boolean((window as any).__viptvRenderer.stage.isLoopPaused));
+
+  await page.keyboard.press("Escape");
+  await expect(html).toHaveAttribute("data-tv-player-controls", "false");
+  await expect.poll(paused).toBe(true);
+
+  await page.keyboard.press("ArrowUp");
+  await expect(html).toHaveAttribute("data-tv-player-controls", "true");
+  await expect.poll(paused).toBe(false);
+
+  await page.keyboard.press("Escape");
+  await expect(html).toHaveAttribute("data-tv-player-controls", "false");
+  await expect.poll(paused).toBe(true);
+  await page.keyboard.press("ContextMenu");
+  await expect(html).not.toHaveAttribute("data-tv-overlay", "");
+  await expect.poll(paused).toBe(false);
+  expect(fixture.requests.filter(request => request.path === "/api/playback" && request.method === "POST")).toHaveLength(1);
+});
+
 test("imagePixels caps at the Canvas backing resolution", () => {
   const keys = ["window", "document", "navigator"] as const;
   const saved = keys.map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const);

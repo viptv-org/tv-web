@@ -182,6 +182,21 @@ export function createRemoteTvApp(
       preferences, snapshot, captionOverride, replaceHome: value => replaceHome(value), fail: error => fail(error),
       progressFreshness: shell.progressFreshness, progressRefresh: shell.progressRefresh, refreshDetail, player, cardKey,
       start: () => start(), autoStart: options.autoStart !== false,
+      // Sleep the render loop only when the viewer cannot see any UI at all:
+      // no controls, overlay, Next offer/countdown, loading, buffering, error,
+      // source preparation or screensaver.
+      pauseRenderer: () =>
+        screen() === "player" &&
+        !overlay() &&
+        !pending() &&
+        !tv.showControls() &&
+        !scenes.sourceLoading() &&
+        !tv.loading() &&
+        !tv.seeking() &&
+        !tv.error() &&
+        !screenSaver() &&
+        !(overlay()?.kind === "next" || tv.countdownState().remaining !== null) &&
+        snapshot()?.state === "playing",
     });
     revisionApply = createRevisionApply({
       api, screen, zone, column, setColumn, navs, navIndex, setNavigation, selected, search, updateSearch,

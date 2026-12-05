@@ -41,8 +41,18 @@ export function setRendererPaused(nextPaused: boolean): void {
     clearFrameTimer = setTimeout(() => {
       clearFrameTimer = undefined;
       if (!paused || activeRenderer !== renderer) return;
-      if (stage?.pauseLoop) stage.pauseLoop(false);
-      else renderer.pause?.({ immediate: false });
+      // The transparent frame above has painted by now. Stop before the next
+      // draw rather than waiting for animations to settle: hidden chrome can
+      // leave a looping transition armed, and fullscreen video has no UI that
+      // needs those frames.
+      if (stage?.pauseLoop) {
+        stage.pauseLoop(true);
+        // A sleeping loop does not poll; wake it so the next tick observes the
+        // pause request. The immediate flag stops it before anything is drawn.
+        stage.requestRender?.();
+      } else {
+        renderer.pause?.({ immediate: true });
+      }
     }, 80);
     return;
   }
