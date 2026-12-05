@@ -123,6 +123,9 @@ export function appView(input: {
     guideWindow: scenes.guideWindow,
     advancing: tv.advancing,
     openingSource: tv.openingSource,
+    hasPresentedFrame: tv.hasPresentedFrame,
+    startupProgress: scenes.startupProgress,
+    preparationParent: scenes.detail,
     showControls: tv.showControls,
     seeking: tv.seeking,
     snapshot: tv.snapshot,
@@ -184,7 +187,7 @@ export interface AppView {
   liveFailure: any; channels: any; liveChannelIndex: any; currentProgram: any; groups: any;
   liveGroup: any; programs: any; guideRowStart: any; guideStart: any; guideWindow: any;
   settingsTabs: any; settingsTab: any; settingsItems: any;
-  advancing: any; openingSource: any; showControls: any; seeking: any; snapshot: any;
+  advancing: any; openingSource: any; hasPresentedFrame: any; startupProgress: any; preparationParent: any; showControls: any; seeking: any; snapshot: any;
   skipStage: any; activeSegment: any; activeAction: any; playerActions: any; playerTools: any;
   choice: any; timelineFocused: any; seek: any;
   overlayEntered: any; overlayClosing: any; reportOverlaySettled: any;
@@ -211,7 +214,8 @@ export function RootScreen(props: { view: AppView }) {
     searchChannelPages, searchChannelFocus, searchChannelsPending, searchChannelPaging,
     searchChannelError, liveSpread, liveViewer, liveEmptyFocus, livePages, liveRecovery, liveFailure,
     channels, liveChannelIndex, currentProgram, groups, liveGroup, programs, guideRowStart, guideStart,
-    guideWindow, settingsTabs, settingsTab, settingsItems, advancing, openingSource, showControls,
+    guideWindow, settingsTabs, settingsTab, settingsItems, advancing, openingSource, hasPresentedFrame,
+    startupProgress, preparationParent, showControls,
     seeking, snapshot, skipStage, activeSegment, activeAction, playerActions, playerTools, choice,
     timelineFocused, seek, overlayEntered, overlayClosing, reportOverlaySettled, sourceLoading,
     pickerCard, sources, visibleSources, sourcePage, sourceAddonCount, sourceMenu, sourceMenuOptions,
@@ -298,6 +302,8 @@ export function RootScreen(props: { view: AppView }) {
           </TvView>
           <AppOverlays screen={screen()} openingSource={!!openingSource()} overlay={overlay()}
             entered={overlayEntered()} closing={overlayClosing()} settled={reportOverlaySettled}
+            loading={loading()} hasPresentedFrame={hasPresentedFrame()}
+            startupProgress={startupProgress()} parentCard={preparationParent()?.item}
             sourceLoading={sourceLoading()} pickerCard={pickerCard()} sources={sources()} visibleSources={visibleSources()}
             sourcePage={sourcePage()} sourceAddonCount={sourceAddonCount()} sourceMenu={sourceMenu()}
             sourceMenuOptions={sourceMenuOptions()} sourceMenuChoice={sourceMenuChoice()} sourceHeight={picker.height()}
@@ -306,7 +312,7 @@ export function RootScreen(props: { view: AppView }) {
             sourceFailure={picker.failure()} sourceSpread={sourceSpread()} sourceQualityValue={sourceQualityValue()}
             sourceProviderValue={sourceProviderValue()} failedSources={failedSources()} choice={choice()}
             profileEditor={profileEditor()} management={management()} trackColumn={trackColumn()} text={text()}
-            keyboard={keyboard} activeAction={activeAction()} episode={episodeState().item} countdown={countdownState()}
+            keyboard={keyboard} episode={episodeState().item} countdown={countdownState()}
             calibration={calibrationValue()} error={error()} errorCode={props.view.errorCode()} notice={notice()} pending={pending()}
             paletteBg={palette.bg} />
         </TvView>

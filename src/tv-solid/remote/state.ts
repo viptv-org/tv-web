@@ -70,6 +70,10 @@ export function createTvState(options: { initialLoading?: boolean }) {
   // as the player is preparing it, which is what the contract's
   // `Opening stream…` state reports.
   const [openingSource, setOpeningSource] = createSignal<Source>();
+  // The first frame the decoder actually presented for the current lease. The
+  // preparation surface remains until this is true, never merely because a
+  // lease was admitted.
+  const [hasPresentedFrame, setHasPresentedFrame] = createSignal(false);
   const [captionOverride, setCaptionOverride] = createSignal<CaptionOverride>();
   const [saved, setSaved] = createSignal<Map<string, boolean>>(new Map());
 
@@ -96,7 +100,7 @@ export function createTvState(options: { initialLoading?: boolean }) {
     snapshot, setSnapshot, showControls, setShowControls, pauseRequested, setPauseRequested,
     seek, setSeek, seeking, setSeeking, timelineFocused, setTimelineFocused, trackColumn, setTrackColumn,
     activeAction, setActiveAction, activeChannel, setActiveChannel, activeSource, setActiveSource,
-    openingSource, setOpeningSource, captionOverride, setCaptionOverride, saved, setSaved,
+    openingSource, setOpeningSource, hasPresentedFrame, setHasPresentedFrame, captionOverride, setCaptionOverride, saved, setSaved,
     episodeState, setEpisodeState, countdownState, setCountdownState, advancing, setAdvancing,
     playbackRevision, setPlaybackRevision, deviceRevision, setDeviceRevision,
     sourceMemoryPending, setSourceMemoryPending, notice, setNotice, calibrationValue, setCalibrationValue,

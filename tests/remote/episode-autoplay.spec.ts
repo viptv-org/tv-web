@@ -17,6 +17,12 @@ const visibleTexts=(page:Page)=>page.evaluate(()=>{
  walk((window as any).__viptvRenderer.stage.root);return values;
 });
 
+const renderedBoxes=(page:Page)=>page.evaluate(()=>{
+ const boxes:{x:number;y:number;w:number;h:number}[]=[];
+ function walk(node:any){if(node.isRenderable)boxes.push({x:node.absX,y:node.absY,w:node.props.w,h:node.props.h});node.children?.forEach(walk);}
+ walk((window as any).__viptvRenderer.stage.root);return boxes;
+});
+
 async function playFirst(page:Page) {
  await page.goto('/tv/?focusdebug=1');
  await expect(page.locator('html')).toHaveAttribute('data-tv-ready','true');
@@ -55,7 +61,16 @@ test('shows the ten-second end countdown, any key cancels and Back dismisses wit
  await expect(page.locator('html')).toHaveAttribute('data-tv-autoplay-countdown',/\d+/);
  await expect.poll(async()=>(await visibleTexts(page)).some(text=>text.startsWith('Next episode in '))).toBe(true);
  expect(await visibleTexts(page)).toContain('Keep watching credits');
+ expect(await visibleTexts(page)).toContain(fixture.card.description!);
  await page.screenshot({path:testInfo.outputPath('next-countdown.png')});
+ const boxes=await renderedBoxes(page);
+ const panel=boxes.find(box=>box.w===1728&&box.h===310&&box.y>=700);
+ expect(panel).toBeTruthy();
+ const still=boxes.find(box=>box.w===436&&box.h===246&&Math.abs(box.w/box.h-16/9)<0.02);
+ expect(still).toBeTruthy();
+ expect(still!.y).toBeGreaterThanOrEqual(panel!.y);
+ expect(still!.x).toBeGreaterThanOrEqual(panel!.x);
+ expect((await visibleTexts(page)).some(text=>text.endsWith(' · Credits'))).toBe(false);
  await page.keyboard.press('ArrowRight');
  await expect(page.locator('html')).toHaveAttribute('data-tv-autoplay-countdown','');
  await page.keyboard.press('Escape');

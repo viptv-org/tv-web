@@ -1,6 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
 import { createRequire } from 'node:module';
-import { paintedProgress, progressPaint } from '../preview/progress-paint';
 import { installRemoteBackend } from '../preview/remote-backend';
 const { PNG } = createRequire(import.meta.url)('pngjs');
 const rendered = (page: Page) => page.evaluate(() => {
@@ -77,12 +76,31 @@ test('delayed detail holds the page ground and source opening uses centered titl
   expect((await rendered(page)).texts).not.toContain('Opening stream…');
   expect((await rendered(page)).texts).toContain(fixture.card.title);
   expect((await rendered(page)).texts).not.toContain('Choose a source');
-  await expect.poll(async()=>(await rendered(page)).boxes.some(box=>box.x===480 && box.w===1440 && box.h===810)).toBe(true);
-  await page.waitForTimeout(100);
-  await expect.poll(async()=>(await rendered(page)).boxes.some(box=>box.x===932 && box.y===476 && box.w===56 && box.h===56)).toBe(true);
-  await expect.poll(async()=>(await paintedProgress(page)).brightPixels).toBeGreaterThan(80);
-  const openingFrame=await page.screenshot({path:testInfo.outputPath('source-opening.png')});
-  expect(progressPaint(openingFrame,true).brightPixels).toBeGreaterThan(80);
+  const progress=await page.evaluate(()=>{
+    const nodes:{text?:string;alpha:number;w:number;clipX:number;clipW:number;x:number;y:number}[]=[];
+    function walk(node:any){
+      if(node.isRenderable&&node.viptvText) {
+        let clip:any;
+        for(let parent=node.parent;parent;parent=parent.parent)
+          if(parent.props?.w!==undefined&&parent.props.w<node.props.w-0.5){clip=parent;break;}
+        nodes.push({text:node.viptvText,alpha:node.worldAlpha,w:node.props.w,x:node.absX,y:node.absY,
+          clipX:clip?.absX??-1,clipW:clip?.props?.w??-1});
+      }
+      node.children?.forEach(walk);
+    }
+    walk((window as any).__viptvRenderer.stage.root);return nodes;
+  });
+  const title=progress.filter(node=>node.text===fixture.card.title);
+  expect(title).toHaveLength(2);
+  const solid=title.find(node=>node.alpha>0.9)!;
+  const faded=title.find(node=>Math.abs(node.alpha-0.25)<0.01)!;
+  expect(solid.clipX).toBeGreaterThanOrEqual(560);
+  expect(solid.clipW).toBeGreaterThan(0);
+  expect(solid.clipX+solid.clipW).toBe(faded.clipX);
+  expect(Math.abs(solid.clipW+faded.clipW-solid.w)).toBeLessThan(1);
+  expect((await rendered(page)).boxes.some(box=>box.x===480&&box.w===1440&&box.h===810)).toBe(false);
+  expect((await rendered(page)).boxes.some(box=>box.x===932&&box.y===476&&box.w===56&&box.h===56)).toBe(false);
+  await page.screenshot({path:testInfo.outputPath('source-opening.png')});
   await page.keyboard.press('Escape');releasePlayback();
   await expect(state).toHaveAttribute('data-tv-screen','home');
   expect(fixture.requests.some(request=>request.path.endsWith('/first-frame'))).toBe(false);

@@ -34,6 +34,7 @@ import { createSourcePickerScene } from "../source-picker-scene";
 import { createLiveScene } from "../live-scene";
 import { createNavigationScene } from "../navigation-scene";
 import { createSavedList } from "../saved-list";
+import { createStartupProgress } from "../startup-progress";
 import { presentationKey } from "../presentation-card";
 import { skipLabel } from "../player/skip-intro";
 import { STREMIO_ONLY } from "../stremio-home";
@@ -92,7 +93,7 @@ export function createAppScenes(options: {
     snapshot, setSnapshot, showControls, setShowControls, pauseRequested, setPauseRequested,
     seek, setSeek, seeking, setTrackColumn,
     activeAction, setActiveAction, activeChannel, setActiveChannel, activeSource, setActiveSource,
-    openingSource, setCaptionOverride, saved, setSaved,
+    openingSource, hasPresentedFrame, setHasPresentedFrame, setCaptionOverride, saved, setSaved,
     episodeState, setEpisodeState, setCountdownState, advancing, setAdvancing,
     playbackRevision, setPlaybackRevision, deviceRevision,
     sourceMemoryPending, setSourceMemoryPending,
@@ -215,6 +216,27 @@ export function createAppScenes(options: {
       activeSource: () => activeSource(), deviceRevision: () => deviceRevision(),
     });
     const player = playerScene.player;
+    // The engine's own presentation fact is not a Solid signal. Snapshot
+    // publication is the moment it can have changed, so mirror it then and
+    // clear it the instant a new attempt names its source.
+    createEffect(() => {
+      snapshot();
+      const opening = openingSource();
+      if (opening) setHasPresentedFrame(false);
+      else setHasPresentedFrame(player.hasPresentedFrame);
+    });
+    const startup = createStartupProgress();
+    const startupProgress = createMemo(() => startup({
+      active: !!openingSource() ||
+        (sourceLoading() && !overlay() && screen() !== "player") ||
+        (screen() === "player" && !hasPresentedFrame() && !error() && !overlay() && loading()),
+      sourceLoading: sourceLoading(),
+      sourcesCount: sources().length,
+      openingSource: openingSource(),
+      leaseId: player.leaseId,
+      snapshot: snapshot(),
+      hasPresentedFrame: hasPresentedFrame(),
+    }));
     const advanceEpisode = playerScene.advanceEpisode, dismissNext = playerScene.dismissNext;
     const playerActions = createMemo(() => {
       snapshot();
@@ -493,6 +515,7 @@ export function createAppScenes(options: {
     setFontsReady, setHeroVisible, setPresentationRevision, setPreviewCard, setSearchChannelPages, setSearchChannels, setSeasonIndex, setSourceActionChoice, setSourceActions, setSourceFacet, setSourceFilterFocus, setSourceLoading, setSourceMenu, setSourceMenuChoice,
     setTimelineFocused, settlePendingFocus, shelfTitleY, shell, skipEnabled, skipStage, sourceActionChoice, sourceActions, sourceAddonCount, sourceChannel, sourceFacet, sourceFilterFocus, sourceLoading, sourceMenu,
     sourceMenuChoice, sourceMenuOptions, sourcePage, sourceProviderFilter, sourceProviderValue, sourceProviders, sourceQualityValue, sourceSpread, sources, timelineFocused, updateSearch, visibleSources,
+    startupProgress,
   };
 }
 
