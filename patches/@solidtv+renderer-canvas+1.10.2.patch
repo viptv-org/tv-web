@@ -387,10 +387,10 @@ index 2eefef4..7f1ee85 100644
      }
      ////////////////////////
 diff --git a/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasRenderer.js b/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasRenderer.js
-index 359b42f..cdba189 100644
+index 359b42f..730aa45 100644
 --- a/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasRenderer.js
 +++ b/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasRenderer.js
-@@ -5,6 +5,7 @@ import { parseColor } from '../../lib/colorParser.js';
+@@ -5,12 +5,21 @@ import { parseColor } from '../../lib/colorParser.js';
  import { resolveUvRect } from '../uvRect.js';
  import { CanvasShaderNode } from './CanvasShaderNode.js';
  import { normalizeCanvasColor } from '../../lib/colorCache.js';
@@ -398,7 +398,88 @@ index 359b42f..cdba189 100644
  export class CanvasRenderer extends CoreRenderer {
      context;
      canvas;
-@@ -77,9 +78,98 @@ export class CanvasRenderer extends CoreRenderer {
+     pixelRatio;
+     clearColor;
+     clearColorAlpha;
++    // Bounded string/gradient caches: a frame draws mostly repeated colors and
++    // the same handful of linear gradients (scrims, progress bars). Without
++    // these, every quad allocated a fresh `rgba(...)` string or CanvasGradient.
++    colorStrings = new Map();
++    gradients = new Map();
++    gradientContext;
++    backingWidth = 0;
++    backingHeight = 0;
+     // Scratch state for the preallocated shader renderContext callback below —
+     // valid only for the duration of the shader render() call in addQuad.
+     shaderContextNode = null;
+@@ -24,14 +33,65 @@ export class CanvasRenderer extends CoreRenderer {
+         const { canvas } = options;
+         this.canvas = canvas;
+         this.context = canvas.getContext('2d');
++        if ('imageSmoothingQuality' in this.context) {
++            // The backing store never exceeds the frame size; low-quality smoothing
++            // is enough and keeps software Canvas2D resampling cheap on PS4.
++            this.context.imageSmoothingQuality = 'low';
++        }
++        this.gradientContext = this.context;
++        this.backingWidth = this.canvas.width;
++        this.backingHeight = this.canvas.height;
+         this.pixelRatio = this.stage.pixelRatio;
+-        this.clearColor = normalizeCanvasColor(this.stage.clearColor);
++        this.clearColor = this.colorString(this.stage.clearColor);
+         this.clearColorAlpha = (this.stage.clearColor >>> 24) & 0xff;
+     }
++    colorString(color) {
++        const cached = this.colorStrings.get(color);
++        if (cached !== undefined)
++            return cached;
++        const value = normalizeCanvasColor(color);
++        if (this.colorStrings.size >= 128) {
++            const oldest = this.colorStrings.keys().next().value;
++            if (oldest !== undefined)
++                this.colorStrings.delete(oldest);
++        }
++        this.colorStrings.set(color, value);
++        return value;
++    }
++    linearGradient(tx, ty, endX, endY, startColor, endColor) {
++        const context = this.context;
++        const key = `${startColor}:${endColor}:${tx}:${ty}:${endX}:${endY}`;
++        // renderNodeContent swaps in an offscreen context; gradients built on the
++        // main context are only reused there, never across contexts.
++        if (context === this.gradientContext) {
++            const cached = this.gradients.get(key);
++            if (cached !== undefined)
++                return cached;
++        }
++        const gradient = context.createLinearGradient(tx, ty, endX, endY);
++        gradient.addColorStop(0, this.colorString(startColor));
++        gradient.addColorStop(1, this.colorString(endColor));
++        if (context === this.gradientContext) {
++            if (this.gradients.size >= 16) {
++                const oldest = this.gradients.keys().next().value;
++                if (oldest !== undefined)
++                    this.gradients.delete(oldest);
++            }
++            this.gradients.set(key, gradient);
++        }
++        return gradient;
++    }
+     reset() {
+         const ctx = this.context;
+         const w = this.canvas.width;
+         const h = this.canvas.height;
++        if (ctx === this.gradientContext && (w !== this.backingWidth || h !== this.backingHeight)) {
++            // A resized backing store invalidates gradients created for the old
++            // context; drop them instead of handing out unusable objects.
++            this.gradients.clear();
++            this.backingWidth = w;
++            this.backingHeight = h;
++        }
+         // The frame's save/restore pairs are balanced, so resetting the transform
+         // and clearing is equivalent to the `canvas.width = canvas.width` trick
+         // without tearing down the backing store every frame.
+@@ -77,9 +137,98 @@ export class CanvasRenderer extends CoreRenderer {
              clippingRect.h === 0) {
              return;
          }
@@ -440,7 +521,7 @@ index 359b42f..cdba189 100644
 +                    ctx.scale(scale, scale);
 +                    ctx.translate(-tx, -ty);
 +                }
-+                ctx.fillStyle = normalizeCanvasColor(color);
++                ctx.fillStyle = this.colorString(color);
 +                if (!radius || (radius[0] === 0 && radius[1] === 0 && radius[2] === 0 && radius[3] === 0)) {
 +                    ctx.fillRect(tx, ty, node.props.w, node.props.h);
 +                }
@@ -485,7 +566,7 @@ index 359b42f..cdba189 100644
 +                                ctx.clip();
 +                            }
 +                            ctx.globalAlpha = tintColor.a ?? node.worldAlpha;
-+                            ctx.drawImage(rounded, tx, ty, node.props.w, node.props.h);
++                            ctx.drawImage(rounded, Math.round(tx), Math.round(ty), node.props.w, node.props.h);
 +                            ctx.globalAlpha = 1;
 +                            if (hasClipping === true)
 +                                ctx.restore();
@@ -498,7 +579,7 @@ index 359b42f..cdba189 100644
          let saveAndRestore = hasTransform === true || hasClipping === true;
          if (hasShader === true) {
              saveAndRestore = saveAndRestore || shader.applySNR;
-@@ -128,6 +218,9 @@ export class CanvasRenderer extends CoreRenderer {
+@@ -128,6 +277,9 @@ export class CanvasRenderer extends CoreRenderer {
          const width = node.props.w;
          const height = node.props.h;
          if (textureType !== TextureType.color) {
@@ -508,7 +589,20 @@ index 359b42f..cdba189 100644
              const tintColor = parseColor(color);
              let image;
              if (textureType === TextureType.subTexture) {
-@@ -189,6 +282,9 @@ export class CanvasRenderer extends CoreRenderer {
+@@ -178,17 +330,20 @@ export class CanvasRenderer extends CoreRenderer {
+                     this.context.restore();
+                 }
+                 else {
+-                    this.context.drawImage(image, sx, sy, sw, sh, tx, ty, width, height);
++                    this.context.drawImage(image, sx, sy, sw, sh, Math.round(tx), Math.round(ty), width, height);
+                 }
+             }
+             else {
+-                this.context.drawImage(image, tx, ty, width, height);
++                this.context.drawImage(image, Math.round(tx), Math.round(ty), width, height);
+             }
+             this.context.globalAlpha = 1;
+             return;
          }
          const hasGradient = node.premultipliedColorTl !== node.premultipliedColorTr ||
              node.premultipliedColorTl !== node.premultipliedColorBr;
@@ -518,6 +612,32 @@ index 359b42f..cdba189 100644
          if (hasGradient === true) {
              let endX = tx;
              let endY = ty;
+@@ -217,14 +372,12 @@ export class CanvasRenderer extends CoreRenderer {
+             else if (endAlpha === 0 && startAlpha > 0) {
+                 endColor = ((endColor & 0xff000000) | (startColor & 0x00ffffff)) >>> 0;
+             }
+-            const gradient = this.context.createLinearGradient(tx, ty, endX, endY);
+-            gradient.addColorStop(0, normalizeCanvasColor(startColor));
+-            gradient.addColorStop(1, normalizeCanvasColor(endColor));
++            const gradient = this.linearGradient(tx, ty, endX, endY, startColor, endColor);
+             this.context.fillStyle = gradient;
+             this.context.fillRect(tx, ty, width, height);
+         }
+         else {
+-            this.context.fillStyle = normalizeCanvasColor(color);
++            this.context.fillStyle = this.colorString(color);
+             this.context.fillRect(tx, ty, width, height);
+         }
+     }
+@@ -287,7 +440,7 @@ export class CanvasRenderer extends CoreRenderer {
+      * @param color - The color to set as the clear color.
+      */
+     updateClearColor(color) {
+-        this.clearColor = normalizeCanvasColor(color);
++        this.clearColor = this.colorString(color);
+         this.clearColorAlpha = (color >>> 24) & 0xff;
+     }
+     getTextureCoords(node) {
 diff --git a/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasTexture.js b/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasTexture.js
 index 0e573b5..74a2826 100644
 --- a/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasTexture.js
@@ -1228,7 +1348,7 @@ index a8059da..3e7189a 100644
    }
  
 diff --git a/node_modules/@solidtv/renderer-canvas/src/core/renderers/canvas/CanvasRenderer.ts b/node_modules/@solidtv/renderer-canvas/src/core/renderers/canvas/CanvasRenderer.ts
-index ebdaea6..6756ea7 100644
+index ebdaea6..f202945 100644
 --- a/node_modules/@solidtv/renderer-canvas/src/core/renderers/canvas/CanvasRenderer.ts
 +++ b/node_modules/@solidtv/renderer-canvas/src/core/renderers/canvas/CanvasRenderer.ts
 @@ -12,6 +12,8 @@ import { parseColor } from '../../lib/colorParser.js';
@@ -1240,7 +1360,97 @@ index ebdaea6..6756ea7 100644
  
  export class CanvasRenderer extends CoreRenderer {
    private context: CanvasRenderingContext2D;
-@@ -102,10 +104,107 @@ export class CanvasRenderer extends CoreRenderer {
+@@ -19,6 +21,14 @@ export class CanvasRenderer extends CoreRenderer {
+   private readonly pixelRatio: number;
+   private clearColor: string;
+   private clearColorAlpha: number;
++  // Bounded string/gradient caches: a frame draws mostly repeated colors and
++  // the same handful of linear gradients (scrims, progress bars). Without
++  // these, every quad allocated a fresh `rgba(...)` string or CanvasGradient.
++  private colorStrings = new Map<number, string>();
++  private gradients = new Map<string, CanvasGradient>();
++  private gradientContext: CanvasRenderingContext2D | null;
++  private backingWidth = 0;
++  private backingHeight = 0;
+   // Scratch state for the preallocated shader renderContext callback below —
+   // valid only for the duration of the shader render() call in addQuad.
+   private shaderContextNode: CoreNode | null = null;
+@@ -34,16 +44,73 @@ export class CanvasRenderer extends CoreRenderer {
+     const { canvas } = options;
+     this.canvas = canvas as HTMLCanvasElement;
+     this.context = canvas.getContext('2d') as CanvasRenderingContext2D;
++    if ('imageSmoothingQuality' in this.context) {
++      // The backing store never exceeds the frame size; low-quality smoothing
++      // is enough and keeps software Canvas2D resampling cheap on PS4.
++      this.context.imageSmoothingQuality = 'low';
++    }
++    this.gradientContext = this.context;
++    this.backingWidth = this.canvas.width;
++    this.backingHeight = this.canvas.height;
+     this.pixelRatio = this.stage.pixelRatio;
+-    this.clearColor = normalizeCanvasColor(this.stage.clearColor);
++    this.clearColor = this.colorString(this.stage.clearColor);
+     this.clearColorAlpha = (this.stage.clearColor >>> 24) & 0xff;
+   }
+ 
++  private colorString(color: number): string {
++    const cached = this.colorStrings.get(color);
++    if (cached !== undefined) return cached;
++    const value = normalizeCanvasColor(color);
++    if (this.colorStrings.size >= 128) {
++      const oldest = this.colorStrings.keys().next().value;
++      if (oldest !== undefined) this.colorStrings.delete(oldest);
++    }
++    this.colorStrings.set(color, value);
++    return value;
++  }
++
++  private linearGradient(
++    tx: number,
++    ty: number,
++    endX: number,
++    endY: number,
++    startColor: number,
++    endColor: number,
++  ): CanvasGradient {
++    const context = this.context;
++    const key = `${startColor}:${endColor}:${tx}:${ty}:${endX}:${endY}`;
++    // renderNodeContent swaps in an offscreen context; gradients built on the
++    // main context are only reused there, never across contexts.
++    if (context === this.gradientContext) {
++      const cached = this.gradients.get(key);
++      if (cached !== undefined) return cached;
++    }
++    const gradient = context.createLinearGradient(tx, ty, endX, endY);
++    gradient.addColorStop(0, this.colorString(startColor));
++    gradient.addColorStop(1, this.colorString(endColor));
++    if (context === this.gradientContext) {
++      if (this.gradients.size >= 16) {
++        const oldest = this.gradients.keys().next().value;
++        if (oldest !== undefined) this.gradients.delete(oldest);
++      }
++      this.gradients.set(key, gradient);
++    }
++    return gradient;
++  }
++
+   reset(): void {
+     const ctx = this.context;
+     const w = this.canvas.width;
+     const h = this.canvas.height;
+ 
++    if (ctx === this.gradientContext && (w !== this.backingWidth || h !== this.backingHeight)) {
++      // A resized backing store invalidates gradients created for the old
++      // context; drop them instead of handing out unusable objects.
++      this.gradients.clear();
++      this.backingWidth = w;
++      this.backingHeight = h;
++    }
++
+     // The frame's save/restore pairs are balanced, so resetting the transform
+     // and clearing is equivalent to the `canvas.width = canvas.width` trick
+     // without tearing down the backing store every frame.
+@@ -102,10 +169,107 @@ export class CanvasRenderer extends CoreRenderer {
        return;
      }
  
@@ -1288,7 +1498,7 @@ index ebdaea6..6756ea7 100644
 +          ctx.scale(scale, scale);
 +          ctx.translate(-tx, -ty);
 +        }
-+        ctx.fillStyle = normalizeCanvasColor(color);
++        ctx.fillStyle = this.colorString(color);
 +        if (!radius || (radius[0] === 0 && radius[1] === 0 && radius[2] === 0 && radius[3] === 0)) {
 +          ctx.fillRect(tx, ty, node.props.w, node.props.h);
 +        } else {
@@ -1337,7 +1547,7 @@ index ebdaea6..6756ea7 100644
 +                ctx.clip();
 +              }
 +              ctx.globalAlpha = tintColor.a ?? node.worldAlpha;
-+              ctx.drawImage(rounded, tx, ty, node.props.w, node.props.h);
++              ctx.drawImage(rounded, Math.round(tx), Math.round(ty), node.props.w, node.props.h);
 +              ctx.globalAlpha = 1;
 +              if (hasClipping === true) ctx.restore();
 +              return;
@@ -1349,7 +1559,7 @@ index ebdaea6..6756ea7 100644
  
      let saveAndRestore = hasTransform === true || hasClipping === true;
      if (hasShader === true) {
-@@ -161,6 +260,9 @@ export class CanvasRenderer extends CoreRenderer {
+@@ -161,6 +325,9 @@ export class CanvasRenderer extends CoreRenderer {
      const height = node.props.h;
  
      if (textureType !== TextureType.color) {
@@ -1359,7 +1569,20 @@ index ebdaea6..6756ea7 100644
        const tintColor = parseColor(color);
        let image: ImageBitmap | HTMLCanvasElement | HTMLImageElement | null;
  
-@@ -236,6 +338,9 @@ export class CanvasRenderer extends CoreRenderer {
+@@ -225,10 +392,10 @@ export class CanvasRenderer extends CoreRenderer {
+           this.context.drawImage(image, sx, sy, sw, sh, 0, 0, width, height);
+           this.context.restore();
+         } else {
+-          this.context.drawImage(image, sx, sy, sw, sh, tx, ty, width, height);
++          this.context.drawImage(image, sx, sy, sw, sh, Math.round(tx), Math.round(ty), width, height);
+         }
+       } else {
+-        this.context.drawImage(image, tx, ty, width, height);
++        this.context.drawImage(image, Math.round(tx), Math.round(ty), width, height);
+       }
+       this.context.globalAlpha = 1;
+       return;
+@@ -236,6 +403,9 @@ export class CanvasRenderer extends CoreRenderer {
      const hasGradient =
        node.premultipliedColorTl !== node.premultipliedColorTr ||
        node.premultipliedColorTl !== node.premultipliedColorBr;
@@ -1369,6 +1592,31 @@ index ebdaea6..6756ea7 100644
      if (hasGradient === true) {
        let endX: number = tx;
        let endY: number = ty;
+@@ -265,13 +435,11 @@ export class CanvasRenderer extends CoreRenderer {
+         endColor = ((endColor & 0xff000000) | (startColor & 0x00ffffff)) >>> 0;
+       }
+ 
+-      const gradient = this.context.createLinearGradient(tx, ty, endX, endY);
+-      gradient.addColorStop(0, normalizeCanvasColor(startColor));
+-      gradient.addColorStop(1, normalizeCanvasColor(endColor));
++      const gradient = this.linearGradient(tx, ty, endX, endY, startColor, endColor);
+       this.context.fillStyle = gradient;
+       this.context.fillRect(tx, ty, width, height);
+     } else {
+-      this.context.fillStyle = normalizeCanvasColor(color);
++      this.context.fillStyle = this.colorString(color);
+       this.context.fillRect(tx, ty, width, height);
+     }
+   }
+@@ -349,7 +517,7 @@ export class CanvasRenderer extends CoreRenderer {
+    * @param color - The color to set as the clear color.
+    */
+   updateClearColor(color: number) {
+-    this.clearColor = normalizeCanvasColor(color);
++    this.clearColor = this.colorString(color);
+     this.clearColorAlpha = (color >>> 24) & 0xff;
+   }
+ 
 diff --git a/node_modules/@solidtv/renderer-canvas/src/core/renderers/canvas/CanvasTexture.ts b/node_modules/@solidtv/renderer-canvas/src/core/renderers/canvas/CanvasTexture.ts
 index b437807..92c7ba1 100644
 --- a/node_modules/@solidtv/renderer-canvas/src/core/renderers/canvas/CanvasTexture.ts

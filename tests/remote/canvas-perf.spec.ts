@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { installRemoteBackend } from "../preview/remote-backend";
+import { imagePixels } from "../../src/tv-solid/remote/image-source";
 
 async function forceCanvasBackend(page: Page, ps4 = false) {
   await page.addInitScript((usePs4) => {
@@ -92,6 +93,7 @@ test("PS4 roundRect fallback without native ctx.roundRect draws rounded corners 
   }));
   expect(canvasDims.w).toBeLessThanOrEqual(1280);
   expect(canvasDims.h).toBeLessThanOrEqual(720);
+  expect(await page.evaluate(() => (window as any).__viptvRenderer.stage.options.targetFPS)).toBe(30);
 
   const corners = await page.evaluate(async () => {
     const renderer = (window as any).__viptvRenderer;
@@ -173,4 +175,29 @@ test("Canvas2D home hero bounds redraw rate and wakes cleanly on navigation inpu
   // Move focus away from the hero carousel into shelves and confirm loop wakes immediately.
   await page.keyboard.press("ArrowDown");
   await expect(html).toHaveAttribute("data-tv-focus", /^rows:/);
+});
+
+test("imagePixels caps at the Canvas backing resolution", () => {
+  const keys = ["window", "document", "navigator"] as const;
+  const saved = keys.map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const);
+  const setGlobal = (key: string, value: unknown) =>
+    Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
+  try {
+    setGlobal("window", { innerWidth: 3840, innerHeight: 2160 });
+    setGlobal("document", { documentElement: { dataset: {} } });
+    setGlobal("navigator", { userAgent: "Mozilla/5.0" });
+    // The backing canvas never exceeds 1920 wide, so 4K does not double it.
+    expect(imagePixels(1920)).toBe(1920);
+    setGlobal("document", { documentElement: { dataset: { rendererBackend: "canvas" } } });
+    setGlobal("navigator", { userAgent: "Mozilla/5.0 (PlayStation 4 12.00)" });
+    expect(imagePixels(1920)).toBe(1280);
+    expect(imagePixels(640)).toBe(427);
+  } finally {
+    for (const [key, descriptor] of saved) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else delete (globalThis as Record<string, unknown>)[key];
+    }
+  }
+  // Node/SSR has no window: request logical pixels unchanged.
+  expect(imagePixels(1920)).toBe(1920);
 });

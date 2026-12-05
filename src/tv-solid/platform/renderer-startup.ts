@@ -47,10 +47,17 @@ async function attempt<T>(host: BrowserRendererHost, options: StartupOptions<T>)
   try {
     if (host.isContextLost?.()) throw new StartupContextLost();
     const scale = effectiveBackingScale(host.mode);
+    const ps4Canvas =
+      host.mode === "canvas" &&
+      typeof navigator !== "undefined" &&
+      /PlayStation 4/i.test(navigator.userAgent);
     setup = createRenderer(
       {
         ...options.settings,
         ...(host.mode === "webgl" ? { imageAtlas: true } : {}),
+        // Software Canvas2D on PS4 needs a 33ms budget; the native <video>
+        // still presents at its own framerate, so only the UI cadence drops.
+        ...(ps4Canvas ? { targetFPS: 30 } : {}),
         deviceLogicalPixelRatio: scale,
         devicePhysicalPixelRatio: 1,
         canvas: host.canvas,

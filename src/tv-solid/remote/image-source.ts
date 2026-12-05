@@ -32,11 +32,23 @@ export function reloadImages() {
 }
 export const imageVersion = () => imageEpoch();
 
-/** Request the pixels the stage can show, including its letterbox scale. */
+/** Request the pixels the stage can show, including its letterbox scale.
+ *
+ * The backing canvas never exceeds 1920x1080, so bitmap requests are capped at
+ * 1x: a 4K/HiDPI window would otherwise ask for 2x artwork, quadrupling decode
+ * memory and bandwidth for pixels the canvas cannot display. PS4 Canvas2D
+ * renders through a 1280x720 backing store, so it asks for that ratio instead.
+ */
 export function imagePixels(logical: number): number {
   const native = typeof (globalThis as any).__SolidTVRokuRenderer !== "undefined";
-  const scale = native || typeof window === "undefined" ? 1
-    : Math.min(2, window.innerWidth / 1920, window.innerHeight / 1080);
+  if (native || typeof window === "undefined") return Math.max(1, Math.ceil(logical));
+  const ps4Canvas =
+    typeof document !== "undefined" &&
+    document.documentElement.dataset.rendererBackend === "canvas" &&
+    typeof navigator !== "undefined" &&
+    /PlayStation 4/i.test(navigator.userAgent);
+  const cap = ps4Canvas ? 1280 / 1920 : 1;
+  const scale = Math.min(cap, window.innerWidth / 1920, window.innerHeight / 1080);
   return Math.max(1, Math.ceil(logical * scale));
 }
 
