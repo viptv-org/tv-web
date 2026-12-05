@@ -29,11 +29,14 @@ const scene = (page: Page) => page.evaluate(() => {
   const walls: {x:number;y:number;w:number;h:number}[] = [];
   function walk(node: any) {
     const src = node.texture?.props?.src;
-    if (typeof src === 'string' && /\/carousel\/\d+\.png/.test(src) && node.props.w===1920 && node.props.h===824)
+    // The home band runs to the carousel line plus its 77px overhang (901).
+    if (typeof src === 'string' && /\/carousel\/\d+\.png/.test(src) && node.props.w===1920 && node.props.h>=800)
       images.push({id:node.id,index:Number(/\/carousel\/(\d+)\.png/.exec(src)![1]),x:node.absX,y:node.absY,alpha:node.worldAlpha});
     if (typeof src === 'string' && /\/carousel\/\d+\.png/.test(src) && node.props.w===181 && node.props.h===271)
       tiles.push({index:Number(/\/carousel\/(\d+)\.png/.exec(src)![1]),x:node.absX,y:node.absY,w:node.props.w,h:node.props.h});
-    if (typeof src === 'string' && src.includes('/tv-artwork/') && node.props.w===1920 && node.props.h===824 && node.worldAlpha>.5)
+    // The saver's welcome wall is the full-frame tv-artwork texture; the home
+    // ambient band above is a different height and is not part of the wall.
+    if (typeof src === 'string' && src.includes('/tv-artwork/') && node.props.w===1920 && node.props.h===1080 && node.worldAlpha>.5)
       walls.push({x:node.absX,y:node.absY,w:node.props.w,h:node.props.h});
     const text = node.viptvText ?? node.props?.text;
     if (node.worldAlpha>.99 && /^Featured \d$/.test(text??'')) titles.push(text);

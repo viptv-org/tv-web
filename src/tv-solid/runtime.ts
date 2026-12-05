@@ -1,4 +1,29 @@
 import { surfaceRadius } from "./surface-shape";
+
+const SVG_TEXTURE_CACHE_LIMIT = 64;
+const svgTextureCacheByRenderer = new WeakMap<
+  object,
+  Map<string, ReturnType<RendererMain["createTexture"]>>
+>();
+
+function getCachedSvgTexture(src: string, w: number, h: number) {
+  const renderer = getRenderer();
+  let cache = svgTextureCacheByRenderer.get(renderer);
+  if (!cache) {
+    cache = new Map();
+    svgTextureCacheByRenderer.set(renderer, cache);
+  }
+  const key = `${src}|${w}|${h}`;
+  const hit = cache.get(key);
+  if (hit) return hit;
+  if (cache.size >= SVG_TEXTURE_CACHE_LIMIT) {
+    const oldest = cache.keys().next().value;
+    if (oldest !== undefined) cache.delete(oldest);
+  }
+  const texture = renderer.createTexture("ImageTexture", { src, type: "svg", w, h });
+  cache.set(key, texture);
+  return texture;
+}
 import {
   For,
   batch,
@@ -348,9 +373,24 @@ function visualNode(
     : { color: 0x00000000, width: 0, height: 0 };
   // Roku's JS engine loses per-iteration `const` bindings captured by
   // closures; use forEach so each mapped getter closes over its own key.
+  let lastRadius: number | number[] | undefined;
+  let cachedShader: ["rounded", { radius: number | number[] }] | undefined;
+  const sameRadius = (a: number | number[], b: number | number[] | undefined) => {
+    if (a === b) return true;
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+    return a.every((v, i) => v === b[i]);
+  };
   const radius = () => props.shape ? surfaceRadius(props.shape, props.w, props.h) : 0;
   if (props.shape && !ROKU) Object.defineProperty(mapped, "shader", {
-    enumerable: true, get: () => ["rounded", { radius: radius() }],
+    enumerable: true,
+    get: () => {
+      const value = radius();
+      if (!cachedShader || !sameRadius(value, lastRadius)) {
+        lastRadius = Array.isArray(value) ? value.slice() : value;
+        cachedShader = ["rounded", { radius: value }];
+      }
+      return cachedShader;
+    },
   });
   Object.keys(props).forEach((key) => {
     if (
@@ -398,8 +438,7 @@ function visualNode(
       if (!ROKU) {
         Object.defineProperty(mapped, "texture", {
           enumerable: true,
-          get: () =>
-            getRenderer().createTexture("ImageTexture", {src:props.src,type:"svg",w:props.w,h:props.h}),
+          get: () => getCachedSvgTexture(props.src, props.w ?? 0, props.h ?? 0),
         });
       }
       // Roku: leave the host node without a URI. The native bridge below
@@ -452,12 +491,36 @@ function visualNode(
     enumerable: true,
     get: () => (props.show === false ? 0 : (props.alpha ?? 1)),
   });
-  if (props.fit !== undefined || props.preload !== undefined)
+  if (props.fit !== undefined || props.preload !== undefined) {
+    let lastOpts: unknown;
+    let lastFit: string | undefined;
+    let lastPreload: boolean | undefined;
+    let cachedTextureOptions: Record<string, unknown> | undefined;
     Object.defineProperty(mapped, "textureOptions", {
       enumerable: true,
-      get: () => ({ ...props.textureOptions, ...(props.fit ? { resizeMode: { type: props.fit } } : {}),
-        ...(props.preload !== undefined ? { preload: props.preload } : {}) }),
+      get: () => {
+        const opts = props.textureOptions;
+        const fit = props.fit;
+        const preload = props.preload;
+        if (
+          !cachedTextureOptions ||
+          opts !== lastOpts ||
+          fit !== lastFit ||
+          preload !== lastPreload
+        ) {
+          lastOpts = opts;
+          lastFit = fit;
+          lastPreload = preload;
+          cachedTextureOptions = {
+            ...opts,
+            ...(fit ? { resizeMode: { type: fit } } : {}),
+            ...(preload !== undefined ? { preload } : {}),
+          };
+        }
+        return cachedTextureOptions;
+      },
     });
+  }
   if (props.onError || props.onLoad)
     mapped.onEvent = ROKU ? { failed: () => props.onError?.() }
       : { failed: () => props.onError?.(), loaded: () => props.onLoad?.() };

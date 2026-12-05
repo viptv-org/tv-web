@@ -49,24 +49,31 @@ export function HeroProgress(props: { started: number; running: boolean }) {
       element.w = EMPTY;
       return;
     }
+    const isCanvas =
+      typeof document !== "undefined" &&
+      document.documentElement.dataset.rendererBackend === "canvas";
     // Start where the countdown actually is, not where it began.
     element.w = Math.max(EMPTY, FULL * (1 - elapsed / HERO_SLIDE_MS));
-    const animation = animateProp(element, "w", EMPTY, {
-      duration: remaining,
-      easing: "linear",
-    });
+    const animation = isCanvas
+      ? undefined
+      : animateProp(element, "w", EMPTY, {
+          duration: remaining,
+          easing: "linear",
+        });
     if (animation) {
       run = animation;
       return;
     }
-    // No native run on this platform: shrink the bar from a timer, as it did
-    // before.
     const tick = () => {
       const left = Math.max(EMPTY, FULL * (1 - (performance.now() - started) / HERO_SLIDE_MS));
       element.w = left;
+      if (left <= EMPTY) {
+        clearInterval(timer);
+        timer = undefined;
+      }
     };
     tick();
-    timer = setInterval(tick, 150);
+    timer = setInterval(tick, isCanvas ? 350 : 150);
   });
 
   onCleanup(() => {

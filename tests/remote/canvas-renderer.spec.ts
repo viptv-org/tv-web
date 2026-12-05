@@ -113,7 +113,8 @@ test('automatically renders the shared TV screens and prepared Next with Canvas 
  await page.screenshot({path:testInfo.outputPath('canvas-player.png')});
  await expect(state).toHaveAttribute('data-tv-next-prepared','true');
  expect(fixture.requests.filter(r=>r.path==='/api/playback'&&r.method==='POST')).toHaveLength(1);
- await page.keyboard.press('ArrowUp');for(let i=0;i<3;i++)await page.keyboard.press('ArrowRight');await page.keyboard.press('Enter');
+ // Next episode sits before Skip, which is always last when an intro segment is offerable.
+ await page.keyboard.press('ArrowUp');for(let i=0;i<2;i++)await page.keyboard.press('ArrowRight');await page.keyboard.press('Enter');
  await expect(state).toHaveAttribute('data-tv-player-episode','2');await expect(state).toHaveAttribute('data-tv-ready','true');
  await expect(state).toHaveAttribute('data-tv-player-state','playing');await expect(state).toHaveAttribute('data-tv-overlay','');
  expect(fixture.requests.filter(r=>r.path==='/api/streams'&&r.body.episode===2)).toHaveLength(1);
@@ -136,12 +137,15 @@ test('keeps WebGL on capable browsers without loading the Canvas fallback',async
  expect(requests.some(url=>/canvas-renderer[-.]/.test(url))).toBe(false);
 });
 
-test('retains square startup recovery and saved state when no graphics context is available',async({page,baseURL})=>{
+test('retains rounded startup recovery and saved state when no graphics context is available',async({page,baseURL})=>{
  await installRemoteBackend(page,baseURL!);
  await page.addInitScript(()=>{HTMLCanvasElement.prototype.getContext=(()=>null) as typeof HTMLCanvasElement.prototype.getContext;localStorage.setItem('graphics-recovery-observation','retained');});
  await page.goto('/tv/');await expect(page.locator('html')).toHaveAttribute('data-tv-startup','failed');
  const retry=page.getByRole('button',{name:'Try again'});await expect(retry).toBeVisible();
- await expect(retry).toHaveCSS('border-radius','0px');await expect(page.locator('#solid-startup-mark')).toHaveCSS('border-radius','0px');
+ // The redesign rounds TV controls; percent radii are reported as such, so
+ // compare the parsed value rather than a pixel string.
+ const radius = (locator: ReturnType<typeof page.locator>) => locator.evaluate(el => Number.parseFloat(getComputedStyle(el).borderRadius));
+ expect(await radius(retry)).toBeGreaterThan(0);expect(await radius(page.locator('#solid-startup-mark'))).toBeGreaterThan(0);
  expect(await page.evaluate(()=>localStorage.getItem('graphics-recovery-observation'))).toBe('retained');
 });
 

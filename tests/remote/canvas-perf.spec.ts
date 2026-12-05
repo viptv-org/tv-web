@@ -1,0 +1,176 @@
+import { expect, test, type Page } from "@playwright/test";
+import { installRemoteBackend } from "../preview/remote-backend";
+
+async function forceCanvasBackend(page: Page, ps4 = false) {
+  await page.addInitScript((usePs4) => {
+    if (usePs4) {
+      Object.defineProperty(navigator, "userAgent", {
+        configurable: true,
+        get: () => "Mozilla/5.0 (PlayStation 4 12.00) AppleWebKit/605.1.15",
+      });
+    }
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (
+      this: HTMLCanvasElement,
+      type: string,
+      ...args: unknown[]
+    ) {
+      return type.includes("webgl")
+        ? null
+        : original.apply(this, [type, ...args] as never);
+    } as typeof original;
+  }, ps4);
+}
+
+test("Canvas2D alpha fades allocate zero offscreen canvases for white-RGB nodes", async ({
+  page,
+  baseURL,
+}) => {
+  await forceCanvasBackend(page);
+  await installRemoteBackend(page, baseURL!);
+  await page.goto("/tv/?focusdebug=1");
+  await expect(page.locator("html")).toHaveAttribute("data-tv-startup", "ready");
+  await expect(page.locator("html")).toHaveAttribute("data-renderer-backend", "canvas");
+
+  const stats = await page.evaluate(async () => {
+    const renderer = (window as any).__viptvRenderer;
+    const label = renderer.createTextNode({
+      parent: renderer.root,
+      x: 120,
+      y: 120,
+      text: "Fade Perf",
+      fontFamily: "Onest700",
+      fontSize: 42,
+      color: 0xffffffff,
+      zIndex: 100001,
+    });
+    const frame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
+    for (let i = 0; i < 40 && !label.textureLoaded; i++) await frame();
+    for (let i = 0; i < 4; i++) await frame();
+
+    let createdCanvases = 0;
+    const origCreate = document.createElement.bind(document);
+    document.createElement = function (tag: string, options?: ElementCreationOptions) {
+      if (tag.toLowerCase() === "canvas") createdCanvases++;
+      return origCreate(tag, options);
+    } as typeof document.createElement;
+
+    try {
+      for (const alpha of [0.85, 0.6, 0.35, 0.15, 0.7, 1]) {
+        label.alpha = alpha;
+        await frame();
+        await frame();
+      }
+    } finally {
+      document.createElement = origCreate;
+      label.destroy();
+    }
+    return { createdCanvases };
+  });
+
+  expect(stats.createdCanvases).toBe(0);
+});
+
+test("PS4 roundRect fallback without native ctx.roundRect draws rounded corners cleanly", async ({
+  page,
+  baseURL,
+}) => {
+  await forceCanvasBackend(page, true);
+  await page.addInitScript(() => {
+    delete (CanvasRenderingContext2D.prototype as { roundRect?: unknown }).roundRect;
+    delete (Path2D.prototype as { roundRect?: unknown }).roundRect;
+  });
+  await installRemoteBackend(page, baseURL!);
+  await page.goto("/tv/?focusdebug=1");
+  await expect(page.locator("html")).toHaveAttribute("data-tv-startup", "ready");
+  await expect(page.locator("html")).toHaveAttribute("data-renderer-backend", "canvas");
+
+  // PS4 Canvas2D caps the backing canvas to <= 1280x720.
+  const canvasDims = await page.locator("#app canvas").evaluate((el) => ({
+    w: (el as HTMLCanvasElement).width,
+    h: (el as HTMLCanvasElement).height,
+  }));
+  expect(canvasDims.w).toBeLessThanOrEqual(1280);
+  expect(canvasDims.h).toBeLessThanOrEqual(720);
+
+  const corners = await page.evaluate(async () => {
+    const renderer = (window as any).__viptvRenderer;
+    const backdrop = renderer.createNode({
+      parent: renderer.root,
+      x: 100,
+      y: 100,
+      w: 260,
+      h: 160,
+      color: 0x000000ff,
+      zIndex: 100000,
+    });
+    const card = renderer.createNode({
+      parent: renderer.root,
+      x: 120,
+      y: 120,
+      w: 220,
+      h: 120,
+      color: 0xf4f2eeff,
+      shader: renderer.createShader("rounded", { radius: 28 }),
+      zIndex: 100001,
+    });
+    const frame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
+    for (let i = 0; i < 6; i++) await frame();
+
+    const canvas = document.querySelector("#app canvas") as HTMLCanvasElement;
+    const ctx = canvas.getContext("2d")!;
+    const sx = canvas.width / 1920;
+    const sy = canvas.height / 1080;
+    const px = (lx: number, ly: number) =>
+      ctx.getImageData(Math.round(lx * sx), Math.round(ly * sy), 1, 1).data[0];
+
+    const result = {
+      center: px(230, 180),
+      outerTopLeftCorner: px(122, 122),
+      outerBottomRightCorner: px(338, 238),
+      belowCardSpikeCheck: px(338, 250),
+    };
+    card.destroy();
+    backdrop.destroy();
+    return result;
+  });
+
+  expect(corners.center).toBeGreaterThan(220);
+  expect(corners.outerTopLeftCorner).toBeLessThan(30);
+  expect(corners.outerBottomRightCorner).toBeLessThan(30);
+  expect(corners.belowCardSpikeCheck).toBeLessThan(30);
+});
+
+test("Canvas2D home hero bounds redraw rate and wakes cleanly on navigation input", async ({
+  page,
+  baseURL,
+}) => {
+  await forceCanvasBackend(page);
+  await installRemoteBackend(page, baseURL!);
+  await page.goto("/tv/?focusdebug=1");
+  const html = page.locator("html");
+  await expect(html).toHaveAttribute("data-tv-startup", "ready");
+  await expect(html).toHaveAttribute("data-tv-ready", "true");
+
+  // Let initial hero transitions settle, then count canvas clearRect passes over 1s.
+  await page.waitForTimeout(500);
+  const drawCalls = await page.evaluate(async () => {
+    const canvas = document.querySelector("#app canvas") as HTMLCanvasElement;
+    const ctx = canvas.getContext("2d")!;
+    let clears = 0;
+    const origClear = ctx.clearRect.bind(ctx);
+    ctx.clearRect = function (...args: Parameters<CanvasRenderingContext2D["clearRect"]>) {
+      clears++;
+      return origClear(...args);
+    };
+    await new Promise((r) => setTimeout(r, 1000));
+    ctx.clearRect = origClear;
+    return clears;
+  });
+
+  expect(drawCalls).toBeLessThanOrEqual(12);
+
+  // Move focus away from the hero carousel into shelves and confirm loop wakes immediately.
+  await page.keyboard.press("ArrowDown");
+  await expect(html).toHaveAttribute("data-tv-focus", /^rows:/);
+});

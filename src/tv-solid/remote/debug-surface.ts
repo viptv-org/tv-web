@@ -8,6 +8,21 @@ import type { PlayerSnapshot } from "../../../vendor/video/src/types";
  * player, picker, live — so a session can be checked in the same terms the
  * contract uses. It writes and decides nothing.
  */
+const lastDataset: Record<string, string> = {};
+
+function writeDataset(root: HTMLElement, key: string, value: string): void {
+  if (lastDataset[key] === value) return;
+  lastDataset[key] = value;
+  root.dataset[key] = value;
+}
+
+function debugSurfaceEnabled(): boolean {
+  if (typeof navigator !== "undefined" && navigator.webdriver === true) return true;
+  if (typeof location === "undefined") return false;
+  const params = new URLSearchParams(location.search);
+  return params.get("focusdebug") === "1" || params.has("perfdebug");
+}
+
 export function publishTestSurface(view: Accessor<{
   screen: string;
   zone: string;
@@ -53,59 +68,65 @@ export function publishTestSurface(view: Accessor<{
 }>): void {
   const root = document.documentElement;
   const value = view();
-  root.dataset.tvScreen = value.screen;
-  root.dataset.tvNavigation = value.navs.map(item => item.id).join(",");
-  root.dataset.tvOverlay = value.overlayKind ?? "";
-  root.dataset.tvSources = String(value.sources);
-  root.dataset.tvSourceProviders = value.sourceProviders;
-  root.dataset.tvSourceChoice = String(value.choice);
-  root.dataset.tvPlayerState = value.playerState;
-  root.dataset.tvPlaybackError = value.playbackError;
-  root.dataset.tvPlayerControls = String(value.showControls);
-  root.dataset.tvHeroCycle = value.heroStarted === undefined ? "" : String(value.heroStarted);
-  root.dataset.tvPlayerSeeking = String(value.seeking);
+  writeDataset(root, "tvReady", String(value.ready));
+  if (value.screen !== "player") {
+    const videoLayer = document.getElementById("video-layer");
+    if (videoLayer && videoLayer.style.display !== "none") {
+      videoLayer.style.display = "none";
+    }
+  }
+  if (!debugSurfaceEnabled()) return;
+  writeDataset(root, "tvScreen", value.screen);
+  writeDataset(root, "tvNavigation", value.navs.map(item => item.id).join(","));
+  writeDataset(root, "tvOverlay", value.overlayKind ?? "");
+  writeDataset(root, "tvSources", String(value.sources));
+  writeDataset(root, "tvSourceProviders", value.sourceProviders);
+  writeDataset(root, "tvSourceChoice", String(value.choice));
+  writeDataset(root, "tvPlayerState", value.playerState);
+  writeDataset(root, "tvPlaybackError", value.playbackError);
+  writeDataset(root, "tvPlayerControls", String(value.showControls));
+  writeDataset(root, "tvHeroCycle", value.heroStarted === undefined ? "" : String(value.heroStarted));
+  writeDataset(root, "tvPlayerSeeking", String(value.seeking));
   const time = value.snapshot?.time;
-  root.dataset.tvPlayerPosition = String(time?.positionSeconds ?? "");
-  root.dataset.tvPlayerDuration = String(time?.durationSeconds ?? "");
+  writeDataset(root, "tvPlayerPosition", String(time?.positionSeconds ?? ""));
+  writeDataset(root, "tvPlayerDuration", String(time?.durationSeconds ?? ""));
   const diagnostics = value.snapshot?.diagnostics;
-  root.dataset.tvPlayerVideoFrames = String(diagnostics?.videoFrames ?? "");
-  root.dataset.tvPlayerDecodedFrames = String(diagnostics?.decodedFrames ?? "");
-  root.dataset.tvPlayerPresentedFrames = String(diagnostics?.presentedFrames ?? "");
-  root.dataset.tvPlayerPresentedPosition = String(diagnostics?.presentedPositionSeconds ?? "");
-  root.dataset.tvPlayerVideoProgress = diagnostics?.videoFrameProgress ?? "";
-  root.dataset.tvPlayerTimelineFocus = String(value.timelineFocused);
+  writeDataset(root, "tvPlayerVideoFrames", String(diagnostics?.videoFrames ?? ""));
+  writeDataset(root, "tvPlayerDecodedFrames", String(diagnostics?.decodedFrames ?? ""));
+  writeDataset(root, "tvPlayerPresentedFrames", String(diagnostics?.presentedFrames ?? ""));
+  writeDataset(root, "tvPlayerPresentedPosition", String(diagnostics?.presentedPositionSeconds ?? ""));
+  writeDataset(root, "tvPlayerVideoProgress", diagnostics?.videoFrameProgress ?? "");
+  writeDataset(root, "tvPlayerTimelineFocus", String(value.timelineFocused));
   // The row's order, so a session can reach a control by name instead of by
   // counting presses.
-  root.dataset.tvPlayerTools = value.playerTools;
-  root.dataset.tvSourcePhase = value.sourcePhase;
-  root.dataset.tvSourcePreparing = String(value.sourcePreparing);
-  root.dataset.tvPlayerBusy = String(value.busy);
-  root.dataset.tvSourceIdentity = value.sourceIdentity;
-  root.dataset.tvPlayerEpisode = String(value.episode ?? "");
-  root.dataset.tvNextStatus = value.nextStatus;
-  root.dataset.tvNextPrepared = String(value.nextPrepared);
-  root.dataset.tvAutoplayCountdown = String(value.countdownRemaining ?? "");
-  root.dataset.tvSourceMenu = value.sourceMenu ?? "";
-  root.dataset.tvSourceFilterFocus = String(value.sourceFilterFocus);
-  root.dataset.tvSourceFacet = String(value.sourceFacet);
-  root.dataset.tvSourceMenuChoice = String(value.sourceMenuChoice);
-  root.dataset.tvSourceFilter = value.sourceFilter ?? "";
-  root.dataset.tvSourceFailure = value.sourceFailure;
-  root.dataset.tvLibrarySort = value.librarySort;
-  root.dataset.tvCalendarEntries = String(value.calendarEntries);
+  writeDataset(root, "tvPlayerTools", value.playerTools);
+  writeDataset(root, "tvSourcePhase", value.sourcePhase);
+  writeDataset(root, "tvSourcePreparing", String(value.sourcePreparing));
+  writeDataset(root, "tvPlayerBusy", String(value.busy));
+  writeDataset(root, "tvSourceIdentity", value.sourceIdentity);
+  writeDataset(root, "tvPlayerEpisode", String(value.episode ?? ""));
+  writeDataset(root, "tvNextStatus", value.nextStatus);
+  writeDataset(root, "tvNextPrepared", String(value.nextPrepared));
+  writeDataset(root, "tvAutoplayCountdown", String(value.countdownRemaining ?? ""));
+  writeDataset(root, "tvSourceMenu", value.sourceMenu ?? "");
+  writeDataset(root, "tvSourceFilterFocus", String(value.sourceFilterFocus));
+  writeDataset(root, "tvSourceFacet", String(value.sourceFacet));
+  writeDataset(root, "tvSourceMenuChoice", String(value.sourceMenuChoice));
+  writeDataset(root, "tvSourceFilter", value.sourceFilter ?? "");
+  writeDataset(root, "tvSourceFailure", value.sourceFailure);
+  writeDataset(root, "tvLibrarySort", value.librarySort);
+  writeDataset(root, "tvCalendarEntries", String(value.calendarEntries));
   // The picker's own state, so a session can be checked without reading the
   // canvas: the status line and the empty state are drawn, not queried.
-  root.dataset.tvSourceStatus = value.sourceStatus;
-  root.dataset.tvReady = String(value.ready);
-  root.dataset.tvChannelId = value.channelId;
-  root.dataset.tvSearchRow = value.searchRow;
-  root.dataset.tvSearchRows = String(value.searchRows);
-  root.dataset.tvFocus = value.zone === "confirmation"
+  writeDataset(root, "tvSourceStatus", value.sourceStatus);
+  writeDataset(root, "tvChannelId", value.channelId);
+  writeDataset(root, "tvSearchRow", value.searchRow);
+  writeDataset(root, "tvSearchRows", String(value.searchRows));
+  writeDataset(root, "tvFocus", value.zone === "confirmation"
     ? `confirmation:${value.row}:${value.column}`
-    : `${value.zone}:${value.column}:${value.row}:${value.heroAction}:${value.choice}`;
-  root.dataset.tvSaver = String(value.saver);
+    : `${value.zone}:${value.column}:${value.row}:${value.heroAction}:${value.choice}`);
+  writeDataset(root, "tvSaver", String(value.saver));
   // The Live page's own state: the empty, loading and failed forms are not all
   // visible as copy on screen.
-  root.dataset.tvLiveSpread = value.liveSpread;
-  if (value.screen !== "player") document.getElementById("video-layer")!.style.display = "none";
+  writeDataset(root, "tvLiveSpread", value.liveSpread);
 }

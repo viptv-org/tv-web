@@ -132,7 +132,7 @@ export function appView(input: {
     playerActions: scenes.playerActions,
     playerTools: scenes.playerTools,
     choice: tv.choice,
-    timelineFocused: tv.timelineFocused,
+    timelineFocused: scenes.timelineFocused,
     seek: tv.seek,
     sourceLoading: scenes.sourceLoading,
     pickerCard: scenes.pickerCard,

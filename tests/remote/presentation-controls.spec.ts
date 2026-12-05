@@ -30,8 +30,9 @@ for (const canvas of [false,true]) test(`sharp right artwork, selected indicator
   home.hero=home.featured[0];
   await page.goto('/tv/?focusdebug=1');
   await expect(page.locator('html')).toHaveAttribute('data-tv-ready','true');
-  // The hero artwork is the ambient band: full width, ending on the carousel line.
-  await expect.poll(async() => (await rendered(page)).boxes.some(box=>box.x===0 && box.y===0 && box.w===1920 && box.h===824)).toBe(true);
+  // The hero artwork is the ambient band: full width, ending on the carousel
+  // line (824) plus its 77px overhang = 901.
+  await expect.poll(async() => (await rendered(page)).boxes.some(box=>box.x===0 && box.y===0 && box.w===1920 && box.h===901)).toBe(true);
   const pixels=PNG.sync.read(await page.screenshot({clip:{x:96,y:780,width:6,height:4}})).data;
   expect(Math.max(...pixels.filter((_:number,index:number)=>index%4!==3))).toBeGreaterThan(220);
   const homeMarker=(await rendered(page)).boxes.filter(box=>box.x===1848 && box.w===4);

@@ -13,6 +13,14 @@ interface BrandingProps {
   settled: (id: number, resource: string, failed?: boolean) => void;
   register: (id: number, node?: any) => void;
 }
+const BRANDING_FADE_ONLY = {
+  alpha: { duration: 150, easing: 'ease-out' as const },
+} as const;
+const BRANDING_FADE_AND_SCALE = {
+  alpha: { duration: 150, easing: 'ease-out' as const },
+  scale: BRANDING_MOTION.scale,
+} as const;
+
 function BrandingFrame(props: Pick<BrandingProps, 'current' | 'settled' | 'register' | 'box'> & {
   frame: Accessor<Frame>;
 }) {
@@ -25,8 +33,11 @@ function BrandingFrame(props: Pick<BrandingProps, 'current' | 'settled' | 'regis
   return <TvView nodeRef={(node: any) => props.register(id, node)} w={640} h={height}
     scale={scale()} pivotX={0} pivotY={1} mountX={0} mountY={1}
     alpha={props.current === id ? 1 : 0}
-    transition={{alpha: { duration: reducedMotion() ? 0 : 150, easing: 'ease-out' },
-      scale: props.frame().kind === 'hero' || reducedMotion() ? undefined : BRANDING_MOTION.scale }}>
+    transition={reducedMotion()
+      ? undefined
+      : props.frame().kind === 'hero'
+        ? BRANDING_FADE_ONLY
+        : BRANDING_FADE_AND_SCALE}>
     <Show when={props.frame().card.logo && !props.frame().failed.has('logo')}>
       <Logo src={props.frame().card.logo!} h={height} maxWidth={640} boxH={height} fade={false}
         onReady={geometry => { if (geometry) setPixels(geometry); done(); }} onError={() => done(true)} />

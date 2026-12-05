@@ -166,12 +166,12 @@ test('Canvas buffering retains lease controls and paints a thumb only with timel
     let bright = 0; for (let i = 0; i < pixels.length; i += 4) if (pixels[i] > 200 && pixels[i+1] > 200 && pixels[i+2] > 200) bright++;
     return { texts, thumbs, bright };
   });
-  const idle = await paint(); expect(idle.thumbs).toBe(0); expect(idle.bright).toBe(0);
+  const idle = await paint(); expect(idle.thumbs).toBe(0); await expect.poll(async () => (await paint()).bright).toBe(0);
   expect(idle.texts).toContain('Source'); expect(idle.texts).toContain('Audio & subtitles');
   await page.screenshot({ path: info.outputPath('buffering-tools.png') });
   await page.keyboard.press('ArrowDown'); await expect(state).toHaveAttribute('data-tv-player-timeline-focus', 'true');
-  const focused = await paint(); expect(focused.thumbs).toBe(1); expect(focused.bright).toBeGreaterThan(10);
+  const focused = await paint(); expect(focused.thumbs).toBe(1); await expect.poll(async () => (await paint()).bright).toBeGreaterThan(10);
   await page.screenshot({ path: info.outputPath('timeline-thumb.png') });
   await page.keyboard.press('ArrowUp'); await expect(state).toHaveAttribute('data-tv-player-timeline-focus', 'false');
-  expect((await paint()).bright).toBe(0);
+  await expect.poll(async () => (await paint()).bright).toBe(0);
 });

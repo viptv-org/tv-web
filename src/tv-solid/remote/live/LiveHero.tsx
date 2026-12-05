@@ -2,7 +2,7 @@
 import { Show } from "solid-js";
 import { TvView } from "../../runtime";
 import { icon, Label, livePreviewScrim, palette } from "../visuals";
-import { imageSource } from "../image-source";
+import { imagePixels, imageSource } from "../image-source";
 import { programLine } from "./program-line";
 import { liveTitle } from "./title";
 import type { Channel, Program } from "../types";
@@ -82,7 +82,7 @@ export function LiveHero(props: { channel?: Channel; program?: Program }) {
         y={120}
         w={640}
         h={360}
-        src={imageSource(art(), 1280)}
+        src={imageSource(art(), imagePixels(640), imagePixels(360))}
         fit="contain"
       >
         <TvView shape="thumbnailBottom" y={270} w={640} h={90} src={livePreviewScrim()} fit="cover" />

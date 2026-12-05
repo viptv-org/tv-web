@@ -22,3 +22,11 @@ glyph colors reach the same painted frame. The upload retains memory guards and
 source alpha; URL images retain their existing decode and upload bounds.
 `canvas-manifest.json` records the pinned package integrity and patched source/
 distribution hashes, checked by the local dependency integrity test.
+
+The Canvas2D fast-path additions also avoid per-frame offscreen tint canvases for
+white-RGB alpha fades, fix the `roundRect` fallback geometry for older WebKit
+engines (such as PS4), fast-path solid/cached rounded surfaces without repeated
+clips, draw Canvas text directly onto a right-sized canvas without a `getImageData`
+round-trip, release retired shaders and bitmap/canvas surfaces deterministically,
+keep bounded texture eviction enabled, and sleep when idle instead of polling at
+15ms.

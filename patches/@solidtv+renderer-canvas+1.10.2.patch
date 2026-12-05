@@ -1,3 +1,53 @@
+diff --git a/node_modules/@solidtv/renderer-canvas/dist/src/core/CoreNode.js b/node_modules/@solidtv/renderer-canvas/dist/src/core/CoreNode.js
+index 5692494..613be0c 100644
+--- a/node_modules/@solidtv/renderer-canvas/dist/src/core/CoreNode.js
++++ b/node_modules/@solidtv/renderer-canvas/dist/src/core/CoreNode.js
+@@ -486,9 +486,15 @@ export class CoreNode extends EventEmitter {
+      * @param type
+      */
+     setUpdateType(type) {
++        const prev = this.updateType;
+         this.updateType |= type;
+         const parent = this.props.parent;
+-        if (!parent || parent.updateType & UpdateType.Children)
++        if (!parent) {
++            if (prev === 0)
++                this.stage.wakeLoop();
++            return;
++        }
++        if (parent.updateType & UpdateType.Children)
+             return;
+         parent.setUpdateType(UpdateType.Children);
+     }
+@@ -1695,6 +1701,9 @@ export class CoreNode extends EventEmitter {
+             const def = this.stage.defShaderNode;
+             if (this.props.shader === def)
+                 return;
++            if (this.props.shader !== null && this.props.shader !== def) {
++                this.props.shader.detachNode();
++            }
+             this.hasShaderUpdater = false;
+             this.hasShaderTimeFn = false;
+             this.stage.untrackTimedNode(this);
+@@ -1705,6 +1714,10 @@ export class CoreNode extends EventEmitter {
+         if (this.props.shader === shader) {
+             return;
+         }
++        if (this.props.shader !== null &&
++            this.props.shader !== this.stage.defShaderNode) {
++            this.props.shader.detachNode();
++        }
+         this.hasShaderUpdater = shader.update !== undefined;
+         this.hasShaderTimeFn = shader.time !== undefined;
+         if (shader.shaderKey !== 'default') {
+@@ -1861,6 +1874,7 @@ export class CoreNode extends EventEmitter {
+                     return controller.start();
+                 }
+             }
++            existing?.controller.stop();
+         }
+         else {
+             animations = this._animations = {};
 diff --git a/node_modules/@solidtv/renderer-canvas/dist/src/core/CoreTextNode.js b/node_modules/@solidtv/renderer-canvas/dist/src/core/CoreTextNode.js
 index 44e1cd5..3dc7ee2 100644
 --- a/node_modules/@solidtv/renderer-canvas/dist/src/core/CoreTextNode.js
@@ -100,6 +150,735 @@ index 44e1cd5..3dc7ee2 100644
  }
 -//# sourceMappingURL=CoreTextNode.js.map
 \ No newline at end of file
+diff --git a/node_modules/@solidtv/renderer-canvas/dist/src/core/CoreTextureManager.js b/node_modules/@solidtv/renderer-canvas/dist/src/core/CoreTextureManager.js
+index 1653cbf..1df48af 100644
+--- a/node_modules/@solidtv/renderer-canvas/dist/src/core/CoreTextureManager.js
++++ b/node_modules/@solidtv/renderer-canvas/dist/src/core/CoreTextureManager.js
+@@ -296,6 +296,7 @@ export class CoreTextureManager extends EventEmitter {
+             return;
+         }
+         this.uploadTextureQueue.add(texture);
++        this.stage.wakeLoop();
+     }
+     /**
+      * Create a texture
+@@ -346,8 +347,14 @@ export class CoreTextureManager extends EventEmitter {
+         // them behind an async capability probe only delays the first frame. The
+         // default texture, which backs every plain-colour node, is one of them.
+         const isImage = texture.type === TextureType.image;
+-        if (isImage === true && this.initialized === false) {
++        const src = isImage ? texture.props.src : null;
++        const localPixels = isImage &&
++            ((typeof ImageData !== 'undefined' && src instanceof ImageData) ||
++                (typeof HTMLCanvasElement !== 'undefined' &&
++                    src instanceof HTMLCanvasElement));
++        if (isImage === true && !localPixels && this.initialized === false) {
+             this.uploadTextureQueue.add(texture);
++            this.stage.wakeLoop();
+             return;
+         }
+         texture.setState('loading');
+@@ -359,12 +366,20 @@ export class CoreTextureManager extends EventEmitter {
+         // hits in bursts.
+         this.pendingLoads++;
+         try {
++            // Focus colors need decoded Canvas pixels before this frame is painted.
++            if (localPixels && this.renderer.mode === 'canvas' && texture.props.type !== 'compressed') {
++                const image = texture;
++                texture.textureData = { data: image.props.src,
++                    premultiplyAlpha: image.props.premultiplyAlpha ?? true };
++                this.uploadTexture(texture);
++                return;
++            }
+             // Bound concurrent main-thread fetch+decode. Only image textures have a
+             // fetch+decode to bound: colour and noise textures generate their bytes
+             // synchronously, so gating them would only park them behind image
+             // decodes. `decodeGate` is null when image workers handle decoding
+             // off-thread.
+-            const gate = isImage === true ? this.decodeGate : null;
++            const gate = isImage === true && !localPixels ? this.decodeGate : null;
+             if (gate !== null) {
+                 await gate.acquire();
+             }
+@@ -387,7 +402,7 @@ export class CoreTextureManager extends EventEmitter {
+                 return;
+             }
+             // Handle non-image textures: upload immediately
+-            if (isImage === false) {
++            if (isImage === false || (localPixels && this.renderer.mode === 'canvas')) {
+                 // `uploadTexture` records failure on the texture's state rather than
+                 // throwing, so there is nothing to catch here.
+                 this.uploadTexture(texture);
+diff --git a/node_modules/@solidtv/renderer-canvas/dist/src/core/Stage.js b/node_modules/@solidtv/renderer-canvas/dist/src/core/Stage.js
+index 1354a1e..aa4e478 100644
+--- a/node_modules/@solidtv/renderer-canvas/dist/src/core/Stage.js
++++ b/node_modules/@solidtv/renderer-canvas/dist/src/core/Stage.js
+@@ -114,6 +114,7 @@ export class Stage {
+      * only the platform owns the tick function and its scheduler.
+      */
+     loopResume = null;
++    loopWake = null;
+     /// State
+     startTime = 0;
+     deltaTime = 0;
+@@ -219,6 +220,7 @@ export class Stage {
+         });
+         this.txMemManager = new TextureMemoryManager(this, textureMemory);
+         this.animationManager = new AnimationManager();
++        this.animationManager.onWake = () => this.wakeLoop();
+         this.contextSpy = enableContextSpy ? new ContextSpy() : null;
+         this.boundsMargin = normalizeBoundsMargin(boundsMargin);
+         // precalculate our viewport extent
+@@ -246,7 +248,6 @@ export class Stage {
+         if (renderMode === 'canvas') {
+             this.txMemManager.updateSettings({
+                 ...textureMemory,
+-                criticalThreshold: 0,
+                 doNotExceedCriticalThreshold: false,
+             });
+         }
+@@ -1009,11 +1010,17 @@ export class Stage {
+             this.buildRenderList(child);
+         }
+     }
++    wakeLoop() {
++        if (this.isLoopPaused === false && this.loopWake !== null) {
++            this.loopWake();
++        }
++    }
+     /**
+      * Request a render pass without forcing an update
+      */
+     requestRender() {
+         this.renderRequested = true;
++        this.wakeLoop();
+     }
+     /**
+      * Ask the render loop to stop scheduling ticks.
+@@ -1053,6 +1060,7 @@ export class Stage {
+         if (callback) {
+             this.reprocessCallback = callback;
+         }
++        this.wakeLoop();
+     }
+     /**
+      * Given a font name, and possible renderer override, return the best compatible text renderer.
+diff --git a/node_modules/@solidtv/renderer-canvas/dist/src/core/animations/AnimationManager.js b/node_modules/@solidtv/renderer-canvas/dist/src/core/animations/AnimationManager.js
+index 245e929..2f9befb 100644
+--- a/node_modules/@solidtv/renderer-canvas/dist/src/core/animations/AnimationManager.js
++++ b/node_modules/@solidtv/renderer-canvas/dist/src/core/animations/AnimationManager.js
+@@ -2,9 +2,11 @@ import {} from '../utils.js';
+ import { mergeColorProgress } from '../../utils.js';
+ export class AnimationManager {
+     activeAnimations = [];
++    onWake = null;
+     registerAnimation(animation) {
+         if (!this.activeAnimations.includes(animation)) {
+             this.activeAnimations.push(animation);
++            this.onWake?.();
+         }
+     }
+     unregisterAnimation(animation) {
+diff --git a/node_modules/@solidtv/renderer-canvas/dist/src/core/lib/colorParser.js b/node_modules/@solidtv/renderer-canvas/dist/src/core/lib/colorParser.js
+index 62d8136..27bd497 100644
+--- a/node_modules/@solidtv/renderer-canvas/dist/src/core/lib/colorParser.js
++++ b/node_modules/@solidtv/renderer-canvas/dist/src/core/lib/colorParser.js
+@@ -22,10 +22,15 @@ export function parseColor(abgr) {
+     if (abgr === 0xffffffff) {
+         return WHITE;
+     }
+-    SCRATCH.a = ((abgr >>> 24) & 0xff) / 255;
+-    SCRATCH.b = (abgr >>> 16) & 0xff;
+-    SCRATCH.g = (abgr >>> 8) & 0xff;
+-    SCRATCH.r = abgr & 0xff;
++    const a = ((abgr >>> 24) & 0xff) / 255;
++    const b = (abgr >>> 16) & 0xff;
++    const g = (abgr >>> 8) & 0xff;
++    const r = abgr & 0xff;
++    SCRATCH.a = a;
++    SCRATCH.b = b;
++    SCRATCH.g = g;
++    SCRATCH.r = r;
++    SCRATCH.isWhite = r === 0xff && g === 0xff && b === 0xff;
+     return SCRATCH;
+ }
+ export function parseToAbgrString(abgr) {
+diff --git a/node_modules/@solidtv/renderer-canvas/dist/src/core/platforms/web/WebPlatform.js b/node_modules/@solidtv/renderer-canvas/dist/src/core/platforms/web/WebPlatform.js
+index 2eefef4..7f1ee85 100644
+--- a/node_modules/@solidtv/renderer-canvas/dist/src/core/platforms/web/WebPlatform.js
++++ b/node_modules/@solidtv/renderer-canvas/dist/src/core/platforms/web/WebPlatform.js
+@@ -30,6 +30,7 @@ export class WebPlatform extends Platform {
+         // so a throw after scheduling never double-schedules (which would compound
+         // into runaway frames if it threw every frame). Reset at the top of each frame.
+         let scheduled = false;
++        let sleeping = false;
+         const buffer = 4;
+         // How early a frame may arrive and still count as on time. rAF timestamps
+         // wobble around vsync, and on the reference TV `performance.now()` (which
+@@ -42,6 +43,13 @@ export class WebPlatform extends Platform {
+         // cap still cannot draw on two consecutive faster-than-target frames.
+         const tolerance = 2;
+         const requestLoop = () => requestAnimationFrame(runLoop);
++        const wake = () => {
++            if (sleeping === true) {
++                sleeping = false;
++                scheduled = true;
++                requestAnimationFrame(runLoop);
++            }
++        };
+         // All per-frame work lives in `tick`, deliberately split out of `runLoop`.
+         // `runLoop` carries the try/catch that keeps the loop alive, and some
+         // optimizing compilers — notably Chrome 38's Crankshaft, our language floor —
+@@ -114,13 +122,6 @@ export class WebPlatform extends Platform {
+                 // heartbeat. `false` books the tick as an idle poll rather than a
+                 // rendered frame, so the ~15ms poll cadence never enters the rate.
+                 stage.calculateFps(false, false);
+-                if (pause === false) {
+-                    // We use 15ms instead of 16.6ms to provide a safety buffer.
+-                    // This ensures we wake up slightly before the next frame to check for updates,
+-                    // preventing us from missing a frame due to timer variances.
+-                    setTimeout(requestLoop, Math.max(targetFrameTime, 15));
+-                    scheduled = true;
+-                }
+                 if (isIdle === false) {
+                     // The render burst has settled. Probe for a GPU out-of-memory now
+                     // rather than every frame: GL errors accumulate and persist until
+@@ -143,7 +144,21 @@ export class WebPlatform extends Platform {
+                 // next tick pauses, so the flag never claims a stop that did not happen.
+                 if (pause === true) {
+                     stage.isLoopPaused = true;
++                    return;
++                }
++                if (stage.hasSceneUpdates()) {
++                    requestAnimationFrame(runLoop);
++                    scheduled = true;
++                    return;
+                 }
++                if (stage.options.fpsUpdateInterval === 0 &&
++                    isIdle === true &&
++                    stage.txMemManager.checkCleanup() === false) {
++                    sleeping = true;
++                    return;
++                }
++                setTimeout(requestLoop, Math.max(targetFrameTime, 15));
++                scheduled = true;
+                 return;
+             }
+             isIdle = false;
+@@ -165,6 +180,7 @@ export class WebPlatform extends Platform {
+             // default; the app can override it to log/report) and reschedule unless
+             // `tick` already queued the next frame before throwing.
+             scheduled = false;
++            sleeping = false;
+             try {
+                 tick(currentTime);
+             }
+@@ -178,7 +194,11 @@ export class WebPlatform extends Platform {
+                 }
+             }
+         };
+-        stage.loopResume = requestLoop;
++        stage.loopWake = wake;
++        stage.loopResume = () => {
++            sleeping = false;
++            requestLoop();
++        };
+         requestAnimationFrame(runLoop);
+     }
+     ////////////////////////
+diff --git a/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasRenderer.js b/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasRenderer.js
+index 359b42f..cdba189 100644
+--- a/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasRenderer.js
++++ b/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasRenderer.js
+@@ -5,6 +5,7 @@ import { parseColor } from '../../lib/colorParser.js';
+ import { resolveUvRect } from '../uvRect.js';
+ import { CanvasShaderNode } from './CanvasShaderNode.js';
+ import { normalizeCanvasColor } from '../../lib/colorCache.js';
++import { roundRect } from '../../shaders/canvas/utils/render.js';
+ export class CanvasRenderer extends CoreRenderer {
+     context;
+     canvas;
+@@ -77,9 +78,98 @@ export class CanvasRenderer extends CoreRenderer {
+             clippingRect.h === 0) {
+             return;
+         }
+-        const hasClipping = clippingValid === true && clippingRect.w !== 0 && clippingRect.h !== 0;
++        let hasClipping = clippingValid === true && clippingRect.w !== 0 && clippingRect.h !== 0;
+         const shader = node.props.shader;
+         const hasShader = shader !== null;
++        const isRounded = hasShader === true && shader.shaderKey === 'rounded';
++        if (hasClipping === true &&
++            hasTransform === false &&
++            (hasShader === false || isRounded === true) &&
++            tx >= clippingRect.x &&
++            ty >= clippingRect.y &&
++            tx + node.props.w <= clippingRect.x + clippingRect.w &&
++            ty + node.props.h <= clippingRect.y + clippingRect.h) {
++            hasClipping = false;
++        }
++        if (isRounded === true && texture !== null) {
++            const color = node.premultipliedColorTl;
++            const isSolidColor = texture.type === TextureType.color &&
++                color === node.premultipliedColorTr &&
++                color === node.premultipliedColorBr;
++            if (isSolidColor === true) {
++                if ((color >>> 24) === 0 || node.props.w <= 0 || node.props.h <= 0) {
++                    return;
++                }
++                const radius = shader.computed?.radius;
++                const sr = hasTransform === true || hasClipping === true;
++                if (sr)
++                    ctx.save();
++                if (hasClipping === true) {
++                    ctx.beginPath();
++                    ctx.rect(clippingRect.x, clippingRect.y, clippingRect.w, clippingRect.h);
++                    ctx.clip();
++                }
++                if (hasTransform === true) {
++                    const scale = this.pixelRatio;
++                    ctx.setTransform(ta, tc, tb, td, tx * scale, ty * scale);
++                    ctx.scale(scale, scale);
++                    ctx.translate(-tx, -ty);
++                }
++                ctx.fillStyle = normalizeCanvasColor(color);
++                if (!radius || (radius[0] === 0 && radius[1] === 0 && radius[2] === 0 && radius[3] === 0)) {
++                    ctx.fillRect(tx, ty, node.props.w, node.props.h);
++                }
++                else {
++                    ctx.beginPath();
++                    roundRect(ctx, tx, ty, node.props.w, node.props.h, radius);
++                    ctx.fill();
++                }
++                if (sr)
++                    ctx.restore();
++                return;
++            }
++            if (texture.type === TextureType.image && hasTransform === false) {
++                if ((color >>> 24) === 0 || node.props.w <= 0 || node.props.h <= 0) {
++                    return;
++                }
++                const radius = shader.computed?.radius;
++                if (radius && (radius[0] === 0 && radius[1] === 0 && radius[2] === 0 && radius[3] === 0)) {
++                    if (hasClipping === true) {
++                        ctx.save();
++                        ctx.beginPath();
++                        ctx.rect(clippingRect.x, clippingRect.y, clippingRect.w, clippingRect.h);
++                        ctx.clip();
++                    }
++                    this.renderContext(node, texture);
++                    if (hasClipping === true)
++                        ctx.restore();
++                    return;
++                }
++                if (radius && node.props.w <= 640 && node.props.h <= 400) {
++                    const tintColor = parseColor(color);
++                    if (tintColor.isWhite) {
++                        const rawImage = texture.ctxTexture.getImage(tintColor);
++                        if (rawImage === null || rawImage === undefined)
++                            return;
++                        const rounded = texture.ctxTexture.getRoundedImage(rawImage, node.props.w, node.props.h, radius, node.textureCoords, this.pixelRatio);
++                        if (rounded !== undefined) {
++                            if (hasClipping === true) {
++                                ctx.save();
++                                ctx.beginPath();
++                                ctx.rect(clippingRect.x, clippingRect.y, clippingRect.w, clippingRect.h);
++                                ctx.clip();
++                            }
++                            ctx.globalAlpha = tintColor.a ?? node.worldAlpha;
++                            ctx.drawImage(rounded, tx, ty, node.props.w, node.props.h);
++                            ctx.globalAlpha = 1;
++                            if (hasClipping === true)
++                                ctx.restore();
++                            return;
++                        }
++                    }
++                }
++            }
++        }
+         let saveAndRestore = hasTransform === true || hasClipping === true;
+         if (hasShader === true) {
+             saveAndRestore = saveAndRestore || shader.applySNR;
+@@ -128,6 +218,9 @@ export class CanvasRenderer extends CoreRenderer {
+         const width = node.props.w;
+         const height = node.props.h;
+         if (textureType !== TextureType.color) {
++            if ((color >>> 24) === 0) {
++                return;
++            }
+             const tintColor = parseColor(color);
+             let image;
+             if (textureType === TextureType.subTexture) {
+@@ -189,6 +282,9 @@ export class CanvasRenderer extends CoreRenderer {
+         }
+         const hasGradient = node.premultipliedColorTl !== node.premultipliedColorTr ||
+             node.premultipliedColorTl !== node.premultipliedColorBr;
++        if (hasGradient === false && (color >>> 24) === 0) {
++            return;
++        }
+         if (hasGradient === true) {
+             let endX = tx;
+             let endY = ty;
+diff --git a/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasTexture.js b/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasTexture.js
+index 0e573b5..74a2826 100644
+--- a/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasTexture.js
++++ b/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasTexture.js
+@@ -1,10 +1,11 @@
+ import { assertTruthy } from '../../../utils.js';
+-import { formatRgba } from '../../lib/colorParser.js';
++import { roundRect } from '../../shaders/canvas/utils/render.js';
+ import { CoreContextTexture } from '../CoreContextTexture.js';
+ import { closeImageBitmap } from '../../textures/Texture.js';
+ export class CanvasTexture extends CoreContextTexture {
+     image;
+     tintCache;
++    roundedCache;
+     load() {
+         const textureData = this.textureSource.textureData;
+         this.textureSource.setState('loading');
+@@ -39,8 +40,23 @@ export class CanvasTexture extends CoreContextTexture {
+         // This backend took ownership of the bitmap at load (see `load`), so it
+         // closes it here to release the native pixel memory deterministically.
+         closeImageBitmap(this.image);
++        if (typeof HTMLCanvasElement !== 'undefined') {
++            if (this.image instanceof HTMLCanvasElement) {
++                this.image.width = 0;
++                this.image.height = 0;
++            }
++            if (this.tintCache) {
++                this.tintCache.image.width = 0;
++                this.tintCache.image.height = 0;
++            }
++            if (this.roundedCache) {
++                this.roundedCache.image.width = 0;
++                this.roundedCache.image.height = 0;
++            }
++        }
+         this.image = undefined;
+         this.tintCache = undefined;
++        this.roundedCache = undefined;
+     }
+     free() {
+         this.release();
+@@ -49,14 +65,15 @@ export class CanvasTexture extends CoreContextTexture {
+         this.textureSource.freeTextureData();
+     }
+     updateMemSize() {
+-        // Counting memory usage for:
+-        // - main image
+-        // - tinted image
+         const mult = this.tintCache ? 8 : 4;
+-        if (this.textureSource.dimensions) {
+-            this.setTextureMemUse(this.textureSource.dimensions.w *
+-                this.textureSource.dimensions.h *
+-                mult);
++        const base = this.textureSource.dimensions
++            ? this.textureSource.dimensions.w * this.textureSource.dimensions.h * mult
++            : 0;
++        const rounded = this.roundedCache
++            ? this.roundedCache.image.width * this.roundedCache.image.height * 4
++            : 0;
++        if (base > 0 || rounded > 0) {
++            this.setTextureMemUse(base + rounded);
+         }
+     }
+     hasImage() {
+@@ -69,12 +86,16 @@ export class CanvasTexture extends CoreContextTexture {
+         }
+         if (color.isWhite) {
+             if (this.tintCache) {
++                if (typeof HTMLCanvasElement !== 'undefined') {
++                    this.tintCache.image.width = 0;
++                    this.tintCache.image.height = 0;
++                }
+                 this.tintCache = undefined;
+                 this.updateMemSize();
+             }
+             return image;
+         }
+-        const key = formatRgba(color);
++        const key = `rgb(${color.r},${color.g},${color.b})`;
+         if (this.tintCache?.key === key) {
+             return this.tintCache.image;
+         }
+@@ -86,6 +107,49 @@ export class CanvasTexture extends CoreContextTexture {
+         this.updateMemSize();
+         return tintedImage;
+     }
++    getRoundedImage(source, width, height, radius, txCoords, pixelRatio) {
++        const iw = source.width;
++        const ih = source.height;
++        if (typeof iw !== 'number' || typeof ih !== 'number' || iw <= 0 || ih <= 0) {
++            return undefined;
++        }
++        let sx = 0;
++        let sy = 0;
++        let sw = iw;
++        let sh = ih;
++        if (txCoords) {
++            sx = txCoords.x1 * iw;
++            sy = txCoords.y1 * ih;
++            sw = (txCoords.x2 - txCoords.x1) * iw;
++            sh = (txCoords.y2 - txCoords.y1) * ih;
++            if (sw <= 0 || sh <= 0)
++                return undefined;
++        }
++        const key = `${width}:${height}:${radius[0]},${radius[1]},${radius[2]},${radius[3]}:${sx},${sy},${sw},${sh}:${pixelRatio}`;
++        if (this.roundedCache?.key === key) {
++            return this.roundedCache.image;
++        }
++        const cw = Math.max(1, Math.round(width * pixelRatio));
++        const ch = Math.max(1, Math.round(height * pixelRatio));
++        const canvas = document.createElement('canvas');
++        canvas.width = cw;
++        canvas.height = ch;
++        const ctx = canvas.getContext('2d');
++        if (!ctx)
++            return undefined;
++        ctx.scale(cw / width, ch / height);
++        ctx.beginPath();
++        roundRect(ctx, 0, 0, width, height, radius);
++        ctx.clip();
++        ctx.drawImage(source, sx, sy, sw, sh, 0, 0, width, height);
++        if (this.roundedCache) {
++            this.roundedCache.image.width = 0;
++            this.roundedCache.image.height = 0;
++        }
++        this.roundedCache = { key, image: canvas };
++        this.updateMemSize();
++        return canvas;
++    }
+     tintTexture(source, color) {
+         const { width, height } = source;
+         const canvas = document.createElement('canvas');
+@@ -129,7 +193,8 @@ export class CanvasTexture extends CoreContextTexture {
+             return { w: data.width, h: data.height };
+         }
+         else if ((typeof ImageBitmap !== 'undefined' && data instanceof ImageBitmap) ||
+-            data instanceof HTMLImageElement) {
++            data instanceof HTMLImageElement ||
++            (typeof HTMLCanvasElement !== 'undefined' && data instanceof HTMLCanvasElement)) {
+             this.image = data;
+             return { w: data.width, h: data.height };
+         }
+diff --git a/node_modules/@solidtv/renderer-canvas/dist/src/core/shaders/canvas/utils/render.js b/node_modules/@solidtv/renderer-canvas/dist/src/core/shaders/canvas/utils/render.js
+index 3092be3..9a88bc0 100644
+--- a/node_modules/@solidtv/renderer-canvas/dist/src/core/shaders/canvas/utils/render.js
++++ b/node_modules/@solidtv/renderer-canvas/dist/src/core/shaders/canvas/utils/render.js
+@@ -6,13 +6,26 @@ export function roundRect(ctx, x, y, width, height, radius) {
+     const { 0: tl, 1: tr, 2: br, 3: bl } = radius;
+     ctx.moveTo(x + tl, y);
+     ctx.lineTo(x + width - tr, y);
+-    ctx.ellipse(x + width - tr, y + tr, tr, tr, 0, 1.5 * Math.PI, 2 * Math.PI);
+-    ctx.lineTo(x + width, y - height - br);
+-    ctx.ellipse(x + width - br, y + height - br, br, br, 0, 0, 0.5 * Math.PI);
++    if (tr > 0)
++        ctx.arcTo(x + width, y, x + width, y + tr, tr);
++    else
++        ctx.lineTo(x + width, y);
++    ctx.lineTo(x + width, y + height - br);
++    if (br > 0)
++        ctx.arcTo(x + width, y + height, x + width - br, y + height, br);
++    else
++        ctx.lineTo(x + width, y + height);
+     ctx.lineTo(x + bl, y + height);
+-    ctx.ellipse(x + bl, y + height - bl, bl, bl, 0, 0.5 * Math.PI, Math.PI);
++    if (bl > 0)
++        ctx.arcTo(x, y + height, x, y + height - bl, bl);
++    else
++        ctx.lineTo(x, y + height);
+     ctx.lineTo(x, y + tl);
+-    ctx.ellipse(x + tl, y + tl, tl, tl, 0, Math.PI, 1.5 * Math.PI);
++    if (tl > 0)
++        ctx.arcTo(x, y, x + tl, y, tl);
++    else
++        ctx.lineTo(x, y);
++    ctx.closePath();
+ }
+ export function roundedRectWithBorder(ctx, x, y, width, height, radius, g, borderColor, renderContext) {
+     //draw node content first
+diff --git a/node_modules/@solidtv/renderer-canvas/dist/src/core/text-rendering/CanvasTextRenderer.js b/node_modules/@solidtv/renderer-canvas/dist/src/core/text-rendering/CanvasTextRenderer.js
+index cfdb587..9c69e05 100644
+--- a/node_modules/@solidtv/renderer-canvas/dist/src/core/text-rendering/CanvasTextRenderer.js
++++ b/node_modules/@solidtv/renderer-canvas/dist/src/core/text-rendering/CanvasTextRenderer.js
+@@ -4,6 +4,8 @@ import { hasZeroWidthSpace } from './Utils.js';
+ import { mapTextLayout } from './TextLayoutEngine.js';
+ const type = 'canvas';
+ const font = CanvasFontHandler;
++let platformRef = null;
++let isCanvasMode = false;
+ let canvas = null;
+ let context = null;
+ // Separate canvas and context for text measurements
+@@ -14,6 +16,8 @@ let measureContext = null;
+ // to the layout's logical width/height. Context state (transform, text
+ // styles) is not set here because every canvas resize resets it.
+ const init = (stage) => {
++    platformRef = stage.platform;
++    isCanvasMode = (stage.renderer.mode || 'webgl') === 'canvas';
+     // Drawing canvas and context
+     canvas = stage.platform.createCanvas();
+     context = canvas.getContext('2d', { willReadFrequently: true });
+@@ -57,21 +61,32 @@ const renderText = (props) => {
+     const lineAmount = lines.length;
+     const canvasW = Math.ceil(effectiveWidth);
+     const canvasH = Math.ceil(effectiveHeight);
+-    canvas.width = canvasW;
+-    canvas.height = canvasH;
++    const useDirectCanvas = isCanvasMode && platformRef !== null && canvasW > 0 && canvasH > 0;
++    let outCanvas = null;
++    let drawContext = context;
++    if (useDirectCanvas) {
++        outCanvas = platformRef.createCanvas();
++        outCanvas.width = canvasW;
++        outCanvas.height = canvasH;
++        drawContext = outCanvas.getContext('2d') ?? context;
++    }
++    else {
++        canvas.width = canvasW;
++        canvas.height = canvasH;
++    }
+     const color = props.color ?? 0xffffffff;
+     const r = (color >>> 24) & 0xff;
+     const g = (color >>> 16) & 0xff;
+     const b = (color >>> 8) & 0xff;
+     const a = color & 0xff;
+-    context.fillStyle = `rgba(${r},${g},${b},${a / 255})`;
+-    context.font = font;
+-    context.textBaseline = 'alphabetic';
++    drawContext.fillStyle = `rgba(${r},${g},${b},${a / 255})`;
++    drawContext.font = font;
++    drawContext.textBaseline = 'alphabetic';
+     // Performance optimization for large fonts
+     if (fontSize >= 128) {
+-        context.globalAlpha = 0.01;
+-        context.fillRect(0, 0, 0.01, 0.01);
+-        context.globalAlpha = 1.0;
++        drawContext.globalAlpha = 0.01;
++        drawContext.fillRect(0, 0, 0.01, 0.01);
++        drawContext.globalAlpha = 1.0;
+     }
+     for (let i = 0; i < lineAmount; i++) {
+         const line = lines[i];
+@@ -79,7 +94,7 @@ const renderText = (props) => {
+         let currentX = Math.ceil(line[3]);
+         const currentY = Math.ceil(line[4]);
+         if (letterSpacing === 0) {
+-            context.fillText(textLine, currentX, currentY);
++            drawContext.fillText(textLine, currentX, currentY);
+         }
+         else {
+             const textLineLength = textLine.length;
+@@ -88,11 +103,20 @@ const renderText = (props) => {
+                 if (hasZeroWidthSpace(char) === true) {
+                     continue;
+                 }
+-                context.fillText(char, currentX, currentY);
++                drawContext.fillText(char, currentX, currentY);
+                 currentX += CanvasFontHandler.measureText(char, fontFamily, letterSpacing);
+             }
+         }
+     }
++    if (useDirectCanvas && outCanvas !== null) {
++        return {
++            imageData: outCanvas,
++            width: effectiveWidth,
++            height: effectiveHeight,
++            remainingLines,
++            hasRemainingText,
++        };
++    }
+     // Extract image data
+     let imageData = null;
+     if (canvas.width > 0 && canvas.height > 0) {
+diff --git a/node_modules/@solidtv/renderer-canvas/dist/src/core/textures/ImageTexture.js b/node_modules/@solidtv/renderer-canvas/dist/src/core/textures/ImageTexture.js
+index 034d294..dbeb389 100644
+--- a/node_modules/@solidtv/renderer-canvas/dist/src/core/textures/ImageTexture.js
++++ b/node_modules/@solidtv/renderer-canvas/dist/src/core/textures/ImageTexture.js
+@@ -43,8 +43,19 @@ export class ImageTexture extends Texture {
+                 }
+             };
+             img.onload = () => {
+-                cleanup();
+-                resolve({ data: img, premultiplyAlpha: hasAlpha });
++                const finish = () => {
++                    cleanup();
++                    resolve({ data: img, premultiplyAlpha: hasAlpha });
++                };
++                if (typeof img.decode === 'function') {
++                    Promise.race([
++                        img.decode().catch(() => { }),
++                        new Promise((r) => setTimeout(r, 150)),
++                    ]).then(finish);
++                }
++                else {
++                    finish();
++                }
+             };
+             img.onerror = (err) => {
+                 cleanup();
+@@ -141,7 +152,9 @@ export class ImageTexture extends Texture {
+                     return this.loadImageFallback(src, premultiplyAlpha ?? true);
+                 }
+             }
+-            if (src instanceof ImageData) {
++            if ((typeof ImageData !== 'undefined' && src instanceof ImageData) ||
++                (typeof HTMLCanvasElement !== 'undefined' &&
++                    src instanceof HTMLCanvasElement)) {
+                 return {
+                     data: src,
+                     premultiplyAlpha,
+diff --git a/node_modules/@solidtv/renderer-canvas/src/core/CoreNode.ts b/node_modules/@solidtv/renderer-canvas/src/core/CoreNode.ts
+index cf76a77..4bd4130 100644
+--- a/node_modules/@solidtv/renderer-canvas/src/core/CoreNode.ts
++++ b/node_modules/@solidtv/renderer-canvas/src/core/CoreNode.ts
+@@ -1177,10 +1177,15 @@ export class CoreNode extends EventEmitter {
+    * @param type
+    */
+   setUpdateType(type: UpdateType): void {
++    const prev = this.updateType;
+     this.updateType |= type;
+ 
+     const parent = this.props.parent;
+-    if (!parent || parent.updateType & UpdateType.Children) return;
++    if (!parent) {
++      if (prev === 0) this.stage.wakeLoop();
++      return;
++    }
++    if (parent.updateType & UpdateType.Children) return;
+ 
+     parent.setUpdateType(UpdateType.Children);
+   }
+@@ -2607,6 +2612,9 @@ export class CoreNode extends EventEmitter {
+     if (shader === null) {
+       const def = this.stage.defShaderNode;
+       if (this.props.shader === def) return;
++      if (this.props.shader !== null && this.props.shader !== def) {
++        this.props.shader.detachNode();
++      }
+       this.hasShaderUpdater = false;
+       this.hasShaderTimeFn = false;
+       this.stage.untrackTimedNode(this);
+@@ -2617,6 +2625,12 @@ export class CoreNode extends EventEmitter {
+     if (this.props.shader === shader) {
+       return;
+     }
++    if (
++      this.props.shader !== null &&
++      this.props.shader !== this.stage.defShaderNode
++    ) {
++      this.props.shader.detachNode();
++    }
+ 
+     this.hasShaderUpdater = shader.update !== undefined;
+     this.hasShaderTimeFn = shader.time !== undefined;
+@@ -2821,6 +2835,7 @@ export class CoreNode extends EventEmitter {
+           return controller.start();
+         }
+       }
++      existing?.controller.stop();
+     } else {
+       animations = this._animations = {};
+     }
 diff --git a/node_modules/@solidtv/renderer-canvas/src/core/CoreTextNode.ts b/node_modules/@solidtv/renderer-canvas/src/core/CoreTextNode.ts
 index e9c264b..7884147 100644
 --- a/node_modules/@solidtv/renderer-canvas/src/core/CoreTextNode.ts
@@ -206,88 +985,36 @@ index e9c264b..7884147 100644
      if (this._waitingForFont === true && this.fontHandler) {
        this.fontHandler.stopWaitingForFont(this.textProps.fontFamily, this);
      }
-diff --git a/node_modules/@solidtv/renderer-canvas/src/core/CoreNode.ts b/node_modules/@solidtv/renderer-canvas/src/core/CoreNode.ts
---- a/node_modules/@solidtv/renderer-canvas/src/core/CoreNode.ts
-+++ b/node_modules/@solidtv/renderer-canvas/src/core/CoreNode.ts
-@@ -2821,6 +2821,7 @@
-           return controller.start();
-         }
-       }
-+      existing?.controller.stop();
-     } else {
-       animations = this._animations = {};
-     }
-diff --git a/node_modules/@solidtv/renderer-canvas/dist/src/core/CoreNode.js b/node_modules/@solidtv/renderer-canvas/dist/src/core/CoreNode.js
---- a/node_modules/@solidtv/renderer-canvas/dist/src/core/CoreNode.js
-+++ b/node_modules/@solidtv/renderer-canvas/dist/src/core/CoreNode.js
-@@ -1861,6 +1861,7 @@
-                     return controller.start();
-                 }
-             }
-+            existing?.controller.stop();
-         }
-         else {
-             animations = this._animations = {};
-diff --git a/node_modules/@solidtv/renderer-canvas/dist/src/core/CoreTextureManager.js b/node_modules/@solidtv/renderer-canvas/dist/src/core/CoreTextureManager.js
-index 1653cbf..2571b68 100644
---- a/node_modules/@solidtv/renderer-canvas/dist/src/core/CoreTextureManager.js
-+++ b/node_modules/@solidtv/renderer-canvas/dist/src/core/CoreTextureManager.js
-@@ -346,7 +346,8 @@ export class CoreTextureManager extends EventEmitter {
-         // them behind an async capability probe only delays the first frame. The
-         // default texture, which backs every plain-colour node, is one of them.
-         const isImage = texture.type === TextureType.image;
--        if (isImage === true && this.initialized === false) {
-+        const localPixels = isImage && typeof ImageData !== 'undefined' && texture.props.src instanceof ImageData;
-+        if (isImage === true && !localPixels && this.initialized === false) {
-             this.uploadTextureQueue.add(texture);
-             return;
-         }
-@@ -359,12 +360,20 @@ export class CoreTextureManager extends EventEmitter {
-         // hits in bursts.
-         this.pendingLoads++;
-         try {
-+            // Focus colors need decoded Canvas pixels before this frame is painted.
-+            if (localPixels && this.renderer.mode === 'canvas' && texture.props.type !== 'compressed') {
-+                const image = texture;
-+                texture.textureData = { data: image.props.src,
-+                    premultiplyAlpha: image.props.premultiplyAlpha ?? true };
-+                this.uploadTexture(texture);
-+                return;
-+            }
-             // Bound concurrent main-thread fetch+decode. Only image textures have a
-             // fetch+decode to bound: colour and noise textures generate their bytes
-             // synchronously, so gating them would only park them behind image
-             // decodes. `decodeGate` is null when image workers handle decoding
-             // off-thread.
--            const gate = isImage === true ? this.decodeGate : null;
-+            const gate = isImage === true && !localPixels ? this.decodeGate : null;
-             if (gate !== null) {
-                 await gate.acquire();
-             }
-@@ -387,7 +396,7 @@ export class CoreTextureManager extends EventEmitter {
-                 return;
-             }
-             // Handle non-image textures: upload immediately
--            if (isImage === false) {
-+            if (isImage === false || (localPixels && this.renderer.mode === 'canvas')) {
-                 // `uploadTexture` records failure on the texture's state rather than
-                 // throwing, so there is nothing to catch here.
-                 this.uploadTexture(texture);
 diff --git a/node_modules/@solidtv/renderer-canvas/src/core/CoreTextureManager.ts b/node_modules/@solidtv/renderer-canvas/src/core/CoreTextureManager.ts
-index 4f378d3..addcb1d 100644
+index 4f378d3..10b32ac 100644
 --- a/node_modules/@solidtv/renderer-canvas/src/core/CoreTextureManager.ts
 +++ b/node_modules/@solidtv/renderer-canvas/src/core/CoreTextureManager.ts
-@@ -611,7 +611,8 @@ export class CoreTextureManager extends EventEmitter {
+@@ -547,6 +547,7 @@ export class CoreTextureManager extends EventEmitter {
+       return;
+     }
+     this.uploadTextureQueue.add(texture);
++    this.stage.wakeLoop();
+   }
+ 
+   /**
+@@ -611,8 +612,15 @@ export class CoreTextureManager extends EventEmitter {
      // them behind an async capability probe only delays the first frame. The
      // default texture, which backs every plain-colour node, is one of them.
      const isImage = texture.type === TextureType.image;
 -    if (isImage === true && this.initialized === false) {
-+    const localPixels = isImage && typeof ImageData !== 'undefined' && (texture as ImageTexture).props.src instanceof ImageData;
++    const src = isImage ? (texture as ImageTexture).props.src : null;
++    const localPixels =
++      isImage &&
++      ((typeof ImageData !== 'undefined' && src instanceof ImageData) ||
++        (typeof HTMLCanvasElement !== 'undefined' &&
++          src instanceof HTMLCanvasElement));
 +    if (isImage === true && !localPixels && this.initialized === false) {
        this.uploadTextureQueue.add(texture);
++      this.stage.wakeLoop();
        return;
      }
-@@ -626,12 +627,20 @@ export class CoreTextureManager extends EventEmitter {
+ 
+@@ -626,12 +634,20 @@ export class CoreTextureManager extends EventEmitter {
      // hits in bursts.
      this.pendingLoads++;
      try {
@@ -309,12 +1036,707 @@ index 4f378d3..addcb1d 100644
        if (gate !== null) {
          await gate.acquire();
        }
-@@ -659,7 +668,7 @@ export class CoreTextureManager extends EventEmitter {
+@@ -659,7 +675,7 @@ export class CoreTextureManager extends EventEmitter {
        }
-
+ 
        // Handle non-image textures: upload immediately
 -      if (isImage === false) {
 +      if (isImage === false || (localPixels && this.renderer.mode === 'canvas')) {
          // `uploadTexture` records failure on the texture's state rather than
          // throwing, so there is nothing to catch here.
          this.uploadTexture(texture);
+diff --git a/node_modules/@solidtv/renderer-canvas/src/core/Stage.ts b/node_modules/@solidtv/renderer-canvas/src/core/Stage.ts
+index efa12c7..d263ca0 100644
+--- a/node_modules/@solidtv/renderer-canvas/src/core/Stage.ts
++++ b/node_modules/@solidtv/renderer-canvas/src/core/Stage.ts
+@@ -185,6 +185,7 @@ export class Stage {
+    * only the platform owns the tick function and its scheduler.
+    */
+   loopResume: (() => void) | null = null;
++  loopWake: (() => void) | null = null;
+ 
+   /// State
+   startTime = 0;
+@@ -325,6 +326,7 @@ export class Stage {
+     this.txMemManager = new TextureMemoryManager(this, textureMemory);
+ 
+     this.animationManager = new AnimationManager();
++    this.animationManager.onWake = () => this.wakeLoop();
+     this.contextSpy = enableContextSpy ? new ContextSpy() : null;
+ 
+     this.boundsMargin = normalizeBoundsMargin(boundsMargin);
+@@ -361,7 +363,6 @@ export class Stage {
+     if (renderMode === 'canvas') {
+       this.txMemManager.updateSettings({
+         ...textureMemory,
+-        criticalThreshold: 0,
+         doNotExceedCriticalThreshold: false,
+       });
+     }
+@@ -1219,11 +1220,18 @@ export class Stage {
+     }
+   }
+ 
++  wakeLoop() {
++    if (this.isLoopPaused === false && this.loopWake !== null) {
++      this.loopWake();
++    }
++  }
++
+   /**
+    * Request a render pass without forcing an update
+    */
+   requestRender() {
+     this.renderRequested = true;
++    this.wakeLoop();
+   }
+ 
+   /**
+@@ -1266,6 +1274,7 @@ export class Stage {
+     if (callback) {
+       this.reprocessCallback = callback;
+     }
++    this.wakeLoop();
+   }
+ 
+   /**
+diff --git a/node_modules/@solidtv/renderer-canvas/src/core/animations/AnimationManager.ts b/node_modules/@solidtv/renderer-canvas/src/core/animations/AnimationManager.ts
+index 1f2f32d..bde1aa8 100644
+--- a/node_modules/@solidtv/renderer-canvas/src/core/animations/AnimationManager.ts
++++ b/node_modules/@solidtv/renderer-canvas/src/core/animations/AnimationManager.ts
+@@ -45,10 +45,12 @@ export interface AnimationConfig extends IAnimationController {
+ 
+ export class AnimationManager {
+   activeAnimations: AnimationConfig[] = [];
++  onWake: (() => void) | null = null;
+ 
+   registerAnimation(animation: AnimationConfig) {
+     if (!this.activeAnimations.includes(animation)) {
+       this.activeAnimations.push(animation);
++      this.onWake?.();
+     }
+   }
+ 
+diff --git a/node_modules/@solidtv/renderer-canvas/src/core/lib/colorParser.ts b/node_modules/@solidtv/renderer-canvas/src/core/lib/colorParser.ts
+index bacd08a..87200ee 100644
+--- a/node_modules/@solidtv/renderer-canvas/src/core/lib/colorParser.ts
++++ b/node_modules/@solidtv/renderer-canvas/src/core/lib/colorParser.ts
+@@ -32,10 +32,15 @@ export function parseColor(abgr: number): IParsedColor {
+   if (abgr === 0xffffffff) {
+     return WHITE;
+   }
+-  SCRATCH.a = ((abgr >>> 24) & 0xff) / 255;
+-  SCRATCH.b = (abgr >>> 16) & 0xff;
+-  SCRATCH.g = (abgr >>> 8) & 0xff;
+-  SCRATCH.r = abgr & 0xff;
++  const a = ((abgr >>> 24) & 0xff) / 255;
++  const b = (abgr >>> 16) & 0xff;
++  const g = (abgr >>> 8) & 0xff;
++  const r = abgr & 0xff;
++  SCRATCH.a = a;
++  SCRATCH.b = b;
++  SCRATCH.g = g;
++  SCRATCH.r = r;
++  SCRATCH.isWhite = r === 0xff && g === 0xff && b === 0xff;
+   return SCRATCH;
+ }
+ 
+diff --git a/node_modules/@solidtv/renderer-canvas/src/core/platforms/web/WebPlatform.ts b/node_modules/@solidtv/renderer-canvas/src/core/platforms/web/WebPlatform.ts
+index a8059da..3e7189a 100644
+--- a/node_modules/@solidtv/renderer-canvas/src/core/platforms/web/WebPlatform.ts
++++ b/node_modules/@solidtv/renderer-canvas/src/core/platforms/web/WebPlatform.ts
+@@ -50,6 +50,7 @@ export class WebPlatform extends Platform {
+     // so a throw after scheduling never double-schedules (which would compound
+     // into runaway frames if it threw every frame). Reset at the top of each frame.
+     let scheduled = false;
++    let sleeping = false;
+     const buffer = 4;
+     // How early a frame may arrive and still count as on time. rAF timestamps
+     // wobble around vsync, and on the reference TV `performance.now()` (which
+@@ -63,6 +64,13 @@ export class WebPlatform extends Platform {
+     const tolerance = 2;
+ 
+     const requestLoop = () => requestAnimationFrame(runLoop);
++    const wake = () => {
++      if (sleeping === true) {
++        sleeping = false;
++        scheduled = true;
++        requestAnimationFrame(runLoop);
++      }
++    };
+ 
+     // All per-frame work lives in `tick`, deliberately split out of `runLoop`.
+     // `runLoop` carries the try/catch that keeps the loop alive, and some
+@@ -147,14 +155,6 @@ export class WebPlatform extends Platform {
+         // rendered frame, so the ~15ms poll cadence never enters the rate.
+         stage.calculateFps(false, false);
+ 
+-        if (pause === false) {
+-          // We use 15ms instead of 16.6ms to provide a safety buffer.
+-          // This ensures we wake up slightly before the next frame to check for updates,
+-          // preventing us from missing a frame due to timer variances.
+-          setTimeout(requestLoop, Math.max(targetFrameTime, 15));
+-          scheduled = true;
+-        }
+-
+         if (isIdle === false) {
+           // The render burst has settled. Probe for a GPU out-of-memory now
+           // rather than every frame: GL errors accumulate and persist until
+@@ -179,7 +179,23 @@ export class WebPlatform extends Platform {
+         // next tick pauses, so the flag never claims a stop that did not happen.
+         if (pause === true) {
+           stage.isLoopPaused = true;
++          return;
+         }
++        if (stage.hasSceneUpdates()) {
++          requestAnimationFrame(runLoop);
++          scheduled = true;
++          return;
++        }
++        if (
++          stage.options.fpsUpdateInterval === 0 &&
++          isIdle === true &&
++          stage.txMemManager.checkCleanup() === false
++        ) {
++          sleeping = true;
++          return;
++        }
++        setTimeout(requestLoop, Math.max(targetFrameTime, 15));
++        scheduled = true;
+         return;
+       }
+ 
+@@ -205,6 +221,7 @@ export class WebPlatform extends Platform {
+       // default; the app can override it to log/report) and reschedule unless
+       // `tick` already queued the next frame before throwing.
+       scheduled = false;
++      sleeping = false;
+       try {
+         tick(currentTime);
+       } catch (error: unknown) {
+@@ -218,7 +235,11 @@ export class WebPlatform extends Platform {
+       }
+     };
+ 
+-    stage.loopResume = requestLoop;
++    stage.loopWake = wake;
++    stage.loopResume = () => {
++      sleeping = false;
++      requestLoop();
++    };
+     requestAnimationFrame(runLoop);
+   }
+ 
+diff --git a/node_modules/@solidtv/renderer-canvas/src/core/renderers/canvas/CanvasRenderer.ts b/node_modules/@solidtv/renderer-canvas/src/core/renderers/canvas/CanvasRenderer.ts
+index ebdaea6..6756ea7 100644
+--- a/node_modules/@solidtv/renderer-canvas/src/core/renderers/canvas/CanvasRenderer.ts
++++ b/node_modules/@solidtv/renderer-canvas/src/core/renderers/canvas/CanvasRenderer.ts
+@@ -12,6 +12,8 @@ import { parseColor } from '../../lib/colorParser.js';
+ import { resolveUvRect } from '../uvRect.js';
+ import { CanvasShaderNode, type CanvasShaderType } from './CanvasShaderNode.js';
+ import { normalizeCanvasColor } from '../../lib/colorCache.js';
++import { roundRect } from '../../shaders/canvas/utils/render.js';
++import type { Vec4 } from '../webgl/internal/ShaderUtils.js';
+ 
+ export class CanvasRenderer extends CoreRenderer {
+   private context: CanvasRenderingContext2D;
+@@ -102,10 +104,107 @@ export class CanvasRenderer extends CoreRenderer {
+       return;
+     }
+ 
+-    const hasClipping =
++    let hasClipping =
+       clippingValid === true && clippingRect.w !== 0 && clippingRect.h !== 0;
+     const shader = node.props.shader;
+     const hasShader = shader !== null;
++    const isRounded =
++      hasShader === true && (shader as CanvasShaderNode).shaderKey === 'rounded';
++
++    if (
++      hasClipping === true &&
++      hasTransform === false &&
++      (hasShader === false || isRounded === true) &&
++      tx >= clippingRect.x &&
++      ty >= clippingRect.y &&
++      tx + node.props.w <= clippingRect.x + clippingRect.w &&
++      ty + node.props.h <= clippingRect.y + clippingRect.h
++    ) {
++      hasClipping = false;
++    }
++
++    if (isRounded === true && texture !== null) {
++      const color = node.premultipliedColorTl;
++      const isSolidColor =
++        texture.type === TextureType.color &&
++        color === node.premultipliedColorTr &&
++        color === node.premultipliedColorBr;
++      if (isSolidColor === true) {
++        if ((color >>> 24) === 0 || node.props.w <= 0 || node.props.h <= 0) {
++          return;
++        }
++        const radius = (shader as CanvasShaderNode).computed?.radius as Vec4 | undefined;
++        const sr = hasTransform === true || hasClipping === true;
++        if (sr) ctx.save();
++        if (hasClipping === true) {
++          ctx.beginPath();
++          ctx.rect(clippingRect.x, clippingRect.y, clippingRect.w, clippingRect.h);
++          ctx.clip();
++        }
++        if (hasTransform === true) {
++          const scale = this.pixelRatio;
++          ctx.setTransform(ta, tc, tb, td, tx * scale, ty * scale);
++          ctx.scale(scale, scale);
++          ctx.translate(-tx, -ty);
++        }
++        ctx.fillStyle = normalizeCanvasColor(color);
++        if (!radius || (radius[0] === 0 && radius[1] === 0 && radius[2] === 0 && radius[3] === 0)) {
++          ctx.fillRect(tx, ty, node.props.w, node.props.h);
++        } else {
++          ctx.beginPath();
++          roundRect(ctx, tx, ty, node.props.w, node.props.h, radius);
++          ctx.fill();
++        }
++        if (sr) ctx.restore();
++        return;
++      }
++
++      if (texture.type === TextureType.image && hasTransform === false) {
++        if ((color >>> 24) === 0 || node.props.w <= 0 || node.props.h <= 0) {
++          return;
++        }
++        const radius = (shader as CanvasShaderNode).computed?.radius as Vec4 | undefined;
++        if (radius && (radius[0] === 0 && radius[1] === 0 && radius[2] === 0 && radius[3] === 0)) {
++          if (hasClipping === true) {
++            ctx.save();
++            ctx.beginPath();
++            ctx.rect(clippingRect.x, clippingRect.y, clippingRect.w, clippingRect.h);
++            ctx.clip();
++          }
++          this.renderContext(node, texture);
++          if (hasClipping === true) ctx.restore();
++          return;
++        }
++        if (radius && node.props.w <= 640 && node.props.h <= 400) {
++          const tintColor = parseColor(color);
++          if (tintColor.isWhite) {
++            const rawImage = (texture.ctxTexture as CanvasTexture).getImage(tintColor);
++            if (rawImage === null || rawImage === undefined) return;
++            const rounded = (texture.ctxTexture as CanvasTexture).getRoundedImage(
++              rawImage,
++              node.props.w,
++              node.props.h,
++              radius,
++              node.textureCoords,
++              this.pixelRatio,
++            );
++            if (rounded !== undefined) {
++              if (hasClipping === true) {
++                ctx.save();
++                ctx.beginPath();
++                ctx.rect(clippingRect.x, clippingRect.y, clippingRect.w, clippingRect.h);
++                ctx.clip();
++              }
++              ctx.globalAlpha = tintColor.a ?? node.worldAlpha;
++              ctx.drawImage(rounded, tx, ty, node.props.w, node.props.h);
++              ctx.globalAlpha = 1;
++              if (hasClipping === true) ctx.restore();
++              return;
++            }
++          }
++        }
++      }
++    }
+ 
+     let saveAndRestore = hasTransform === true || hasClipping === true;
+     if (hasShader === true) {
+@@ -161,6 +260,9 @@ export class CanvasRenderer extends CoreRenderer {
+     const height = node.props.h;
+ 
+     if (textureType !== TextureType.color) {
++      if ((color >>> 24) === 0) {
++        return;
++      }
+       const tintColor = parseColor(color);
+       let image: ImageBitmap | HTMLCanvasElement | HTMLImageElement | null;
+ 
+@@ -236,6 +338,9 @@ export class CanvasRenderer extends CoreRenderer {
+     const hasGradient =
+       node.premultipliedColorTl !== node.premultipliedColorTr ||
+       node.premultipliedColorTl !== node.premultipliedColorBr;
++    if (hasGradient === false && (color >>> 24) === 0) {
++      return;
++    }
+     if (hasGradient === true) {
+       let endX: number = tx;
+       let endY: number = ty;
+diff --git a/node_modules/@solidtv/renderer-canvas/src/core/renderers/canvas/CanvasTexture.ts b/node_modules/@solidtv/renderer-canvas/src/core/renderers/canvas/CanvasTexture.ts
+index b437807..92c7ba1 100644
+--- a/node_modules/@solidtv/renderer-canvas/src/core/renderers/canvas/CanvasTexture.ts
++++ b/node_modules/@solidtv/renderer-canvas/src/core/renderers/canvas/CanvasTexture.ts
+@@ -1,8 +1,10 @@
+ import type { Dimensions } from '../../../common/CommonTypes.js';
+ import { assertTruthy } from '../../../utils.js';
+-import { formatRgba, type IParsedColor } from '../../lib/colorParser.js';
++import type { IParsedColor } from '../../lib/colorParser.js';
++import type { Vec4 } from '../webgl/internal/ShaderUtils.js';
++import { roundRect } from '../../shaders/canvas/utils/render.js';
+ import { CoreContextTexture } from '../CoreContextTexture.js';
+-import { closeImageBitmap, type Texture } from '../../textures/Texture.js';
++import { closeImageBitmap, type Texture, type TextureCoords } from '../../textures/Texture.js';
+ 
+ export class CanvasTexture extends CoreContextTexture {
+   protected image:
+@@ -16,6 +18,12 @@ export class CanvasTexture extends CoreContextTexture {
+         image: HTMLCanvasElement;
+       }
+     | undefined;
++  protected roundedCache:
++    | {
++        key: string;
++        image: HTMLCanvasElement;
++      }
++    | undefined;
+ 
+   load(): void {
+     const textureData = this.textureSource.textureData;
+@@ -55,8 +63,23 @@ export class CanvasTexture extends CoreContextTexture {
+     // This backend took ownership of the bitmap at load (see `load`), so it
+     // closes it here to release the native pixel memory deterministically.
+     closeImageBitmap(this.image);
++    if (typeof HTMLCanvasElement !== 'undefined') {
++      if (this.image instanceof HTMLCanvasElement) {
++        this.image.width = 0;
++        this.image.height = 0;
++      }
++      if (this.tintCache) {
++        this.tintCache.image.width = 0;
++        this.tintCache.image.height = 0;
++      }
++      if (this.roundedCache) {
++        this.roundedCache.image.width = 0;
++        this.roundedCache.image.height = 0;
++      }
++    }
+     this.image = undefined;
+     this.tintCache = undefined;
++    this.roundedCache = undefined;
+   }
+ 
+   free(): void {
+@@ -67,16 +90,15 @@ export class CanvasTexture extends CoreContextTexture {
+   }
+ 
+   updateMemSize(): void {
+-    // Counting memory usage for:
+-    // - main image
+-    // - tinted image
+     const mult = this.tintCache ? 8 : 4;
+-    if (this.textureSource.dimensions) {
+-      this.setTextureMemUse(
+-        this.textureSource.dimensions.w *
+-          this.textureSource.dimensions.h *
+-          mult,
+-      );
++    const base = this.textureSource.dimensions
++      ? this.textureSource.dimensions.w * this.textureSource.dimensions.h * mult
++      : 0;
++    const rounded = this.roundedCache
++      ? this.roundedCache.image.width * this.roundedCache.image.height * 4
++      : 0;
++    if (base > 0 || rounded > 0) {
++      this.setTextureMemUse(base + rounded);
+     }
+   }
+ 
+@@ -94,12 +116,16 @@ export class CanvasTexture extends CoreContextTexture {
+ 
+     if (color.isWhite) {
+       if (this.tintCache) {
++        if (typeof HTMLCanvasElement !== 'undefined') {
++          this.tintCache.image.width = 0;
++          this.tintCache.image.height = 0;
++        }
+         this.tintCache = undefined;
+         this.updateMemSize();
+       }
+       return image;
+     }
+-    const key = formatRgba(color);
++    const key = `rgb(${color.r},${color.g},${color.b})`;
+     if (this.tintCache?.key === key) {
+       return this.tintCache.image;
+     }
+@@ -113,6 +139,55 @@ export class CanvasTexture extends CoreContextTexture {
+     return tintedImage;
+   }
+ 
++  getRoundedImage(
++    source: ImageBitmap | HTMLCanvasElement | HTMLImageElement,
++    width: number,
++    height: number,
++    radius: Vec4,
++    txCoords: TextureCoords | undefined,
++    pixelRatio: number,
++  ): HTMLCanvasElement | undefined {
++    const iw = source.width;
++    const ih = source.height;
++    if (typeof iw !== 'number' || typeof ih !== 'number' || iw <= 0 || ih <= 0) {
++      return undefined;
++    }
++    let sx = 0;
++    let sy = 0;
++    let sw = iw;
++    let sh = ih;
++    if (txCoords) {
++      sx = txCoords.x1 * iw;
++      sy = txCoords.y1 * ih;
++      sw = (txCoords.x2 - txCoords.x1) * iw;
++      sh = (txCoords.y2 - txCoords.y1) * ih;
++      if (sw <= 0 || sh <= 0) return undefined;
++    }
++    const key = `${width}:${height}:${radius[0]},${radius[1]},${radius[2]},${radius[3]}:${sx},${sy},${sw},${sh}:${pixelRatio}`;
++    if (this.roundedCache?.key === key) {
++      return this.roundedCache.image;
++    }
++    const cw = Math.max(1, Math.round(width * pixelRatio));
++    const ch = Math.max(1, Math.round(height * pixelRatio));
++    const canvas = document.createElement('canvas');
++    canvas.width = cw;
++    canvas.height = ch;
++    const ctx = canvas.getContext('2d');
++    if (!ctx) return undefined;
++    ctx.scale(cw / width, ch / height);
++    ctx.beginPath();
++    roundRect(ctx, 0, 0, width, height, radius);
++    ctx.clip();
++    ctx.drawImage(source, sx, sy, sw, sh, 0, 0, width, height);
++    if (this.roundedCache) {
++      this.roundedCache.image.width = 0;
++      this.roundedCache.image.height = 0;
++    }
++    this.roundedCache = { key, image: canvas };
++    this.updateMemSize();
++    return canvas;
++  }
++
+   protected tintTexture(
+     source: ImageBitmap | HTMLCanvasElement | HTMLImageElement,
+     color: string,
+@@ -167,7 +242,8 @@ export class CanvasTexture extends CoreContextTexture {
+       return { w: data.width, h: data.height };
+     } else if (
+       (typeof ImageBitmap !== 'undefined' && data instanceof ImageBitmap) ||
+-      data instanceof HTMLImageElement
++      data instanceof HTMLImageElement ||
++      (typeof HTMLCanvasElement !== 'undefined' && data instanceof HTMLCanvasElement)
+     ) {
+       this.image = data;
+       return { w: data.width, h: data.height };
+diff --git a/node_modules/@solidtv/renderer-canvas/src/core/shaders/canvas/utils/render.ts b/node_modules/@solidtv/renderer-canvas/src/core/shaders/canvas/utils/render.ts
+index 5c2d07b..c1eafdf 100644
+--- a/node_modules/@solidtv/renderer-canvas/src/core/shaders/canvas/utils/render.ts
++++ b/node_modules/@solidtv/renderer-canvas/src/core/shaders/canvas/utils/render.ts
+@@ -16,13 +16,18 @@ export function roundRect(
+   const { 0: tl, 1: tr, 2: br, 3: bl } = radius;
+   ctx.moveTo(x + tl, y);
+   ctx.lineTo(x + width - tr, y);
+-  ctx.ellipse(x + width - tr, y + tr, tr, tr, 0, 1.5 * Math.PI, 2 * Math.PI);
+-  ctx.lineTo(x + width, y - height - br);
+-  ctx.ellipse(x + width - br, y + height - br, br, br, 0, 0, 0.5 * Math.PI);
++  if (tr > 0) ctx.arcTo(x + width, y, x + width, y + tr, tr);
++  else ctx.lineTo(x + width, y);
++  ctx.lineTo(x + width, y + height - br);
++  if (br > 0) ctx.arcTo(x + width, y + height, x + width - br, y + height, br);
++  else ctx.lineTo(x + width, y + height);
+   ctx.lineTo(x + bl, y + height);
+-  ctx.ellipse(x + bl, y + height - bl, bl, bl, 0, 0.5 * Math.PI, Math.PI);
++  if (bl > 0) ctx.arcTo(x, y + height, x, y + height - bl, bl);
++  else ctx.lineTo(x, y + height);
+   ctx.lineTo(x, y + tl);
+-  ctx.ellipse(x + tl, y + tl, tl, tl, 0, Math.PI, 1.5 * Math.PI);
++  if (tl > 0) ctx.arcTo(x, y, x + tl, y, tl);
++  else ctx.lineTo(x, y);
++  ctx.closePath();
+ }
+ 
+ export function roundedRectWithBorder(
+diff --git a/node_modules/@solidtv/renderer-canvas/src/core/text-rendering/CanvasTextRenderer.ts b/node_modules/@solidtv/renderer-canvas/src/core/text-rendering/CanvasTextRenderer.ts
+index 03a2470..7bb6caf 100644
+--- a/node_modules/@solidtv/renderer-canvas/src/core/text-rendering/CanvasTextRenderer.ts
++++ b/node_modules/@solidtv/renderer-canvas/src/core/text-rendering/CanvasTextRenderer.ts
+@@ -13,6 +13,9 @@ import { mapTextLayout } from './TextLayoutEngine.js';
+ const type = 'canvas' as const;
+ const font: FontHandler = CanvasFontHandler;
+ 
++let platformRef: Stage['platform'] | null = null;
++let isCanvasMode = false;
++
+ let canvas: HTMLCanvasElement | OffscreenCanvas | null = null;
+ let context:
+   | CanvasRenderingContext2D
+@@ -31,6 +34,8 @@ let measureContext:
+ // to the layout's logical width/height. Context state (transform, text
+ // styles) is not set here because every canvas resize resets it.
+ const init = (stage: Stage): void => {
++  platformRef = stage.platform;
++  isCanvasMode = (stage.renderer.mode || 'webgl') === 'canvas';
+   // Drawing canvas and context
+   canvas = stage.platform.createCanvas() as HTMLCanvasElement | OffscreenCanvas;
+   context = canvas.getContext('2d', { willReadFrequently: true }) as
+@@ -124,23 +129,41 @@ const renderText = (props: CoreTextNodeProps): TextRenderInfo => {
+   const lineAmount = lines.length;
+   const canvasW = Math.ceil(effectiveWidth);
+   const canvasH = Math.ceil(effectiveHeight);
++  const useDirectCanvas =
++    isCanvasMode && platformRef !== null && canvasW > 0 && canvasH > 0;
++  let outCanvas: HTMLCanvasElement | OffscreenCanvas | null = null;
++  let drawContext:
++    | CanvasRenderingContext2D
++    | OffscreenCanvasRenderingContext2D = context;
++
++  if (useDirectCanvas) {
++    outCanvas = platformRef!.createCanvas() as
++      | HTMLCanvasElement
++      | OffscreenCanvas;
++    outCanvas.width = canvasW;
++    outCanvas.height = canvasH;
++    drawContext = (outCanvas.getContext('2d') as
++      | CanvasRenderingContext2D
++      | OffscreenCanvasRenderingContext2D) ?? context;
++  } else {
++    canvas.width = canvasW;
++    canvas.height = canvasH;
++  }
+ 
+-  canvas.width = canvasW;
+-  canvas.height = canvasH;
+   const color = props.color ?? 0xffffffff;
+   const r = (color >>> 24) & 0xff;
+   const g = (color >>> 16) & 0xff;
+   const b = (color >>> 8) & 0xff;
+   const a = color & 0xff;
+-  context.fillStyle = `rgba(${r},${g},${b},${a / 255})`;
+-  context.font = font;
+-  context.textBaseline = 'alphabetic';
++  drawContext.fillStyle = `rgba(${r},${g},${b},${a / 255})`;
++  drawContext.font = font;
++  drawContext.textBaseline = 'alphabetic';
+ 
+   // Performance optimization for large fonts
+   if (fontSize >= 128) {
+-    context.globalAlpha = 0.01;
+-    context.fillRect(0, 0, 0.01, 0.01);
+-    context.globalAlpha = 1.0;
++    drawContext.globalAlpha = 0.01;
++    drawContext.fillRect(0, 0, 0.01, 0.01);
++    drawContext.globalAlpha = 1.0;
+   }
+ 
+   for (let i = 0; i < lineAmount; i++) {
+@@ -149,7 +172,7 @@ const renderText = (props: CoreTextNodeProps): TextRenderInfo => {
+     let currentX = Math.ceil(line[3]);
+     const currentY = Math.ceil(line[4]);
+     if (letterSpacing === 0) {
+-      context.fillText(textLine, currentX, currentY);
++      drawContext.fillText(textLine, currentX, currentY);
+     } else {
+       const textLineLength = textLine.length;
+       for (let j = 0; j < textLineLength; j++) {
+@@ -157,7 +180,7 @@ const renderText = (props: CoreTextNodeProps): TextRenderInfo => {
+         if (hasZeroWidthSpace(char) === true) {
+           continue;
+         }
+-        context.fillText(char, currentX, currentY);
++        drawContext.fillText(char, currentX, currentY);
+         currentX += CanvasFontHandler.measureText(
+           char,
+           fontFamily,
+@@ -167,6 +190,16 @@ const renderText = (props: CoreTextNodeProps): TextRenderInfo => {
+     }
+   }
+ 
++  if (useDirectCanvas && outCanvas !== null) {
++    return {
++      imageData: outCanvas as HTMLCanvasElement,
++      width: effectiveWidth,
++      height: effectiveHeight,
++      remainingLines,
++      hasRemainingText,
++    };
++  }
++
+   // Extract image data
+   let imageData: ImageData | null = null;
+   if (canvas.width > 0 && canvas.height > 0) {
+diff --git a/node_modules/@solidtv/renderer-canvas/src/core/text-rendering/TextRenderer.ts b/node_modules/@solidtv/renderer-canvas/src/core/text-rendering/TextRenderer.ts
+index e50c580..9fd4a27 100644
+--- a/node_modules/@solidtv/renderer-canvas/src/core/text-rendering/TextRenderer.ts
++++ b/node_modules/@solidtv/renderer-canvas/src/core/text-rendering/TextRenderer.ts
+@@ -463,7 +463,7 @@ export interface TextRenderInfo {
+   height: number;
+   hasRemainingText?: boolean;
+   remainingLines?: number;
+-  imageData?: ImageData | null; // Image data for Canvas Text Renderer
++  imageData?: ImageData | HTMLCanvasElement | null; // Image data for Canvas Text Renderer
+   layout?: TextLayout; // Layout data for SDF renderer caching
+ }
+ 
+diff --git a/node_modules/@solidtv/renderer-canvas/src/core/textures/ImageTexture.ts b/node_modules/@solidtv/renderer-canvas/src/core/textures/ImageTexture.ts
+index c7829d3..7d40286 100644
+--- a/node_modules/@solidtv/renderer-canvas/src/core/textures/ImageTexture.ts
++++ b/node_modules/@solidtv/renderer-canvas/src/core/textures/ImageTexture.ts
+@@ -28,7 +28,7 @@ export interface ImageTextureProps {
+    *
+    * @default ''
+    */
+-  src?: string | Blob | ImageData | (() => ImageData | null);
++  src?: string | Blob | ImageData | HTMLCanvasElement | (() => ImageData | null);
+   /**
+    * Whether to premultiply the alpha channel into the color channels of the
+    * image.
+@@ -166,8 +166,18 @@ export class ImageTexture extends Texture {
+       };
+ 
+       img.onload = () => {
+-        cleanup();
+-        resolve({ data: img, premultiplyAlpha: hasAlpha });
++        const finish = () => {
++          cleanup();
++          resolve({ data: img, premultiplyAlpha: hasAlpha });
++        };
++        if (typeof img.decode === 'function') {
++          Promise.race([
++            img.decode().catch(() => {}),
++            new Promise<void>((r) => setTimeout(r, 150)),
++          ]).then(finish);
++        } else {
++          finish();
++        }
+       };
+ 
+       img.onerror = (err) => {
+@@ -317,7 +327,11 @@ export class ImageTexture extends Texture {
+           return this.loadImageFallback(src, premultiplyAlpha ?? true);
+         }
+       }
+-      if (src instanceof ImageData) {
++      if (
++        (typeof ImageData !== 'undefined' && src instanceof ImageData) ||
++        (typeof HTMLCanvasElement !== 'undefined' &&
++          src instanceof HTMLCanvasElement)
++      ) {
+         return {
+           data: src,
+           premultiplyAlpha,
+diff --git a/node_modules/@solidtv/renderer-canvas/src/core/textures/Texture.ts b/node_modules/@solidtv/renderer-canvas/src/core/textures/Texture.ts
+index f973a9f..bbbdadc 100644
+--- a/node_modules/@solidtv/renderer-canvas/src/core/textures/Texture.ts
++++ b/node_modules/@solidtv/renderer-canvas/src/core/textures/Texture.ts
+@@ -86,6 +86,7 @@ export interface TextureData {
+     | SubTextureProps
+     | CompressedData
+     | HTMLImageElement
++    | HTMLCanvasElement
+     | Uint8Array
+     | null;
+   /**

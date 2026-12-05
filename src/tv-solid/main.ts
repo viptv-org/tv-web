@@ -7,6 +7,7 @@ import { setRendererStart } from "./renderer-clock";
 import { configureImageApiOrigin, reloadImages } from "./remote/image-source";
 import { prepareTizenHost } from "./platform/tizen-host";
 import { startBrowserRenderer } from "./platform/renderer-startup";
+import { registerRendererLoop } from "./renderer-loop";
 import { installPs4Input } from "./platform/ps4-input";
 import { resolveTvPlatform } from "./platform/tv-platform";
 import { packagedTvHost, tvApiOrigin } from "./platform/packaged-host";
@@ -59,6 +60,10 @@ async function start() {
       clearColor: 0x00000000,
       targetFPS: 60,
       textBaselineMode: "linebox",
+      textureMemory: {
+        criticalThreshold: 96 * 1024 * 1024,
+        targetThresholdLevel: 0.7,
+      },
     },
     target: "app",
     ready: Promise.all([dependencies, styles]),
@@ -66,6 +71,12 @@ async function start() {
       document.documentElement.dataset.rendererBackend = host.mode;
       const rendererStartAt = performance.now();
       setRendererStart(renderer as RendererMain, rendererStartAt);
+      const unregisterLoop = registerRendererLoop(renderer);
+      const disposeOriginal = host.dispose;
+      host.dispose = (target) => {
+        unregisterLoop();
+        disposeOriginal(target);
+      };
       if (new URLSearchParams(location.search).get("focusdebug") === "1") {
         const debug = window as Window & {
           __viptvRenderer?: typeof renderer;

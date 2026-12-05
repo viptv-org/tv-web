@@ -2,7 +2,7 @@
 import { createMemo, For, Show } from "solid-js";
 import { TvView } from "../runtime";
 import { avatar, icon, Label, outline, palette, topBarGradient } from "./visuals";
-import { imageSource } from "./image-source";
+import { imagePixels, imageSource } from "./image-source";
 import { sdfTextMetrics } from "./text-measure";
 import type { NavigationItem } from "./navigation-model";
 import { FRAME, LAYOUT } from "./layout";
@@ -136,7 +136,7 @@ export function TopNavigation(props: { items: readonly NavigationItem[]; screen:
                   <TvView shape="pill"
                     w={56}
                     h={56}
-                    src={imageSource(src())}
+                    src={imageSource(src(), imagePixels(56), imagePixels(56))}
                     fit="cover"
                   />
                 )}

@@ -13,6 +13,13 @@ import { Button, Label, palette } from "./visuals";
 import type { Card, Home, Row } from "./types";
 
 interface HomeFocus { zone: Accessor<string>; row: Accessor<number>; column: Accessor<number>; action: Accessor<number> }
+
+const HERO_COPY_TRANSITION = {
+  y: {
+    duration: 220,
+    easing: "cubic-bezier(.2,0,0,1)",
+  },
+} as const;
 interface HomePresentation { card: Accessor<Card | undefined>; mode: Accessor<string | undefined> }
 interface Billboard { slide: Accessor<number>; started: Accessor<number>; active: Accessor<boolean> }
 
@@ -59,12 +66,7 @@ export function HomeContent(props: HomeContentProps) {
           x={LAYOUT.inset}
           y={props.focus.zone() === "rows" ? -700 : 330}
           w={1100}
-          transition={{
-            y: {
-              duration: 220,
-              timingFunction: "cubic-bezier(.2,0,0,1)",
-            },
-          }}
+          transition={HERO_COPY_TRANSITION}
           show={props.focus.zone() !== "rows"}
         >
           <Show when={!card().logo}><Label

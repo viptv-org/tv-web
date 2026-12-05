@@ -325,6 +325,8 @@ function loadLogo(url: string): Promise<HTMLImageElement> {
  * the title fallback. The original URL is tried first for speed; the public
  * artwork proxy is the fallback for hosts that intermittently omit CORS
  * headers, which would otherwise taint the canvas and drop the logo. */
+const LOGO_FADE_TRANSITION = { alpha: { duration: 150, easing: "ease-out" } } as const;
+
 export function Logo(props: {
   src: string;
   h: number;
@@ -358,7 +360,7 @@ export function Logo(props: {
     return <TvView w={width()} h={props.boxH ?? props.h} alpha={props.alpha ?? 1}>
       <Show when={!failed() && geometry()}>{box => <TvView x={box().x ?? 0} w={box().width} h={box().height} preload
         y={props.centered ? box().y : Math.max(0, (props.boxH ?? props.h) - box().height)} src={prepared()}
-        alpha={ready() ? 1 : 0} transition={props.fade === false ? undefined : { alpha: { duration: reducedMotion() ? 0 : 150, easing: "ease-out" } }}
+        alpha={ready() ? 1 : 0} transition={props.fade === false || reducedMotion() ? undefined : LOGO_FADE_TRANSITION}
         onLoad={() => { setReady(true);untrack(() => props.onReady?.(geometry())); }}
         onError={() => { setFailed(true);props.onError?.(); }} />}</Show>
       <Show when={failed()}><Label size={props.size ?? 56} font="Onest700" maxwidth={width()}
@@ -395,7 +397,7 @@ export function Logo(props: {
             fit="contain"
             preload
             alpha={ready() ? 1 : 0}
-            transition={props.fade === false ? undefined : { alpha: { duration: reducedMotion() ? 0 : 150, easing: "ease-out" } }}
+            transition={props.fade === false || reducedMotion() ? undefined : LOGO_FADE_TRANSITION}
             onLoad={() => { setReady(true);untrack(() => props.onReady?.()); }}
             onError={() => { setFailed(true);props.onError?.(); }}
             logo centeredLogo={props.centered}
@@ -444,7 +446,7 @@ export function Logo(props: {
         try {
           const value = convertLogo(await loadLogo(url), load);
           if (cancelled) return;
-          if (logoCache.size >= 4) logoCache.delete(logoCache.keys().next().value!);
+          if (logoCache.size >= 48) logoCache.delete(logoCache.keys().next().value!);
           logoCache.set(cacheKey, value);
           setArt(value);
           setFailed(false);

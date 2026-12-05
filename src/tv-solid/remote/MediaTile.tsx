@@ -42,8 +42,9 @@ export function MediaTile(props: {
   });
   const captionVisible = () => !props.poster || props.focused || props.focusedCaptions;
   const [failed, setFailed] = createSignal<string[]>([]);
+  const [loadedUri, setLoadedUri] = createSignal<string>();
   createEffect(() => {
-    identity(); source(); setFailed([]);
+    identity(); source(); setFailed([]); setLoadedUri(undefined);
   });
   const request = createMemo(() =>
     artwork().find(url => !failed().includes(url)) || (props.poster ? missingPoster : ""));
@@ -71,27 +72,31 @@ export function MediaTile(props: {
         h={props.h}
         clipping
       >
-        <TvView shape="catalogArt" w={props.w} h={props.h} color="#1A1A1C">
-          <Show
-            when={request()}
-            keyed
-          >
-          {uri => <TvView shape="catalogArt"
-            w={props.w}
-            h={props.h}
-            src={uri}
-            preload={props.preload}
-            fit="cover"
-            onError={() => {
-              if (request() !== uri) return;
-              if (uri !== missingPoster) setFailed(urls => [...urls, uri]);
-            }}
-          />}
-          </Show>
-          <Show when={!request() && !props.poster && props.card.identity.episode}>
-            <TvView x={(props.w - 48) / 2} y={(props.h - 48) / 2} w={48} h={48} alpha={.45} src={icon("episodes")} />
-          </Show>
-        </TvView>
+        <Show when={!request() || loadedUri() !== request()}>
+          <TvView shape="catalogArt" w={props.w} h={props.h} color="#1A1A1C" />
+        </Show>
+        <Show
+          when={request()}
+          keyed
+        >
+        {uri => <TvView shape="catalogArt"
+          w={props.w}
+          h={props.h}
+          src={uri}
+          preload={props.preload}
+          fit="cover"
+          onLoad={() => {
+            if (request() === uri) setLoadedUri(uri);
+          }}
+          onError={() => {
+            if (request() !== uri) return;
+            if (uri !== missingPoster) setFailed(urls => [...urls, uri]);
+          }}
+        />}
+        </Show>
+        <Show when={!request() && !props.poster && props.card.identity.episode}>
+          <TvView x={(props.w - 48) / 2} y={(props.h - 48) / 2} w={48} h={48} alpha={.45} src={icon("episodes")} />
+        </Show>
         <Show when={!props.poster && props.card.logo}>
           <TvView
             x={18}

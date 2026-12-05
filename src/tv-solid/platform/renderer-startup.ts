@@ -20,9 +20,20 @@ interface StartupOptions<T> {
 
 class StartupContextLost extends Error {}
 
+function effectiveBackingScale(mode: "webgl" | "canvas"): number {
+  const baseLogical = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
+  const basePhysical = window.devicePixelRatio || 1;
+  const maxScale =
+    mode === "canvas" && /PlayStation 4/i.test(navigator.userAgent)
+      ? 1280 / 1920
+      : 1;
+  return Math.min(maxScale, baseLogical * basePhysical);
+}
+
 async function attempt<T>(host: BrowserRendererHost, options: StartupOptions<T>): Promise<void> {
   let setup: RendererSetup | undefined;
   let lost = false;
+  let mounted = false;
   let rejectLoss!: (error: Error) => void;
   const contextLost = new Promise<never>((_resolve, reject) => {
     rejectLoss = reject;
@@ -35,7 +46,17 @@ async function attempt<T>(host: BrowserRendererHost, options: StartupOptions<T>)
   if (host.mode === "webgl") host.canvas.addEventListener("webglcontextlost", onLost);
   try {
     if (host.isContextLost?.()) throw new StartupContextLost();
-    setup = createRenderer({ ...options.settings, canvas: host.canvas }, options.target);
+    const scale = effectiveBackingScale(host.mode);
+    setup = createRenderer(
+      {
+        ...options.settings,
+        ...(host.mode === "webgl" ? { imageAtlas: true } : {}),
+        deviceLogicalPixelRatio: scale,
+        devicePhysicalPixelRatio: 1,
+        canvas: host.canvas,
+      },
+      options.target,
+    );
     const renderer = setup.renderer as RendererMain;
     if (host.mode === "webgl") renderer.on("contextLost", onLost);
     if (lost || host.isContextLost?.()) throw new StartupContextLost();
@@ -50,9 +71,43 @@ async function attempt<T>(host: BrowserRendererHost, options: StartupOptions<T>)
     const fonts = host.loadFonts ? host.loadFonts(renderer) : loadFonts(sdfFonts);
     const [, ready] = await Promise.race([Promise.all([fonts, options.ready]), contextLost]);
     if (lost || host.isContextLost?.()) throw new StartupContextLost();
+    if (host.mode === "webgl") {
+      let reloadTimer: ReturnType<typeof setTimeout> | undefined;
+      const onVisibilityReload = () => {
+        if (!document.hidden) location.reload();
+      };
+      const onRuntimeLost = (event?: Event) => {
+        event?.preventDefault?.();
+        window.dispatchEvent(new Event("viptv:renderer-context-lost"));
+        clearTimeout(reloadTimer);
+        reloadTimer = setTimeout(() => {
+          if (!document.hidden) location.reload();
+          else document.addEventListener("visibilitychange", onVisibilityReload, { once: true });
+        }, 1500);
+      };
+      const onRuntimeRestored = () => {
+        clearTimeout(reloadTimer);
+        document.removeEventListener("visibilitychange", onVisibilityReload);
+        renderer.requestRender();
+      };
+      const disposeOriginal = host.dispose;
+      host.dispose = (target) => {
+        clearTimeout(reloadTimer);
+        document.removeEventListener("visibilitychange", onVisibilityReload);
+        host.canvas.removeEventListener("webglcontextlost", onRuntimeLost);
+        host.canvas.removeEventListener("webglcontextrestored", onRuntimeRestored);
+        renderer.off("contextLost", onRuntimeLost);
+        disposeOriginal(target);
+      };
+      host.canvas.addEventListener("webglcontextlost", onRuntimeLost);
+      host.canvas.addEventListener("webglcontextrestored", onRuntimeRestored);
+      renderer.on("contextLost", onRuntimeLost);
+    }
+    mounted = true;
     options.mount({ ...setup, host }, ready);
   } catch (error) {
-    const contextFailure = lost || !!host.isContextLost?.() || error instanceof StartupContextLost;
+    const contextFailure =
+      !mounted && (lost || !!host.isContextLost?.() || error instanceof StartupContextLost);
     try {
       if (setup) host.dispose(setup.renderer);
     } catch (cleanupError) {

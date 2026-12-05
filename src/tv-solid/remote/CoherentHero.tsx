@@ -13,6 +13,7 @@ import { retireAfterHeroAnimations } from "./hero-retirement";
 import type { Card } from "./types";
 
 const POSTER_BOX = { x: 1584, y: 144, width: 240, height: 360 };
+const FRAME_FADE_TRANSITION = { alpha: { duration: 150, easing: "ease-out" } } as const;
 
 type Presentation = { card: Card; background?: string; poster?: string; kind: HeroMode; logoBox: HeroLogoBox; carouselTop: number };
 export type Frame = Presentation & { id: number; failed: ReadonlySet<string>; staged?: boolean };
@@ -98,7 +99,7 @@ function ArtworkFrame(props: ArtworkProps & { frame: Accessor<Frame>; foreground
   const done=(name:string,failed=false) => {void Promise.resolve().then(() => props.presentation.settled(id,name,failed));};
   return <TvView nodeRef={(node:any) => props.register(id,layer,node)} w={1920} h={1080}
     alpha={props.presentation.current() === id && (props.foreground || props.scrimReady) ? 1 : 0}
-    transition={frame().staged ? undefined : {alpha:{duration:reducedMotion() ? 0 : 150,easing:"ease-out"}}}>
+    transition={frame().staged || reducedMotion() ? undefined : FRAME_FADE_TRANSITION}>
     {props.foreground ? <>
       <Show when={frame().poster && !frame().failed.has("poster")}>
         <TvView shape="catalogArt" x={POSTER_BOX.x} y={POSTER_BOX.y} w={POSTER_BOX.width} h={POSTER_BOX.height} fit="cover" preload src={imageSource(frame().poster,imagePixels(POSTER_BOX.width),imagePixels(POSTER_BOX.height))}
