@@ -22,6 +22,36 @@ async function logoBounds(page: Page) {
   }
   return Number.isFinite(left)?{left,top,right,bottom}:undefined;
 }
+async function saverScene(page: Page) {
+  return page.evaluate(() => {
+    const boxes: {x:number;y:number;w:number;h:number}[] = [];
+    const texts: {text:string;font:string;size:number;alpha:number}[] = [];
+    function walk(node: any) {
+      if (node.props.w === 480 && node.props.h === 220)
+        boxes.push({x:node.absX,y:node.absY,w:node.props.w,h:node.props.h});
+      const text = node.viptvText ?? node.props?.text;
+      if (typeof text === 'string' && text.length && node.worldAlpha > .01)
+        texts.push({text,font:String(node.props.fontFamily ?? ''),size:Number(node.props.fontSize ?? 0),alpha:node.worldAlpha});
+      node.children?.forEach(walk);
+    }
+    walk((window as any).__viptvRenderer.stage.root);
+    return {boxes,texts};
+  });
+}
+async function blackPixels(page: Page) {
+  const image = PNG.sync.read(await page.locator('#app canvas').screenshot());
+  let pure = 0;
+  for (let offset = 0; offset < image.data.length; offset += 4)
+    if (image.data[offset] === 0 && image.data[offset+1] === 0 && image.data[offset+2] === 0) pure++;
+  const corner = (x: number, y: number) => {
+    const offset = (y * image.width + x) * 4;
+    return [...image.data.subarray(offset, offset+3)];
+  };
+  return {
+    ratio: pure / (image.width * image.height),
+    corners: [corner(0,0),corner(image.width-1,0),corner(0,image.height-1),corner(image.width-1,image.height-1)],
+  };
+}
 const html = (page: Page) => page.locator('html');
 const scene = (page: Page) => page.evaluate(() => {
   const images: {id:number;index:number;x:number;y:number;alpha:number}[] = [], titles: string[] = [], copy: string[] = [];
@@ -164,27 +194,67 @@ for(const canvas of [false,true]) {
       release();await page.clock.runFor(500);expect(f.actions.some(value=>value.id==='carousel-1')).toBe(false);expect(f.details).not.toContain('carousel-1');expect(f.saved).not.toContain('carousel-1');
     }finally{f.release();}
   });
-  for(const reduced of [false,true]) test(`poster-wall saver rotates images in fixed cells and consumes wake input, reduced=${reduced} (${mode})`,async({page,baseURL},info)=>{
+  for(const reduced of [false,true]) test(`OLED saver stays pure black, moves its showcase and consumes wake input, reduced=${reduced} (${mode})`,async({page,baseURL},info)=>{
     const f=await setup(page,baseURL!,canvas,true,reduced);
     try {
       await page.clock.fastForward(60000);await expect(html(page)).toHaveAttribute('data-tv-saver','true');
-      await expect.poll(async()=>{await page.clock.runFor(32);return (await scene(page)).started;}).not.toBe('');
-      await expect.poll(async()=>(await scene(page)).tiles.length).toBe(5);
-      const before=await scene(page),positions=before.tiles.map(({x,y,w,h})=>({x,y,w,h}));
-      expect(before.walls).toHaveLength(1);expect(before.images).toHaveLength(0);expect(before.titles).toHaveLength(0);
-      await tick(page);await page.clock.runFor(60);
-      const after=await scene(page);
-      expect(after.walls).toHaveLength(1);expect(after.titles).toHaveLength(0);
-      expect(after.tiles.map(({x,y,w,h})=>({x,y,w,h}))).toEqual(positions);
-      expect(after.tiles.map(({index})=>index)).not.toEqual(before.tiles.map(({index})=>index));
-      await page.clock.runFor(450);await page.screenshot({path:info.outputPath('idle-poster-wall.png')});
-      if(reduced)expect(await page.evaluate(()=>{
-        const event=Object.assign(new Event('viptvtextinput',{cancelable:true}),{inputType:'insertText',data:'q'});
-        window.dispatchEvent(event);return event.defaultPrevented;
-      })).toBe(true);
-      else await page.keyboard.press('Enter');
+      await page.clock.runFor(500);
+      const pixels=await blackPixels(page);
+      expect(pixels.ratio).toBeGreaterThan(.85);
+      for(const corner of pixels.corners) expect(corner).toEqual([0,0,0]);
+      const before=await saverScene(page);
+      expect(before.boxes).toHaveLength(1);
+      expect(before.texts.some(value=>/^\d{1,2}:\d{2} (AM|PM)$/.test(value.text))).toBe(true);
+      expect(before.texts.some(value=>value.text.includes('VIPTV'))).toBe(true);
+      writeFileSync(info.outputPath('idle-saver.json'),JSON.stringify(before,null,2));
+      if(reduced) {
+        await page.clock.runFor(3000);
+        const still=await saverScene(page);
+        expect({x:still.boxes[0].x,y:still.boxes[0].y}).toEqual({x:before.boxes[0].x,y:before.boxes[0].y});
+        await page.clock.runFor(8000);
+        const moved=await saverScene(page);
+        expect({x:moved.boxes[0].x,y:moved.boxes[0].y}).not.toEqual({x:before.boxes[0].x,y:before.boxes[0].y});
+        const titles=(state:typeof before)=>state.texts.map(value=>value.text).filter(value=>/^Featured \d$/.test(value));
+        expect(titles(moved)).not.toEqual(titles(before));
+        await page.screenshot({path:info.outputPath('idle-oled.png')});
+        // A hardware text event is a wake key, not input for the page behind.
+        expect(await page.evaluate(()=>{
+          const event=Object.assign(new Event('viptvtextinput',{cancelable:true}),{inputType:'insertText',data:'q'});
+          window.dispatchEvent(event);return event.defaultPrevented;
+        })).toBe(true);
+      } else {
+        await page.clock.runFor(2000);
+        const moved=await saverScene(page);
+        expect(Math.max(Math.abs(moved.boxes[0].x-before.boxes[0].x),Math.abs(moved.boxes[0].y-before.boxes[0].y))).toBeGreaterThan(10);
+        await page.screenshot({path:info.outputPath('idle-oled.png')});
+        await page.keyboard.press('Enter');
+      }
       await expect(html(page)).toHaveAttribute('data-tv-saver','false');await page.clock.runFor(100);
       expect(f.actions).toEqual([]);expect(f.details).toEqual([]);
     }finally{f.release();}
+  });
+  test(`Welcome Enter wakes the OLED saver without opening pairing (${mode})`,async({page,baseURL})=>{
+    await page.emulateMedia({reducedMotion:'no-preference'});await page.clock.install();
+    if(canvas) await page.addInitScript(() => {
+      const original=HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext=function(this: HTMLCanvasElement,type:string,...args:any[]){return type.includes('webgl')?null:original.apply(this,[type,...args] as any);} as typeof original;
+    });
+    const f=await installRemoteBackend(page,baseURL!,{session:false});
+    await page.goto('/tv/?focusdebug=1');
+    await expect(html(page)).toHaveAttribute('data-tv-ready','true');
+    await expect(html(page)).toHaveAttribute('data-tv-screen','welcome');
+    await page.clock.pauseAt(new Date(await page.evaluate(()=>Date.now()+1000)));await page.clock.runFor(400);
+    await page.clock.fastForward(5*60*1000+20000);
+    await expect(html(page)).toHaveAttribute('data-tv-saver','true');
+    await page.clock.runFor(500);
+    const before=await saverScene(page);
+    expect(before.boxes).toHaveLength(1);
+    expect(before.texts.some(value=>value.text.includes('VIPTV'))).toBe(true);
+    await page.keyboard.press('Enter');
+    await expect(html(page)).toHaveAttribute('data-tv-saver','false');
+    await expect(html(page)).toHaveAttribute('data-tv-screen','welcome');
+    await page.clock.runFor(200);
+    await expect(html(page)).toHaveAttribute('data-tv-screen','welcome');
+    expect(f.requests.some(request=>request.path.includes('pairing'))).toBe(false);
   });
 }

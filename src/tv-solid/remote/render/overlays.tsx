@@ -5,7 +5,7 @@ import { Label, palette } from "../visuals";
 import { OverlayViewport } from "../OverlayViewport";
 import { PlaybackPreparation } from "../PlaybackPreparation";
 import { StatusDialog } from "../StatusDialog";
-import { PosterWall } from "../PosterWall";
+import { IdleScreenSaver } from "../IdleScreenSaver";
 import { SlidingDrawer } from "../SlidingDrawer";
 import { SourceActionsPanel } from "../source-picker/SourceActionsPanel";
 import { SourceFilters } from "../source-picker/SourceFilters";
@@ -21,7 +21,7 @@ import { NextEpisodePanel } from "../NextEpisodePanel";
 import { CalibrationPanel } from "../CalibrationPanel";
 import { sourceEmptyCopy, sourceStatusCopy } from "../sourceStatus";
 import type { Overlay } from "../app-types";
-import type { Card, Management, Source, SourcePage } from "../types";
+import type { Card, Management, Row, Source, SourcePage } from "../types";
 import type { SourceMenuOption } from "../source-picker/options";
 import type { SourcePickerSpread } from "../sourceStatus";
 
@@ -153,15 +153,14 @@ export function AppOverlays(props: {
   </>;
 }
 
-/** The idle saver: the welcome wall with the featured artwork rotating through
- * its cells. It sits outside the page's own visibility toggle, so the wall is
- * the only thing on screen while it runs. */
-export function IdleSaver(props: { active: boolean; featured: Card[] | undefined; slide: number }) {
+/** The idle saver: one moving showcase over a pure-black panel. It sits
+ * outside the page's own visibility toggle, so nothing else lights the screen
+ * while it runs. */
+export function IdleSaver(props: { active: boolean; featured?: Card[]; rows?: Row[] }) {
   return (
     <Show when={props.active}>
       <OverlayViewport order={40}>
-        <PosterWall featured={props.featured} slide={props.slide} />
-        <TvView w={1920} h={1080} color="rgba(11,11,12,.72)" />
+        <IdleScreenSaver active={props.active} featured={props.featured} rows={props.rows} />
       </OverlayViewport>
     </Show>
   );
