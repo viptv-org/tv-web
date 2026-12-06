@@ -29,7 +29,7 @@ test('detail seasons, episodes and recommendations retain independent selections
   await press(page, 'ArrowDown', 'Enter');
   await expect(state(page)).toHaveAttribute('data-tv-screen', 'detail');
   await expect(state(page)).toHaveAttribute('data-tv-ready', 'true');
-  await press(page, 'ArrowDown', 'ArrowDown', ...Array(5).fill('ArrowRight'));
+  await press(page, 'ArrowDown', ...Array(5).fill('ArrowRight'));
   await expect(state(page)).toHaveAttribute('data-tv-focus', /^episodes:5:/);
   await expect.poll(() => episodes(page)).not.toHaveLength(0);
   const before = await episodes(page);
@@ -44,7 +44,7 @@ test('detail seasons, episodes and recommendations retain independent selections
   await press(page, 'ArrowUp', 'ArrowUp');
   await expect(state(page)).toHaveAttribute('data-tv-focus', /^seasons:/);
   expect(await episodes(page)).toEqual(before);
-  await press(page, 'ArrowUp', 'ArrowDown', 'ArrowDown');
+  await press(page, 'ArrowUp', 'ArrowDown');
   await expect(state(page)).toHaveAttribute('data-tv-focus', /^episodes:5:/);
   await press(page, 'ArrowUp', 'Enter', 'Enter');
   await expect(state(page)).toHaveAttribute('data-tv-focus', /^episodes:5:/);

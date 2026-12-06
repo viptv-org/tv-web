@@ -1,7 +1,7 @@
 import { TizenAvplayAdapter } from "../../../vendor/video/src/tizen-avplay";
 import type { Player, PlayerSnapshot } from "../../../vendor/video/src/types";
 import { RemoteTvApi, RemoteError, segment, query, originFields } from "./api";
-import { ProviderSubtitles, type ProviderSubtitle, type ProviderSubtitleIntent } from "./player/provider-subtitles";
+import { ProviderSubtitles, type ProviderSubtitle, type ProviderSubtitleIntent, type SubtitleSyncUiState } from "./player/provider-subtitles";
 import { DeferredPlayer } from "./deferred-player";
 import { inScope } from "./operation-scope";
 import { renewWithinLease } from "./lease-renewal";
@@ -96,6 +96,7 @@ export class RemotePlayback {
     private publish: (snapshot: PlayerSnapshot) => void,
     private failure: (error: Error, position?: number) => void,
     private presented?: (leaseId: string, card: Card, source: Source) => void,
+    private onSubtitleSync?: (state: SubtitleSyncUiState) => void,
   ) {
     // AVPlay is a small SDK shim the platform needs from the first session, so
     // it stays in the boot graph. The HTML/HLS engine drags in hls.js (1450 KiB
@@ -358,6 +359,7 @@ export class RemotePlayback {
   get providerSubtitleSelected() { return this.providerCaption?.ready ? this.providerCaption.selected.id : undefined; }
   get providerSubtitleTiming() { return this.providerCaption?.state; }
   get providerSubtitleDelay() { return this.providerCaption?.manualSeconds ?? 0; }
+  get providerSubtitleAutoOffset() { return this.providerCaption?.autoOffsetSeconds ?? null; }
   async providerSubtitles(): Promise<ProviderSubtitle[]> {
     const lease = this.lease, card = this.card;
     if (!lease || !card || !this.providerSubtitleSupport) return [];
@@ -376,7 +378,7 @@ export class RemotePlayback {
     await this.player.selectTextTrack(null);
     if (intent !== this.providerIntentGeneration || token !== this.providerOperation || this.lease?.id !== lease.id) return;
     this.embeddedCaptionSuppressed = true;
-    const captions = new ProviderSubtitles(this.video, this.api.call.bind(this.api), `/api/playback/${segment(lease.id)}`, candidate);
+    const captions = new ProviderSubtitles(this.video, this.api.call.bind(this.api), `/api/playback/${segment(lease.id)}`, candidate, this.onSubtitleSync);
     this.providerCaption = captions;
     try {
       await captions.attach(retained);

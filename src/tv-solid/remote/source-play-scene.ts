@@ -11,6 +11,7 @@ import type { PlayerScene } from "./player-scene";
 import type { SourcePickerScene } from "./source-picker-scene";
 import type { PlayerChrome } from "./player-chrome";
 import type { AutoplayCountdown } from "./autoplay-countdown";
+import type { SourceHealth } from "./source-health";
 import type { PlayerSnapshot } from "../../../vendor/video/src/types";
 
 /** Choosing a source, and what happens when it starts.
@@ -63,6 +64,8 @@ export function createSourcePlayScene(options: {
   snapshot: Accessor<PlayerSnapshot | undefined>;
   deviceScope: () => string;
   deviceTitleKey: (scope: string, card: Card) => string;
+  sourceHealth?: SourceHealth;
+  onFallbackSuccess?: (card: Card, source: Source) => void;
   sourceChannel: () => string | undefined;
   signal: () => AbortSignal;
 }) {
@@ -109,6 +112,9 @@ export function createSourcePlayScene(options: {
     discovering: options.picker.setSourceLoading,
     failure: { current: options.picker.failure, set: options.picker.setFailure },
     rows: options.picker.rows, reconcile: options.picker.sourceRows.reconcile, publish: options.picker.publish,
+    titleKey: card => options.deviceTitleKey(options.deviceScope(), card),
+    health: options.sourceHealth,
+    onFallbackSuccess: (card, source) => options.onFallbackSuccess?.(card, source),
     play: (source, direct, manual) => playSource(source, direct, manual),
     notify: options.notify, fail: options.fail,
   });
@@ -138,7 +144,7 @@ export function createSourcePlayScene(options: {
       returnScreen = options.screen();
       returnFocus = { zone: options.overlays.origin().zone, column: options.overlays.origin().column, row: options.overlays.origin().row };
     }
-    options.picker.operation.get()?.abort();
+    if (manual) options.picker.operation.get()?.abort();
     if (options.screen() === "search") {
       options.searchRequests.scope?.abort();
       clearTimeout(options.searchRequests.timer);
@@ -215,6 +221,7 @@ export function createSourcePlayScene(options: {
         options.setOpeningSource(undefined);
         options.player.setTransitionMute(false);
       }
+      if (started) options.picker.operation.get()?.abort();
       // Only the drawer this stream was successfully chosen from. A failed start
       // stays open so the next source is one press away.
       if (started && options.overlay()?.kind === "sources") options.overlays.hide();

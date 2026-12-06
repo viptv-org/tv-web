@@ -88,7 +88,7 @@ type ArtworkProps = { presentation: ReturnType<typeof createCoherentHero>; logoB
 
 /** Both halves retain their prepared nodes and share the same opacity target. */
 function ArtworkFrame(props: ArtworkProps & { frame: Accessor<Frame>; foreground: boolean; scrimReady: boolean;
-  scrimSettled: () => void; register: (id: number, layer: 0 | 1 | 2, node?: any) => void }) {
+  register: (id: number, layer: 0 | 1 | 2, node?: any) => void }) {
   const id=props.frame().id;
   const layer = props.foreground ? 1 : 0;
   onCleanup(() => props.register(id,layer));
@@ -114,12 +114,6 @@ function ArtworkFrame(props: ArtworkProps & { frame: Accessor<Frame>; foreground
           onLoad={() => done("background")} onError={() => done("background",true)} />
         </Show>
       </TvView>
-      {/* The band's own scrim travels with the frame, so a band that grows or
-          shrinks while the artwork crossfades dissolves instead of snapping. */}
-      <Show when={layout().scrim}>
-        <TvView nativePaintBand="scrim" x={layout().viewport.x} y={layout().viewport.y} w={layout().viewport.width} h={layout().viewport.height}
-          src={bandScrimSource()} preload onLoad={() => props.scrimSettled()} onError={() => props.scrimSettled()} />
-      </Show>
     </>}
   </TvView>;
 }
@@ -128,6 +122,16 @@ function ArtworkFrame(props: ArtworkProps & { frame: Accessor<Frame>; foreground
 export function HeroArtwork(props: ArtworkProps) {
   const native = typeof (globalThis as any).__SolidTVRokuRenderer !== "undefined";
   const detail = () => props.presentation.mode() === "detail";
+  const currentFrame = () => {
+    const id = props.presentation.current();
+    return props.presentation.frames().find(frame => frame.id === id) ?? props.presentation.frames()[0];
+  };
+  const bandViewport = () => {
+    const frame = currentFrame();
+    if (!frame || frame.kind === "detail") return undefined;
+    const layout = heroArtworkLayout(frame.kind, frame.carouselTop);
+    return layout.scrim ? layout.viewport : undefined;
+  };
   const [bandScrimReady, setBandScrimReady] = createSignal(false);
   const [detailScrimReady, setDetailScrimReady] = createSignal(false);
   const [roots,setRoots]=createSignal(new Map<number, [any?, any?, any?]>());
@@ -146,16 +150,24 @@ export function HeroArtwork(props: ArtworkProps) {
     onCleanup(retireAfterHeroAnimations(pair,() => props.presentation.retire(id)));
   });
   // Keep dynamic insertion inside fixed paint bands. A frame adopted after
-  // mount must never append above the scrim, and masks must not dim foreground
-  // artwork or multiply as current/preparing frames crossfade.
+  // mount must never append above the scrim, and scrims stay pinned at full
+  // opacity above the fading frames so non-isolated parent alpha never causes
+  // a bright left-side flash during load-in or crossfades.
   return <TvView w={1920} h={1080}>
     <TvView w={1920} h={1080}>
       <KeyedFor each={props.presentation.frames()} keyOf={frame => frame.id}>{frame =>
         <ArtworkFrame {...props} frame={frame} foreground={false}
-          scrimSettled={() => setBandScrimReady(true)}
           scrimReady={native || (frame().kind === "detail" ? detailScrimReady() : bandScrimReady())} register={register} />
       }</KeyedFor>
     </TvView>
+    {native ? <TvView nativePaintBand="scrim" x={bandViewport()?.x ?? 0} y={bandViewport()?.y ?? 0}
+      w={bandViewport()?.width ?? 1920} h={bandViewport()?.height ?? 690} alpha={bandViewport() ? 1 : 0} src={bandScrimSource()} />
+      : <TvView x={bandViewport()?.x ?? 0} y={bandViewport()?.y ?? 0}
+        w={bandViewport()?.width ?? 1920} h={bandViewport()?.height ?? 690} alpha={bandViewport() ? 1 : 0}>
+        <TvView nativePaintBand="scrim" x={0} y={0}
+          w={bandViewport()?.width ?? 1920} h={bandViewport()?.height ?? 690} src={bandScrimSource()} preload
+          onLoad={() => setBandScrimReady(true)} onError={() => setBandScrimReady(true)} />
+      </TvView>}
     {/* The detail backdrop stays full bleed behind its own pinned scrim. The
         scrim is mounted in every mode and only its alpha changes: a node
         adopted after mount would append above the prepared foreground. */}
@@ -166,7 +178,7 @@ export function HeroArtwork(props: ArtworkProps) {
     <TvView w={1920} h={1080} color={palette.bg} alpha={props.dim} />
     <TvView w={1920} h={1080}>
       <KeyedFor each={props.presentation.frames()} keyOf={frame => frame.id}>{frame =>
-        <ArtworkFrame {...props} frame={frame} foreground={true} scrimReady scrimSettled={() => setBandScrimReady(true)} register={register} />
+        <ArtworkFrame {...props} frame={frame} foreground={true} scrimReady register={register} />
       }</KeyedFor>
       <Show when={props.presentation.scope()} keyed>{(_scope) =>
         <HeroBranding frames={props.presentation.frames()} current={props.presentation.current()} box={props.logoBox}

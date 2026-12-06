@@ -436,25 +436,25 @@ it("does not acknowledge an all-dropped video total as first-frame evidence", as
 });
 
 
-it("keeps clock-only startup usable without verifying a source while acknowledging the legacy transport", async () => {
+it("keeps clock-only startup usable and observes the source once without double-firing on later frame evidence", async () => {
   const {controller,player,api,emit,presented}=setup();await controller.start(card,{id:"source"},false);
   player.snapshot={...player.snapshot,diagnostics:{engine:"native-html",transport:"hls",presentationEvidence:"media-progress"},time:{positionSeconds:2,durationSeconds:100}};emit();
   expect(controller.hasPlaybackProgress).toBe(true);expect(controller.hasPresentedFrame).toBe(false);
-  expect(presented).not.toHaveBeenCalled();expect(api.call.mock.calls.filter(([path])=>String(path).endsWith('/first-frame'))).toHaveLength(1);
+  expect(presented).toHaveBeenCalledOnce();expect(api.call.mock.calls.filter(([path])=>String(path).endsWith('/first-frame'))).toHaveLength(1);
   player.snapshot={...player.snapshot,diagnostics:{engine:"native-html",transport:"hls",presentedFrames:2,presentedPositionSeconds:2}};emit();emit();
   expect(controller.hasPresentedFrame).toBe(true);expect(presented).toHaveBeenCalledOnce();
   expect(api.call.mock.calls.filter(([path])=>String(path).endsWith('/first-frame'))).toHaveLength(1);
   await controller.start(card,{id:"next"},false);
   player.snapshot={...player.snapshot,diagnostics:{engine:"native-html",transport:"hls",presentationEvidence:"media-progress"}};emit();
   expect(controller.hasPlaybackProgress).toBe(true);expect(controller.hasPresentedFrame).toBe(false);
-  expect(presented).toHaveBeenCalledOnce();
+  expect(presented).toHaveBeenCalledTimes(2);
 });
 
-it.each([0,3])("does not promote decoded-only progress over valid all-dropped quality counters (total=%s)",async total=>{
+it.each([0,3])("does not promote decoded-only progress to presentedFrame over valid all-dropped quality counters (total=%s)",async total=>{
   const {controller,player,api,emit,presented}=setup();await controller.start(card,{id:"source"},false);
   player.snapshot={...player.snapshot,diagnostics:{engine:"native-html",transport:"hls",decodedFrames:3,videoFrames:total,droppedFrames:total}};emit();emit();
   expect(controller.hasPlaybackProgress).toBe(true);expect(controller.hasPresentedFrame).toBe(false);expect(controller.firstVideoEvidence).toBeUndefined();
-  expect(presented).not.toHaveBeenCalled();expect(api.call.mock.calls.filter(([path])=>String(path).endsWith('/first-frame'))).toHaveLength(1);
+  expect(presented).toHaveBeenCalledOnce();expect(api.call.mock.calls.filter(([path])=>String(path).endsWith('/first-frame'))).toHaveLength(1);
   player.snapshot={...player.snapshot,diagnostics:{engine:"native-html",transport:"hls",decodedFrames:3,videoFrames:3,droppedFrames:2}};emit();emit();
   expect(controller.hasPresentedFrame).toBe(true);expect(controller.firstVideoEvidence).toBe("playback-quality");expect(presented).toHaveBeenCalledOnce();
   expect(api.call.mock.calls.filter(([path])=>String(path).endsWith('/first-frame'))).toHaveLength(1);

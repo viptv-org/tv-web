@@ -1,11 +1,11 @@
 /** @jsxImportSource @solidtv/solid */
-import { For, Show, type Accessor } from "solid-js";
+import { For, Index, Show, type Accessor } from "solid-js";
 import { TvView } from "../runtime";
 import { Button, Label, palette } from "./visuals";
-import { bufferedSegments } from "./playerTimeline";
+import { bufferedSegments, timelineSegments } from "./playerTimeline";
 import { clockTime as clock } from "./time";
 import { playerScrimSource } from "./tv-artwork.generated";
-import type { Card } from "./types";
+import type { Card, PlaybackSegment } from "./types";
 import { SKIP_BUTTON } from "./player/skip-intro";
 import { CONTENT_WIDTH, LAYOUT } from "./layout";
 import type { PlayerSnapshot } from "../../../vendor/video/src/types";
@@ -16,7 +16,10 @@ interface PlaybackChrome {
   card: Accessor<Card | undefined>;
   canSeek: Accessor<boolean>;
   tools: Accessor<readonly PlayerTool[]>;
+  segments?: Accessor<readonly PlaybackSegment[]>;
 }
+const segmentColor = (kind: PlaybackSegment["kind"]) =>
+  kind === "recap" ? palette.segmentRecap : kind === "credits" ? palette.segmentCredits : palette.segmentIntro;
 interface PlayerFocus { selected: Accessor<number>; timeline: Accessor<boolean>; preview: Accessor<number | undefined> }
 
 /** The skip affordance, wherever it is drawn: bottom right of the control row,
@@ -57,7 +60,7 @@ export function PlayerControlsView(props: { playback: PlaybackChrome; focus: Pla
       {/* The buffer needs its own node: a For created after the played
           fill would append its quads over it. */}
       <TvView x={LAYOUT.inset} y={LAYOUT.timeline} w={CONTENT_WIDTH} h={8}>
-        <For
+        <Index
           each={bufferedSegments(
             props.playback.snapshot()?.time.bufferedRanges,
             props.playback.snapshot()?.time.durationSeconds,
@@ -65,14 +68,14 @@ export function PlayerControlsView(props: { playback: PlaybackChrome; focus: Pla
         >
           {(segment) => (
             <TvView
-              x={CONTENT_WIDTH * segment.left}
+              x={CONTENT_WIDTH * segment().left}
               y={0}
-              w={CONTENT_WIDTH * segment.width}
+              w={CONTENT_WIDTH * segment().width}
               h={8}
-              color="rgba(255,255,255,.42)"
+              color={palette.buffered}
             />
           )}
-        </For>
+        </Index>
       </TvView>
       <TvView
         x={LAYOUT.inset}
@@ -88,6 +91,24 @@ export function PlayerControlsView(props: { playback: PlaybackChrome; focus: Pla
         h={8}
         color={palette.accent}
       />
+      <TvView x={LAYOUT.inset} y={LAYOUT.timeline} w={CONTENT_WIDTH} h={8}>
+        <Index
+          each={timelineSegments(
+            props.playback.segments?.(),
+            props.playback.snapshot()?.time.durationSeconds,
+          )}
+        >
+          {(marker) => (
+            <TvView
+              x={CONTENT_WIDTH * marker().left}
+              y={0}
+              w={Math.max(4, CONTENT_WIDTH * marker().width)}
+              h={8}
+              color={segmentColor(marker().kind)}
+            />
+          )}
+        </Index>
+      </TvView>
       <Show when={props.focus.timeline()}>
         <TvView shape="pill" x={LAYOUT.inset + CONTENT_WIDTH * timelineFraction() - 6} y={930} w={12} h={20} color={palette.text} />
       </Show>

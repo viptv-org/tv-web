@@ -112,7 +112,7 @@ export function DetailContent(props: DetailContentProps) {
             y={detailListTop(props.hasEpisodes, !!value().seasons.length, compact())}
             transition={motion}
             w={LAYOUT.rightSpan}
-            h={850}
+            h={props.hasEpisodes ? 500 : 850}
             clipping={true}
             atlasGroup="detail-cards"
           >
@@ -178,13 +178,19 @@ export function DetailContent(props: DetailContentProps) {
           <Show
             when={
               props.hasEpisodes &&
-              value().recommendations.length &&
-              ["episodes", "seasons", "recommendations"].includes(
-                props.zone,
-              )
+              value().recommendations.length > 0
             }
           >
-            <TvView x={LAYOUT.inset} y={676} w={LAYOUT.rightSpan} h={404} clipping atlasGroup="detail-cards">
+            <TvView
+              x={LAYOUT.inset}
+              y={detailListTop(true, !!value().seasons.length, compact()) + 522}
+              alpha={compact() ? 1 : 0}
+              transition={motion}
+              w={LAYOUT.rightSpan}
+              h={404}
+              clipping
+              atlasGroup="detail-cards"
+            >
               <Label
                 size={30}
                 font="Onest600"

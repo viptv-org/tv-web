@@ -8,13 +8,33 @@ export function presentationKey(card: Card): string {
     card.identity.kind, card.identity.id, episode?.order, episode?.season, episode?.episode]);
 }
 
+function seriesParentKey(card: Card): string | undefined {
+  const origin = card.metadata_origin;
+  const target = card.identity.episode ? card.parent_identity ?? card.identity : card.identity;
+  if (!target.id) return undefined;
+  return JSON.stringify([origin?.provider_id ?? card.provider_id, origin?.connection_id, origin?.incarnation,
+    target.kind, target.id]);
+}
+
 /** Partial refreshes retain visual facts for the displayed or preparing selection. */
 export function presentationCard(previous: Card | undefined, next: Card, pending?: Card): Card {
   if (pending && presentationKey(pending) === presentationKey(next))
     previous = presentationCard(previous, pending);
-  if (!previous || presentationKey(previous) !== presentationKey(next)) return next;
   const value = (next: string | null | undefined, prior: string | null | undefined) => next?.trim() ? next : prior;
-  return { ...next, description: value(next.description,previous.description),
-    logo: value(next.logo,previous.logo), landscape: value(next.landscape,previous.landscape),
-    poster: value(next.poster,previous.poster) };
+  if (!previous) return next;
+  if (presentationKey(previous) === presentationKey(next)) {
+    return { ...next, description: value(next.description,previous.description),
+      logo: value(next.logo,previous.logo), landscape: value(next.landscape,previous.landscape),
+      poster: value(next.poster,previous.poster) };
+  }
+  // When a series card resolves to one of its episodes for playback preparation,
+  // retain the show's clearlogo and fallback landscape if the episode omits them.
+  if (!previous.identity.episode && next.identity.episode) {
+    const prevSeries = seriesParentKey(previous);
+    const nextSeries = seriesParentKey(next);
+    if (prevSeries && prevSeries === nextSeries) {
+      return { ...next, logo: value(next.logo, previous.logo), landscape: value(next.landscape, previous.landscape) };
+    }
+  }
+  return next;
 }

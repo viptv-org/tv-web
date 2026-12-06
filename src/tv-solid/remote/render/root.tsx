@@ -126,11 +126,14 @@ export function appView(input: {
     hasPresentedFrame: tv.hasPresentedFrame,
     startupProgress: scenes.startupProgress,
     preparationParent: scenes.detail,
+    initialBuffering: scenes.initialBuffering,
     showControls: tv.showControls,
     seeking: tv.seeking,
     snapshot: tv.snapshot,
     skipStage: scenes.skipStage,
     activeSegment: scenes.activeSegment,
+    playbackSegments: scenes.segments.segments,
+    subtitleSyncStatus: scenes.subtitleSyncStatus,
     activeAction: tv.activeAction,
     playerActions: scenes.playerActions,
     playerTools: scenes.playerTools,
@@ -187,8 +190,8 @@ export interface AppView {
   liveFailure: any; channels: any; liveChannelIndex: any; currentProgram: any; groups: any;
   liveGroup: any; programs: any; guideRowStart: any; guideStart: any; guideWindow: any;
   settingsTabs: any; settingsTab: any; settingsItems: any;
-  advancing: any; openingSource: any; hasPresentedFrame: any; startupProgress: any; preparationParent: any; showControls: any; seeking: any; snapshot: any;
-  skipStage: any; activeSegment: any; activeAction: any; playerActions: any; playerTools: any;
+  advancing: any; openingSource: any; hasPresentedFrame: any; startupProgress: any; preparationParent: any; initialBuffering: any; showControls: any; seeking: any; snapshot: any;
+  skipStage: any; activeSegment: any; playbackSegments: any; subtitleSyncStatus: any; activeAction: any; playerActions: any; playerTools: any;
   choice: any; timelineFocused: any; seek: any;
   overlayEntered: any; overlayClosing: any; reportOverlaySettled: any;
   sourceLoading: any; pickerCard: any; sources: any; visibleSources: any; sourcePage: any;
@@ -215,8 +218,8 @@ export function RootScreen(props: { view: AppView }) {
     searchChannelError, liveSpread, liveViewer, liveEmptyFocus, livePages, liveRecovery, liveFailure,
     channels, liveChannelIndex, currentProgram, groups, liveGroup, programs, guideRowStart, guideStart,
     guideWindow, settingsTabs, settingsTab, settingsItems, advancing, openingSource, hasPresentedFrame,
-    startupProgress, preparationParent, showControls,
-    seeking, snapshot, skipStage, activeSegment, activeAction, playerActions, playerTools, choice,
+    startupProgress, preparationParent, initialBuffering, showControls,
+    seeking, snapshot, skipStage, activeSegment, playbackSegments, subtitleSyncStatus, activeAction, playerActions, playerTools, choice,
     timelineFocused, seek, overlayEntered, overlayClosing, reportOverlaySettled, sourceLoading,
     pickerCard, sources, visibleSources, sourcePage, sourceAddonCount, sourceMenu, sourceMenuOptions,
     sourceMenuChoice, picker, sourceProviderFilter, sourceActions, sourceActionChoice, focusedSource,
@@ -295,12 +298,13 @@ export function RootScreen(props: { view: AppView }) {
               </Show>
             </TvView>
             <PlayerChrome screen={screen()} overlay={!!overlay()} advancing={advancing()}
-              openingSource={!!openingSource()} showControls={showControls()} loading={loading()}
+              openingSource={!!openingSource()} initialBuffering={initialBuffering()} showControls={showControls()} loading={loading()}
               seeking={seeking()} buffering={snapshot()?.state === "buffering"} skipStage={skipStage()}
-              segment={activeSegment()} snapshot={snapshot} action={activeAction()} canSeek={() => playerActions().seek}
+              segment={activeSegment()} segments={playbackSegments} subtitleSyncStatus={subtitleSyncStatus()}
+              snapshot={snapshot} action={activeAction()} canSeek={() => playerActions().seek}
               tools={playerTools} choice={choice} timelineFocused={timelineFocused} preview={seek} />
           </TvView>
-          <AppOverlays screen={screen()} openingSource={!!openingSource()} overlay={overlay()}
+          <AppOverlays screen={screen()} openingSource={!!openingSource()} initialBuffering={initialBuffering()} overlay={overlay()}
             entered={overlayEntered()} closing={overlayClosing()} settled={reportOverlaySettled}
             loading={loading()} hasPresentedFrame={hasPresentedFrame()}
             startupProgress={startupProgress()} parentCard={preparationParent()?.item}
@@ -312,7 +316,7 @@ export function RootScreen(props: { view: AppView }) {
             sourceFailure={picker.failure()} sourceSpread={sourceSpread()} sourceQualityValue={sourceQualityValue()}
             sourceProviderValue={sourceProviderValue()} failedSources={failedSources()} choice={choice()}
             profileEditor={profileEditor()} management={management()} trackColumn={trackColumn()} text={text()}
-            keyboard={keyboard} episode={episodeState().item} countdown={countdownState()}
+            keyboard={keyboard} activeAction={activeAction()} episode={episodeState().item} countdown={countdownState()}
             calibration={calibrationValue()} error={error()} errorCode={props.view.errorCode()} notice={notice()} pending={pending()}
             paletteBg={palette.bg} />
         </TvView>

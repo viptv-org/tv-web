@@ -4,6 +4,7 @@ import { LAYOUT } from "./layout";
 
 export interface PlayerButton { id: string; label: string }
 export interface PlayerTool extends PlayerButton { x: number; width: number; icon: string }
+export interface PlayerButtonBounds { x: number; width: number }
 
 /** The player's chrome: the control row's buttons, their geometry, and the
  * auto-hide clock.
@@ -69,6 +70,10 @@ export function createPlayerChrome(options: {
     }
     return laid;
   });
+  const buttonBounds = createMemo<PlayerButtonBounds[]>(() => [
+    { x: LAYOUT.inset, width: 160 },
+    ...tools().map(tool => ({ x: tool.x, width: tool.width })),
+  ]);
   // Keep the selection inside the row: a segment ending removes Skip, and a
   // lease that cannot seek removes the timeline.
   createEffect(() => {
@@ -100,7 +105,7 @@ export function createPlayerChrome(options: {
     else clearTimeout(timer);
   });
   const cancelHide = () => clearTimeout(timer);
-  return { buttons, tools, timelineFocused, setTimelineFocused, hideControls, canAutoHide, cancelHide };
+  return { buttons, tools, buttonBounds, timelineFocused, setTimelineFocused, hideControls, canAutoHide, cancelHide };
 }
 
 export type PlayerChrome = ReturnType<typeof createPlayerChrome>;

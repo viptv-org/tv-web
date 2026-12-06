@@ -4,10 +4,11 @@ import type { Overlay } from "../app-types";
 import type { Preferences } from "../types";
 import type { ScopedRequest } from "../feature-ports";
 import { trackLabel } from "../track-label";
+import { formatSubtitleOffset } from "./provider-subtitles";
 
 interface CaptionOverride {leaseId: string; appearance: {font_scale: number; text_color: string; background_color: string}}
 export function createTrackPicker(options: {
-  player: Pick<RemotePlayback, "tracks" | "selectTrack" | "leaseId" | "providerSubtitleSupport" | "providerSubtitles" | "selectProviderSubtitle" | "providerSubtitleSelected" | "providerSubtitleTiming" | "providerSubtitleDelay" | "adjustProviderSubtitle" | "resetProviderSubtitle">; roku: boolean;
+  player: Pick<RemotePlayback, "tracks" | "selectTrack" | "leaseId" | "providerSubtitleSupport" | "providerSubtitles" | "selectProviderSubtitle" | "providerSubtitleSelected" | "providerSubtitleTiming" | "providerSubtitleDelay" | "adjustProviderSubtitle" | "resetProviderSubtitle"> & { providerSubtitleAutoOffset?: number | null }; roku: boolean;
   selection: {column: Setter<number>; row: Setter<number>};
   dialogs: {current: Accessor<Overlay | undefined>; open: (value: Overlay) => void; replace: (value: Overlay) => void; close: () => void};
   subtitle: {enabled: Accessor<boolean>; current: Accessor<Preferences | undefined>; adopt: (value: Preferences | undefined) => void;
@@ -61,13 +62,33 @@ export function createTrackPicker(options: {
               },
             }] : []),
             ...(!isRokuUi && player.providerSubtitleSelected ? [{
-              id: "provider-timing", label: `Subtitle timing (${player.providerSubtitleDelay > 0 ? "+" : ""}${player.providerSubtitleDelay.toFixed(1)} s)`, value: "",
+              id: "provider-timing",
+              label: `Subtitle timing (${player.providerSubtitleDelay > 0 ? "+" : ""}${player.providerSubtitleDelay.toFixed(1)} s)`,
+              value: player.providerSubtitleAutoOffset != null && player.providerSubtitleTiming === "Automatic timing (prototype)"
+                ? `Auto ${formatSubtitleOffset(player.providerSubtitleAutoOffset)}`
+                : player.providerSubtitleTiming === "Checking automatic timing" ? "Syncing…" : "",
               run: async () => {
-                replaceOverlay({ kind: "tracks", title: "Subtitle timing", columns: [{ title: player.providerSubtitleTiming ?? "Subtitle timing", items: [
-                  { id: "subtitle-earlier", label: "Earlier by 0.5 s", value: "", run: () => scopedChoice(() => player.adjustProviderSubtitle(player.providerSubtitleDelay - 0.5)) },
-                  { id: "subtitle-later", label: "Later by 0.5 s", value: "", run: () => scopedChoice(() => player.adjustProviderSubtitle(player.providerSubtitleDelay + 0.5)) },
-                  { id: "subtitle-reset", label: "Reset automatic timing", value: "", run: () => scopedChoice(() => player.resetProviderSubtitle()) },
-                ] }] }); setTrackColumn(0); setChoice(0);
+                const openTiming = (keepChoice?: number) => {
+                  const auto = player.providerSubtitleAutoOffset;
+                  const heading = player.providerSubtitleTiming === "Automatic timing (prototype)" && auto != null
+                    ? `${player.providerSubtitleTiming} (${formatSubtitleOffset(auto)})`
+                    : player.providerSubtitleTiming === "Manual timing"
+                      ? `Manual timing (${formatSubtitleOffset(player.providerSubtitleDelay)})`
+                      : player.providerSubtitleTiming ?? "Subtitle timing";
+                  const step = async (work: () => Promise<unknown>, rowIndex: number) => {
+                    const current = overlay(), lease = player.leaseId;
+                    await work();
+                    if (overlay() === current && player.leaseId === lease) openTiming(rowIndex);
+                  };
+                  replaceOverlay({ kind: "tracks", title: "Subtitle timing", columns: [{ title: heading, items: [
+                    { id: "subtitle-earlier", label: "Earlier by 0.5 s", value: formatSubtitleOffset(player.providerSubtitleDelay - 0.5), run: () => step(() => player.adjustProviderSubtitle(player.providerSubtitleDelay - 0.5), 0) },
+                    { id: "subtitle-later", label: "Later by 0.5 s", value: formatSubtitleOffset(player.providerSubtitleDelay + 0.5), run: () => step(() => player.adjustProviderSubtitle(player.providerSubtitleDelay + 0.5), 1) },
+                    { id: "subtitle-reset", label: "Reset automatic timing", value: "", run: () => step(() => player.resetProviderSubtitle(), 2) },
+                  ] }] });
+                  setTrackColumn(0);
+                  setChoice(keepChoice ?? 0);
+                };
+                openTiming(0);
               },
             }] : []),
             ...(player.tracks.subtitlesSupported

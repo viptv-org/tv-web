@@ -3,6 +3,7 @@ import type { RemoteTvApi } from "../api";
 import type { Card, Source, SourcePage, TitleAction } from "../types";
 import type { SourceReuseContext } from "../device-playback";
 import { sourcePageReady, type PreparedEpisode } from "../episode-preparation";
+import type { SourceHealth } from "../source-health";
 import { startAutomaticSources } from "./automatic-start";
 
 export function createSourceIntent(options: {
@@ -10,6 +11,7 @@ export function createSourceIntent(options: {
   begin: (card: Card, restart: boolean, channel: string | undefined, replacing: boolean, position: number | undefined) => {id: number; epoch: number; operation: AbortController};
   owner: {intent: Accessor<number>; epoch: Accessor<number>; operation: Accessor<AbortController | undefined>; replace: (operation: AbortController) => void; aborted: Accessor<boolean>};
   position: Accessor<number>; manual: Accessor<boolean>; playerScreen: Accessor<boolean>; memory: (card: Card) => Promise<SourceReuseContext>;
+  titleKey?: (card: Card) => string; health?: SourceHealth; onFallbackSuccess?: (card: Card, source: Source) => void;
   presentation: {capture: () => void; hide: () => void; show: () => void};
   resolve: (action: TitleAction) => void; retry: (work: () => void) => void;
   page: Setter<SourcePage | undefined>; ids: Setter<string[]>; loading: Setter<boolean>; discovering: Setter<boolean>;
@@ -65,11 +67,14 @@ export function createSourceIntent(options: {
         if (finalPage && sourcePageReady(finalPage, true, false)) firstMatch(finalPage.streams);
       }, 3000) : undefined;
       const firstReady = new Promise<Source[]>(resolve => { firstMatch = resolve; });
+      let latestRows: Source[] = [];
+      let discoveryDone = false;
       const discovery = prepared ? Promise.resolve(prepared.page.streams) : options.api.sources(
         resolved?.card ?? card,
         (value, page, ids, height) => {
           if (options.owner.operation() !== operation || operation.signal.aborted) return;
           finalPage = page;
+          latestRows = value;
           const memoryMatch = !!(memory.title || memory.across);
           if (!forcePicker && (memoryMatch || automaticNext || resolved?.source_selection === "best") && sourcePageReady(page, memoryMatch, !preferredWaitElapsed)) firstMatch(value);
           if (page.action) {
@@ -83,6 +88,7 @@ export function createSourceIntent(options: {
         () => undefined,
         memory,
       );
+      void discovery.then(value => { discoveryDone = true; latestRows = value; }, () => { discoveryDone = true; });
       const ranked = await Promise.race([discovery, firstReady]).finally(() => clearTimeout(matchTimer));
       if (intent !== options.owner.intent() || epoch !== options.owner.epoch() || operation.signal.aborted) return;
       setLoading(false);
@@ -90,15 +96,22 @@ export function createSourceIntent(options: {
       const hasMemory = !!(memory.title || memory.across);
       const automatic = !forcePicker && !options.manual() && (automaticNext || hasMemory || resolved?.source_selection === "best");
       if (automatic && finalPage && resolved) {
+        const currentCard = resolved.card;
         const result = await startAutomaticSources({api, page: finalPage, rows: ranked, action: () => resolved!, memory, hasMemory,
+          titleKey: options.titleKey?.(currentCard), health: options.health,
+          latest: () => ({ page: finalPage, rows: latestRows.length ? latestRows : ranked }),
+          waitForMore: discoveryDone || prepared ? undefined : async () => {
+            const all = await discovery.catch(() => latestRows);
+            return finalPage ? { page: finalPage, rows: all.length ? all : latestRows } : undefined;
+          },
+          onFallbackSuccess: source => options.onFallbackSuccess?.(resolved?.card ?? currentCard, source),
           active: () => intent === options.owner.intent() && epoch === options.owner.epoch() && !options.owner.aborted(),
           intent: () => intent === options.owner.intent() && epoch === options.owner.epoch(), owns: operation => options.owner.operation() === operation,
           fallback: operation => {options.owner.replace(operation);ownedOperation = operation;setSourceLoading(true);setLoading(true);},
           publish: (value, page, ids) => {setSourcePage(page);setAllSourceIds(ids);reconcileSources(value);}, ready: () => {setLoading(false);},
           play: source => playSource(source, false, false), notify});
         if (result === "cancelled") return;
-        if (result === "started") {setSourceLoading(false);return;}
-
+        if (result === "started") {operation.abort();setSourceLoading(false);return;}
       }
 
       setSourceLoading(false);

@@ -124,7 +124,8 @@ export function createScreenLayer(options: {
       blocked: () => pending() || loading(),
       onTimer: () => { (window as any).__holdPending = pending(); (window as any).__holdLoading = loading(); },
       hold: () => {
-        if (!overlay() && zone() === "hero" && heroAction() === 0 && heroIntentCard()) void playIntent(heroIntentCard()!, true).catch(fail);
+        const playCard = screen() === "detail" ? detailTarget()?.card ?? heroIntentCard() : heroIntentCard();
+        if (!overlay() && zone() === "hero" && heroAction() === 0 && playCard) void playIntent(playCard, true).catch(fail);
         else menu();
       },
       activate: () => { void activate().catch(fail); },
@@ -142,7 +143,18 @@ export function createScreenLayer(options: {
       searchRequests: searchScene.requests,
       playerNavigation: { reset: () => playerNavigation.reset() }, setTimelineFocused, setShowControls, setChoice,
       hideControls: () => hideControls(), chrome, countdown, snapshot,
-      deviceScope, deviceTitleKey, sourceChannel, signal: () => scopeSignal(),
+      deviceScope, deviceTitleKey, sourceHealth: scenes.sourceHealth,
+      onFallbackSuccess: (card, source) => {
+        if (preferences()?.preferences.remembered_source_reuse === false || !source.source_addon_id) return;
+        const scope = deviceScope();
+        const declaredAudio = (source.audio_languages?.length ?? 0) > 0;
+        const language = declaredAudio
+          ? player.tracks.audio.find(track => track.selected && track.language)?.language
+          : undefined;
+        // Save per-media override only so global defaults stay intact for other titles.
+        void devicePlayback.rememberSource(scope, deviceTitleKey(scope, card), source, language, true).catch(() => {});
+      },
+      sourceChannel, signal: () => scopeSignal(),
     });
     const playIntent = sourcePlay.playIntent, playSource = sourcePlay.playSource;
     const backScene = createBackScene({
@@ -245,13 +257,13 @@ export function createScreenLayer(options: {
       selection: {index: choice, set: setChoice, timeline: timelineFocused, setTimeline: setTimelineFocused},
       timeline: {seeking, allowed: () => playerActions().seek, duration: () => snapshot()?.time.durationSeconds,
         position: () => snapshot()?.time.positionSeconds ?? 0, preview: seek, setPreview: setSeek},
-      controls: {count: () => playerButtons().length, show: () => { setShowControls(true); }, activity: hideControls} });
+      controls: {count: () => playerButtons().length, bounds: scenes.playerButtonBounds, show: () => { setShowControls(true); }, activity: hideControls} });
     createEffect(() => {
       if (screen() !== "player" || overlay() || loading() || error() || seeking() || !timelineFocused()) playerNavigation.cancel();
     });
     const navigateHero = createHeroNavigation({focus: navigationFocus, action: setHeroAction, row: setRow, homeNavIndex: () => navIndex("home"),
       home: {rows: () => home()?.rows ?? [], resolve: index => homeRowFocus.resolve(home()?.rows[index]), remember: rememberHomeRow},
-      detail: {hasEpisodes: detailHasEpisodes, recommendations: () => detail()?.recommendations.length ?? 0, seasons: () => detail()?.seasons.length ?? 0}});
+      detail: {hasEpisodes: detailHasEpisodes, recommendations: () => detail()?.recommendations.length ?? 0, seasons: () => detail()?.seasons.length ?? 0, remembered: region => detailFocus.resolve(detailRow(region))}});
     const navigateHomeRows = createHomeRowsNavigation({focus: navigationFocus, row: {index: row, set: setRow},
       rows: () => home()?.rows ?? [], resolve: shelf => homeRowFocus.resolve(shelf), remember: rememberHomeRow, load: loadHomePage, move: moveToItem});
     const navigateSources = createSourceNavigation({manual: () => { picker.manual.set(true); },

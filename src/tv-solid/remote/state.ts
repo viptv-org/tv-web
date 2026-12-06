@@ -61,7 +61,6 @@ export function createTvState(options: { initialLoading?: boolean }) {
   const [pauseRequested, setPauseRequested] = createSignal(false);
   const [seek, setSeek] = createSignal<number>();
   const [seeking, setSeeking] = createSignal(false);
-  const [timelineFocused, setTimelineFocused] = createSignal(true);
   const [trackColumn, setTrackColumn] = createSignal(0);
   const [activeAction, setActiveAction] = createSignal<TitleAction>();
   const [activeChannel, setActiveChannel] = createSignal<string>();
@@ -98,7 +97,7 @@ export function createTvState(options: { initialLoading?: boolean }) {
     pairing, setPairing, pairingDeadline, setPairingDeadline, pairingFocused, setPairingFocused,
     signedIn, setSignedIn, qr, setQr, accountEmail, setAccountEmail, canManageAccount, setCanManageAccount,
     snapshot, setSnapshot, showControls, setShowControls, pauseRequested, setPauseRequested,
-    seek, setSeek, seeking, setSeeking, timelineFocused, setTimelineFocused, trackColumn, setTrackColumn,
+    seek, setSeek, seeking, setSeeking, trackColumn, setTrackColumn,
     activeAction, setActiveAction, activeChannel, setActiveChannel, activeSource, setActiveSource,
     openingSource, setOpeningSource, hasPresentedFrame, setHasPresentedFrame, captionOverride, setCaptionOverride, saved, setSaved,
     episodeState, setEpisodeState, countdownState, setCountdownState, advancing, setAdvancing,

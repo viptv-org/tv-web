@@ -22,6 +22,9 @@ export const palette = {
   muted: tokens["color.text.secondary"],
   surface: tokens["color.surface.1"],
   buffered: tokens["color.fill.buffered"],
+  segmentIntro: "#9AC7FF",
+  segmentRecap: "#B79CFF",
+  segmentCredits: "#8CE0A8",
   get accent() {
     return accentColor();
   },
@@ -110,10 +113,11 @@ export function navIcon(name: string, dark = false, active = false) {
   let value = cache.get(key);
   if (!value) {
     const stroke = dark ? "#111113" : active ? "#F4F2EE" : "#B6B4AF";
+    const iconSlug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
     value =
       "data:image/svg+xml," +
       encodeURIComponent(
-        `<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" data-icon="${name}" fill="none" stroke="${stroke}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">${navIconPaths[name] ?? navIconPaths.About}</svg>`,
+        `<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" data-icon="${iconSlug}" fill="none" stroke="${stroke}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">${navIconPaths[name] ?? navIconPaths.About}</svg>`,
       );
     cache.set(key, value);
   }

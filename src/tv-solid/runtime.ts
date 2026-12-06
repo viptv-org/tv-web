@@ -280,6 +280,10 @@ export function defineScreen<
 /** SolidTV owns the active element, focus path, key bubbling and releases. */
 function useRemoteInput() {
   Config.preventDefaultOnHandledKeys = true;
+  // TV firmwares (e.g. Vizio SmartCast) can emit auto-repeat keydown events
+  // with `event.repeat === false` while OK is held; infer repeats so long-hold
+  // actions are not prematurely cancelled into a short click.
+  (Config as { inferKeyRepeat?: boolean }).inferKeyRepeat = true;
   useFocusManager({
     Left: ["ArrowLeft", 37], Right: ["ArrowRight", 39],
     Up: ["ArrowUp", 38], Down: ["ArrowDown", 40], Enter: ["Enter", 13],

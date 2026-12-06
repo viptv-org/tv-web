@@ -1,4 +1,7 @@
+import type { PlaybackSegment } from "./types";
+
 export type TimelineSegment = { left: number; width: number };
+export type TimelineSkipMarker = { kind: PlaybackSegment["kind"]; left: number; width: number };
 
 /** Engine-reported buffered ranges as timeline fractions.
  *
@@ -20,4 +23,22 @@ export function bufferedSegments(
       segments.push({ left: start / total, width: (end - start) / total });
   }
   return segments;
+}
+
+/** Skip segments (intro, recap, credits) normalized as clamped timeline fractions. */
+export function timelineSegments(
+  segments: readonly PlaybackSegment[] | null | undefined,
+  duration: number | null | undefined,
+): TimelineSkipMarker[] {
+  const totalMs = (duration ?? 0) * 1000;
+  if (!segments?.length || !(totalMs > 0)) return [];
+  const markers: TimelineSkipMarker[] = [];
+  for (const segment of segments) {
+    if (!Number.isFinite(segment.start_ms) || !Number.isFinite(segment.end_ms)) continue;
+    const start = Math.max(0, Math.min(totalMs, segment.start_ms));
+    const end = Math.max(0, Math.min(totalMs, segment.end_ms));
+    if (end > start)
+      markers.push({ kind: segment.kind, left: start / totalMs, width: (end - start) / totalMs });
+  }
+  return markers;
 }

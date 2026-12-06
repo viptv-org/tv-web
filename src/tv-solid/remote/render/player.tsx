@@ -23,12 +23,15 @@ export function PlayerChrome(props: {
   overlay: boolean;
   advancing: boolean;
   openingSource: boolean;
+  initialBuffering?: boolean;
   showControls: boolean;
   loading: boolean;
   seeking: boolean;
   buffering: boolean;
   skipStage: SkipOffer;
   segment: PlaybackSegment | undefined;
+  segments?: Accessor<readonly PlaybackSegment[]>;
+  subtitleSyncStatus?: string;
   snapshot: Accessor<PlayerSnapshot | undefined>;
   action: TitleAction | undefined;
   canSeek: Accessor<boolean>;
@@ -38,21 +41,27 @@ export function PlayerChrome(props: {
   preview: Accessor<number | undefined>;
 }) {
   const player = () => props.screen === "player" && !props.overlay;
+  const preparing = () => props.openingSource || !!props.initialBuffering;
   return <>
     <Show when={player() && props.advancing}>
       <Label x={LAYOUT.inset} y={790} size={26} content="Preparing next episode…" />
     </Show>
-    <Show when={player() && !props.showControls && !props.loading && !props.seeking && props.skipStage !== "none"}>
+    <Show when={player() && !preparing() && props.subtitleSyncStatus}>
+      <TvView x={LAYOUT.rightEdge - 420} y={64} w={420} h={48} color="rgba(17,17,19,.78)">
+        <Label x={16} centerY={24} w={388} align="right" size={22} content={props.subtitleSyncStatus!} />
+      </TvView>
+    </Show>
+    <Show when={player() && !props.showControls && !props.loading && !props.seeking && !preparing() && props.skipStage !== "none"}>
       <TvView alpha={props.skipStage === "button" ? 1 : 0} transition={SKIP_FADE}>
         <SkipIntroButton label={skipLabel(props.segment)} focused={false} />
       </TvView>
     </Show>
-    <Show when={player() && !props.openingSource && (props.loading || props.seeking || props.buffering)}>
+    <Show when={player() && !preparing() && (props.loading || props.seeking || props.buffering)}>
       <BusySurface label={props.seeking ? "Seeking…" : "Buffering…"} />
     </Show>
-    <Show when={player() && props.showControls && !props.openingSource}>
+    <Show when={player() && props.showControls && !preparing()}>
       <PlayerControlsView
-        playback={{ snapshot: props.snapshot, card: () => props.action?.card, canSeek: props.canSeek, tools: props.tools }}
+        playback={{ snapshot: props.snapshot, card: () => props.action?.card, canSeek: props.canSeek, tools: props.tools, segments: props.segments }}
         focus={{ selected: props.choice, timeline: props.timelineFocused, preview: props.preview }} />
     </Show>
   </>;

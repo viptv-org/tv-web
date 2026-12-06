@@ -6,6 +6,8 @@ import { createEpisodeDiscovery } from "./source-picker/prepare-episode";
 import { whenIdle } from "./idle";
 import type { RemoteTvApi } from "./api";
 import type { DevicePlayback } from "./device-playback";
+import type { SourceHealth } from "./source-health";
+import type { SubtitleSyncUiState } from "./player/provider-subtitles";
 import type { AutoplayCountdown } from "./autoplay-countdown";
 import type { Card, Detail, Preferences, TitleAction } from "./types";
 import type { Overlay } from "./app-types";
@@ -36,6 +38,8 @@ export function createPlayerScene(options: {
   preferences: Accessor<Preferences | undefined>;
   deviceScope: () => string;
   devicePlayback: DevicePlayback;
+  sourceHealth?: SourceHealth;
+  onSubtitleSync?: (state: SubtitleSyncUiState) => void;
   notify: (message: string) => void;
   fail: (error: unknown) => void;
   retry: (work: () => void) => void;
@@ -86,6 +90,7 @@ export function createPlayerScene(options: {
       options.setShowControls(true);
     },
     (_lease, card, source) => {
+      options.sourceHealth?.recordSuccess(options.deviceTitleKey(options.deviceScope(), card), source);
       const observation = manual;
       const remember = observation && observation.source === source.id && observation.card === options.episodeKey(card) &&
         observation.scope === options.deviceScope() && options.preferences()?.preferences.remembered_source_reuse !== false &&
@@ -93,11 +98,18 @@ export function createPlayerScene(options: {
       if (!remember) { options.setPresentationRevision(v => v + 1); return; }
       manual = undefined;
       batch(() => { options.setSourceMemoryPending(v => v + 1); options.setPresentationRevision(v => v + 1); });
-      const language = player.tracks.audio.find(track => track.selected && track.language)?.language;
+      // Only stamp a probed audio language onto sources that declare audio
+      // languages; unmarked/multi suppliers (like VidLink) must stay unmarked
+      // so preferred-source reuse never self-rejects them on re-entry.
+      const declaredAudio = (source.audio_languages?.length ?? 0) > 0;
+      const language = declaredAudio
+        ? player.tracks.audio.find(track => track.selected && track.language)?.language
+        : undefined;
       void options.devicePlayback.rememberSource(observation.scope, observation.title, source, language)
         .catch(() => options.notify("Couldn’t save this source choice on this device."))
         .finally(() => options.setSourceMemoryPending(v => Math.max(0, v - 1)));
     },
+    options.onSubtitleSync,
   );
   const transport = createPlayerTransport({
     play: () => player.player.play(), pause: () => player.player.pause(), pending: options.setPauseRequested,

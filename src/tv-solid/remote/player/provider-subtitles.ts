@@ -8,9 +8,20 @@ export interface ProviderSubtitleIntent {
   delaySeconds: number;
   audioIdentity?: string;
 }
+export interface SubtitleSyncUiState {
+  status: "idle" | "observing" | "applied" | "manual" | "unavailable";
+  label: string;
+  autoOffsetSeconds: number | null;
+  manualOffsetSeconds: number;
+  reason?: string | null;
+}
 type Request = <T>(path: string, method?: string, body?: unknown, signal?: AbortSignal) => Promise<T>;
 class SubtitleIdentityMismatch extends Error {}
 const providerTracks = new WeakMap<HTMLVideoElement, TextTrack>();
+export function formatSubtitleOffset(seconds: number): string {
+  const rounded = Math.round(seconds * 10) / 10;
+  return `${rounded > 0 ? "+" : ""}${rounded.toFixed(1)} s`;
+}
 export class ProviderSubtitles {
   private abort = new AbortController();
   private track?: TextTrack;
@@ -27,7 +38,36 @@ export class ProviderSubtitles {
   private retired = false;
   private generation = 0;
   state = "Original timing";
-  constructor(private readonly video: HTMLVideoElement, private readonly request: Request, private readonly path: string, readonly selected: ProviderSubtitle) {}
+  constructor(
+    private readonly video: HTMLVideoElement,
+    private readonly request: Request,
+    private readonly path: string,
+    readonly selected: ProviderSubtitle,
+    private readonly onChange?: (state: SubtitleSyncUiState) => void,
+  ) {}
+  get autoOffsetSeconds(): number | null {
+    const offsetUs = this.record?.correction?.offsetUs;
+    return typeof offsetUs === "number" && Number.isFinite(offsetUs) ? offsetUs / 1_000_000 : null;
+  }
+  get uiState(): SubtitleSyncUiState {
+    if (this.retired) return { status: "idle", label: "", autoOffsetSeconds: null, manualOffsetSeconds: 0 };
+    if (this.manualMode || this.record?.manual) {
+      return { status: "manual", label: this.state, autoOffsetSeconds: this.autoOffsetSeconds, manualOffsetSeconds: this.delay, reason: this.record?.reason };
+    }
+    if (this.record?.state === "accepted") {
+      return { status: "applied", label: this.state, autoOffsetSeconds: this.autoOffsetSeconds, manualOffsetSeconds: this.delay, reason: this.record.reason };
+    }
+    if (this.record?.state === "observing" || this.state === "Checking automatic timing") {
+      return { status: "observing", label: this.state, autoOffsetSeconds: null, manualOffsetSeconds: this.delay, reason: this.record?.reason };
+    }
+    if (this.state === "Automatic timing unavailable" || this.record?.state === "unavailable" || this.record?.state === "ambiguous") {
+      return { status: "unavailable", label: this.state, autoOffsetSeconds: null, manualOffsetSeconds: this.delay, reason: this.record?.reason };
+    }
+    return { status: "idle", label: this.state, autoOffsetSeconds: this.autoOffsetSeconds, manualOffsetSeconds: this.delay, reason: this.record?.reason };
+  }
+  private emit(): void {
+    this.onChange?.(this.uiState);
+  }
   async attach(retained?: ProviderSubtitleIntent): Promise<void> {
     const asset = await this.request<{ canonical_vtt: string; subtitle_hash: string }>(`${this.path}/subtitles`, "POST", { subtitle_id: this.selected.id }, this.abort.signal);
     if (this.retired) return;
@@ -43,14 +83,15 @@ export class ProviderSubtitles {
     if (!this.track) { this.track = this.video.addTextTrack("subtitles", "Provider subtitles", ""); providerTracks.set(this.video, this.track); }
     this.track.mode = "showing";
     this.tick(this.lastTitle);
+    this.emit();
     if (retained) {
       try { await this.start(retained.audioIdentity); }
       catch (error) {
         const status = (error as { status?: number } | null)?.status;
         if (error instanceof SubtitleIdentityMismatch || [401, 403, 410].includes(status ?? 0) || (error as Error)?.name === "AbortError") throw error;
-        if (!this.retired) this.state = this.manualMode ? "Manual timing" : "Automatic timing unavailable";
+        if (!this.retired) { this.state = this.manualMode ? "Manual timing" : "Automatic timing unavailable"; this.emit(); }
       }
-    } else void this.start().catch(() => { if (!this.retired && !this.manualMode) this.state = "Automatic timing unavailable"; });
+    } else void this.start().catch(() => { if (!this.retired && !this.manualMode) { this.state = "Automatic timing unavailable"; this.emit(); } });
   }
   private async start(expectedAudioIdentity?: string): Promise<void> {
     const generation = ++this.generation;
@@ -77,7 +118,7 @@ export class ProviderSubtitles {
     this.timer = setTimeout(() => {
       void this.request<SubtitleSyncRecord>(`${this.path}/subtitle-sync`, "GET", undefined, this.abort.signal)
         .then(record => { if (!this.retired && generation === this.generation && record.playback_generation === this.record?.playback_generation) { this.adopt(record); if (record.state === "observing" && !this.manualMode && !record.manual) this.schedule(); } })
-        .catch(() => { if (!this.retired && generation === this.generation && !this.manualMode && !this.record?.manual) this.state = "Automatic timing unavailable"; });
+        .catch(() => { if (!this.retired && generation === this.generation && !this.manualMode && !this.record?.manual) { this.state = "Automatic timing unavailable"; this.emit(); } });
     }, 2000);
   }
   private adopt(record: SubtitleSyncRecord): void {
@@ -87,12 +128,14 @@ export class ProviderSubtitles {
     this.view?.accept(record);
     this.state = this.manualMode || record.manual ? "Manual timing" : record.state === "accepted" ? "Automatic timing (prototype)" : record.state === "observing" ? "Checking automatic timing" : "Automatic timing unavailable";
     this.tick(this.lastTitle);
+    this.emit();
   }
   async manual(seconds: number): Promise<void> {
     if (!Number.isFinite(seconds) || Math.abs(seconds) > 120) return;
     clearTimeout(this.timer);
     this.manualMode = true; this.delay = seconds; this.view?.manualDelay(seconds); this.state = "Manual timing";
     this.tick(this.lastTitle);
+    this.emit();
     const generation = this.generation;
     let record = this.record;
     if (!record) return;
@@ -119,6 +162,7 @@ export class ProviderSubtitles {
     clearTimeout(this.timer); this.manualMode = false; this.delay = 0; this.record = undefined; this.state = "Original timing";
     if (this.canonical) { this.view?.dispose(); this.view = new SubtitleSyncView(this.canonical, "original", this.hash); }
     this.tick(this.lastTitle);
+    this.emit();
     if (this.canonical) await this.start();
   }
   tick(titleSeconds: number): void {
@@ -141,5 +185,6 @@ export class ProviderSubtitles {
     if (this.cue && this.track) this.track.removeCue(this.cue);
     if (this.track) this.track.mode = "disabled";
     this.cue = undefined; this.view = undefined;
+    this.emit();
   }
 }

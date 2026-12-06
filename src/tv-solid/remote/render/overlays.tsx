@@ -36,6 +36,7 @@ import type { StartupProgress } from "../startup-progress";
 export function AppOverlays(props: {
   screen: string;
   openingSource: boolean;
+  initialBuffering?: boolean;
   overlay: Overlay | undefined;
   entered: boolean;
   closing: boolean;
@@ -71,6 +72,7 @@ export function AppOverlays(props: {
   trackColumn: number;
   text: string;
   keyboard: (modal: boolean) => JSX.Element;
+  activeAction?: { card?: Card };
   episode: Parameters<typeof NextEpisodePanel>[0]["episode"];
   countdown: Parameters<typeof NextEpisodePanel>[0]["countdown"];
   calibration: Parameters<typeof CalibrationPanel>[0]["value"];
@@ -137,11 +139,12 @@ export function AppOverlays(props: {
         </OverlayViewport>
       )}
     </Show>
-    <Show when={props.openingSource ||
+    <Show when={(props.openingSource ||
       (props.sourceLoading && !props.overlay && props.screen !== "player") ||
-      (props.screen === "player" && !props.hasPresentedFrame && !props.error && !props.overlay && props.loading)}>
+      props.initialBuffering ||
+      (props.screen === "player" && !props.hasPresentedFrame && !props.error && !props.overlay && props.loading)) && !props.error}>
       <OverlayViewport order={15} shade={props.paletteBg} shadeWidth={1920}>
-        <PlaybackPreparation card={props.pickerCard} parentCard={props.parentCard}
+        <PlaybackPreparation card={props.pickerCard ?? props.activeAction?.card} parentCard={props.parentCard}
           fill={props.startupProgress.fill} status={props.startupProgress.status} />
       </OverlayViewport>
     </Show>

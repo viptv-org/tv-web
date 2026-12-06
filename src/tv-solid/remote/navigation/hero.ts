@@ -9,7 +9,7 @@ export function createHeroNavigation(options: {
   row: Setter<number>;
   homeNavIndex: Accessor<number>;
   home: {rows: Accessor<Row[]>; resolve: (index: number) => number; remember: () => void};
-  detail: {hasEpisodes: Accessor<boolean>; recommendations: Accessor<number>; seasons: Accessor<number>};
+  detail: {hasEpisodes: Accessor<boolean>; recommendations: Accessor<number>; seasons: Accessor<number>; remembered?: (region: "episodes" | "recommendations") => number};
 }) {
   const {setZone, setColumn} = options.focus;
   const {action: setHeroAction, row: setRow} = options;
@@ -39,10 +39,11 @@ export function createHeroNavigation(options: {
       } else {
         if (!options.detail.hasEpisodes() && !options.detail.recommendations())
           return;
-        setZone(options.detail.seasons() ? "seasons" : "episodes");
+        setZone("episodes");
         setRow(0);
+        setColumn(options.detail.remembered?.("episodes") ?? 0);
+        return;
       }
-      setColumn(0);
     }
   };
 }

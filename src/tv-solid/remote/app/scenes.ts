@@ -22,7 +22,9 @@ import { createCatalogControls } from "../catalog-controls";
 import { createPagingScene } from "../paging-scene";
 import { createPlayerChrome } from "../player-chrome";
 import { createPlaybackSegments } from "../player/segments";
+import { formatSubtitleOffset, type SubtitleSyncUiState } from "../player/provider-subtitles";
 import { createTrackPicker } from "../player/tracks";
+import { SourceHealth } from "../source-health";
 import { createPlayerScene } from "../player-scene";
 import { createSearchScene } from "../search-scene";
 import { createSessionScene } from "../session-scene";
@@ -203,9 +205,39 @@ export function createAppScenes(options: {
       rememberHomeRow: () => rememberHomeRow(), loadGuides: () => liveScene.loadVisibleGuides(),
     });
     const { pageSignal, restart: restartPaging, moveToItem, settle: settlePendingFocus } = paging;
+    const sourceHealth = new SourceHealth();
+    const [subtitleSync, setSubtitleSync] = createSignal<SubtitleSyncUiState>({
+      status: "idle", label: "", autoOffsetSeconds: null, manualOffsetSeconds: 0,
+    });
+    let lastSubtitleSyncStatus: SubtitleSyncUiState["status"] = "idle";
+    const handleSubtitleSync = (next: SubtitleSyncUiState) => {
+      setSubtitleSync(next);
+      if (next.status !== lastSubtitleSyncStatus) {
+        lastSubtitleSyncStatus = next.status;
+        if (next.status === "observing") notify("Auto-syncing subtitles…");
+        else if (next.status === "applied") {
+          notify(next.autoOffsetSeconds != null && Math.abs(next.autoOffsetSeconds) >= 0.05
+            ? `Subtitles synced (${formatSubtitleOffset(next.autoOffsetSeconds)})`
+            : "Subtitles synced");
+        } else if (next.status === "unavailable") {
+          notify("Automatic subtitle sync unavailable");
+        }
+      }
+    };
+    const subtitleSyncStatus = createMemo(() => {
+      const state = subtitleSync();
+      if (state.status === "observing") return "Auto-syncing subtitles…";
+      if (state.status === "applied" && showControls()) {
+        return state.autoOffsetSeconds != null && Math.abs(state.autoOffsetSeconds) >= 0.05
+          ? `Subtitles synced (${formatSubtitleOffset(state.autoOffsetSeconds)})`
+          : "Subtitles synced";
+      }
+      return "";
+    });
     const playerScene = createPlayerScene({
       api, platform, video: () => document.getElementById("tv-video") as HTMLVideoElement,
       snapshot, setSnapshot, setPauseRequested, screen, home, preferences, deviceScope, devicePlayback,
+      sourceHealth, onSubtitleSync: handleSubtitleSync,
       notify: message => notify(message), fail: error => fail(error), retry: work => { retry = work; },
       openingSource: () => openingSource(), overlay: () => overlay(), setShowControls, showControls, setChoice,
       hideControls: () => hideControls(), activeAction, activeChannel, setPresentationRevision,
@@ -225,11 +257,17 @@ export function createAppScenes(options: {
       if (opening) setHasPresentedFrame(false);
       else setHasPresentedFrame(player.hasPresentedFrame);
     });
+    const initialBuffering = createMemo(() => {
+      const current = snapshot();
+      return screen() === "player" && !overlay() && !error() && !openingSource() &&
+        !hasPresentedFrame() &&
+        (loading() || current?.state === "opening" || current?.state === "ready" || current?.state === "buffering");
+    });
     const startup = createStartupProgress();
     const startupProgress = createMemo(() => startup({
       active: !!openingSource() ||
         (sourceLoading() && !overlay() && screen() !== "player") ||
-        (screen() === "player" && !hasPresentedFrame() && !error() && !overlay() && loading()),
+        initialBuffering(),
       sourceLoading: sourceLoading(),
       sourcesCount: sources().length,
       openingSource: openingSource(),
@@ -265,7 +303,7 @@ export function createAppScenes(options: {
       segment: activeSegment, skipEnabled, skipText: () => skipLabel(activeSegment()),
       seekBusy: seeking, pauseRequested, loading, error, playing: () => snapshot()?.state === "playing",
     });
-    const { buttons: playerButtons, tools: playerTools, timelineFocused, setTimelineFocused, hideControls: hidePlayerControls } = chrome;
+    const { buttons: playerButtons, tools: playerTools, buttonBounds: playerButtonBounds, timelineFocused, setTimelineFocused, hideControls: hidePlayerControls } = chrome;
     const openTracks = createTrackPicker({player, roku: isRokuUi, selection: {column: setTrackColumn, row: setChoice},
       dialogs: {current: overlay, open: openOverlay, replace: overlays.replace, close: closeOverlay},
       subtitle: {enabled: () => playerActions().subtitle_style, current: preferences, adopt: setPreferences, request: call,
@@ -508,7 +546,7 @@ export function createAppScenes(options: {
     heroCycle, heroIntentCard, heroLogoBox, heroPresentation, heroScene, heroSlide, hidePlayerControls, history, interruptHero, invalidateHistory, isSaved, libraryApplying, libraryControlCount, libraryDefaultQuery,
     libraryFilters, librarySort, libraryType, list, liveChannelIndex, liveEmptyFocus, liveFailure, liveGroup, liveIdentity, livePages, liveRecovery, liveScene, liveSpread, liveViewer,
     loadHomePage, moreChannels, moveChannel, moveSearchRow, moveToItem, navigate, navigationScene, openDetail, openSourceMenuOptions, openTracks, pageRequestOwner, pageSignal,
-    paging, picker, pickerCard, player, playerActions, playerButtons, playerScene, playerTools, playerTransport: playerScene.transport, transport: playerScene.transport,
+    paging, picker, pickerCard, player, playerActions, playerButtons, playerButtonBounds, playerScene, playerTools, playerTransport: playerScene.transport, transport: playerScene.transport, initialBuffering, sourceHealth, subtitleSync, subtitleSyncStatus,
     revealEndedControls: playerScene.revealEndedControls, scheduleRevisions: shell.scheduleRevisions, previewCard, programs, refreshChannelPage, refreshDetail, remember, rememberContentFocus, rememberHomeRow, rememberSearchRow,
     resetScope, restartHeroCycling, restartPaging, restorePrevious, retry: () => retry(), savedList, search, searchChannelError, searchChannelPages, searchChannelPaging, searchChannels, searchChannelsPending, searchError, searchMediaPending,
     searchNeedsRetry, searchResults, searchRowIndex, searchRowPositions, searchScene, searchSignal, seasonIndex, segments, session, setCalendar, setCalendarDay, setCalendarEntry, setDetail, setDetailAction,

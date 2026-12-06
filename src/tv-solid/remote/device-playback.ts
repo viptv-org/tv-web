@@ -102,12 +102,21 @@ export class DevicePlayback {
       }
     });
   }
-  rememberSource(scope: string, title: string, source: Source, language?: string) {
-    return this.remember(scope, title, {
+  rememberSource(scope: string, title: string, source: Source, language?: string, titleOnly = false) {
+    const observation: SourceChoice = {
       provider_id: source.source_addon_id ?? '',
       source_id: source.presentation?.source_id ?? undefined,
       provider_name: source.presentation?.provider_name ?? undefined,
       audio_languages: language ? [language] : source.audio_languages?.length === 1 ? source.audio_languages : [],
+    };
+    return titleOnly ? this.rememberTitleOnly(title, observation) : this.remember(scope, title, observation);
+  }
+  rememberTitleOnly(title: string, observation: SourceChoice) {
+    const value = choice(observation);
+    if (!value) return Promise.reject(new Error('This source cannot be remembered.'));
+    return this.mutate((_state, entries) => {
+      entries.delete(title);
+      entries.set(title, value);
     });
   }
   remember(scope: string, title: string, observation: SourceChoice) {
