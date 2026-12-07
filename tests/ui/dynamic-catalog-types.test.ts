@@ -13,6 +13,7 @@ import { createAppModel } from "../../src/tv-solid/remote/app/model";
 import { createCatalogControls } from "../../src/tv-solid/remote/catalog-controls";
 import {
   catalogIdentityKey,
+  defaultFiltersForCatalog,
   discoveryCatalogs,
   discoverToolbarItems,
   extractDiscoveryTypes,
@@ -738,5 +739,897 @@ describe("dynamic addon catalog types and Anime page", () => {
       "1:top:anime",
       "2:top:anime",
     ]);
+  });
+
+  it("defaults filters to the first genre choice only when the genre control is required with choices", () => {
+    const requiredCatalog: Catalog = {
+      id: "mal.genres",
+      name: "Anime Genres",
+      type: "anime",
+      addon_id: 2,
+      controls: [
+        {
+          id: "genre",
+          label: "Genre",
+          kind: "SingleChoice",
+          required: true,
+          choices: [
+            { value: "Action", label: "Action" },
+            { value: "Fantasy", label: "Fantasy" },
+          ],
+        },
+      ],
+    };
+    const optionalCatalog: Catalog = {
+      id: "tmdb.popular",
+      name: "Popular Movies",
+      type: "movie",
+      addon_id: 2,
+      controls: [
+        {
+          id: "genre",
+          label: "Genre",
+          kind: "SingleChoice",
+          required: false,
+          choices: [{ value: "Drama", label: "Drama" }],
+        },
+      ],
+    };
+    const emptyRequiredCatalog: Catalog = {
+      id: "empty",
+      name: "Empty",
+      type: "anime",
+      addon_id: 2,
+      controls: [
+        {
+          id: "genre",
+          label: "Genre",
+          kind: "SingleChoice",
+          required: true,
+          choices: [],
+        },
+      ],
+    };
+    const fallbackControls: Controls = {
+      media_types: ["anime"],
+      controls: [
+        {
+          id: "genre",
+          label: "Genre",
+          kind: "SingleChoice",
+          required: true,
+          choices: [{ value: "Top Airing", label: "Top Airing" }],
+        },
+      ],
+      catalogs: [],
+      discovery: available,
+      search: available,
+    };
+
+    expect(defaultFiltersForCatalog(requiredCatalog)).toEqual({ genre: ["Action"] });
+    expect(defaultFiltersForCatalog(optionalCatalog)).toEqual({});
+    expect(defaultFiltersForCatalog(emptyRequiredCatalog)).toEqual({});
+    expect(defaultFiltersForCatalog(undefined, fallbackControls)).toEqual({ genre: ["Top Airing"] });
+    expect(defaultFiltersForCatalog(undefined)).toEqual({});
+  });
+
+  it("sends the first required genre choice on catalog screen navigation", async () => {
+    await createRoot(async (dispose) => {
+      try {
+        const model = createAppModel();
+        model.setNavigation([
+          { id: "home", label: "Home" },
+          { id: "anime", label: "Anime" },
+          { id: "profiles", label: "Profile" },
+        ]);
+        const [screen, setScreen] = createSignal<Screen>("home");
+        const [zone, setZone] = createSignal("hero");
+        const [column, setColumn] = createSignal(0);
+        const [row, setRow] = createSignal(0);
+        const [loading, setLoading] = createSignal(false);
+        const [page, setPage] = createSignal<Page>({ cards: [], complete: true });
+        const [, setControls] = createSignal<Controls | undefined>();
+        const [catalog, setCatalog] = createSignal<Catalog | undefined>();
+        const [filters, setFilters] = createSignal<Record<string, string[]>>({});
+
+        const controlsApi = vi.fn(async (): Promise<Controls> => ({
+          media_types: ["anime"],
+          controls: [],
+          catalogs: [
+            {
+              id: "mal.genres",
+              name: "MAL Genres",
+              type: "anime",
+              addon_id: 9,
+              connection_name: "AIOMetadata",
+              controls: [
+                {
+                  id: "genre",
+                  label: "Genre",
+                  kind: "SingleChoice",
+                  required: true,
+                  choices: [
+                    { value: "Action", label: "Action" },
+                    { value: "Comedy", label: "Comedy" },
+                  ],
+                },
+              ],
+            },
+          ],
+          discovery: available,
+          search: available,
+        }));
+        const discoverApi = vi.fn(async () => ({ cards: [], complete: true }));
+
+        const nav = createNavigationScene({
+          api: { controls: controlsApi, discover: discoverApi } as never,
+          platform: "web",
+          screen,
+          setScreen,
+          zone,
+          setZone,
+          column,
+          setColumn,
+          row,
+          setRow,
+          setHeroAction: vi.fn() as never,
+          loading,
+          setLoading,
+          home: model.home,
+          setHome: model.setHome,
+          page,
+          setPage,
+          setDetail: vi.fn() as never,
+          setSelected: vi.fn() as never,
+          setDetailAction: vi.fn() as never,
+          setSeasonIndex: vi.fn() as never,
+          setControls,
+          adoptDiscoveryControls: model.adoptDiscoveryControls,
+          setCatalog,
+          setFilters,
+          setManagement: model.setManagement,
+          setCalendarDay: vi.fn() as never,
+          setCalendarEntry: vi.fn() as never,
+          setCalendar: vi.fn() as never,
+          navs: model.navs,
+          resetScope: () => new AbortController().signal,
+          remember: vi.fn(),
+          rememberHomeRow: vi.fn(),
+          contentFocus: { clear: vi.fn() },
+          focusIndex: () => 0,
+          browseQuery: () => ({ type: screen() }),
+          loadLibraryFirst: async () => ({ cards: [], complete: true }),
+          libraryControlCount: () => 0,
+          search: () => "",
+          updateSearch: vi.fn(),
+          searchMediaPending: () => false,
+          searchChannelsPending: () => false,
+          liveScene: { loadFirstPage: async () => {} },
+          setPrograms: vi.fn() as never,
+          setGuideInfo: vi.fn() as never,
+          adoptChannelWindow: vi.fn(),
+          loadSettings: async () => {},
+          player: { stop: async () => {} },
+          signal: () => new AbortController().signal,
+          fail: vi.fn(),
+          retry: vi.fn(),
+        });
+
+        await nav.navigate("anime");
+        expect(catalog()?.id).toBe("mal.genres");
+        expect(filters()).toEqual({ genre: ["Action"] });
+        expect(discoverApi).toHaveBeenCalledWith(
+          {
+            type: "anime",
+            catalog: "mal.genres",
+            addon_id: 9,
+            values: [{ id: "genre", values: ["Action"] }],
+          },
+          expect.any(AbortSignal),
+        );
+      } finally {
+        dispose();
+      }
+    });
+  });
+
+  it("applies required genre defaults on catalog switch, hides All when required, and protects the last required multichoice selection", async () => {
+    await createRoot(async (dispose) => {
+      try {
+        const [screen, setScreen] = createSignal<Screen>("anime");
+        const optionalCatalog: Catalog = {
+          id: "mal.seasonal",
+          name: "Seasonal",
+          type: "anime",
+          addon_id: 5,
+          controls: [
+            {
+              id: "genre",
+              label: "Genre",
+              kind: "SingleChoice",
+              required: false,
+              choices: [
+                { value: "Drama", label: "Drama" },
+                { value: "Sci-Fi", label: "Sci-Fi" },
+              ],
+            },
+          ],
+        };
+        const requiredSingleCatalog: Catalog = {
+          id: "mal.top_anime_anime",
+          name: "Top Anime",
+          type: "anime",
+          addon_id: 5,
+          controls: [
+            {
+              id: "genre",
+              label: "Category",
+              kind: "SingleChoice",
+              required: true,
+              choices: [
+                { value: "All Anime", label: "All Anime" },
+                { value: "Top Airing", label: "Top Airing" },
+              ],
+            },
+          ],
+        };
+        const requiredMultiCatalog: Catalog = {
+          id: "mal.genres",
+          name: "Anime Genres",
+          type: "anime",
+          addon_id: 5,
+          controls: [
+            {
+              id: "genre",
+              label: "Genres",
+              kind: "MultiChoice",
+              required: true,
+              maximum_selections: 2,
+              choices: [
+                { value: "Action", label: "Action" },
+                { value: "Adventure", label: "Adventure" },
+                { value: "Fantasy", label: "Fantasy" },
+              ],
+            },
+          ],
+        };
+
+        const [catalog, setCatalog] = createSignal<Catalog | undefined>(optionalCatalog);
+        const [controls] = createSignal<Controls | undefined>({
+          media_types: ["anime"],
+          controls: [],
+          catalogs: [optionalCatalog, requiredSingleCatalog, requiredMultiCatalog],
+          discovery: available,
+          search: available,
+        });
+        const [filters, setFilters] = createSignal<Record<string, string[]>>({ genre: ["Drama"] });
+        const [, setPage] = createSignal<Page>({ cards: [], complete: true });
+        const [, setLoading] = createSignal(false);
+        const [, setColumn] = createSignal(0);
+
+        const overlays: Overlay[] = [];
+        const discover = vi.fn(async () => ({ cards: [], complete: true }));
+
+        const ctrl = createCatalogControls({
+          screen,
+          catalog,
+          controls,
+          discoveryTypes: () => extractDiscoveryTypes(controls()),
+          selectType: async (next) => {
+            setScreen(next);
+          },
+          selectCatalog: setCatalog,
+          filters: { current: filters, set: setFilters },
+          page: setPage,
+          loading: setLoading,
+          column: setColumn,
+          restart: () => new AbortController().signal,
+          discover: discover as never,
+          dialogs: { open: (overlay) => overlays.push(overlay), close: vi.fn() },
+        });
+
+        ctrl.activate(1);
+        const catalogOverlay = overlays.at(-1);
+        expect(catalogOverlay?.kind).toBe("choices");
+        if (catalogOverlay?.kind === "choices") {
+          await catalogOverlay.items[1].run();
+        }
+        expect(catalog()?.id).toBe("mal.top_anime_anime");
+        expect(filters()).toEqual({ genre: ["All Anime"] });
+        expect(discover).toHaveBeenLastCalledWith(
+          {
+            type: "anime",
+            catalog: "mal.top_anime_anime",
+            addon_id: 5,
+            skip: "0",
+            values: [{ id: "genre", values: ["All Anime"] }],
+          },
+          expect.any(AbortSignal),
+        );
+
+        ctrl.activate(2);
+        const requiredSingleOverlay = overlays.at(-1);
+        expect(requiredSingleOverlay?.kind).toBe("choices");
+        if (requiredSingleOverlay?.kind === "choices") {
+          expect(requiredSingleOverlay.items.map((item) => item.id)).toEqual([
+            "All Anime",
+            "Top Airing",
+          ]);
+          expect(requiredSingleOverlay.items.some((item) => item.id === "clear")).toBe(false);
+        }
+
+        ctrl.activate(1);
+        const toMultiOverlay = overlays.at(-1);
+        if (toMultiOverlay?.kind === "choices") {
+          await toMultiOverlay.items[2].run();
+        }
+        expect(catalog()?.id).toBe("mal.genres");
+        expect(filters()).toEqual({ genre: ["Action"] });
+
+        ctrl.activate(2);
+        const multiOverlay1 = overlays.at(-1);
+        expect(multiOverlay1?.kind).toBe("choices");
+        if (multiOverlay1?.kind === "choices") {
+          expect(multiOverlay1.items.map((item) => item.id)).toEqual([
+            "Action",
+            "Adventure",
+            "Fantasy",
+          ]);
+          await multiOverlay1.items[0].run();
+        }
+        expect(filters()).toEqual({ genre: ["Action"] });
+        expect(discover).toHaveBeenLastCalledWith(
+          {
+            type: "anime",
+            catalog: "mal.genres",
+            addon_id: 5,
+            skip: "0",
+            values: [{ id: "genre", values: ["Action"] }],
+          },
+          expect.any(AbortSignal),
+        );
+
+        ctrl.activate(2);
+        const multiOverlay2 = overlays.at(-1);
+        if (multiOverlay2?.kind === "choices") {
+          await multiOverlay2.items[1].run();
+        }
+        expect(filters()).toEqual({ genre: ["Action", "Adventure"] });
+
+        ctrl.activate(2);
+        const multiOverlay3 = overlays.at(-1);
+        if (multiOverlay3?.kind === "choices") {
+          await multiOverlay3.items[0].run();
+        }
+        expect(filters()).toEqual({ genre: ["Adventure"] });
+
+        ctrl.activate(2);
+        const multiOverlay4 = overlays.at(-1);
+        if (multiOverlay4?.kind === "choices") {
+          await multiOverlay4.items[1].run();
+        }
+        expect(filters()).toEqual({ genre: ["Adventure"] });
+
+        ctrl.activate(1);
+        const toOptionalOverlay = overlays.at(-1);
+        if (toOptionalOverlay?.kind === "choices") {
+          await toOptionalOverlay.items[0].run();
+        }
+        expect(catalog()?.id).toBe("mal.seasonal");
+        expect(filters()).toEqual({});
+        expect(discover).toHaveBeenLastCalledWith(
+          {
+            type: "anime",
+            catalog: "mal.seasonal",
+            addon_id: 5,
+            skip: "0",
+            values: [],
+          },
+          expect.any(AbortSignal),
+        );
+      } finally {
+        dispose();
+      }
+    });
+  });
+
+  it("reconciles required genre defaults on revision apply for changed, missing, invalid, and valid filters", async () => {
+    await createRoot(async (dispose) => {
+      try {
+        const model = createAppModel();
+        model.setNavigation([
+          { id: "home", label: "Home" },
+          { id: "anime", label: "Anime" },
+          { id: "profiles", label: "Profile" },
+        ]);
+        const [screen] = createSignal<Screen>("anime");
+        const [zone] = createSignal("content");
+        const [column, setColumn] = createSignal(0);
+        const [, setControls] = createSignal<Controls | undefined>();
+
+        const oldCatalog: Catalog = {
+          id: "old.catalog",
+          name: "Old",
+          type: "anime",
+          addon_id: 1,
+          controls: [],
+        };
+        const requiredCatalog: Catalog = {
+          id: "mal.genres",
+          name: "MAL Genres",
+          type: "anime",
+          addon_id: 2,
+          controls: [
+            {
+              id: "genre",
+              label: "Genre",
+              kind: "SingleChoice",
+              required: true,
+              choices: [
+                { value: "Action", label: "Action" },
+                { value: "Comedy", label: "Comedy" },
+              ],
+            },
+          ],
+        };
+        const optionalCatalog: Catalog = {
+          id: "mal.airing",
+          name: "Airing",
+          type: "anime",
+          addon_id: 3,
+          controls: [],
+        };
+
+        const [catalog, setCatalog] = createSignal<Catalog | undefined>(oldCatalog);
+        const [filters, setFilters] = createSignal<Record<string, string[]>>({ genre: ["Stale"] });
+
+        let activeCatalogs: Catalog[] = [requiredCatalog];
+        const controlsApi = vi.fn(async (): Promise<Controls> => ({
+          media_types: ["anime"],
+          controls: [],
+          catalogs: activeCatalogs,
+          discovery: available,
+          search: available,
+        }));
+        const discoverApi = vi.fn(async () => ({ cards: [], complete: true }));
+        const browseQuery = () => {
+          const current = catalog();
+          const genre = (filters().genre ?? []).filter(Boolean);
+          return {
+            type: screen(),
+            ...(current ? { catalog: current.id, addon_id: current.addon_id } : {}),
+            skip: "0",
+            values: genre.length ? [{ id: "genre", values: genre }] : [],
+          };
+        };
+
+        const revision = createRevisionApply({
+          api: { controls: controlsApi, discover: discoverApi } as never,
+          screen,
+          zone,
+          column,
+          setColumn,
+          navs: model.navs,
+          navIndex: model.navIndex,
+          setNavigation: model.setNavigation,
+          adoptDiscoveryControls: model.adoptDiscoveryControls,
+          setControls,
+          catalog,
+          setCatalog,
+          filters,
+          setFilters,
+          selected: () => undefined,
+          search: () => "",
+          updateSearch: vi.fn(),
+          resetScope: () => new AbortController().signal,
+          applyBootstrap: vi.fn(),
+          restartPaging: () => new AbortController().signal,
+          invalidateHistory: vi.fn(),
+          setManagement: model.setManagement,
+          setPreferences: vi.fn(),
+          setSaved: vi.fn(),
+          replaceHome: vi.fn(),
+          replacePage: vi.fn(),
+          browseQuery,
+          loadLibrary: async () => ({ cards: [], complete: true }),
+          loadSettings: async () => {},
+          settingsTab: () => 0,
+          refreshDetail: async () => {},
+          refreshLive: async () => {},
+          fail: vi.fn(),
+        });
+
+        const bootstrap: Bootstrap = {
+          contract_version: 3,
+          navigation: [
+            { id: "home", label: "Home" },
+            { id: "anime", label: "Anime" },
+            { id: "profiles", label: "Profile" },
+          ],
+          identity: { profile_id: "1" },
+          profile_management: {
+            profiles: [],
+            avatar_ids: [],
+            capabilities: {},
+            parent: { pin_configured: false, unlocked: true, restricted: false },
+          },
+          integrations: [],
+        };
+
+        await revision.applyRevision(bootstrap, new AbortController().signal, "1", vi.fn());
+        expect(catalog()?.id).toBe("mal.genres");
+        expect(filters()).toEqual({ genre: ["Action"] });
+        expect(discoverApi).toHaveBeenLastCalledWith(
+          {
+            type: "anime",
+            catalog: "mal.genres",
+            addon_id: 2,
+            skip: "0",
+            values: [{ id: "genre", values: ["Action"] }],
+          },
+          expect.any(AbortSignal),
+        );
+
+        setFilters({ genre: ["Comedy"] });
+        await revision.applyRevision(bootstrap, new AbortController().signal, "1", vi.fn());
+        expect(filters()).toEqual({ genre: ["Comedy"] });
+        expect(discoverApi).toHaveBeenLastCalledWith(
+          {
+            type: "anime",
+            catalog: "mal.genres",
+            addon_id: 2,
+            skip: "0",
+            values: [{ id: "genre", values: ["Comedy"] }],
+          },
+          expect.any(AbortSignal),
+        );
+
+        setFilters({});
+        await revision.applyRevision(bootstrap, new AbortController().signal, "1", vi.fn());
+        expect(filters()).toEqual({ genre: ["Action"] });
+        expect(discoverApi).toHaveBeenLastCalledWith(
+          {
+            type: "anime",
+            catalog: "mal.genres",
+            addon_id: 2,
+            skip: "0",
+            values: [{ id: "genre", values: ["Action"] }],
+          },
+          expect.any(AbortSignal),
+        );
+
+        setFilters({ genre: ["RemovedGenre"] });
+        await revision.applyRevision(bootstrap, new AbortController().signal, "1", vi.fn());
+        expect(filters()).toEqual({ genre: ["Action"] });
+        expect(discoverApi).toHaveBeenLastCalledWith(
+          {
+            type: "anime",
+            catalog: "mal.genres",
+            addon_id: 2,
+            skip: "0",
+            values: [{ id: "genre", values: ["Action"] }],
+          },
+          expect.any(AbortSignal),
+        );
+
+        activeCatalogs = [optionalCatalog];
+        await revision.applyRevision(bootstrap, new AbortController().signal, "1", vi.fn());
+        expect(catalog()?.id).toBe("mal.airing");
+        expect(filters()).toEqual({});
+        expect(discoverApi).toHaveBeenLastCalledWith(
+          {
+            type: "anime",
+            catalog: "mal.airing",
+            addon_id: 3,
+            skip: "0",
+            values: [],
+          },
+          expect.any(AbortSignal),
+        );
+      } finally {
+        dispose();
+      }
+    });
+  });
+
+  it("handles an AIOMetadata-shaped movie, series, and anime payload cleanly", async () => {
+    await createRoot(async (dispose) => {
+      try {
+        const aioPayload: Controls = {
+          provider_id: "stremio",
+          media_types: ["movie", "series", "anime"],
+          controls: [
+            {
+              id: "type",
+              label: "Type",
+              kind: "SingleChoice",
+              required: false,
+              choices: [
+                { value: "movie", label: "Movies" },
+                { value: "series", label: "Series" },
+                { value: "anime", label: "Anime" },
+              ],
+            },
+            { id: "search", label: "Search", kind: "Text", required: false, choices: [] },
+          ],
+          catalogs: [
+            {
+              id: "tmdb.year_movie",
+              name: "Movies by Year",
+              type: "movie",
+              addon_id: 10,
+              connection_name: "AIOMetadata",
+              controls: [
+                {
+                  id: "genre",
+                  label: "Year",
+                  kind: "SingleChoice",
+                  required: true,
+                  choices: [
+                    { value: "2026", label: "2026" },
+                    { value: "2025", label: "2025" },
+                  ],
+                },
+              ],
+            },
+            {
+              id: "tmdb.popular_movie",
+              name: "Popular Movies",
+              type: "movie",
+              addon_id: 10,
+              connection_name: "AIOMetadata",
+              controls: [
+                {
+                  id: "genre",
+                  label: "Genre",
+                  kind: "SingleChoice",
+                  required: false,
+                  choices: [{ value: "Action", label: "Action" }],
+                },
+              ],
+            },
+            {
+              id: "tvdb.popular_series",
+              name: "Popular Series",
+              type: "series",
+              addon_id: 10,
+              connection_name: "AIOMetadata",
+              controls: [
+                {
+                  id: "genre",
+                  label: "Genre",
+                  kind: "SingleChoice",
+                  required: false,
+                  choices: [
+                    { value: "Drama", label: "Drama" },
+                    { value: "Comedy", label: "Comedy" },
+                  ],
+                },
+              ],
+            },
+            {
+              id: "mal.top_anime_anime",
+              name: "Top Anime",
+              type: "anime",
+              addon_id: 10,
+              connection_name: "AIOMetadata",
+              controls: [
+                {
+                  id: "genre",
+                  label: "Category",
+                  kind: "SingleChoice",
+                  required: true,
+                  choices: [
+                    { value: "Top Airing", label: "Top Airing" },
+                    { value: "Most Popular", label: "Most Popular" },
+                  ],
+                },
+              ],
+            },
+            {
+              id: "mal.genres",
+              name: "MAL Genres",
+              type: "anime",
+              addon_id: 10,
+              connection_name: "AIOMetadata",
+              controls: [
+                {
+                  id: "genre",
+                  label: "Genre",
+                  kind: "SingleChoice",
+                  required: true,
+                  choices: [
+                    { value: "Action", label: "Action" },
+                    { value: "Mecha", label: "Mecha" },
+                  ],
+                },
+              ],
+            },
+          ],
+          discovery: available,
+          search: available,
+        };
+
+        expect(extractDiscoveryTypes(aioPayload)).toEqual([
+          { value: "movie", label: "Movies" },
+          { value: "series", label: "Series" },
+          { value: "anime", label: "Anime" },
+        ]);
+
+        const model = createAppModel();
+        model.setNavigation([
+          { id: "home", label: "Home" },
+          { id: "movie", label: "Movies" },
+          { id: "series", label: "Series" },
+          { id: "profiles", label: "Profile" },
+        ]);
+        const [screen, setScreen] = createSignal<Screen>("home");
+        const [zone, setZone] = createSignal("hero");
+        const [column, setColumn] = createSignal(0);
+        const [row, setRow] = createSignal(0);
+        const [loading, setLoading] = createSignal(false);
+        const [page, setPage] = createSignal<Page>({ cards: [], complete: true });
+        const [controls, setControls] = createSignal<Controls | undefined>();
+        const [catalog, setCatalog] = createSignal<Catalog | undefined>();
+        const [filters, setFilters] = createSignal<Record<string, string[]>>({});
+        const discoverApi = vi.fn(async () => ({ cards: [], complete: true }));
+        const overlays: Overlay[] = [];
+
+        const nav = createNavigationScene({
+          api: {
+            controls: vi.fn(async () => aioPayload),
+            discover: discoverApi,
+          } as never,
+          platform: "web",
+          screen,
+          setScreen,
+          zone,
+          setZone,
+          column,
+          setColumn,
+          row,
+          setRow,
+          setHeroAction: vi.fn() as never,
+          loading,
+          setLoading,
+          home: model.home,
+          setHome: model.setHome,
+          page,
+          setPage,
+          setDetail: vi.fn() as never,
+          setSelected: vi.fn() as never,
+          setDetailAction: vi.fn() as never,
+          setSeasonIndex: vi.fn() as never,
+          setControls,
+          adoptDiscoveryControls: model.adoptDiscoveryControls,
+          setCatalog,
+          setFilters,
+          setManagement: model.setManagement,
+          setCalendarDay: vi.fn() as never,
+          setCalendarEntry: vi.fn() as never,
+          setCalendar: vi.fn() as never,
+          navs: model.navs,
+          resetScope: () => new AbortController().signal,
+          remember: vi.fn(),
+          rememberHomeRow: vi.fn(),
+          contentFocus: { clear: vi.fn() },
+          focusIndex: () => 0,
+          browseQuery: () => ({ type: screen() }),
+          loadLibraryFirst: async () => ({ cards: [], complete: true }),
+          libraryControlCount: () => 0,
+          search: () => "",
+          updateSearch: vi.fn(),
+          searchMediaPending: () => false,
+          searchChannelsPending: () => false,
+          liveScene: { loadFirstPage: async () => {} },
+          setPrograms: vi.fn() as never,
+          setGuideInfo: vi.fn() as never,
+          adoptChannelWindow: vi.fn(),
+          loadSettings: async () => {},
+          player: { stop: async () => {} },
+          signal: () => new AbortController().signal,
+          fail: vi.fn(),
+          retry: vi.fn(),
+        });
+
+        const ctrl = createCatalogControls({
+          screen,
+          catalog,
+          controls,
+          discoveryTypes: model.discoveryTypes,
+          selectType: (type) => nav.navigate(type),
+          selectCatalog: setCatalog,
+          filters: { current: filters, set: setFilters },
+          page: setPage,
+          loading: setLoading,
+          column: setColumn,
+          restart: () => new AbortController().signal,
+          discover: discoverApi as never,
+          dialogs: { open: (overlay) => overlays.push(overlay), close: vi.fn() },
+        });
+
+        await nav.navigate("movie");
+        expect(catalog()?.id).toBe("tmdb.year_movie");
+        expect(filters()).toEqual({ genre: ["2026"] });
+        expect(discoverApi).toHaveBeenLastCalledWith(
+          {
+            type: "movie",
+            catalog: "tmdb.year_movie",
+            addon_id: 10,
+            values: [{ id: "genre", values: ["2026"] }],
+          },
+          expect.any(AbortSignal),
+        );
+        expect(ctrl.toolbarItems().map((item) => item.label)).toEqual([
+          "Type: Movies",
+          "Catalog: Movies by Year",
+          "Genre: 2026",
+        ]);
+
+        await nav.navigate("series");
+        expect(catalog()?.id).toBe("tvdb.popular_series");
+        expect(filters()).toEqual({});
+        expect(discoverApi).toHaveBeenLastCalledWith(
+          {
+            type: "series",
+            catalog: "tvdb.popular_series",
+            addon_id: 10,
+          },
+          expect.any(AbortSignal),
+        );
+        ctrl.activate(2);
+        const seriesGenreOverlay = overlays.at(-1);
+        expect(seriesGenreOverlay?.kind).toBe("choices");
+        if (seriesGenreOverlay?.kind === "choices") {
+          expect(seriesGenreOverlay.items.map((item) => item.label)).toEqual([
+            "All",
+            "Drama",
+            "Comedy",
+          ]);
+        }
+
+        await nav.navigate("anime");
+        expect(catalog()?.id).toBe("mal.top_anime_anime");
+        expect(filters()).toEqual({ genre: ["Top Airing"] });
+        expect(discoverApi).toHaveBeenLastCalledWith(
+          {
+            type: "anime",
+            catalog: "mal.top_anime_anime",
+            addon_id: 10,
+            values: [{ id: "genre", values: ["Top Airing"] }],
+          },
+          expect.any(AbortSignal),
+        );
+        ctrl.activate(2);
+        const animeGenreOverlay = overlays.at(-1);
+        expect(animeGenreOverlay?.kind).toBe("choices");
+        if (animeGenreOverlay?.kind === "choices") {
+          expect(animeGenreOverlay.items.map((item) => item.label)).toEqual([
+            "Top Airing",
+            "Most Popular",
+          ]);
+        }
+
+        ctrl.activate(1);
+        const animeCatalogOverlay = overlays.at(-1);
+        if (animeCatalogOverlay?.kind === "choices") {
+          await animeCatalogOverlay.items[1].run();
+        }
+        expect(catalog()?.id).toBe("mal.genres");
+        expect(filters()).toEqual({ genre: ["Action"] });
+        expect(discoverApi).toHaveBeenLastCalledWith(
+          {
+            type: "anime",
+            catalog: "mal.genres",
+            addon_id: 10,
+            skip: "0",
+            values: [{ id: "genre", values: ["Action"] }],
+          },
+          expect.any(AbortSignal),
+        );
+      } finally {
+        dispose();
+      }
+    });
   });
 });

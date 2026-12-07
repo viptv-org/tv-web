@@ -5,6 +5,7 @@ import type { DialogActions } from "./feature-ports";
 import type { RemoteTvApi } from "./api";
 import {
   catalogIdentityKey,
+  defaultFiltersForCatalog,
   discoveryCatalogs,
   discoverToolbarItems,
   extractDiscoveryTypes,
@@ -96,28 +97,37 @@ export function createCatalogControls(options: {
       kind: "choices",
       title: control.label || "Genre",
       items: [
-        {
-          id: "clear",
-          label: "All",
-          value: chosen.length === 0 ? "✓" : "",
-          run: async () => {
-            setFilters({});
-            closeOverlay();
-            await loadBrowse();
-          },
-        },
+        ...(control.required
+          ? []
+          : [
+              {
+                id: "clear",
+                label: "All",
+                value: chosen.length === 0 ? "✓" : "",
+                run: async () => {
+                  setFilters({});
+                  closeOverlay();
+                  await loadBrowse();
+                },
+              },
+            ]),
         ...control.choices.map((item) => ({
           id: item.value,
           label: item.label,
           value: chosen.includes(item.value) ? "✓" : "",
           run: async () => {
             const values = filters().genre ?? [];
-            const next =
-              control.maximum_selections && control.maximum_selections > 1
-                ? values.includes(item.value)
-                  ? values.filter((v) => v !== item.value)
-                  : [...values, item.value].slice(-control.maximum_selections)
-                : [item.value];
+            let next: string[];
+            if (control.maximum_selections && control.maximum_selections > 1) {
+              if (values.includes(item.value)) {
+                const remaining = values.filter((v) => v !== item.value);
+                next = control.required && remaining.length === 0 ? values : remaining;
+              } else {
+                next = [...values, item.value].slice(-control.maximum_selections);
+              }
+            } else {
+              next = [item.value];
+            }
             setFilters(next.length ? { genre: next } : {});
             closeOverlay();
             await loadBrowse();
@@ -163,7 +173,7 @@ export function createCatalogControls(options: {
             value: key === currentKey ? "✓" : "",
             run: async () => {
               options.selectCatalog(c);
-              setFilters({});
+              setFilters(defaultFiltersForCatalog(c, options.controls()));
               closeOverlay();
               await loadBrowse();
             },
