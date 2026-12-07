@@ -5,13 +5,15 @@ import type { Screen } from "../app-types";
 
 type CalendarProps = Parameters<typeof CalendarBoard>[0];
 
-/** What is coming up: days on the left, that day's entries beside them. */
 export function CalendarView(props: { screen: Screen; board: CalendarProps }) {
   return (
     <Show when={props.screen === "calendar"}>
       <CalendarBoard
         entries={props.board.entries}
         days={props.board.days}
+        month={props.board.month}
+        headerFocus={props.board.headerFocus}
+        sources={props.board.sources}
         day={props.board.day}
         active={props.board.active}
         dayFocused={props.board.dayFocused}

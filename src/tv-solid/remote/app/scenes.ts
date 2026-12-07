@@ -6,6 +6,7 @@ import { isCatalogScreen } from "../app-types";
 import { cardKey, type Card, type LivePage, type Source } from "../types";
 import { AutoplayCountdown } from "../autoplay-countdown";
 import { createCalendarScene } from "../calendar-scene";
+import { calendarDetailCard } from "../calendar-model";
 import { edgeRequest } from "../channelWindow";
 import { deviceTitleKey } from "../device-playback";
 import { episodeKey } from "../episode-preparation";
@@ -100,7 +101,7 @@ export function createAppScenes(options: {
   } = tv;
   const {
     home, setHome, management, setManagement, setNavigation,
-    discoveryTypes, setDiscoveryTypes, adoptDiscoveryControls,
+    discoveryTypes, setDiscoveryTypes, setCalendarAvailable, adoptDiscoveryControls,
     library, setLibrary,
     preferences, setPreferences, navs, navIndex, canManageProfiles, searchCapabilities,
     homeRowFocus, contentFocus,
@@ -130,6 +131,10 @@ export function createAppScenes(options: {
     const calendarScene = createCalendarScene();
     const calendar = calendarScene.snapshot;
     const setCalendar = calendarScene.setSnapshot;
+    const calendarMonth = calendarScene.month;
+    const setCalendarMonth = calendarScene.setMonth;
+    const calendarHeaderFocus = calendarScene.headerFocus;
+    const setCalendarHeaderFocus = calendarScene.setHeaderFocus;
     const calendarDay = calendarScene.day;
     const setCalendarDay = calendarScene.setDay;
     const calendarEntry = calendarScene.entry;
@@ -315,6 +320,10 @@ export function createAppScenes(options: {
     // The scene is created below; the progress refresh only calls this later.
     const refreshDetail = (...args: Parameters<typeof detailScene.refresh>) => detailScene.refresh(...args);
     const focusedCard = createMemo<Card | undefined>(() => {
+      if (screen() === "calendar" && (zone() === "calendar-list" || zone() === "calendar-watch")) {
+        const entry = calendarDayEntries()[calendarEntry()];
+        return entry ? calendarDetailCard(entry) : undefined;
+      }
       if (screen() === "search" && zone() === "search-channels")
         return searchChannels()[column()]?.card;
       if (screen() === "home")
@@ -380,7 +389,7 @@ export function createAppScenes(options: {
       setCaptionOverride: value => setCaptionOverride(value as never),
       setPlaybackError, setPage: value => setPage(value as never), setFilters, setCatalog, setControls, setSelected,
       setActiveAction, setActiveChannel, setActiveSource, setManagement, setNavigation,
-      setDiscoveryTypes: value => setDiscoveryTypes(value), adoptDiscoveryControls, scopeSignal: () => scopeSignal(),
+      setDiscoveryTypes: value => setDiscoveryTypes(value), setCalendarAvailable, adoptDiscoveryControls, scopeSignal: () => scopeSignal(),
       setPreferences,
       setHome, setLibrary, setSaved, setAccountEmail, setHeroAction, setPlaybackRevision, setSignedIn, signedIn,
       setCanManageAccount, setPairing, setPairingDeadline, setPairingFocused, qr: setQr,
@@ -459,6 +468,7 @@ export function createAppScenes(options: {
       api, platform, screen, setScreen, zone, setZone, column, setColumn, row, setRow, setHeroAction,
       loading, setLoading, home, setHome, page, setPage, setDetail, setSelected, setDetailAction, setSeasonIndex,
       setControls, adoptDiscoveryControls, setCatalog, setFilters, setManagement, setCalendarDay, setCalendarEntry, setCalendar,
+      calendarMonth, setCalendarMonth, adoptCalendar: calendarScene.adopt,
       navs, resetScope: () => resetScope(), remember: () => remember(),
       rememberHomeRow: () => rememberHomeRow(), contentFocus,
       focusIndex: (cards, key, fallback) => focusIndex(cards as Card[], key, fallback),
@@ -484,6 +494,7 @@ export function createAppScenes(options: {
     const restorePrevious = navigationScene.restore;
     const navigate = navigationScene.navigate;
     const openDetail = navigationScene.openDetail;
+    const loadCalendarMonth = navigationScene.loadCalendarMonth;
     function closeOverlay(restoreFocus = true) {
       cancelPlay();
       picker.operation.get()?.abort();
@@ -551,16 +562,16 @@ export function createAppScenes(options: {
     setLiveIdentity, setPrograms, setGuideInfo, setLivePages, setRetry: (work: () => void) => { retry = work; }, call, notify, fail, run, scopeSignal,
     checkPlaybackRevision, devicePlayback, deviceScope, closeOverlay, confirmExit, dismissOverlay, rememberDetailFocus, dismissNext, refreshPlaybackSegments, detailColumn, clearProfileView, applyBootstrap, beginPairing, finishSignIn,
     replaceHome, activateCatalog, discoverControls, catalogControlCount, activateSources, activeSearchRow, activeSegment, adoptChannelWindow, advanceEpisode, applyLibrary, applyRevision, browseQuery, calendar, calendarDay, calendarDayEntries, calendarDaysList,
-    calendarEntry, calendarScene, catalogPager, channelPaging, channels, chooseLibrary, chrome, clampCycle, contentColumn, contentRow, controlsTimer, countdown, currentProgram, detail,
+    calendarEntry, calendarHeaderFocus, calendarMonth, calendarScene, catalogPager, channelPaging, channels, chooseLibrary, chrome, clampCycle, contentColumn, contentRow, controlsTimer, countdown, currentProgram, detail,
     detailAction, detailActionLabel, detailCursor, detailEpisodes, detailForDisplay, detailHasEpisodes, detailPager, detailPlayProgress, detailRow, detailScene, detailTarget, displayHero, displayedFeatured, failedSources,
     focusIndex, focusedCard, focusedSource, fontsReady, gridColumns, gridCount, gridOffset, gridStart, groups, guideInfo, guideRowStart, guideStart, guideWindow, hero,
     heroCycle, heroIntentCard, heroLogoBox, heroPresentation, heroScene, heroSlide, hidePlayerControls, history, interruptHero, invalidateHistory, isSaved, libraryApplying, libraryControlCount, libraryDefaultQuery,
     libraryFilters, librarySort, libraryType, list, liveChannelIndex, liveEmptyFocus, liveFailure, liveGroup, liveIdentity, livePages, liveRecovery, liveScene, liveSpread, liveViewer,
-    loadHomePage, moreChannels, moveChannel, moveSearchRow, moveToItem, navigate, navigationScene, openDetail, openSourceMenuOptions, openTracks, pageRequestOwner, pageSignal,
+    loadHomePage, loadCalendarMonth, moreChannels, moveChannel, moveSearchRow, moveToItem, navigate, navigationScene, openDetail, openSourceMenuOptions, openTracks, pageRequestOwner, pageSignal,
     paging, picker, pickerCard, player, playerActions, playerButtons, playerButtonBounds, playerScene, playerTools, playerTransport: playerScene.transport, transport: playerScene.transport, initialBuffering, sourceHealth, subtitleSync, subtitleSyncStatus,
     revealEndedControls: playerScene.revealEndedControls, scheduleRevisions: shell.scheduleRevisions, previewCard, programs, refreshChannelPage, refreshDetail, remember, rememberContentFocus, rememberHomeRow, rememberSearchRow,
     resetScope, restartHeroCycling, restartPaging, restorePrevious, retry: () => retry(), savedList, search, searchChannelError, searchChannelPages, searchChannelPaging, searchChannels, searchChannelsPending, searchError, searchMediaPending,
-    searchNeedsRetry, searchResults, searchRowIndex, searchRowPositions, searchScene, searchSignal, seasonIndex, segments, session, setCalendar, setCalendarDay, setCalendarEntry, setDetail, setDetailAction,
+    searchNeedsRetry, searchResults, searchRowIndex, searchRowPositions, searchScene, searchSignal, seasonIndex, segments, session, setCalendar, setCalendarDay, setCalendarEntry, setCalendarHeaderFocus, setCalendarMonth, setDetail, setDetailAction,
     setFontsReady, setHeroVisible, setPresentationRevision, setPreviewCard, setSearchChannelPages, setSearchChannels, setSeasonIndex, setSourceActionChoice, setSourceActions, setSourceFacet, setSourceFilterFocus, setSourceLoading, setSourceMenu, setSourceMenuChoice,
     setTimelineFocused, settlePendingFocus, shelfTitleY, shell, skipEnabled, skipStage, sourceActionChoice, sourceActions, sourceAddonCount, sourceChannel, sourceFacet, sourceFilterFocus, sourceLoading, sourceMenu,
     sourceMenuChoice, sourceMenuOptions, sourcePage, sourceProviderFilter, sourceProviderValue, sourceProviders, sourceQualityValue, sourceSpread, sources, timelineFocused, updateSearch, visibleSources,

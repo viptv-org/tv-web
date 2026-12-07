@@ -43,6 +43,7 @@ export type NavigationItem = {
 export function availableNavigation(
   navigation: Bootstrap["navigation"],
   discoveryTypes?: readonly DiscoveryTypeOption[],
+  calendarAvailable?: boolean,
 ): NavigationItem[] {
   const source =
     navigation ??
@@ -94,7 +95,16 @@ export function availableNavigation(
     }
   }
 
-  const trailing: NavigationItem[] = trailingFixedTemplates.flatMap((template) => {
+  const trailing: NavigationItem[] = trailingFixedTemplates.flatMap((template): NavigationItem[] => {
+    if (template.id === "calendar") {
+      if (calendarAvailable === false) return [];
+      const item = byId.get("calendar");
+      if (item) return [{ ...item, id: "calendar" }];
+      if (calendarAvailable === true && byId.has("home")) {
+        return [{ id: "calendar", label: template.label }];
+      }
+      return [];
+    }
     const item = byId.get(template.id);
     return item ? [{ ...item, id: template.id }] : [];
   });

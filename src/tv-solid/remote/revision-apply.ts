@@ -51,6 +51,7 @@ export function createRevisionApply(options: {
   settingsTab: Accessor<number>;
   refreshDetail: (signal: AbortSignal, profile: string, commit: () => void) => Promise<unknown>;
   refreshLive: (signal: AbortSignal, commit: () => void) => Promise<unknown>;
+  refreshCalendar?: (signal: AbortSignal) => Promise<void>;
   fail: (error: unknown) => void;
 }) {
   async function applyRevision(
@@ -132,6 +133,8 @@ export function createRevisionApply(options: {
     else if (view === "live") {
       await options.refreshLive(signal, commit);
       return;
+    } else if (view === "calendar" && options.refreshCalendar) {
+      await options.refreshCalendar(signal);
     }
     // Commit only after the dependent feature reads succeeded, before yielding.
     commit();

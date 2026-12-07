@@ -237,6 +237,7 @@ export interface Controls {
   catalogs: Catalog[];
   discovery: Capability;
   search: Capability;
+  calendar?: Capability;
 }
 export interface Channel {
   id: string;
@@ -366,11 +367,19 @@ export interface SourcePage {
 export interface CalendarEntry {
   id: string;
   date: string;
+  released?: string | null;
   season?: number | null;
   episode?: number | null;
   episode_title?: string | null;
   source?: string | null;
   card: Card;
+  episode_card?: Card | null;
+  item_id?: string;
+  media_type?: string;
+  title?: string;
+  poster?: string | null;
+  video_id?: string | null;
+  watched?: boolean;
 }
 
 export interface CalendarSnapshot {
@@ -378,6 +387,7 @@ export interface CalendarSnapshot {
   complete: boolean;
   next_cursor?: string | null;
   sources?: string[];
+  refresh_after_millis?: number;
 }
 
 export interface Guide {

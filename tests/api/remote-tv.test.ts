@@ -1084,3 +1084,147 @@ it('reads grouped catalog Search without flattening provider rows or losing fail
   expect(new URL(url).searchParams.get('query')).toBe('a & b');
   expect(request.headers).toMatchObject({Authorization:'Bearer old'});
 });
+
+describe("calendar transport", () => {
+  it("queries GET /api/calendar?month=YYYY-MM, paginates via next_cursor, deduplicates entries, and resolves images", async () => {
+    const requestedUrls: string[] = [];
+    const seriesEntry = {
+      id: "tt123:1:4",
+      date: "2026-12-07T20:00:00Z",
+      released: "2026-12-07T20:00:00Z",
+      season: 1,
+      episode: 4,
+      episode_title: "Episode Four",
+      source: "library",
+      item_id: "tt123",
+      media_type: "series",
+      title: "Example Series",
+      poster: "/api/images/series-poster",
+      video_id: "tt123:1:4",
+      watched: true,
+      card: {
+        ...card,
+        identity: { kind: "series", id: "tt123", ids: [] },
+        provider_id: "addon:1",
+        title: "Example Series",
+        poster: "/api/images/series-card",
+      },
+      episode_card: {
+        ...card,
+        identity: {
+          kind: "series",
+          id: "tt123:1:4",
+          ids: [],
+          episode: { order: "aired", season: 1, episode: 4 },
+        },
+        parent_identity: { kind: "series", id: "tt123", ids: [] },
+        provider_id: "addon:1",
+        title: "Episode Four",
+        landscape: "/api/images/ep-still",
+      },
+    };
+    const animeEntry = {
+      id: "kitsu:42:12",
+      date: "2026-12-14T15:00:00Z",
+      released: "2026-12-14T15:00:00Z",
+      season: 1,
+      episode: 12,
+      episode_title: "Finale",
+      source: "library",
+      item_id: "kitsu:42",
+      media_type: "anime",
+      title: "Example Anime",
+      poster: "/api/images/anime-poster",
+      video_id: "kitsu:42:12",
+      watched: false,
+      card: {
+        ...card,
+        identity: { kind: "anime", id: "kitsu:42", ids: [] },
+        provider_id: "addon:2",
+        title: "Example Anime",
+      },
+    };
+
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      requestedUrls.push(url.pathname + url.search);
+      const skip = url.searchParams.get("skip");
+      if (!skip) {
+        return response({
+          entries: [seriesEntry],
+          complete: false,
+          next_cursor: "1",
+          sources: ["library"],
+          refresh_after_millis: 60000,
+        });
+      }
+      return response({
+        entries: [seriesEntry, animeEntry],
+        complete: true,
+        next_cursor: null,
+        sources: ["library", "public"],
+        refresh_after_millis: 60000,
+      });
+    });
+
+    const api = new RemoteTvApi("https://example.test", store(), fetcher);
+    await api.restore();
+    const snapshot = await api.calendar({ month: "2026-12" });
+
+    expect(requestedUrls).toEqual([
+      "/api/calendar?month=2026-12",
+      "/api/calendar?month=2026-12&skip=1",
+    ]);
+    expect(snapshot.complete).toBe(true);
+    expect(snapshot.next_cursor).toBeNull();
+    expect(snapshot.refresh_after_millis).toBe(60000);
+    expect(snapshot.sources).toEqual(["library", "public"]);
+    expect(snapshot.entries).toHaveLength(2);
+    expect(snapshot.entries[0].poster).toBe("https://example.test/api/images/series-poster");
+    expect(snapshot.entries[0].card.poster).toBe("https://example.test/api/images/series-card");
+    expect(snapshot.entries[0].episode_card?.landscape).toBe(
+      "https://example.test/api/images/ep-still",
+    );
+    expect(snapshot.entries[1].media_type).toBe("anime");
+  });
+
+  it("falls back to GET /api/calendar when an older backend rejects month with HTTP 400", async () => {
+    const requestedUrls: string[] = [];
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      requestedUrls.push(url.pathname + url.search);
+      if (url.searchParams.has("month")) {
+        return response({ error_code: "invalid_query" }, 400);
+      }
+      return response({
+        entries: [{ id: "legacy-1", date: "2026-12-07T18:00:00Z", card }],
+        complete: true,
+      });
+    });
+
+    const api = new RemoteTvApi("https://example.test", store(), fetcher);
+    await api.restore();
+    const snapshot = await api.calendar({ month: "2026-12" });
+
+    expect(requestedUrls).toEqual([
+      "/api/calendar?month=2026-12",
+      "/api/calendar",
+    ]);
+    expect(snapshot.entries).toHaveLength(1);
+    expect(snapshot.entries[0].id).toBe("legacy-1");
+  });
+
+  it("surfaces HTTP 422 calendar unavailability without falling back", async () => {
+    const fetcher = vi.fn(async () =>
+      response({ error_code: "calendar_unavailable" }, 422),
+    );
+    const api = new RemoteTvApi("https://example.test", store(), fetcher);
+    await api.restore();
+    await expect(api.calendar({ month: "2026-12" })).rejects.toMatchObject({
+      status: 422,
+      code: "calendar_unavailable",
+      message: "Calendar isn’t available for this profile.",
+    });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+});

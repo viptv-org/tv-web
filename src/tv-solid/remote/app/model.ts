@@ -26,6 +26,7 @@ export function createAppModel() {
   const [management, setManagement] = createSignal<Management>();
   const [navigation, setNavigation] = createSignal<Bootstrap["navigation"]>();
   const [discoveryTypes, setDiscoveryTypes] = createSignal<DiscoveryTypeOption[] | undefined>();
+  const [calendarAvailable, setCalendarAvailable] = createSignal<boolean | undefined>();
   const [library, setLibrary] = createSignal<LibraryPage>();
   const [preferencesSignal, setPreferencesSignal] = createSignal<Preferences>();
 
@@ -43,13 +44,26 @@ export function createAppModel() {
 
   const adoptDiscoveryControls = (controls: Controls | undefined, replace = false) => {
     const extracted = extractDiscoveryTypes(controls);
-    if (replace) setDiscoveryTypes(extracted);
-    else if (extracted !== undefined) {
-      setDiscoveryTypes((current) => mergeDiscoveryTypes(current, extracted));
+    const nextCalendar =
+      controls?.calendar !== undefined
+        ? controls.calendar.availability === "Available"
+        : undefined;
+    if (replace) {
+      setDiscoveryTypes(extracted);
+      setCalendarAvailable(nextCalendar);
+    } else {
+      if (extracted !== undefined) {
+        setDiscoveryTypes((current) => mergeDiscoveryTypes(current, extracted));
+      }
+      if (nextCalendar !== undefined) {
+        setCalendarAvailable(nextCalendar);
+      }
     }
   };
 
-  const navs = createMemo(() => availableNavigation(navigation(), discoveryTypes()));
+  const navs = createMemo(() =>
+    availableNavigation(navigation(), discoveryTypes(), calendarAvailable()),
+  );
   const navIndex = (id: string) => Math.max(0, navs().findIndex(item => item.id === id));
   const canManageProfiles = () =>
     !!management()?.profiles.length &&
@@ -65,7 +79,7 @@ export function createAppModel() {
 
   return {
     home, setHome, management, setManagement, navigation, setNavigation,
-    discoveryTypes, setDiscoveryTypes, adoptDiscoveryControls,
+    discoveryTypes, setDiscoveryTypes, calendarAvailable, setCalendarAvailable, adoptDiscoveryControls,
     library, setLibrary,
     preferences, setPreferences, navs, navIndex, canManageProfiles, searchCapabilities,
     homeRowFocus, contentFocus,

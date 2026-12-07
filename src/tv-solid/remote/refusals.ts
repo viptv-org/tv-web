@@ -42,6 +42,8 @@ export function refusalMessage(status: number, code: string): string {
   }
   if (status === 409)
     return "This changed on another device. Refresh and try again.";
+  if (status === 422 && code === "calendar_unavailable")
+    return "Calendar isn’t available for this profile.";
   if (status === 429) return "Too many requests. Try again shortly.";
   return "Couldn’t connect. Try again.";
 }

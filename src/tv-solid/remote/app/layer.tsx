@@ -12,6 +12,12 @@ import { createPlayerActivation } from "../activation/player";
 import { createSeasonPicker } from "../activation/seasons";
 import { createProfilesNavigation } from "../navigation/profiles";
 import { createCalendarNavigation } from "../navigation/calendar";
+import {
+  CALENDAR_HEADER_CONTROLS,
+  calendarMonthKey,
+  initialCalendarDayIndex,
+  shiftCalendarMonth,
+} from "../calendar-model";
 import { createDetailNavigation } from "../navigation/detail";
 import { createPlayerNavigation } from "../navigation/player";
 import { createHeroNavigation } from "../navigation/hero";
@@ -101,6 +107,7 @@ export function createScreenLayer(options: {
     skipEnabled, refreshPlaybackSegments, activeSearchRow, search, searchResults, searchError,
     searchChannels, searchChannelsPending, searchMediaPending, searchNeedsRetry, 
     searchChannelError, detail, setPrograms, calendarDay, setCalendarDay, calendarDaysList, calendarEntry, setCalendarEntry, calendarDayEntries,
+    calendarMonth, calendarHeaderFocus, setCalendarHeaderFocus, loadCalendarMonth,
     moveToItem, moveSearchRow, rememberSearchRow, setProgramIndex, contentRow, paging, liveScene, restartHeroCycling, openTracks,
     scopeSignal, restartPaging, shell, focusedCard, calendar, setHeroVisible, revisions, controlsTimer, updateSearch, closeOverlay,
     dismissOverlay, confirmExit, finishSignIn, start, resetScope, hidePlayerControls, liveIdentity, setLiveIdentity, applyBootstrap, clearProfileView,
@@ -244,8 +251,28 @@ export function createScreenLayer(options: {
     const navigateProfiles = createProfilesNavigation({ focus: navigationFocus,
       count: () => management()?.profiles.length ?? 0, canCreate: () => available(management()?.capabilities.create), canManage: canManageProfiles });
     const navigateCalendar = createCalendarNavigation({ focus: navigationFocus,
+      header: {index: calendarHeaderFocus, set: setCalendarHeaderFocus, count: () => CALENDAR_HEADER_CONTROLS + calendarDaysList().length},
       days: {index: calendarDay, set: setCalendarDay, count: () => calendarDaysList().length},
       entries: {index: calendarEntry, set: setCalendarEntry, count: () => calendarDayEntries().length}, navIndex: () => navIndex("calendar") });
+    async function activateCalendarHeader() {
+      const slot = calendarHeaderFocus();
+      if (slot === 0) {
+        await loadCalendarMonth(shiftCalendarMonth(calendarMonth(), -1), { headerSlot: 0 });
+      } else if (slot === 2) {
+        await loadCalendarMonth(shiftCalendarMonth(calendarMonth(), 1), { headerSlot: 2 });
+      } else if (slot === 1) {
+        const currentMonth = calendarMonthKey();
+        if (calendarMonth() !== currentMonth) {
+          await loadCalendarMonth(currentMonth);
+        } else {
+          const days = calendarDaysList();
+          const targetDay = initialCalendarDayIndex(days, currentMonth);
+          setCalendarDay(targetDay);
+          setCalendarEntry(0);
+          if (days.length > 0) setCalendarHeaderFocus(CALENDAR_HEADER_CONTROLS + targetDay);
+        }
+      }
+    }
     const navigateDetail = createDetailNavigation({ focus: navigationFocus,
       season: {index: seasonIndex, count: () => detail()?.seasons.length ?? 0},
       episodes: {enabled: detailHasEpisodes, count: () => detailEpisodes().length, cursor: detailCursor},
@@ -330,7 +357,7 @@ export function createScreenLayer(options: {
       setZone: value => setZone(value), setColumn: value => setColumn(value), setHome: value => setHome(value),
       home, page, detail, management, navs, groups, channels, searchChannels, search,
       searchChannelFocus, settingsItems: () => settingsItems(),
-      libraryType, librarySort, calendarDayEntries, calendarEntry, detailTarget, displayHero,
+      libraryType, librarySort, calendarDayEntries, calendarEntry, activateCalendarHeader, detailTarget, displayHero,
       detailHasEpisodes, detailEpisodes, trackColumn, calibrationValue, searchLetters,
       countdown, revealEndedControls: () => revealEndedControls(), restartHeroCycling: () => restartHeroCycling(),
       retry: () => retryNow(), run: work => run(work), paging, liveScene,
@@ -389,6 +416,7 @@ export function createScreenLayer(options: {
         sourceMenu: sourceMenu(), sourceFilterFocus: sourceFilterFocus(), sourceFacet: sourceFacet(),
         sourceMenuChoice: sourceMenuChoice(), sourceFilter: sourceProviderFilter(), sourceFailure: picker.failure(),
         librarySort: String(library()?.query?.sort ?? ""), calendarEntries: calendar()?.entries.length ?? 0,
+        calendarMonth: screen() === "calendar" ? calendarMonth() : "",
         sourceStatus: String(sourceSpread()), ready: !loading() && !pending(),
         channelId: (state === "live" && zone() === "content" ? channels()[column()]
           : state === "search" && zone() === "search-channels" ? searchChannels()[column()] : undefined)?.id ?? "",
