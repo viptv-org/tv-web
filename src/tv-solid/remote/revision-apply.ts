@@ -1,7 +1,9 @@
 import type { Accessor, Setter } from "solid-js";
 import type { RemoteTvApi } from "./api";
+import { isCatalogScreen } from "./app-types";
+import { catalogIdentityKey, discoveryCatalogs } from "./discovery-types";
 import { stremioHome } from "./stremio-home";
-import type { Bootstrap, Card, Page } from "./types";
+import type { Bootstrap, Card, Catalog, Controls, Page } from "./types";
 
 /** A server revision landed while a screen was open.
  *
@@ -20,6 +22,10 @@ export function createRevisionApply(options: {
   navs: Accessor<readonly { id: string }[]>;
   navIndex: (id: string) => number;
   setNavigation: (value: Bootstrap["navigation"]) => void;
+  adoptDiscoveryControls?: (controls: Controls, replace?: boolean) => void;
+  setControls?: (value: Controls | undefined) => void;
+  catalog?: Accessor<Catalog | undefined>;
+  setCatalog?: (value: Catalog | undefined) => void;
   selected: Accessor<Card | undefined>;
   search: Accessor<string>;
   updateSearch: (value: string, immediate?: boolean) => void;
@@ -48,11 +54,20 @@ export function createRevisionApply(options: {
   ): Promise<void> {
     const focusedNav = options.zone() === "nav" ? options.navs()[options.column()]?.id : undefined;
     options.setNavigation(fresh.navigation);
+    if (profile && options.adoptDiscoveryControls) {
+      try {
+        const freshControls = await options.api.controls(undefined, signal);
+        if (signal.aborted) return;
+        options.adoptDiscoveryControls(freshControls, true);
+      } catch {
+        if (signal.aborted) return;
+      }
+    }
     // The screen itself may be gone from the new navigation: adopt the
     // bootstrap (which picks a reachable screen) instead of refreshing a route
     // the viewer can no longer reach.
     if (
-      ["movie", "series", "anime", "search", "live", "calendar", "library"].includes(options.screen()) &&
+      (isCatalogScreen(options.screen()) || ["search", "live", "calendar", "library"].includes(options.screen())) &&
       !options.navs().some(item => item.id === options.screen())
     ) {
       options.resetScope();
@@ -69,8 +84,23 @@ export function createRevisionApply(options: {
     options.setSaved(new Map());
     const view = options.screen();
     if (view === "library") options.replacePage(await options.loadLibrary("0", signal));
-    else if (view === "movie" || view === "series" || view === "anime")
+    else if (isCatalogScreen(view)) {
+      if (options.setControls && options.setCatalog) {
+        try {
+          const nextControls = await options.api.controls(view, signal);
+          if (signal.aborted) return;
+          options.setControls(nextControls);
+          options.adoptDiscoveryControls?.(nextControls, false);
+          const catalogs = discoveryCatalogs(nextControls.catalogs, view);
+          const currentKey = options.catalog?.() ? catalogIdentityKey(options.catalog()!) : "";
+          const matched = catalogs.find((item) => catalogIdentityKey(item) === currentKey);
+          options.setCatalog(matched ?? catalogs[0]);
+        } catch {
+          if (signal.aborted) return;
+        }
+      }
       options.replacePage(await options.api.discover(options.browseQuery() as never, signal));
+    }
     else if (view === "search" && options.search()) options.updateSearch(options.search(), true);
     else if (view === "detail" && options.selected()) {
       await options.refreshDetail(signal, profile, commit);

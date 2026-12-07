@@ -92,6 +92,7 @@ export function appView(input: {
     librarySort: scenes.librarySort,
     libraryFilters: scenes.libraryFilters,
     catalog: tv.catalog,
+    discoverControls: scenes.discoverControls,
     page: tv.page,
     gridStart: scenes.gridStart,
     gridCount: scenes.gridCount,
@@ -181,7 +182,7 @@ export interface AppView {
   detailForDisplay: any; detailHasEpisodes: any; detailEpisodes: any; seasonIndex: any;
   detailColumn: any; detailActionLabel: any; detailPlayProgress: any;
   key: any; search: any; searchCapabilities: any; searchResults: any; searchError: any;
-  library: any; libraryType: any; librarySort: any; libraryFilters: any; catalog: any; page: any;
+  library: any; libraryType: any; librarySort: any; libraryFilters: any; catalog: any; discoverControls: any; page: any;
   gridStart: any; gridCount: any; gridColumns: any; gridOffset: any; searchMediaPending: any;
   searchNeedsRetry: any; searchRowIndex: any; searchMediaFocus: () => number; searchRowPositions: any;
   searchChannels: any; edgeRequest: any; searchChannelPages: any; searchChannelFocus: () => number;
@@ -212,7 +213,7 @@ export function RootScreen(props: { view: AppView }) {
     shelfTitleY, homeRowFocus, isSaved, palette, detailForDisplay, detailHasEpisodes,
     detailEpisodes, seasonIndex, detailColumn, detailActionLabel, detailPlayProgress, key, search,
     searchCapabilities, searchResults, searchError, library, libraryType, librarySort, libraryFilters,
-    catalog, page, gridStart, gridCount, gridColumns, gridOffset, searchMediaPending, searchNeedsRetry,
+    catalog, discoverControls, page, gridStart, gridCount, gridColumns, gridOffset, searchMediaPending, searchNeedsRetry,
     searchRowIndex, searchMediaFocus, searchRowPositions, searchChannels, edgeRequest,
     searchChannelPages, searchChannelFocus, searchChannelsPending, searchChannelPaging,
     searchChannelError, liveSpread, liveViewer, liveEmptyFocus, livePages, liveRecovery, liveFailure,
@@ -274,7 +275,7 @@ export function RootScreen(props: { view: AppView }) {
               <BrowseScreen screen={screen()} zone={zone} column={column} key={key} search={search}
                 searchCapabilities={searchCapabilities()} searchResults={searchResults()} searchError={searchError}
                 library={library()} libraryType={libraryType()} librarySort={librarySort()} libraryFilters={libraryFilters()}
-                catalog={catalog()} page={page()} loading={loading}
+                catalog={catalog()} discoverControls={discoverControls()} page={page()} loading={loading}
                 grid={{ start: gridStart, count: gridCount, columns: gridColumns, offset: gridOffset }}
                 gridFocus={{ active: () => zone() === "content", index: column }}
                 gridSearch={{ channels: () => searchCapabilities().channels, pending: searchMediaPending, retry: searchNeedsRetry, query: search }}

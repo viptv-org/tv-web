@@ -3,7 +3,7 @@ import type { RemoteTvApi } from "./api";
 import { RemoteError } from "./api";
 import { createPairingFlow } from "./session/pairing";
 import { stremioHome } from "./stremio-home";
-import type { Bootstrap, Preferences } from "./types";
+import type { Bootstrap, Controls, Preferences } from "./types";
 
 /** The revision tuple that makes a playback-relevant server change visible. */
 export const playbackRevisionKey = (value: Record<string, number | string>) =>
@@ -59,6 +59,9 @@ export function createSessionScene(options: {
   setActiveSource: (value: unknown) => void;
   setManagement: (value: Bootstrap["profile_management"] | undefined) => void;
   setNavigation: (value: Bootstrap["navigation"]) => void;
+  setDiscoveryTypes?: (value: undefined) => void;
+  adoptDiscoveryControls?: (controls: Controls, replace?: boolean) => void;
+  scopeSignal?: () => AbortSignal;
   setPreferences: (value: Preferences | undefined) => void;
   setHome: (value: Bootstrap["home"] | undefined) => void;
   setLibrary: (value: unknown) => void;
@@ -124,6 +127,7 @@ export function createSessionScene(options: {
       options.live.reset();
       options.setManagement(undefined);
       options.setNavigation(undefined);
+      options.setDiscoveryTypes?.(undefined);
       options.setAccountEmail("");
       options.setPreferences(undefined);
       options.setLibrary(undefined);
@@ -154,6 +158,18 @@ export function createSessionScene(options: {
       options.setRow(0);
     });
     options.scheduleRevisions();
+    if (options.api.profile && options.adoptDiscoveryControls) {
+      const profileId = options.api.profile;
+      const signal = options.scopeSignal?.();
+      void options.api.controls(undefined, signal).then(
+        (result) => {
+          if (!signal?.aborted && options.api.profile === profileId) {
+            options.adoptDiscoveryControls?.(result, true);
+          }
+        },
+        () => {},
+      );
+    }
   }
 
   function start(): Promise<void> {

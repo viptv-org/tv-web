@@ -1,9 +1,14 @@
 import { createEffect, createMemo, createSignal } from "solid-js";
 import { availableNavigation } from "../navigation-model";
+import {
+  extractDiscoveryTypes,
+  mergeDiscoveryTypes,
+  type DiscoveryTypeOption,
+} from "../discovery-types";
 import { RowFocus } from "../row-focus";
 import { applyDisplayPreferences, defaultDisplayPreferences } from "../display";
 import {
-  cardKey, type Bootstrap, type Card, type Home, type LibraryPage, type Management, type Preferences,
+  cardKey, type Bootstrap, type Card, type Controls, type Home, type LibraryPage, type Management, type Preferences,
 } from "../types";
 
 /**
@@ -20,6 +25,7 @@ export function createAppModel() {
   const [home, setHome] = createSignal<Home>();
   const [management, setManagement] = createSignal<Management>();
   const [navigation, setNavigation] = createSignal<Bootstrap["navigation"]>();
+  const [discoveryTypes, setDiscoveryTypes] = createSignal<DiscoveryTypeOption[] | undefined>();
   const [library, setLibrary] = createSignal<LibraryPage>();
   const [preferencesSignal, setPreferencesSignal] = createSignal<Preferences>();
 
@@ -35,7 +41,15 @@ export function createAppModel() {
   };
   const preferences = preferencesSignal;
 
-  const navs = createMemo(() => availableNavigation(navigation()));
+  const adoptDiscoveryControls = (controls: Controls | undefined, replace = false) => {
+    const extracted = extractDiscoveryTypes(controls);
+    if (replace) setDiscoveryTypes(extracted);
+    else if (extracted !== undefined) {
+      setDiscoveryTypes((current) => mergeDiscoveryTypes(current, extracted));
+    }
+  };
+
+  const navs = createMemo(() => availableNavigation(navigation(), discoveryTypes()));
   const navIndex = (id: string) => Math.max(0, navs().findIndex(item => item.id === id));
   const canManageProfiles = () =>
     !!management()?.profiles.length &&
@@ -50,7 +64,9 @@ export function createAppModel() {
   });
 
   return {
-    home, setHome, management, setManagement, navigation, setNavigation, library, setLibrary,
+    home, setHome, management, setManagement, navigation, setNavigation,
+    discoveryTypes, setDiscoveryTypes, adoptDiscoveryControls,
+    library, setLibrary,
     preferences, setPreferences, navs, navIndex, canManageProfiles, searchCapabilities,
     homeRowFocus, contentFocus,
   };

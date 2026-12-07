@@ -82,7 +82,7 @@ export function createScreenLayer(options: {
   const {
     loading, setLoading, error, setError, playbackError, setPlaybackError, pending, screen, setScreen, zone, setZone,
     column, setColumn, row, setRow, heroAction, setHeroAction, choice, setChoice, page, setPage, 
-    catalog, selected, 
+    selected, 
     setPairingFocused, accountEmail, canManageAccount,
     setCanManageAccount, snapshot, showControls, setShowControls, setPauseRequested, seek, setSeek,
     seeking, setSeeking, trackColumn, setTrackColumn, activeAction, setActiveAction, activeChannel, setActiveChannel,
@@ -110,7 +110,7 @@ export function createScreenLayer(options: {
     session, history, navigate, openDetail, restorePrevious, rememberHomeRow, rememberContentFocus, rememberDetailFocus,
     libraryType, librarySort, libraryDefaultQuery, libraryApplying,
     libraryControlCount, applyLibrary, chooseLibrary, moreChannels, moveChannel, loadHomePage,
-    activateCatalog, activateSources, sourceProviders, visibleSources, focusedSource, sourceSpread,
+    activateCatalog, catalogControlCount, activateSources, sourceProviders, visibleSources, focusedSource, sourceSpread,
     sources, sourcePage, sourceActions, sourceMenu, sourceMenuChoice, sourceMenuOptions, sourceFilterFocus, sourceFacet, sourceProviderFilter,
     sourceLoading, sourceChannel, setSourceActionChoice, setSourceActions, setSourceFacet, setSourceFilterFocus, setSourceMenu,
     setSourceMenuChoice, countdown, dismissNext, advanceEpisode, revealEndedControls,
@@ -283,7 +283,7 @@ export function createScreenLayer(options: {
       navIndex: () => navIndex("live"), channels: () => channels().length, groups: () => groups().length,
       programs: {set: setProgramIndex, count: () => programs()[channels()[column()]?.id]?.length ?? 1}, moveChannel: step => moveChannel(step, false)});
     const navigateContent = createContentNavigation({screen, focus: navigationFocus, navIndex, libraryControls: libraryControlCount,
-      catalogFilters: () => (catalog()?.controls.length ?? 0) > 0,
+      catalogControls: catalogControlCount,
       content: {count: () => screen() === "detail" ? detailHasEpisodes() ? detailEpisodes().length : detail()?.recommendations.length ?? 0 : page().cards.length,
         columns: () => screen() === "live" ? 1 : screen() === "search" ? 5 : screen() === "detail" ? 4 : 7,
         cursor: () => page().next_cursor, remembered: () => contentFocus.resolve(contentRow())},

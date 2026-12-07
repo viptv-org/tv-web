@@ -1,10 +1,11 @@
 import { batch, type Accessor, type Setter } from "solid-js";
 import type { RemoteTvApi } from "./api";
-import { STREMIO_ONLY, stremioCatalogs, stremioHome } from "./stremio-home";
+import { stremioHome } from "./stremio-home";
+import { discoveryCatalogs } from "./discovery-types";
 import { initialSeasonIndex, seasonEpisodes } from "./seasons";
 import { lookupSelector } from "./api";
 import type { Card, Catalog, Controls, Detail, Home, Management, Page, TitleAction } from "./types";
-import type { Screen } from "./app-types";
+import { isCatalogScreen, type Screen } from "./app-types";
 
 
 export interface HistoryEntry {
@@ -53,6 +54,7 @@ export function createNavigationScene(options: {
   setDetailAction: Setter<TitleAction | undefined>;
   setSeasonIndex: Setter<number>;
   setControls: Setter<Controls | undefined>;
+  adoptDiscoveryControls?: (controls: Controls, replace?: boolean) => void;
   setCatalog: Setter<Catalog | undefined>;
   setFilters: Setter<Record<string, string[]>>;
   setManagement: Setter<Management | undefined>;
@@ -99,7 +101,7 @@ export function createNavigationScene(options: {
   async function restore(previous: HistoryEntry): Promise<void> {
     // Navigation out of the player is an exit from playback.
     if (options.screen() === "player") void options.player.stop();
-    if (["movie", "series", "anime", "search", "live", "calendar", "library"].includes(previous.screen) &&
+    if ((isCatalogScreen(previous.screen) || ["search", "live", "calendar", "library"].includes(previous.screen)) &&
       !options.navs().some(item => item.id === previous.screen)) {
       history.length = 0;
       await navigate("home");
@@ -158,7 +160,7 @@ export function createNavigationScene(options: {
         });
       } else if (previous.screen === "live") {
         await options.liveScene.loadFirstPage(signal);
-      } else if (["movie", "series", "anime", "library"].includes(previous.screen)) {
+      } else if (isCatalogScreen(previous.screen) || previous.screen === "library") {
         const value = previous.screen === "library"
           ? await options.loadLibraryFirst(signal)
           : await options.api.discover(options.browseQuery() as never, signal);
@@ -198,7 +200,7 @@ export function createNavigationScene(options: {
       return;
     }
     options.setScreen(target);
-    if (["movie", "series", "anime", "calendar", "library", "search", "live"].includes(target))
+    if (isCatalogScreen(target) || ["calendar", "library", "search", "live"].includes(target))
       options.setPage({ cards: [], complete: true });
     if (target === "live") {
       options.adoptChannelWindow([]);
@@ -216,21 +218,19 @@ export function createNavigationScene(options: {
         options.setHome(stremioHome(await options.api.home(signal)));
       } else if (target === "profiles") {
         options.setManagement(await options.api.profiles(signal));
-      } else if (target === "movie" || target === "series" || target === "anime") {
+      } else if (isCatalogScreen(target)) {
         options.setLoading(true);
         options.setPage({ cards: [], complete: true });
-        const anime = STREMIO_ONLY && target === "anime";
-        const requestType = anime ? "series" : target;
-        const result = await options.api.controls(requestType, signal);
+        const result = await options.api.controls(target, signal);
         options.setControls(result);
-        const catalogs = stremioCatalogs(result.catalogs);
-        const first = catalogs[0] ?? result.catalogs[0];
+        options.adoptDiscoveryControls?.(result, false);
+        const catalogs = discoveryCatalogs(result.catalogs, target);
+        const first = catalogs[0];
         options.setCatalog(first);
-        options.setFilters(anime ? { genre: ["Animation"] } : {});
+        options.setFilters({});
         options.setPage(await options.api.discover({
-          type: requestType,
+          type: target,
           ...(first ? { catalog: first.id, addon_id: first.addon_id } : {}),
-          ...(anime ? { genre: "Animation" } : {}),
         } as never, signal));
         options.setZone("filters");
       } else if (target === "library") {

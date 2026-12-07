@@ -109,7 +109,9 @@ export function CatalogGrid(props: { screen: Screen; cards: readonly Card[]; win
           content={
             props.screen === "library"
               ? "Add a title to find it here."
-              : "Try a different search or filter."
+              : props.screen === "search"
+                ? "Try a different search or filter."
+                : "Try a different type, catalog, or genre."
           }
         />
       </Show>

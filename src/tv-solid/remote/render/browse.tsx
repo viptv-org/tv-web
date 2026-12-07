@@ -7,7 +7,8 @@ import { SearchChannels } from "../SearchChannels";
 import { SearchHeader } from "../SearchHeader";
 import { SearchRows } from "../SearchRows";
 import type { Catalog, Control, LibraryPage, Page, SearchRow } from "../types";
-import type { Screen } from "../app-types";
+import { isCatalogScreen, type Screen } from "../app-types";
+import type { DiscoverToolbarItem } from "../discovery-types";
 
 type GridProps = Parameters<typeof CatalogGrid>[0];
 type RowsProps = Parameters<typeof SearchRows>[0];
@@ -34,6 +35,7 @@ export function BrowseScreen(props: {
   librarySort: Control | undefined;
   libraryFilters: unknown[];
   catalog: Catalog | undefined;
+  discoverControls: readonly DiscoverToolbarItem[];
   page: Page;
   loading: Accessor<boolean>;
   grid: GridProps["window"];
@@ -57,8 +59,9 @@ export function BrowseScreen(props: {
     props.searchRowIndex >= props.searchResults.rows.length - 1 ||
     props.zone() === "search-channels" || props.zone() === "search-channel-retry"
   );
+  const isCatalog = () => isCatalogScreen(props.screen);
   return (
-    <Show when={["movie", "series", "anime", "library", "search"].includes(props.screen)}>
+    <Show when={isCatalog() || props.screen === "library" || props.screen === "search"}>
       <Show when={props.screen === "library"}>
         <LibraryToolbar
           type={props.libraryType}
@@ -70,10 +73,9 @@ export function BrowseScreen(props: {
           index={props.column()}
         />
       </Show>
-      <Show when={props.screen === "movie" || props.screen === "series" || props.screen === "anime"}>
+      <Show when={isCatalog()}>
         <BrowseControls
-          catalog={props.catalog?.name ?? "Choose a catalog"}
-          filters={(props.catalog?.controls.length ?? 0) > 0}
+          items={props.discoverControls}
           focused={props.zone() === "filters"}
           index={props.column()}
         />
@@ -90,7 +92,7 @@ export function BrowseScreen(props: {
           retryFocused={props.zone() === "search-retry"}
         />
       </Show>
-      <Show when={["movie", "series", "anime", "library"].includes(props.screen) && (props.screen !== "search" || props.searchCapabilities.media)}>
+      <Show when={(isCatalog() || props.screen === "library") && (props.screen !== "search" || props.searchCapabilities.media)}>
         <CatalogGrid
           screen={props.screen}
           cards={props.page.cards}

@@ -1,10 +1,10 @@
 import type { Accessor } from "solid-js";
-import type { Screen } from "../app-types";
+import { isCatalogScreen, type Screen } from "../app-types";
 import type { NavigationFocus, PagingNavigation } from "./focus";
 
 export function createContentNavigation(options: {
   screen: Accessor<Screen>; focus: NavigationFocus; navIndex: (screen: Screen) => number;
-  libraryControls: Accessor<number>; catalogFilters: Accessor<boolean>;
+  libraryControls: Accessor<number>; catalogControls: Accessor<number>;
   content: {count: Accessor<number>; columns: Accessor<number>; cursor: Accessor<string | null | undefined>; remembered: Accessor<number>};
   search: {needsRetry: Accessor<boolean>; remember: (index: number) => void};
   paging: PagingNavigation; loadGuide: (index: number) => void;
@@ -36,7 +36,7 @@ export function createContentNavigation(options: {
         setColumn((i) =>
           Math.max(
             0,
-            Math.min(options.catalogFilters() ? 1 : 0, i + dx),
+            Math.min(Math.max(0, options.catalogControls() - 1), i + dx),
           ),
         );
       return;
@@ -48,7 +48,7 @@ export function createContentNavigation(options: {
       const targetZone =
         screen() === "detail"
           ? "hero"
-          : screen() === "movie" || screen() === "series" || screen() === "anime"
+          : isCatalogScreen(screen())
             ? "filters"
             : screen() === "library" && options.libraryControls()
               ? "library-controls"

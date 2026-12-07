@@ -223,12 +223,16 @@ export interface Control {
 export interface Catalog {
   id: string;
   name: string;
+  title?: string;
   type: string;
   addon_id?: number;
+  connection_id?: string;
   controls: Control[];
   connection_name?: string;
 }
 export interface Controls {
+  provider_id?: string;
+  media_types?: string[];
   controls: Control[];
   catalogs: Catalog[];
   discovery: Capability;
