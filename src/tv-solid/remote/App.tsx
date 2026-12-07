@@ -50,7 +50,7 @@ export function createRemoteTvApp(
     } = tv;
     const model = createAppModel();
     const {
-      home, setManagement, setNavigation, preferences, navs, navIndex,
+      home, setManagement, setNavigation, adoptDiscoveryControls, preferences, navs, navIndex,
     } = model;
     const { text, setText, key, setKey, upper: keyboardUpper, setUpper: setKeyboardUpper,
       symbols: keyboardSymbols, setSymbols: setKeyboardSymbols, characters: keyboardCharacters } = createTextKeyboard();
@@ -97,7 +97,7 @@ export function createRemoteTvApp(
       settingsTabIndex: label => layer.settingsTabIndex(label),
       loadSettings: (tab, signal) => layer.loadSettings(tab, signal),
       hideControls: () => layer.hideControls(), playIntent: (...args) => layer.playIntent(...args),
-      resetSettings: () => layer.settings.reset(), prompt: (...args) => layer.edit(...args),
+      resetSettings: () => layer.settings.reset(),
       more: () => more(), adoptChannelWindow: (pages, searching) => adoptChannelWindow(pages, searching),
       cancelPlay: () => layer.cancelPlay(), exitApp: () => exitTizen(),
     });
@@ -199,7 +199,9 @@ export function createRemoteTvApp(
         snapshot()?.state === "playing",
     });
     revisionApply = createRevisionApply({
-      api, screen, zone, column, setColumn, navs, navIndex, setNavigation, selected, search, updateSearch,
+      api, screen, zone, column, setColumn, navs, navIndex, setNavigation,
+      adoptDiscoveryControls, setControls: tv.setControls, catalog: tv.catalog, setCatalog: tv.setCatalog,
+      selected, search, updateSearch,
       resetScope: () => resetScope(), applyBootstrap: value => applyBootstrap(value),
       restartPaging: () => restartPaging(), invalidateHistory, setManagement,
       setPreferences: value => setPreferences(value ?? undefined),

@@ -1,14 +1,11 @@
 import type { Profile } from "./types";
 
-export type Screen =
+export type FixedScreen =
   | "welcome"
   | "pairing"
   | "signed-in"
   | "profiles"
   | "home"
-  | "movie"
-  | "series"
-  | "anime"
   | "calendar"
   | "search"
   | "live"
@@ -16,6 +13,27 @@ export type Screen =
   | "detail"
   | "settings"
   | "player";
+export type Screen = FixedScreen | (string & {});
+
+const FIXED_SCREENS = new Set<string>([
+  "welcome",
+  "pairing",
+  "signed-in",
+  "profiles",
+  "home",
+  "calendar",
+  "search",
+  "live",
+  "library",
+  "detail",
+  "settings",
+  "player",
+]);
+
+/** Any screen outside the fixed app shells is a dynamic catalog/discover type. */
+export function isCatalogScreen(screen: string): boolean {
+  return Boolean(screen) && !FIXED_SCREENS.has(screen);
+}
 export interface IntegrationSchema {
   plugin_id: string;
   name: string;

@@ -2,7 +2,7 @@ import type { Accessor } from "solid-js";
 import { createEffect, createMemo, createSignal, onMount } from "solid-js";
 import { runtimeObserver } from "../../platform/runtime-observation";
 import { RemoteTvApi } from "../api";
-import type { } from "../app-types";
+import { isCatalogScreen } from "../app-types";
 import { cardKey, type Card, type LivePage, type Source } from "../types";
 import { AutoplayCountdown } from "../autoplay-countdown";
 import { createCalendarScene } from "../calendar-scene";
@@ -39,7 +39,6 @@ import { createSavedList } from "../saved-list";
 import { createStartupProgress } from "../startup-progress";
 import { presentationKey } from "../presentation-card";
 import { skipLabel } from "../player/skip-intro";
-import { STREMIO_ONLY } from "../stremio-home";
 import type { AppModel } from "./model";
 import type { TvState } from "../state";
 
@@ -72,13 +71,12 @@ export function createAppScenes(options: {
   resetSettings: () => void;
   cancelPlay: () => void;
   exitApp: () => void;
-  prompt: (title: string, submit: (value: string) => Promise<void>, initial?: string, secret?: boolean) => void;
   more: () => Promise<void>;
   adoptChannelWindow: (pages: LivePage[], searching?: boolean) => void;
 }) {
   const {
     api, platform, tv, model, screenSaver, cancelHold, play, applyRevision, settingsTabIndex, loadSettings,
-    hideControls, playIntent, resetSettings, prompt, more, adoptChannelWindow, cancelPlay, exitApp,
+    hideControls, playIntent, resetSettings, more, adoptChannelWindow, cancelPlay, exitApp,
   } = options;
   const overlays = options.overlays;
   const overlay = overlays.current;
@@ -101,7 +99,9 @@ export function createAppScenes(options: {
     sourceMemoryPending, setSourceMemoryPending,
   } = tv;
   const {
-    home, setHome, management, setManagement, setNavigation, library, setLibrary,
+    home, setHome, management, setManagement, setNavigation,
+    discoveryTypes, setDiscoveryTypes, adoptDiscoveryControls,
+    library, setLibrary,
     preferences, setPreferences, navs, navIndex, canManageProfiles, searchCapabilities,
     homeRowFocus, contentFocus,
   } = model;
@@ -329,7 +329,7 @@ export function createAppScenes(options: {
               ? detailEpisodes()[column()]
               : detail()?.recommendations[column()]
             : detail()?.item;
-      return ["movie", "series", "anime", "search", "library"].includes(screen())
+      return (isCatalogScreen(screen()) || screen() === "search" || screen() === "library")
         ? page().cards[column()]
         : undefined;
     });
@@ -345,7 +345,7 @@ export function createAppScenes(options: {
     const contentRow = () => ({ id: screen(), cards: page().cards });
     const contentColumn = () => zone() === "content" ? column() : contentFocus.resolve(contentRow());
     function rememberContentFocus() {
-      if (["movie", "series", "anime", "library"].includes(screen()) && zone() === "content")
+      if ((isCatalogScreen(screen()) || screen() === "library") && zone() === "content")
         contentFocus.remember(contentRow(), column());
     }
     const detailRow = detailScene.row, detailColumn = detailScene.column,
@@ -379,7 +379,9 @@ export function createAppScenes(options: {
       clearFocus: () => { homeRowFocus.clear(); contentFocus.clear(); detailFocus.clear(); history.length = 0; },
       setCaptionOverride: value => setCaptionOverride(value as never),
       setPlaybackError, setPage: value => setPage(value as never), setFilters, setCatalog, setControls, setSelected,
-      setActiveAction, setActiveChannel, setActiveSource, setManagement, setNavigation, setPreferences,
+      setActiveAction, setActiveChannel, setActiveSource, setManagement, setNavigation,
+      setDiscoveryTypes: value => setDiscoveryTypes(value), adoptDiscoveryControls, scopeSignal: () => scopeSignal(),
+      setPreferences,
       setHome, setLibrary, setSaved, setAccountEmail, setHeroAction, setPlaybackRevision, setSignedIn, signedIn,
       setCanManageAccount, setPairing, setPairingDeadline, setPairingFocused, qr: setQr,
       revisions, scheduleRevisions: () => shell.scheduleRevisions(), fail, retry: work => { retry = work; },
@@ -456,7 +458,7 @@ export function createAppScenes(options: {
     const navigationScene = createNavigationScene({
       api, platform, screen, setScreen, zone, setZone, column, setColumn, row, setRow, setHeroAction,
       loading, setLoading, home, setHome, page, setPage, setDetail, setSelected, setDetailAction, setSeasonIndex,
-      setControls, setCatalog, setFilters, setManagement, setCalendarDay, setCalendarEntry, setCalendar,
+      setControls, adoptDiscoveryControls, setCatalog, setFilters, setManagement, setCalendarDay, setCalendarEntry, setCalendar,
       navs, resetScope: () => resetScope(), remember: () => remember(),
       rememberHomeRow: () => rememberHomeRow(), contentFocus,
       focusIndex: (cards, key, fallback) => focusIndex(cards as Card[], key, fallback),
@@ -525,10 +527,19 @@ export function createAppScenes(options: {
       discover: (cursor, signal) => api.discover(browseQuery(cursor), signal), readLibrary: loadLibrary});
     const loadHomePage = createHomePager({owner: pageRequestOwner, rows: () => home()?.rows ?? [], row, column, adopt: setHome,
       request: (values, signal) => api.discover(values, signal)});
-    const {query: browseQuery, activate: activateCatalog} = createCatalogControls({screen, stremioOnly: STREMIO_ONLY, catalog, controls, selectCatalog: setCatalog,
-      prompt: (title, submit, initial, secret) => prompt(title, submit, initial, secret),
-      filters: {current: filters, set: setFilters}, page: setPage, loading: setLoading, column: setColumn, restart: restartPaging,
-      discover: (values, signal) => api.discover(values, signal), dialogs: {open: openOverlay, close: closeOverlay}});
+    const catalogControls = createCatalogControls({
+      screen, catalog, controls, discoveryTypes,
+      selectType: (type) => navigate(type),
+      selectCatalog: setCatalog,
+      filters: { current: filters, set: setFilters },
+      page: setPage, loading: setLoading, column: setColumn, restart: restartPaging,
+      discover: (values, signal) => api.discover(values, signal),
+      dialogs: { open: openOverlay, close: closeOverlay },
+    });
+    const browseQuery = catalogControls.query;
+    const activateCatalog = catalogControls.activate;
+    const discoverControls = catalogControls.toolbarItems;
+    const catalogControlCount = catalogControls.controlCount;
   return {
     setPage, setPreferences, setSaved, setManagement, setNavigation,
     setProgramIndex, revisions, replacePage, loadLibrary, detailFocus,
@@ -539,7 +550,7 @@ export function createAppScenes(options: {
     start,
     setLiveIdentity, setPrograms, setGuideInfo, setLivePages, setRetry: (work: () => void) => { retry = work; }, call, notify, fail, run, scopeSignal,
     checkPlaybackRevision, devicePlayback, deviceScope, closeOverlay, confirmExit, dismissOverlay, rememberDetailFocus, dismissNext, refreshPlaybackSegments, detailColumn, clearProfileView, applyBootstrap, beginPairing, finishSignIn,
-    replaceHome, activateCatalog, activateSources, activeSearchRow, activeSegment, adoptChannelWindow, advanceEpisode, applyLibrary, applyRevision, browseQuery, calendar, calendarDay, calendarDayEntries, calendarDaysList,
+    replaceHome, activateCatalog, discoverControls, catalogControlCount, activateSources, activeSearchRow, activeSegment, adoptChannelWindow, advanceEpisode, applyLibrary, applyRevision, browseQuery, calendar, calendarDay, calendarDayEntries, calendarDaysList,
     calendarEntry, calendarScene, catalogPager, channelPaging, channels, chooseLibrary, chrome, clampCycle, contentColumn, contentRow, controlsTimer, countdown, currentProgram, detail,
     detailAction, detailActionLabel, detailCursor, detailEpisodes, detailForDisplay, detailHasEpisodes, detailPager, detailPlayProgress, detailRow, detailScene, detailTarget, displayHero, displayedFeatured, failedSources,
     focusIndex, focusedCard, focusedSource, fontsReady, gridColumns, gridCount, gridOffset, gridStart, groups, guideInfo, guideRowStart, guideStart, guideWindow, hero,

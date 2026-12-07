@@ -1,34 +1,83 @@
 import type { Accessor, Setter } from "solid-js";
 import type { Catalog, Control, Controls, Page } from "./types";
 import type { Screen } from "./app-types";
-import type { DialogActions, TextPrompt } from "./feature-ports";
+import type { DialogActions } from "./feature-ports";
 import type { RemoteTvApi } from "./api";
+import {
+  catalogIdentityKey,
+  discoveryCatalogs,
+  discoverToolbarItems,
+  extractDiscoveryTypes,
+  formatDiscoveryTypeLabel,
+  genreControlForCatalog,
+  type DiscoveryTypeOption,
+} from "./discovery-types";
 
 export function createCatalogControls(options: {
-  screen: Accessor<Screen>; stremioOnly: boolean;
-  catalog: Accessor<Catalog | undefined>; controls: Accessor<Controls | undefined>; selectCatalog: Setter<Catalog | undefined>; prompt: TextPrompt;
-  filters: {current: Accessor<Record<string, string[]>>; set: Setter<Record<string, string[]>>};
-  page: Setter<Page>; loading: Setter<boolean>; column: Setter<number>;
-  restart: () => AbortSignal; discover: RemoteTvApi["discover"];
+  screen: Accessor<Screen>;
+  catalog: Accessor<Catalog | undefined>;
+  controls: Accessor<Controls | undefined>;
+  discoveryTypes: Accessor<readonly DiscoveryTypeOption[] | undefined>;
+  selectType: (type: string) => Promise<void>;
+  selectCatalog: Setter<Catalog | undefined>;
+  filters: { current: Accessor<Record<string, string[]>>; set: Setter<Record<string, string[]>> };
+  page: Setter<Page>;
+  loading: Setter<boolean>;
+  column: Setter<number>;
+  restart: () => AbortSignal;
+  discover: RemoteTvApi["discover"];
   dialogs: Pick<DialogActions, "open" | "close">;
 }) {
-  const {catalog, page: setPage, loading: setLoading, column: setColumn, restart: restartPaging} = options;
-  const {current: filters, set: setFilters} = options.filters;
-  const {open: openOverlay, close: closeOverlay} = options.dialogs;
+  const { catalog, page: setPage, loading: setLoading, column: setColumn, restart: restartPaging } = options;
+  const { current: filters, set: setFilters } = options.filters;
+  const { open: openOverlay, close: closeOverlay } = options.dialogs;
+
+  function types(): DiscoveryTypeOption[] {
+    const derived = options.discoveryTypes() ?? extractDiscoveryTypes(options.controls()) ?? [];
+    const active = options.screen();
+    if (derived.some((item) => item.value === active)) return [...derived];
+    return active
+      ? [...derived, { value: active, label: formatDiscoveryTypeLabel(active) }]
+      : [...derived];
+  }
+
+  function catalogs(): Catalog[] {
+    return discoveryCatalogs(options.controls()?.catalogs, options.screen());
+  }
+
+  function genreControl(): Control | undefined {
+    return genreControlForCatalog(catalog(), options.controls());
+  }
+
+  function activeTypeLabel(): string {
+    const active = options.screen();
+    return types().find((item) => item.value === active)?.label ?? formatDiscoveryTypeLabel(active);
+  }
+
+  function toolbarItems() {
+    return discoverToolbarItems({
+      typeLabel: activeTypeLabel(),
+      catalogName: catalog()?.name || catalog()?.id || "Choose a catalog",
+      genreControl: genreControl(),
+      selectedGenres: filters().genre,
+    });
+  }
+
+  function controlCount(): number {
+    return toolbarItems().length;
+  }
+
   function browseQuery(skip = "0") {
-    const current = catalog(),
-      anime = options.stremioOnly && options.screen() === "anime";
+    const current = catalog();
+    const genre = (filters().genre ?? []).filter(Boolean);
     return {
-      type: anime ? "series" : options.screen(),
-      catalog: current?.id,
-      addon_id: current?.addon_id,
+      type: options.screen(),
+      ...(current ? { catalog: current.id, addon_id: current.addon_id } : {}),
       skip,
-      ...(anime ? { genre: "Animation" } : {}),
-      values: Object.entries(filters())
-        .filter(([id]) => !(anime && id === "genre"))
-        .map(([id, values]) => ({ id, values })),
+      values: genre.length ? [{ id: "genre", values: genre }] : [],
     };
   }
+
   async function loadBrowse() {
     const signal = restartPaging();
     setLoading(true);
@@ -40,17 +89,19 @@ export function createCatalogControls(options: {
       if (!signal.aborted) setLoading(false);
     }
   }
-  function filtersOverlay(control: Control) {
-    const chosen = filters()[control.id] ?? [];
+
+  function genreOverlay(control: Control) {
+    const chosen = filters().genre ?? [];
     openOverlay({
       kind: "choices",
-      title: control.label,
+      title: control.label || "Genre",
       items: [
         {
           id: "clear",
           label: "All",
+          value: chosen.length === 0 ? "✓" : "",
           run: async () => {
-            setFilters((old) => ({ ...old, [control.id]: [] }));
+            setFilters({});
             closeOverlay();
             await loadBrowse();
           },
@@ -60,14 +111,14 @@ export function createCatalogControls(options: {
           label: item.label,
           value: chosen.includes(item.value) ? "✓" : "",
           run: async () => {
-            const values = filters()[control.id] ?? [];
+            const values = filters().genre ?? [];
             const next =
               control.maximum_selections && control.maximum_selections > 1
                 ? values.includes(item.value)
                   ? values.filter((v) => v !== item.value)
                   : [...values, item.value].slice(-control.maximum_selections)
                 : [item.value];
-            setFilters((old) => ({ ...old, [control.id]: next }));
+            setFilters(next.length ? { genre: next } : {});
             closeOverlay();
             await loadBrowse();
           },
@@ -75,48 +126,67 @@ export function createCatalogControls(options: {
       ],
     });
   }
+
   function activate(column: number) {
-    if (column === 0)
+    const item = toolbarItems()[column];
+    if (!item) return;
+    if (item.id === "type") {
+      const active = options.screen();
+      openOverlay({
+        kind: "choices",
+        title: "Type",
+        items: types().map((option) => ({
+          id: option.value,
+          label: option.label,
+          value: option.value === active ? "✓" : "",
+          run: async () => {
+            closeOverlay();
+            if (option.value !== active) {
+              await options.selectType(option.value);
+            }
+          },
+        })),
+      });
+      return;
+    }
+    if (item.id === "catalog") {
+      const currentKey = catalog() ? catalogIdentityKey(catalog()!) : "";
       openOverlay({
         kind: "choices",
         title: "Choose a catalog",
-        items: (options.controls()?.catalogs ?? []).map((c) => ({
-          id: c.id,
-          label: c.name,
-          description: c.connection_name,
-          run: async () => {
-            options.selectCatalog(c);
-            setFilters({});
-            closeOverlay();
-            await loadBrowse();
-          },
-        })),
+        items: catalogs().map((c) => {
+          const key = catalogIdentityKey(c);
+          return {
+            id: key,
+            label: c.name || c.id,
+            description: c.connection_name,
+            value: key === currentKey ? "✓" : "",
+            run: async () => {
+              options.selectCatalog(c);
+              setFilters({});
+              closeOverlay();
+              await loadBrowse();
+            },
+          };
+        }),
       });
-    else
-      openOverlay({
-        kind: "choices",
-        title: "Filters",
-        items: (catalog()?.controls ?? []).map((control) => ({
-          id: control.id,
-          label: control.label,
-          value: (filters()[control.id] ?? [])
-            .map(
-              (value) =>
-                control.choices.find((choice) => choice.value === value)
-                  ?.label ?? value,
-            )
-            .join(", "),
-          run: () => {
-            if (control.choices.length) filtersOverlay(control);
-            else
-              options.prompt(control.label, async (value) => {
-                setFilters((old) => ({ ...old, [control.id]: [value] }));
-                closeOverlay();
-                await loadBrowse();
-              });
-          },
-        })),
-      });
+      return;
+    }
+    if (item.id === "genre") {
+      const control = genreControl();
+      if (control) genreOverlay(control);
+    }
   }
-  return {activate, query: browseQuery, load: loadBrowse, choose: filtersOverlay};
+
+  return {
+    activate,
+    query: browseQuery,
+    load: loadBrowse,
+    choose: genreOverlay,
+    types,
+    catalogs,
+    genreControl,
+    toolbarItems,
+    controlCount,
+  };
 }

@@ -1,6 +1,6 @@
 import type { Accessor } from "solid-js";
 import { liveKeepsToday, liveNoSourceActions } from "./liveEmpty";
-import type { Overlay } from "./app-types";
+import { isCatalogScreen, type Overlay } from "./app-types";
 import type { LiveScene } from "./live-scene";
 import type { PagingScene } from "./paging-scene";
 
@@ -81,7 +81,7 @@ export function createMoveScene(options: {
           return;
         }
         if (options.screen() === "live") { options.liveScene.focusSpread(); return; }
-        options.setColumn(["movie", "series", "anime"].includes(options.screen())
+        options.setColumn(isCatalogScreen(options.screen())
           ? options.contentFocus.resolve(options.contentRow() as never)
           : 0);
         options.setZone(

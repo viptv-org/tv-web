@@ -545,9 +545,10 @@ export class RemoteTvApi {
       signal,
     );
   }
-  controls(type: string, signal?: AbortSignal) {
+  controls(type?: string, signal?: AbortSignal) {
+    const params = type ? `?${query({ type })}` : "";
     return this.call<Controls>(
-      `/api/discovery-controls?${query({ type })}`,
+      `/api/discovery-controls${params}`,
       "GET",
       undefined,
       signal,
