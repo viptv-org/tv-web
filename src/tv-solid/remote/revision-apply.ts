@@ -1,7 +1,12 @@
 import type { Accessor, Setter } from "solid-js";
 import type { RemoteTvApi } from "./api";
 import { isCatalogScreen } from "./app-types";
-import { catalogIdentityKey, discoveryCatalogs } from "./discovery-types";
+import {
+  catalogIdentityKey,
+  defaultFiltersForCatalog,
+  discoveryCatalogs,
+  genreControlForCatalog,
+} from "./discovery-types";
 import { stremioHome } from "./stremio-home";
 import type { Bootstrap, Card, Catalog, Controls, Page } from "./types";
 
@@ -26,6 +31,8 @@ export function createRevisionApply(options: {
   setControls?: (value: Controls | undefined) => void;
   catalog?: Accessor<Catalog | undefined>;
   setCatalog?: (value: Catalog | undefined) => void;
+  filters?: Accessor<Record<string, string[]>>;
+  setFilters?: (value: Record<string, string[]>) => void;
   selected: Accessor<Card | undefined>;
   search: Accessor<string>;
   updateSearch: (value: string, immediate?: boolean) => void;
@@ -94,7 +101,23 @@ export function createRevisionApply(options: {
           const catalogs = discoveryCatalogs(nextControls.catalogs, view);
           const currentKey = options.catalog?.() ? catalogIdentityKey(options.catalog()!) : "";
           const matched = catalogs.find((item) => catalogIdentityKey(item) === currentKey);
-          options.setCatalog(matched ?? catalogs[0]);
+          const nextCatalog = matched ?? catalogs[0];
+          const nextKey = nextCatalog ? catalogIdentityKey(nextCatalog) : "";
+          const catalogChanged = nextKey !== currentKey;
+          options.setCatalog(nextCatalog);
+          if (options.setFilters) {
+            const genreControl = genreControlForCatalog(nextCatalog, nextControls);
+            const activeGenres = (options.filters?.().genre ?? []).filter(Boolean);
+            const validRequiredGenres =
+              !genreControl?.required ||
+              (activeGenres.length > 0 &&
+                activeGenres.every((value) =>
+                  genreControl.choices.some((choice) => choice.value === value),
+                ));
+            if (catalogChanged || !validRequiredGenres) {
+              options.setFilters(defaultFiltersForCatalog(nextCatalog, nextControls));
+            }
+          }
         } catch {
           if (signal.aborted) return;
         }

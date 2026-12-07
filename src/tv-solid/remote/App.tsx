@@ -201,6 +201,7 @@ export function createRemoteTvApp(
     revisionApply = createRevisionApply({
       api, screen, zone, column, setColumn, navs, navIndex, setNavigation,
       adoptDiscoveryControls, setControls: tv.setControls, catalog: tv.catalog, setCatalog: tv.setCatalog,
+      filters: tv.filters, setFilters: tv.setFilters,
       selected, search, updateSearch,
       resetScope: () => resetScope(), applyBootstrap: value => applyBootstrap(value),
       restartPaging: () => restartPaging(), invalidateHistory, setManagement,

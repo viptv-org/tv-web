@@ -151,6 +151,17 @@ export function genreControlForCatalog(
   );
 }
 
+export function defaultFiltersForCatalog(
+  catalog: Catalog | undefined,
+  controls?: Controls | undefined,
+): Record<string, string[]> {
+  const genre = genreControlForCatalog(catalog, controls);
+  if (genre?.required === true && genre.choices.length > 0) {
+    return { genre: [genre.choices[0].value] };
+  }
+  return {};
+}
+
 /** Build the ordered Discover toolbar controls: Type, Catalog, and optional Genre. */
 export function discoverToolbarItems(options: {
   typeLabel: string;

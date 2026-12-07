@@ -1,7 +1,7 @@
 import { batch, type Accessor, type Setter } from "solid-js";
 import type { RemoteTvApi } from "./api";
 import { stremioHome } from "./stremio-home";
-import { discoveryCatalogs } from "./discovery-types";
+import { defaultFiltersForCatalog, discoveryCatalogs } from "./discovery-types";
 import { initialSeasonIndex, seasonEpisodes } from "./seasons";
 import { lookupSelector } from "./api";
 import type { Card, Catalog, Controls, Detail, Home, Management, Page, TitleAction } from "./types";
@@ -226,11 +226,15 @@ export function createNavigationScene(options: {
         options.adoptDiscoveryControls?.(result, false);
         const catalogs = discoveryCatalogs(result.catalogs, target);
         const first = catalogs[0];
+        const initialFilters = defaultFiltersForCatalog(first, result);
         options.setCatalog(first);
-        options.setFilters({});
+        options.setFilters(initialFilters);
         options.setPage(await options.api.discover({
           type: target,
           ...(first ? { catalog: first.id, addon_id: first.addon_id } : {}),
+          ...(initialFilters.genre?.length
+            ? { values: [{ id: "genre", values: initialFilters.genre }] }
+            : {}),
         } as never, signal));
         options.setZone("filters");
       } else if (target === "library") {
