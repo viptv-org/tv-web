@@ -58,6 +58,7 @@ export function publishTestSurface(view: Accessor<{
   sourceFailure: string;
   librarySort: string;
   calendarEntries: number;
+  calendarMonth?: string;
   sourceStatus: string;
   ready: boolean;
   channelId: string;
@@ -116,6 +117,9 @@ export function publishTestSurface(view: Accessor<{
   writeDataset(root, "tvSourceFailure", value.sourceFailure);
   writeDataset(root, "tvLibrarySort", value.librarySort);
   writeDataset(root, "tvCalendarEntries", String(value.calendarEntries));
+  if (value.calendarMonth !== undefined) {
+    writeDataset(root, "tvCalendarMonth", value.calendarMonth);
+  }
   // The picker's own state, so a session can be checked without reading the
   // canvas: the status line and the empty state are drawn, not queried.
   writeDataset(root, "tvSourceStatus", value.sourceStatus);

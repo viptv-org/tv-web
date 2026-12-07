@@ -62,6 +62,8 @@ export function appView(input: {
     finishSignIn: scenes.finishSignIn,
     canManageProfiles: model.canManageProfiles,
     calendar: scenes.calendar,
+    calendarMonth: scenes.calendarMonth,
+    calendarHeaderFocus: scenes.calendarHeaderFocus,
     calendarDaysList: scenes.calendarDaysList,
     calendarDay: scenes.calendarDay,
     calendarEntry: scenes.calendarEntry,
@@ -176,7 +178,7 @@ export interface AppView {
   heroPresentation: any; heroLogoBox: any; navs: any; column: any; management: any; api: any;
   fontsReady: any; loading: any; error: any; errorCode: any; pairing: any; qr: any; pairingDeadline: any;
   pairingFocused: any; signedIn: any; finishSignIn: any; available: any; canManageProfiles: any;
-  calendar: any; calendarDaysList: any; calendarDay: any; calendarEntry: any;
+  calendar: any; calendarMonth: any; calendarHeaderFocus: any; calendarDaysList: any; calendarDay: any; calendarEntry: any;
   home: any; hero: any; displayHero: any; row: any; heroAction: any; displayedFeatured: any;
   heroCycle: any; shelfTitleY: any; homeRowFocus: any; isSaved: any; heroSlide: any; palette: any;
   detailForDisplay: any; detailHasEpisodes: any; detailEpisodes: any; seasonIndex: any;
@@ -208,7 +210,7 @@ export function RootScreen(props: { view: AppView }) {
   const {
     screen, screenSaver, profileEditor, overlay, zone, heroPresentation, heroLogoBox, navs, column,
     management, api, fontsReady, loading, error, pairing, qr, pairingDeadline, pairingFocused,
-    signedIn, finishSignIn, available, canManageProfiles, calendar, calendarDaysList, calendarDay,
+    signedIn, finishSignIn, available, canManageProfiles, calendar, calendarMonth, calendarHeaderFocus, calendarDaysList, calendarDay,
     calendarEntry, home, hero, displayHero, row, heroAction, displayedFeatured, heroCycle,
     shelfTitleY, homeRowFocus, isSaved, palette, detailForDisplay, detailHasEpisodes,
     detailEpisodes, seasonIndex, detailColumn, detailActionLabel, detailPlayProgress, key, search,
@@ -257,6 +259,7 @@ export function RootScreen(props: { view: AppView }) {
                 create: available(management()?.capabilities.create), manage: canManageProfiles(),
                 index: column(), zone: zone(), loading: loading() }} />
               <CalendarView screen={screen()} board={{ entries: calendar()?.entries ?? [], days: calendarDaysList(),
+                month: calendarMonth(), headerFocus: calendarHeaderFocus(), sources: calendar()?.sources,
                 day: calendarDay(), active: calendarEntry(), dayFocused: zone() === "calendar-days",
                 listFocused: zone() === "calendar-list", watchFocused: zone() === "calendar-watch",
                 loading: loading(), error: error() }} />

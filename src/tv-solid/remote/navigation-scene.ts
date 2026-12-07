@@ -4,7 +4,8 @@ import { stremioHome } from "./stremio-home";
 import { defaultFiltersForCatalog, discoveryCatalogs } from "./discovery-types";
 import { initialSeasonIndex, seasonEpisodes } from "./seasons";
 import { lookupSelector } from "./api";
-import type { Card, Catalog, Controls, Detail, Home, Management, Page, TitleAction } from "./types";
+import { calendarMonthKey } from "./calendar-model";
+import type { CalendarSnapshot, Card, Catalog, Controls, Detail, Home, Management, Page, TitleAction } from "./types";
 import { isCatalogScreen, type Screen } from "./app-types";
 
 
@@ -60,7 +61,14 @@ export function createNavigationScene(options: {
   setManagement: Setter<Management | undefined>;
   setCalendarDay: Setter<number>;
   setCalendarEntry: Setter<number>;
-  setCalendar: Setter<Parameters<RemoteTvApi["calendar"]> extends never ? never : Awaited<ReturnType<RemoteTvApi["calendar"]>> | undefined>;
+  setCalendar: Setter<CalendarSnapshot | undefined>;
+  calendarMonth?: Accessor<string>;
+  setCalendarMonth?: Setter<string>;
+  adoptCalendar?: (
+    snapshot: CalendarSnapshot | undefined,
+    month: string,
+    options?: { preserveFocus?: boolean; headerSlot?: number },
+  ) => void;
   navs: Accessor<readonly { id: string }[]>;
   resetScope: () => AbortSignal;
   /** Rebuild Home's remembered row and column. */
@@ -160,6 +168,15 @@ export function createNavigationScene(options: {
         });
       } else if (previous.screen === "live") {
         await options.liveScene.loadFirstPage(signal);
+      } else if (previous.screen === "calendar") {
+        const targetMonth = options.calendarMonth?.() ?? calendarMonthKey();
+        const value = await options.api.calendar({ month: targetMonth }, signal);
+        if (signal.aborted) return;
+        if (options.adoptCalendar) {
+          options.adoptCalendar(value, targetMonth, { preserveFocus: true });
+        } else {
+          options.setCalendar(value);
+        }
       } else if (isCatalogScreen(previous.screen) || previous.screen === "library") {
         const value = previous.screen === "library"
           ? await options.loadLibraryFirst(signal)
@@ -242,14 +259,23 @@ export function createNavigationScene(options: {
         options.setPage(await options.loadLibraryFirst(signal));
         if (options.libraryControlCount()) options.setZone("library-controls");
       } else if (target === "calendar") {
+        const currentMonth = calendarMonthKey();
         options.setLoading(true);
+        options.setCalendarMonth?.(currentMonth);
+        options.setCalendar(undefined);
         options.setCalendarDay(0);
         options.setCalendarEntry(0);
         options.setZone("calendar-days");
         try {
-          options.setCalendar(await options.api.calendar(signal));
+          const value = await options.api.calendar({ month: currentMonth }, signal);
+          if (signal.aborted) return;
+          if (options.adoptCalendar) {
+            options.adoptCalendar(value, currentMonth);
+          } else {
+            options.setCalendar(value);
+          }
         } finally {
-          options.setLoading(false);
+          if (!signal.aborted) options.setLoading(false);
         }
       } else if (target === "search") {
         options.setPage({ cards: [], complete: true });
@@ -308,7 +334,34 @@ export function createNavigationScene(options: {
     }
   }
 
-  return { history, invalidate, restore, navigate, openDetail };
+  async function loadCalendarMonth(
+    targetMonth: string,
+    loadOptions?: { preserveFocus?: boolean; headerSlot?: number },
+  ): Promise<void> {
+    const signal = options.resetScope();
+    options.setLoading(true);
+    options.setCalendarMonth?.(targetMonth);
+    if (!loadOptions?.preserveFocus) {
+      options.setCalendar(undefined);
+      options.setCalendarDay(0);
+      options.setCalendarEntry(0);
+    }
+    options.retry(() => void loadCalendarMonth(targetMonth, loadOptions));
+    try {
+      const value = await options.api.calendar({ month: targetMonth }, signal);
+      if (signal.aborted) return;
+      if (options.adoptCalendar) {
+        options.adoptCalendar(value, targetMonth, loadOptions);
+      } else {
+        options.setCalendar(value);
+      }
+      options.setLoading(false);
+    } catch (e) {
+      options.fail(e);
+    }
+  }
+
+  return { history, invalidate, restore, navigate, openDetail, loadCalendarMonth };
 }
 
 export type NavigationScene = ReturnType<typeof createNavigationScene>;

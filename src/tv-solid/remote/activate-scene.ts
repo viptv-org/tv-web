@@ -1,7 +1,8 @@
 import type { Accessor } from "solid-js";
 import type { RemoteTvApi } from "./api";
+import { calendarDetailCard } from "./calendar-model";
 import { STREMIO_ONLY, stremioHome } from "./stremio-home";
-import type { Card, Detail, Home, Management, Page } from "./types";
+import type { CalendarEntry, Card, Detail, Home, Management, Page } from "./types";
 import type { Overlay } from "./app-types";
 import type { LiveScene } from "./live-scene";
 import type { NavigationScene } from "./navigation-scene";
@@ -50,8 +51,9 @@ export function createActivateScene(options: {
   settingsItems: Accessor<{ run: () => unknown }[]>;
   libraryType: Accessor<{ id: string } | undefined>;
   librarySort: Accessor<{ id: string } | undefined>;
-  calendarDayEntries: Accessor<{ card: Card }[]>;
+  calendarDayEntries: Accessor<Pick<CalendarEntry, "card" | "episode_card">[]>;
   calendarEntry: Accessor<number>;
+  activateCalendarHeader?: () => Promise<void> | void;
   detailTarget: Accessor<{ card: Card } | undefined>;
   displayHero: Accessor<Card | undefined>;
   detailHasEpisodes: Accessor<boolean>;
@@ -139,10 +141,13 @@ export function createActivateScene(options: {
     if (options.screen() === "calendar") {
       if (options.zone() === "calendar-list" || options.zone() === "calendar-watch") {
         const entry = options.calendarDayEntries()[options.calendarEntry()];
-        if (entry) await options.openDetail(entry.card);
+        if (entry) await options.openDetail(calendarDetailCard(entry));
         return;
       }
-      if (options.zone() === "calendar-days") return;
+      if (options.zone() === "calendar-days") {
+        await options.activateCalendarHeader?.();
+        return;
+      }
     }
     if (options.screen() === "welcome" || options.screen() === "pairing") {
       await options.beginPairing();

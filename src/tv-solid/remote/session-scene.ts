@@ -60,6 +60,7 @@ export function createSessionScene(options: {
   setManagement: (value: Bootstrap["profile_management"] | undefined) => void;
   setNavigation: (value: Bootstrap["navigation"]) => void;
   setDiscoveryTypes?: (value: undefined) => void;
+  setCalendarAvailable?: (value: boolean | undefined) => void;
   adoptDiscoveryControls?: (controls: Controls, replace?: boolean) => void;
   scopeSignal?: () => AbortSignal;
   setPreferences: (value: Preferences | undefined) => void;
@@ -128,6 +129,7 @@ export function createSessionScene(options: {
       options.setManagement(undefined);
       options.setNavigation(undefined);
       options.setDiscoveryTypes?.(undefined);
+      options.setCalendarAvailable?.(undefined);
       options.setAccountEmail("");
       options.setPreferences(undefined);
       options.setLibrary(undefined);

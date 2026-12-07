@@ -212,6 +212,13 @@ export function createRemoteTvApp(
       loadSettings: (tab, signal) => loadSettings(tab, signal), settingsTab,
       refreshDetail: (signal, profile, cb) => refreshDetail(signal, profile, cb, () => true),
       refreshLive: (signal, cb) => liveScene.refresh(signal, cb),
+      refreshCalendar: async (signal) => {
+        const targetMonth = scenes.calendarMonth();
+        const value = await api.calendar({ month: targetMonth }, signal);
+        if (!signal.aborted) {
+          scenes.calendarScene.adopt(value, targetMonth, { preserveFocus: true });
+        }
+      },
       fail: error => fail(error),
     });
     const Root = defineScreen({

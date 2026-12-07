@@ -3,6 +3,7 @@ import { runtimeObserver } from "../platform/runtime-observation";
 let requestSequence = 0;
 import type {
   Bootstrap,
+  CalendarEntry,
   CalendarSnapshot,
   Card,
   Controls,
@@ -531,8 +532,76 @@ export class RemoteTvApi {
   home(signal?: AbortSignal) {
     return this.call<Home>(this.scoped("/home"), "GET", undefined, signal);
   }
-  calendar(signal?: AbortSignal) {
-    return this.call<CalendarSnapshot>("/api/calendar", "GET", undefined, signal);
+  async calendar(
+    options?: { month?: string; skip?: string; limit?: number } | AbortSignal,
+    signal?: AbortSignal,
+  ): Promise<CalendarSnapshot> {
+    const isSignal =
+      options !== undefined &&
+      typeof (options as AbortSignal).aborted === "boolean";
+    const params = isSignal
+      ? undefined
+      : (options as { month?: string; skip?: string; limit?: number } | undefined);
+    const requestSignal = isSignal ? (options as AbortSignal) : signal;
+
+    const fetchPages = async (
+      base: Record<string, unknown>,
+    ): Promise<CalendarSnapshot> => {
+      const entries: CalendarEntry[] = [];
+      const seen = new Set<string>();
+      const sources = new Set<string>();
+      let cursor = params?.skip;
+      let lastPage: CalendarSnapshot | undefined;
+      for (let pageIndex = 0; pageIndex < 20; pageIndex++) {
+        const qs = query({
+          ...base,
+          ...(cursor !== undefined ? { skip: cursor } : {}),
+        });
+        const path = qs ? `/api/calendar?${qs}` : "/api/calendar";
+        const page = await this.call<CalendarSnapshot>(
+          path,
+          "GET",
+          undefined,
+          requestSignal,
+        );
+        lastPage = page;
+        for (const source of page.sources ?? []) sources.add(source);
+        for (const entry of page.entries ?? []) {
+          const key = `${entry.id}\u0000${entry.released ?? entry.date}`;
+          if (!seen.has(key)) {
+            seen.add(key);
+            entries.push(entry);
+          }
+        }
+        if (page.complete || !page.next_cursor || page.next_cursor === cursor) {
+          break;
+        }
+        cursor = page.next_cursor;
+      }
+      return {
+        entries,
+        complete: lastPage?.complete ?? true,
+        next_cursor: lastPage?.complete ? null : (lastPage?.next_cursor ?? null),
+        sources: sources.size ? [...sources] : lastPage?.sources,
+        ...(lastPage?.refresh_after_millis !== undefined
+          ? { refresh_after_millis: lastPage.refresh_after_millis }
+          : {}),
+      };
+    };
+
+    const limitParam =
+      params?.limit !== undefined ? { limit: params.limit } : {};
+    if (params?.month) {
+      try {
+        return await fetchPages({ month: params.month, ...limitParam });
+      } catch (error) {
+        if (error instanceof RemoteError && error.status === 400) {
+          return await fetchPages(limitParam);
+        }
+        throw error;
+      }
+    }
+    return await fetchPages(limitParam);
   }
   profiles(signal?: AbortSignal) {
     return this.call<Management>("/api/profiles", "GET", undefined, signal);
