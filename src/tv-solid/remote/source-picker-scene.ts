@@ -33,7 +33,7 @@ export function createSourcePickerScene(options: {
   setLoading: Setter<boolean>;
   prewarm: () => void;
   sourceMemory: (card: Card) => Promise<unknown>;
-  play: (source: Source, direct?: boolean, manual?: boolean) => Promise<boolean>;
+  play: (source: Source, direct?: boolean, manual?: boolean, forceGateway?: boolean) => Promise<boolean>;
   drawerOpen: () => boolean;
   opening: () => boolean;
 }) {

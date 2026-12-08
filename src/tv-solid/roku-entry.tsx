@@ -200,7 +200,14 @@ function insertMotionMember(group: MotionGroup, member: { node: any; holder: any
 
 function releaseGroup(group: MotionGroup) {
   if (--group.references > 0) return;
+  const hooks = (group.holder as any).onDestroyHooks as Set<() => void> | undefined;
   group.holder.destroy();group.clipper.destroy();
+  if (hooks) {
+    for (const hook of [...hooks]) {
+      try { hook(); } catch {}
+    }
+    hooks.clear();
+  }
   const layers = motionGroups.get(group.root)!;
   layers.delete(group.key);
   if (!layers.size) {
@@ -280,24 +287,45 @@ function adoptMotion(record: NativeRecord, root: any, key = record.layer) {
       let answered = false, anyPaused = false;
       const modelValue = Number(node[property]);
       groups.forEach(group => {
+        if (group.holder.destroyed) {
+          waiting.delete(group);
+          return;
+        }
         syncMotion(group);
         const nativeTarget = Number(group.holder[property]);
         const factor = property === 'x' && node.rtlResolved ? -1 : 1;
         const event = 'on' + property[0].toUpperCase() + property.slice(1) + 'State';
-        setProp(group.holder.dom, event, (feedback: MotionFeedback) => {
-          if (!alive || answered || serial !== activeSerial || feedback.serial !== serial || group.holder.destroyed) return;
-          if (feedback.state !== 'stopped' && feedback.state !== 'paused') return;
-          if (action !== 'pause' && feedback.state === 'paused') return;
-          anyPaused ||= feedback.state === 'paused';waiting.delete(group);
-          if (waiting.size) return;
+        const completeIfDone = (feedback: MotionFeedback) => {
+          if (waiting.size || answered) return;
           answered = true;
           const value = factor ? modelValue + (feedback.value - nativeTarget) / factor : modelValue;
           const state = anyPaused ? 'paused' : 'stopped';
           if (state === 'stopped') unlock();
           reply({ ...feedback, state, value });
+        };
+        const hooks: Set<() => void> = ((group.holder as any).onDestroyHooks ??= new Set());
+        const onDestroy = () => {
+          hooks.delete(onDestroy);
+          if (!alive || answered || serial !== activeSerial) return;
+          waiting.delete(group);
+          completeIfDone({ serial, state: 'stopped', value: nativeTarget });
+        };
+        hooks.add(onDestroy);
+        setProp(group.holder.dom, event, (feedback: MotionFeedback) => {
+          if (!alive || answered || serial !== activeSerial || feedback.serial !== serial || group.holder.destroyed) return;
+          if (feedback.state !== 'stopped' && feedback.state !== 'paused') return;
+          if (action !== 'pause' && feedback.state === 'paused') return;
+          hooks.delete(onDestroy);
+          anyPaused ||= feedback.state === 'paused';waiting.delete(group);
+          completeIfDone(feedback);
         });
         setProp(group.holder.dom, property + 'Request', { serial, action, to: nativeTarget, duration: duration / 1000, easing: ease });
       });
+      if (!waiting.size && !answered && alive && serial === activeSerial) {
+        answered = true;
+        unlock();
+        reply({ serial, state: 'stopped', value: modelValue });
+      }
     },
     dispose() {
       alive = false;

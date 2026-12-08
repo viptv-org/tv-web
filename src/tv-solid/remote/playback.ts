@@ -10,11 +10,24 @@ import type { PlaybackClientCapabilities } from "../platform/playback-capabiliti
 import { bindVideoAspect, type VideoAspectController, type VideoAspectMode } from "./player/video-aspect";
 import type {
   Card,
+  Delivery,
   Lease,
   Source,
   PlaybackActions,
   SourceReplacement,
 } from "./types";
+
+export function formatDeliveryBadge(delivery?: Delivery): string {
+  if (!delivery) return "";
+  if (delivery.kind === "direct") return "Direct Play";
+  if (delivery.kind === "gateway") {
+    if (delivery.video_mode === "copy" && delivery.audio_mode === "encode") return "Remux · Audio";
+    if (delivery.mode === "remux" || delivery.video_mode === "copy") return "Remux";
+    if (delivery.mode === "transcode" || delivery.video_mode === "encode") return "Transcode";
+    return "Gateway";
+  }
+  return "";
+}
 const noActions: PlaybackActions = {
   pause: false,
   seek: false,
@@ -61,6 +74,7 @@ export class RemotePlayback {
   private card?: Card;
   private source?: Source;
   private directMode = false;
+  private forceGatewayMode = false;
   private seekView?: { time: PlayerSnapshot["time"]; actions: PlaybackActions; lease: Lease; opened: boolean };
   private sourceRetry?: { card: Card; request: SourceReplacement };
   private heartbeat?: ReturnType<typeof setTimeout>;
@@ -73,6 +87,7 @@ export class RemotePlayback {
   private admitting = false;
   private generation = 0;
   private intentGeneration=0;
+  private externalIntent = 0;
   private sequence = 0;
   private events: Promise<unknown> = Promise.resolve();
   private pendingEvents = 0;
@@ -86,8 +101,8 @@ export class RemotePlayback {
   private awaitingFirstFrame = false;
   private frameTimer?: ReturnType<typeof setTimeout>;
   private failing = false;
-  private enhancedAttempt = false;
-  private enhancedRetry?: {
+  private fallbackStage?: "gateway" | "baseline";
+  private fallbackRetry?: {
     card: Card;
     source: Source;
     resume: boolean;
@@ -95,6 +110,7 @@ export class RemotePlayback {
     selection: { audio_track?: number; subtitle_track?: number; subtitles_off?: boolean };
     paused: boolean;
   };
+  private fallbackInProgress = false;
   private openingActive = false;
   private openingError?: Error;
   private lastProgress = 0;
@@ -321,6 +337,12 @@ export class RemotePlayback {
   get leaseId() {
     return this.lease?.id;
   }
+  get deliveryBadge(): string {
+    return formatDeliveryBadge((this.lease ?? this.seekView?.lease)?.delivery);
+  }
+  get isRetrying(): boolean {
+    return this.fallbackInProgress;
+  }
   get hasPresentedFrame() { return this.firstVideo && !!this.lease; }
   get firstVideoEvidence() { return this.lease ? this.videoEvidence : undefined; }
   get hasPlaybackProgress() { return this.started && !!this.lease; }
@@ -353,16 +375,17 @@ export class RemotePlayback {
   get canReplaceSource() {
     return !!(this.sourceRetry ?? this.replacementObservation());
   }
-  async replaceSource(source: Source) {
+  async replaceSource(source: Source, forceGateway = false) {
     const context = this.sourceRetry ?? this.replacementObservation();
     if (!context)
       throw new Error("Source changes are unavailable for this playback.");
-    await this.replaceWith(source, context);
+    await this.replaceWith(source, context, {}, forceGateway);
   }
   private async replaceWith(
     source: Source,
     context: { card: Card; request: SourceReplacement },
     selection: typeof this.selection = {},
+    forceGateway = false,
   ) {
     this.sourceRetry = context;
     try {
@@ -378,6 +401,9 @@ export class RemotePlayback {
         // turn the replacement into a paused stream: the viewer chose to keep
         // watching. A pause the viewer made before the transition does.
         this.player.snapshot.state === "paused" && !this.pausedForTransition,
+        false,
+        false,
+        forceGateway,
       );
       if (this.sourceRetry === context) this.sourceRetry = undefined;
     } catch (error) {
@@ -530,21 +556,24 @@ export class RemotePlayback {
     return promise;
   }
   private fail(error: Error, fromDecoder = false) {
-    if (fromDecoder && this.enhancedAttempt && !this.firstVideo && !this.started && !isAbortError(error)) {
+    if (fromDecoder && this.fallbackStage !== undefined && !this.firstVideo && !this.started && !isAbortError(error)) {
       if (this.openingActive) {
         this.openingError = error;
         return;
       }
-      const retry = this.enhancedRetry;
+      const stage = this.fallbackStage;
+      const retry = this.fallbackRetry;
       if (retry) {
         const retryIntent = this.intentGeneration;
-        this.enhancedAttempt = false;
-        this.enhancedRetry = undefined;
+        const retryExternal = this.externalIntent;
+        this.fallbackStage = undefined;
+        this.fallbackRetry = undefined;
+        this.fallbackInProgress = true;
         void (async () => {
           try {
             try { await this.stopCurrent(true); } catch { /* dead decoder already errored */ }
             if (retryIntent !== this.intentGeneration) return;
-            await this.start(
+            await this.startInternal(
               retry.card,
               retry.source,
               retry.resume,
@@ -554,12 +583,18 @@ export class RemotePlayback {
               false,
               retry.paused,
               false,
+              stage === "baseline",
+              stage === "gateway",
               true,
             );
           } catch (retryError) {
             if (isAbortError(retryError)) return;
-            if (retryIntent === this.intentGeneration || retryIntent + 1 === this.intentGeneration) {
+            if (retryExternal === this.externalIntent) {
               this.fail(retryError instanceof Error ? retryError : new Error(String(retryError)));
+            }
+          } finally {
+            if (retryExternal === this.externalIntent) {
+              this.fallbackInProgress = false;
             }
           }
         })();
@@ -662,11 +697,46 @@ export class RemotePlayback {
     paused = false,
     retireForSeek = false,
     safeBaseline = false,
+    forceGateway = false,
+  ): Promise<void> {
+    return this.startInternal(
+      card,
+      source,
+      resume,
+      position,
+      selection,
+      replacement,
+      direct,
+      paused,
+      retireForSeek,
+      safeBaseline,
+      forceGateway,
+      false,
+    );
+  }
+  private async startInternal(
+    card: Card,
+    source: Source,
+    resume: boolean,
+    position?: number,
+    selection: typeof this.selection = {},
+    replacement?: SourceReplacement,
+    direct = false,
+    paused = false,
+    retireForSeek = false,
+    safeBaseline = false,
+    forceGateway = false,
+    isFallback = false,
   ): Promise<void> {
     this.seekView = undefined;
     const previousProviderContext = retireForSeek ? this.providerContext() : undefined;
     if (!retireForSeek) this.providerIntentGeneration++;
     const directMode = direct || (replacement ? this.directMode : false);
+    const effectiveForceGateway = forceGateway || (replacement ? this.forceGatewayMode : false);
+    if (!isFallback) {
+      this.externalIntent++;
+      this.fallbackInProgress = false;
+    }
     const intent = ++this.intentGeneration;
     if (!replacement) this.sourceRetry = undefined;
     this.failing = false;
@@ -699,11 +769,16 @@ export class RemotePlayback {
           throw new DOMException("Playback cancelled", "AbortError");
       }
       const requestedEnhanced = !directMode && !safeBaseline && capabilities?.enhanced === true;
-      lease = safeBaseline
-        ? await this.api.admit(source, resume, admitScope.signal, position, selection, replacement, directMode, { safeBaseline: true })
+      const admitOptions = safeBaseline
+        ? { safeBaseline: true }
         : requestedEnhanced
-          ? await this.api.admit(source, resume, admitScope.signal, position, selection, replacement, directMode, { capabilities })
-          : await this.api.admit(source, resume, admitScope.signal, position, selection, replacement, directMode);
+          ? { capabilities, ...(effectiveForceGateway ? { forceGateway: true } : {}) }
+          : effectiveForceGateway
+            ? { forceGateway: true }
+            : undefined;
+      lease = admitOptions
+        ? await this.api.admit(source, resume, admitScope.signal, position, selection, replacement, directMode, admitOptions)
+        : await this.api.admit(source, resume, admitScope.signal, position, selection, replacement, directMode);
     } finally {
       if (this.operation === admitScope) this.admitting = false;
     }
@@ -736,6 +811,7 @@ export class RemotePlayback {
     this.source = source;
     this.selection = selection;
     this.directMode = directMode;
+    this.forceGatewayMode = effectiveForceGateway;
     this.sequence = 0;
     this.started = false;
     this.firstVideo = false;
@@ -743,9 +819,12 @@ export class RemotePlayback {
     this.videoEvidence = undefined;
     this.pausedForTransition = false;
     const delivery = lease.delivery!;
+    const autoDirectAttempt = !directMode && !effectiveForceGateway && !safeBaseline && delivery.kind === "direct";
     const enhancedAttempt = !directMode && !safeBaseline && capabilities?.enhanced === true && delivery.kind === "gateway";
-    this.enhancedAttempt = enhancedAttempt;
-    this.enhancedRetry = enhancedAttempt
+    const nextFallback: "gateway" | "baseline" | undefined =
+      autoDirectAttempt ? "gateway" : enhancedAttempt ? "baseline" : undefined;
+    this.fallbackStage = nextFallback;
+    this.fallbackRetry = nextFallback
       ? {
           card,
           source,
@@ -801,11 +880,12 @@ export class RemotePlayback {
       const canFallback =
         generation === this.generation &&
         intent === this.intentGeneration &&
-        this.enhancedAttempt &&
+        this.fallbackStage !== undefined &&
         !this.firstVideo &&
         !this.started &&
         !isAbortError(error);
-      const retry = this.enhancedRetry;
+      const stage = this.fallbackStage;
+      const retry = this.fallbackRetry;
       if (generation === this.generation && intent === this.intentGeneration) {
         if (canFallback) {
           try { await this.stopCurrent(true); } catch { /* dead decoder already errored */ }
@@ -813,8 +893,8 @@ export class RemotePlayback {
           await this.stopCurrent(false);
         }
       }
-      if (canFallback && retry && intent === this.intentGeneration) {
-        return await this.start(
+      if (canFallback && stage && retry && intent === this.intentGeneration) {
+        return await this.startInternal(
           retry.card,
           retry.source,
           retry.resume,
@@ -824,6 +904,8 @@ export class RemotePlayback {
           false,
           retry.paused,
           false,
+          stage === "baseline",
+          stage === "gateway",
           true,
         );
       }
@@ -858,7 +940,7 @@ export class RemotePlayback {
     const held = { time: { ...(this.seekView?.time ?? this.player.snapshot.time), positionSeconds }, actions: this.actions, lease: this.lease, opened: false };
     const opening = this.start(
       this.card, this.source, false, positionSeconds, this.selection,
-      undefined, this.directMode, paused, true,
+      undefined, this.directMode, paused, true, false, this.forceGatewayMode,
     );
     this.seekView = held;
     this.present(this.player.snapshot);
@@ -877,9 +959,12 @@ export class RemotePlayback {
   async stop() {
     this.providerIntentGeneration++;
     this.seekView = undefined;
+    this.externalIntent++;
+    this.fallbackInProgress = false;
     this.intentGeneration++;
     this.sourceRetry = undefined;
     this.directMode = false;
+    this.forceGatewayMode = false;
     this.videoAspect.reset(true);
     void this.player.setPictureMode?.("fit")?.catch(() => {});
     await this.stopCurrent(false);
@@ -902,8 +987,8 @@ export class RemotePlayback {
     this.firstVideo = false;
     this.presentedNotified = false;
     this.videoEvidence = undefined;
-    this.enhancedAttempt = false;
-    this.enhancedRetry = undefined;
+    this.fallbackStage = undefined;
+    this.fallbackRetry = undefined;
     this.openingActive = false;
     this.openingError = undefined;
     // Silent on this JS turn: a native stop may wait for a pending seek, and

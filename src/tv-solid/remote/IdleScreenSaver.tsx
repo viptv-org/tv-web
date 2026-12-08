@@ -168,6 +168,7 @@ export function IdleScreenSaver(props: {
   let yRun: RunningAnimation | undefined;
   let itemRun: RunningAnimation | undefined;
   let frame = 0;
+  let glideTimer: ReturnType<typeof setInterval> | undefined;
   let cardTimer: ReturnType<typeof setInterval> | undefined;
   let clockTimer: ReturnType<typeof setInterval> | undefined;
   let relocateTimer: ReturnType<typeof setInterval> | undefined;
@@ -180,10 +181,11 @@ export function IdleScreenSaver(props: {
     xRun = yRun = itemRun = undefined;
     if (frame) cancelAnimationFrame(frame);
     frame = 0;
+    if (glideTimer) clearInterval(glideTimer);
     if (cardTimer) clearInterval(cardTimer);
     if (clockTimer) clearInterval(clockTimer);
     if (relocateTimer) clearInterval(relocateTimer);
-    cardTimer = clockTimer = relocateTimer = undefined;
+    glideTimer = cardTimer = clockTimer = relocateTimer = undefined;
   }
 
   function advanceCard(gen: number) {
@@ -220,6 +222,19 @@ export function IdleScreenSaver(props: {
   ) {
     if (gen !== generation) return;
     const leg = nextBounceLeg(pos, vel, BOUNDS);
+    // On Roku SceneGraph, CompositorAnimation immediately jumps the JS model
+    // x/y to the leg endpoint while native layers animate independently. When
+    // Logo loads or swaps mid-leg via advanceCard, its visualLayer holder reads
+    // the endpoint coordinates and sits at the destination while text glides,
+    // and destroying the old logo MotionGroup stalls the leg completion. Drive
+    // Roku smoothly at ~30 fps so logo, metadata and clock stay locked together
+    // across every swap and bounce cleanly off every wall.
+    if (typeof (globalThis as any).__SolidTVRokuRenderer !== "undefined") {
+      element.x = pos.x;
+      element.y = pos.y;
+      stepGlide(gen, element, pos, leg);
+      return;
+    }
     const settings: AnimationSettings = { duration: leg.durationMs, easing: "linear" };
     const x = animateProp(element, "x", leg.x, settings);
     const y = animateProp(element, "y", leg.y, settings);
@@ -238,6 +253,32 @@ export function IdleScreenSaver(props: {
       xRun = yRun = undefined;
       glide(gen, element, { x: leg.x, y: leg.y }, { vx: leg.vx, vy: leg.vy });
     });
+  }
+
+  /** Smooth ~30 fps live-coordinate glide for Roku multi-layer SceneGraph hosts. */
+  function stepGlide(
+    gen: number,
+    element: ElementNode,
+    from: { x: number; y: number },
+    leg: { x: number; y: number; vx: number; vy: number; durationMs: number },
+  ) {
+    if (glideTimer) clearInterval(glideTimer);
+    const started = performance.now();
+    glideTimer = setInterval(() => {
+      if (gen !== generation) {
+        if (glideTimer) clearInterval(glideTimer);
+        glideTimer = undefined;
+        return;
+      }
+      const progress = Math.min(1, Math.max(0, (performance.now() - started) / leg.durationMs));
+      element.x = Math.round(from.x + (leg.x - from.x) * progress);
+      element.y = Math.round(from.y + (leg.y - from.y) * progress);
+      if (progress >= 1) {
+        if (glideTimer) clearInterval(glideTimer);
+        glideTimer = undefined;
+        glide(gen, element, { x: leg.x, y: leg.y }, { vx: leg.vx, vy: leg.vy });
+      }
+    }, 33);
   }
 
   /** Hosts without a renderer animation clock still get the motion. */

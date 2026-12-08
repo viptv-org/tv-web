@@ -12,20 +12,30 @@ vi.mock("@solidtv/solid", async () => {
     Config: { animationsEnabled: true },
   };
 });
-vi.mock("../../src/tv-solid/runtime", () => ({ TvView: () => null }));
+const mockNodes: any[] = [];
+vi.mock("../../src/tv-solid/runtime", () => ({
+  TvView: (props: any) => {
+    const node: any = { x: props.x ?? 0, y: props.y ?? 0, alpha: props.alpha ?? 1, animate: vi.fn() };
+    mockNodes.push(node);
+    props.nodeRef?.(node);
+    return typeof props.children === "function" ? props.children() : props.children ?? null;
+  },
+}));
 vi.mock("../../src/tv-solid/remote/visuals", () => ({
   palette: { accent: "#F5C542" },
   Label: () => null,
   Logo: () => null,
 }));
 
-import { nextBounceLeg, screensaverCards } from "../../src/tv-solid/remote/IdleScreenSaver";
+import { IdleScreenSaver, nextBounceLeg, screensaverCards } from "../../src/tv-solid/remote/IdleScreenSaver";
 import { createIdleScreenSaver } from "../../src/tv-solid/remote/idle-screen-saver";
 import type { Card, Row } from "../../src/tv-solid/remote/types";
 
 const disposals: (() => void)[] = [];
 afterEach(() => {
   disposals.splice(0).forEach(dispose => dispose());
+  mockNodes.splice(0);
+  delete (globalThis as any).__SolidTVRokuRenderer;
   vi.useRealTimers();
 });
 
@@ -143,4 +153,35 @@ it("activates after a player pause instead of while playback is running", () => 
   saver.touch();
   vi.advanceTimersByTime(61000);
   expect(saver.active()).toBe(true);
+});
+
+it("drives live stepped coordinates on Roku without jumping to the wall or stalling across bounces and card swaps", () => {
+  vi.useFakeTimers();
+  (globalThis as any).__SolidTVRokuRenderer = {};
+  const featured = [card("a", { logo: "https://img.example/a.png" }), card("b", { logo: "https://img.example/b.png" })];
+  root(() => IdleScreenSaver({ active: true, featured }));
+  const box = mockNodes[1];
+  expect(box).toBeDefined();
+  // Immediately after starting, box stays at START instead of jumping to the destination corner.
+  expect(box.x).toBe(64);
+  expect(box.y).toBe(64);
+
+  // Mid-way through the first leg, coordinates are intermediate (not stuck at 64 or jumped to 796).
+  vi.advanceTimersByTime(5_000);
+  const midX = box.x;
+  const midY = box.y;
+  expect(midX).toBeGreaterThan(200);
+  expect(midX).toBeLessThan(1300);
+  expect(midY).toBeGreaterThan(200);
+  expect(midY).toBeLessThan(796);
+
+  // Advance past card swap (8s) and first wall bounce (~15.6s) into the second leg.
+  vi.advanceTimersByTime(14_000);
+  const afterBounceY = box.y;
+  expect(afterBounceY).toBeLessThan(796);
+  expect(box.x).toBeGreaterThan(midX);
+
+  // Disposing clears all timers.
+  disposals.splice(0).forEach(dispose => dispose());
+  expect(vi.getTimerCount()).toBe(0);
 });

@@ -61,7 +61,7 @@ export function createAppScenes(options: {
   /** The hold's cancel, wired by the input layer (which owns the hold). */
   cancelHold: () => void;
   /** The picker's answer: starting a chosen stream. */
-  play: (source: Source, direct?: boolean, manual?: boolean) => Promise<boolean>;
+  play: (source: Source, direct?: boolean, manual?: boolean, forceGateway?: boolean) => Promise<boolean>;
   /** The revision that landed while a screen was open (the shell owns it). */
   applyRevision: (fresh: never, signal: AbortSignal, profile: string, commit: () => void) => Promise<void>;
   // Created later in the closure; every use is at runtime, never at setup.
@@ -253,6 +253,10 @@ export function createAppScenes(options: {
       activeSource: () => activeSource(), deviceRevision: () => deviceRevision(),
     });
     const player = playerScene.player;
+    const deliveryBadge = createMemo(() => {
+      snapshot();
+      return player.deliveryBadge;
+    });
     // The engine's own presentation fact is not a Solid signal. Snapshot
     // publication is the moment it can have changed, so mirror it then and
     // clear it the instant a new attempt names its source.
@@ -570,7 +574,7 @@ export function createAppScenes(options: {
     heroCycle, heroIntentCard, heroLogoBox, heroPresentation, heroScene, heroSlide, hidePlayerControls, history, interruptHero, invalidateHistory, isSaved, libraryApplying, libraryControlCount, libraryDefaultQuery,
     libraryFilters, librarySort, libraryType, list, liveChannelIndex, liveEmptyFocus, liveFailure, liveGroup, liveIdentity, livePages, liveRecovery, liveScene, liveSpread, liveViewer,
     loadHomePage, loadCalendarMonth, moreChannels, moveChannel, moveSearchRow, moveToItem, navigate, navigationScene, openDetail, openSourceMenuOptions, openTracks, pageRequestOwner, pageSignal,
-    paging, picker, pickerCard, player, playerActions, playerButtons, playerButtonBounds, playerScene, playerTools, playerTransport: playerScene.transport, transport: playerScene.transport, initialBuffering, sourceHealth, subtitleSync, subtitleSyncStatus,
+    paging, picker, pickerCard, player, playerActions, playerButtons, playerButtonBounds, playerScene, playerTools, playerTransport: playerScene.transport, transport: playerScene.transport, initialBuffering, sourceHealth, subtitleSync, subtitleSyncStatus, deliveryBadge,
     revealEndedControls: playerScene.revealEndedControls, scheduleRevisions: shell.scheduleRevisions, previewCard, programs, refreshChannelPage, refreshDetail, remember, rememberContentFocus, rememberHomeRow, rememberSearchRow,
     resetScope, restartHeroCycling, restartPaging, restorePrevious, retry: () => retry(), savedList, search, searchChannelError, searchChannelPages, searchChannelPaging, searchChannels, searchChannelsPending, searchError, searchMediaPending,
     searchNeedsRetry, searchResults, searchRowIndex, searchRowPositions, searchScene, searchSignal, seasonIndex, segments, session, setCalendar, setCalendarDay, setCalendarEntry, setCalendarHeaderFocus, setCalendarMonth, setDetail, setDetailAction,

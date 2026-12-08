@@ -14,7 +14,7 @@ export function createSourceActivation(options: {
   loading: Accessor<boolean>; filtering: {value: Accessor<boolean>; set: Setter<boolean>};
   manual: () => void; generation: {next: () => number; current: Accessor<number>};
   operation: Accessor<AbortController | undefined>; signal: () => AbortSignal;
-  rank: RemoteTvApi["rankSources"]; play: (source: Source, direct?: boolean) => Promise<boolean>;
+  rank: RemoteTvApi["rankSources"]; play: (source: Source, direct?: boolean, manual?: boolean, forceGateway?: boolean) => Promise<boolean>;
 }) {
   const {all: sources, visible: visibleSources, set: setSources, ids: allSourceIds, page: setSourcePage} = options.rows;
   const {value: choice, set: setChoice} = options.selection;
@@ -31,8 +31,8 @@ export function createSourceActivation(options: {
         source = visibleSources()[choice()];
       setSourceActions(false);
       if (!source) return;
-      if (action === 0) await playSource(source, true);
-      else if (action === 1) await playSource(source, false);
+      if (action === 0) await playSource(source, true, true, false);
+      else if (action === 1) await playSource(source, false, true, true);
       return;
     }
     // The overlay opens the instant the user asks for sources; the ranked

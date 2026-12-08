@@ -32,6 +32,7 @@ export function PlayerChrome(props: {
   segment: PlaybackSegment | undefined;
   segments?: Accessor<readonly PlaybackSegment[]>;
   subtitleSyncStatus?: string;
+  deliveryBadge?: string;
   snapshot: Accessor<PlayerSnapshot | undefined>;
   action: TitleAction | undefined;
   canSeek: Accessor<boolean>;
@@ -61,7 +62,7 @@ export function PlayerChrome(props: {
     </Show>
     <Show when={player() && props.showControls && !preparing()}>
       <PlayerControlsView
-        playback={{ snapshot: props.snapshot, card: () => props.action?.card, canSeek: props.canSeek, tools: props.tools, segments: props.segments }}
+        playback={{ snapshot: props.snapshot, card: () => props.action?.card, canSeek: props.canSeek, tools: props.tools, segments: props.segments, deliveryBadge: () => props.deliveryBadge ?? "" }}
         focus={{ selected: props.choice, timeline: props.timelineFocused, preview: props.preview }} />
     </Show>
   </>;

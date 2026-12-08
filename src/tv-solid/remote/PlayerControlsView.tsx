@@ -17,6 +17,7 @@ interface PlaybackChrome {
   canSeek: Accessor<boolean>;
   tools: Accessor<readonly PlayerTool[]>;
   segments?: Accessor<readonly PlaybackSegment[]>;
+  deliveryBadge?: Accessor<string>;
 }
 const segmentColor = (kind: PlaybackSegment["kind"]) =>
   kind === "recap" ? palette.segmentRecap : kind === "credits" ? palette.segmentCredits : palette.segmentIntro;
@@ -49,6 +50,17 @@ export function PlayerControlsView(props: { playback: PlaybackChrome; focus: Pla
       content={props.playback.card()?.subtitle ?? ""}
       color={palette.body}
     />
+    <Show when={props.playback.deliveryBadge?.()}>
+      <Label
+        x={LAYOUT.rightEdge - 360}
+        y={110}
+        w={360}
+        align="right"
+        size={22}
+        content={props.playback.deliveryBadge!()}
+        color={palette.body}
+      />
+    </Show>
     <Show when={props.playback.canSeek()}>
       <TvView
         x={LAYOUT.inset}

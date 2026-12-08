@@ -119,7 +119,7 @@ export function createSourcePlayScene(options: {
     notify: options.notify, fail: options.fail,
   });
 
-  async function playSource(source: Source, direct = false, manual = true): Promise<boolean> {
+  async function playSource(source: Source, direct = false, manual = true, forceGateway = false): Promise<boolean> {
     const current = options.picker.action();
     if (!current) return false;
     // Choosing a source is a committed transition: the outgoing stream goes
@@ -177,6 +177,7 @@ export function createSourcePlayScene(options: {
         player: options.player, source, action: current, direct, manual, replacing: options.picker.replacing(),
         position: options.picker.startPosition.current,
         positionIsAuthoritative: options.picker.startPosition.authoritative,
+        forceGateway,
         current: () => attempt === sourceAttempt, notify: options.notify,
       });
       started = true;
