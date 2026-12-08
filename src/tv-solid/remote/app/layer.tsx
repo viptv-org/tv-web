@@ -229,7 +229,7 @@ export function createScreenLayer(options: {
     });
     const edit = profileEntry.edit, selectProfile = profileEntry.selectProfile;
     const settings = createSettingsScene({
-      api, call, run, fail, retry: work => { setRetry(work); }, dialogs: { open: openOverlay, close: closeOverlay, dismiss: dismissOverlay },
+      api, call, run, fail, retry: work => { setRetry(work); }, dialogs: { open: openOverlay, update: overlays.update, close: closeOverlay, dismiss: dismissOverlay },
       prompt: edit, notify, screen, setScreen, loading: setLoading,
       preferences, adoptPreferences: setPreferences, accountEmail,
       management, setManagement, canManageAccount, setCanManageAccount,

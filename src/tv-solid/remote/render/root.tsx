@@ -136,6 +136,8 @@ export function appView(input: {
     skipStage: scenes.skipStage,
     activeSegment: scenes.activeSegment,
     playbackSegments: scenes.segments.segments,
+    subtitleCue: scenes.subtitleCue,
+    subtitleAppearance: scenes.subtitleAppearance,
     subtitleSyncStatus: scenes.subtitleSyncStatus,
     deliveryBadge: scenes.deliveryBadge,
     activeAction: tv.activeAction,
@@ -195,7 +197,7 @@ export interface AppView {
   liveGroup: any; programs: any; guideRowStart: any; guideStart: any; guideWindow: any;
   settingsTabs: any; settingsTab: any; settingsItems: any;
   advancing: any; openingSource: any; hasPresentedFrame: any; startupProgress: any; preparationParent: any; initialBuffering: any; showControls: any; seeking: any; snapshot: any;
-  skipStage: any; activeSegment: any; playbackSegments: any; subtitleSyncStatus: any; deliveryBadge: any; activeAction: any; playerActions: any; playerTools: any;
+  skipStage: any; activeSegment: any; playbackSegments: any; subtitleCue: any; subtitleAppearance: any; subtitleSyncStatus: any; deliveryBadge: any; activeAction: any; playerActions: any; playerTools: any;
   choice: any; timelineFocused: any; seek: any;
   overlayEntered: any; overlayClosing: any; reportOverlaySettled: any;
   sourceLoading: any; pickerCard: any; sources: any; visibleSources: any; sourcePage: any;
@@ -223,7 +225,7 @@ export function RootScreen(props: { view: AppView }) {
     channels, liveChannelIndex, currentProgram, groups, liveGroup, programs, guideRowStart, guideStart,
     guideWindow, settingsTabs, settingsTab, settingsItems, advancing, openingSource, hasPresentedFrame,
     startupProgress, preparationParent, initialBuffering, showControls,
-    seeking, snapshot, skipStage, activeSegment, playbackSegments, subtitleSyncStatus, deliveryBadge, activeAction, playerActions, playerTools, choice,
+    seeking, snapshot, skipStage, activeSegment, playbackSegments, subtitleCue, subtitleAppearance, subtitleSyncStatus, deliveryBadge, activeAction, playerActions, playerTools, choice,
     timelineFocused, seek, overlayEntered, overlayClosing, reportOverlaySettled, sourceLoading,
     pickerCard, sources, visibleSources, sourcePage, sourceAddonCount, sourceMenu, sourceMenuOptions,
     sourceMenuChoice, picker, sourceProviderFilter, sourceActions, sourceActionChoice, focusedSource,
@@ -305,7 +307,8 @@ export function RootScreen(props: { view: AppView }) {
             <PlayerChrome screen={screen()} overlay={!!overlay()} advancing={advancing()}
               openingSource={!!openingSource()} initialBuffering={initialBuffering()} showControls={showControls()} loading={loading()}
               seeking={seeking()} buffering={snapshot()?.state === "buffering"} skipStage={skipStage()}
-              segment={activeSegment()} segments={playbackSegments} subtitleSyncStatus={subtitleSyncStatus()}
+              segment={activeSegment()} segments={playbackSegments} subtitleCue={subtitleCue()}
+              subtitleAppearance={subtitleAppearance()} subtitleSyncStatus={subtitleSyncStatus()}
               deliveryBadge={deliveryBadge()}
               snapshot={snapshot} action={activeAction()} canSeek={() => playerActions().seek}
               tools={playerTools} choice={choice} timelineFocused={timelineFocused} preview={seek} />

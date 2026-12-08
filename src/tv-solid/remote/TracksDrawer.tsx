@@ -29,45 +29,55 @@ export function TracksDrawer(props: { columns: Extract<Overlay, { kind: "tracks"
             <For
               each={column.items.slice(
                 c() === props.column
-                  ? Math.max(0, props.selected - 4)
+                  ? Math.max(0, props.selected - 6)
                   : 0,
                 (c() === props.column
-                  ? Math.max(0, props.selected - 4)
-                  : 0) + 5,
+                  ? Math.max(0, props.selected - 6)
+                  : 0) + 7,
               )}
             >
-              {(item, i) => (
-                <TvView shape="row"
-                  x={-20}
-                  y={92 + i() * 70}
-                  w={520}
-                  h={64}
-                  color={
-                    c() === props.column &&
-                    i() + Math.max(0, props.selected - 4) === props.selected
-                      ? palette.text
-                      : "rgba(0,0,0,0)"
-                  }
-                >
-                  <Show when={item.value === "✓"} fallback={<Label x={20} centerY={32} size={24} content={item.value ?? ""} />}>
-                    <TvView x={20} y={20} w={24} h={24} src={icon("check", c() === props.column && i() + Math.max(0, props.selected - 4) === props.selected)} />
-                  </Show>
-                  <Label
-                    x={60}
-                    centerY={32}
-                    size={26}
-                    maxwidth={440}
-                    maxlines={1}
-                    content={item.label}
-                    color={
-                      c() === props.column &&
-                      i() + Math.max(0, props.selected - 4) === props.selected
-                        ? "#111113"
-                        : palette.text
-                    }
-                  />
-                </TvView>
-              )}
+              {(item, i) => {
+                const focused = () =>
+                  c() === props.column &&
+                  i() + Math.max(0, props.selected - 6) === props.selected;
+                const badgeText = () => (item.value && item.value !== "✓" ? item.value : "");
+                return (
+                  <TvView shape="row"
+                    x={-20}
+                    y={88 + i() * 62}
+                    w={540}
+                    h={56}
+                    color={focused() ? palette.text : "rgba(0,0,0,0)"}
+                  >
+                    <Show when={item.value === "✓"}>
+                      <TvView x={20} y={16} w={24} h={24} src={icon("check", focused())} />
+                    </Show>
+                    <Label
+                      x={item.value === "✓" ? 60 : 24}
+                      centerY={28}
+                      size={24}
+                      font={focused() ? "Onest600" : "Onest500"}
+                      maxwidth={badgeText() ? 310 : item.value === "✓" ? 456 : 492}
+                      maxlines={1}
+                      content={item.label}
+                      color={focused() ? "#111113" : palette.text}
+                    />
+                    <Show when={badgeText()}>
+                      <Label
+                        x={344}
+                        centerY={28}
+                        w={172}
+                        align="right"
+                        size={21}
+                        font="Onest600"
+                        maxlines={1}
+                        content={badgeText()}
+                        color={focused() ? "#4A4945" : palette.muted}
+                      />
+                    </Show>
+                  </TvView>
+                );
+              }}
             </For>
           </TvView>
         )}

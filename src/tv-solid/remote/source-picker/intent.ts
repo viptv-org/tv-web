@@ -41,6 +41,7 @@ export function createSourceIntent(options: {
     if (hidden && !options.playerScreen()) options.presentation.capture();
     if (hidden) { options.presentation.hide();setLoading(true); }
     else options.presentation.show();
+    setSourceLoading(true);
     options.retry(() =>
       void playIntent(
         card,

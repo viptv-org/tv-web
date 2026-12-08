@@ -99,15 +99,15 @@ export function MediaTile(props: {
         <Show when={!props.poster && props.card.logo}>
           <TvView
             x={18}
-            y={props.h - 74}
-            w={props.w * 0.62}
-            h={56}
+            y={props.h - 90}
+            w={props.w * 0.68}
+            h={76}
           >
             <Logo
               src={props.card.logo!}
-              h={56}
+              h={76}
               size={28}
-              maxWidth={props.w * 0.62}
+              maxWidth={props.w * 0.68}
               title={props.card.title}
             />
           </TvView>

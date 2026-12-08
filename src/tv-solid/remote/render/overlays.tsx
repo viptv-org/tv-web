@@ -1,7 +1,7 @@
 /** @jsxImportSource @solidtv/solid */
 import { Show, type JSX } from "solid-js";
 import { TvView } from "../../runtime";
-import { Label, palette } from "../visuals";
+import { Label } from "../visuals";
 import { OverlayViewport } from "../OverlayViewport";
 import { PlaybackPreparation } from "../PlaybackPreparation";
 import { StatusDialog } from "../StatusDialog";
@@ -155,8 +155,14 @@ export function AppOverlays(props: {
       </OverlayViewport>
     </Show>
     <Show when={props.notice || props.pending}>
-      <TvView shape="panel" x={560} y={960} w={800} h={72} color={palette.surface}>
-        <Label w={800} centerY={36} align="center" size={24}
+      <TvView shape="pill"
+        x={props.screen === "settings" && !editor() ? 1012 : 740}
+        y={976}
+        w={440}
+        h={56}
+        color="#26262B"
+      >
+        <Label x={24} w={392} centerY={28} align="center" size={22} font="Onest600" maxlines={1}
           content={props.pending ? (props.screen === "settings" || editor() ? "Saving…" : "Loading…") : props.notice} />
       </TvView>
     </Show>

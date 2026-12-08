@@ -32,6 +32,8 @@ export function PlayerChrome(props: {
   segment: PlaybackSegment | undefined;
   segments?: Accessor<readonly PlaybackSegment[]>;
   subtitleSyncStatus?: string;
+  subtitleCue?: string;
+  subtitleAppearance?: { fontScale: number; textColor: string; backgroundColor: string };
   deliveryBadge?: string;
   snapshot: Accessor<PlayerSnapshot | undefined>;
   action: TitleAction | undefined;
@@ -43,7 +45,41 @@ export function PlayerChrome(props: {
 }) {
   const player = () => props.screen === "player" && !props.overlay;
   const preparing = () => props.openingSource || !!props.initialBuffering;
+  const cueFontSize = () => Math.max(24, Math.min(54, Math.round(36 * (props.subtitleAppearance?.fontScale ?? 1))));
+  const cueLines = () => {
+    const text = props.subtitleCue?.trim() ?? "";
+    if (!text) return 0;
+    const rawLines = text.split(/\r?\n/);
+    let total = 0;
+    for (const line of rawLines) total += Math.max(1, Math.ceil(line.length / 46));
+    return Math.min(3, Math.max(1, total));
+  };
+  const cueBoxHeight = () => Math.round(cueLines() * cueFontSize() * 1.32 + 28);
+  const cueBoxY = () => (props.overlay ? 516 : props.showControls ? 820 : 1012) - cueBoxHeight();
   return <>
+    <Show when={props.screen === "player" && !preparing() && props.subtitleCue?.trim()}>
+      <TvView shape="dense"
+        x={220}
+        y={cueBoxY()}
+        w={1480}
+        h={cueBoxHeight()}
+        color={props.subtitleAppearance?.backgroundColor || "rgba(11,11,12,.78)"}
+      >
+        <Label
+          x={28}
+          y={14}
+          w={1424}
+          align="center"
+          size={cueFontSize()}
+          font="Onest600"
+          lineheight={1.32}
+          maxwidth={1424}
+          maxlines={3}
+          color={props.subtitleAppearance?.textColor || "#FFFFFF"}
+          content={props.subtitleCue!.trim()}
+        />
+      </TvView>
+    </Show>
     <Show when={player() && props.advancing}>
       <Label x={LAYOUT.inset} y={790} size={26} content="Preparing next episode…" />
     </Show>
@@ -54,7 +90,7 @@ export function PlayerChrome(props: {
     </Show>
     <Show when={player() && !props.showControls && !props.loading && !props.seeking && !preparing() && props.skipStage !== "none"}>
       <TvView alpha={props.skipStage === "button" ? 1 : 0} transition={SKIP_FADE}>
-        <SkipIntroButton label={skipLabel(props.segment)} focused={false} />
+        <SkipIntroButton label={skipLabel(props.segment)} focused={props.skipStage === "button"} />
       </TvView>
     </Show>
     <Show when={player() && !preparing() && (props.loading || props.seeking || props.buffering)}>

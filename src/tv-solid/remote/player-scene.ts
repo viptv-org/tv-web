@@ -41,6 +41,7 @@ export function createPlayerScene(options: {
   devicePlayback: DevicePlayback;
   sourceHealth?: SourceHealth;
   onSubtitleSync?: (state: SubtitleSyncUiState) => void;
+  onSubtitleCue?: (text: string) => void;
   onAspectModeChange?: (mode: VideoAspectMode) => void;
   notify: (message: string) => void;
   fail: (error: unknown) => void;
@@ -113,6 +114,7 @@ export function createPlayerScene(options: {
     },
     options.onSubtitleSync,
     options.onAspectModeChange,
+    options.onSubtitleCue,
   );
   const transport = createPlayerTransport({
     play: () => player.player.play(), pause: () => player.player.pause(), pending: options.setPauseRequested,

@@ -49,7 +49,7 @@ export function createTrackPicker(options: {
         {
           title: "Subtitles",
           items: [
-            ...(!isRokuUi && player.providerSubtitleSupport ? [{
+            ...(player.providerSubtitleSupport ? [{
               id: "provider-subtitles", label: "Find provider subtitles", value: player.providerSubtitleSelected ? "✓" : "",
               run: async () => {
                 const current = overlay(), lease = player.leaseId;
@@ -61,29 +61,36 @@ export function createTrackPicker(options: {
                 ] }] }); setTrackColumn(0); setChoice(0);
               },
             }] : []),
-            ...(!isRokuUi && player.providerSubtitleSelected ? [{
+            ...(player.providerSubtitleSelected ? [{
               id: "provider-timing",
               label: `Subtitle timing (${player.providerSubtitleDelay > 0 ? "+" : ""}${player.providerSubtitleDelay.toFixed(1)} s)`,
               value: player.providerSubtitleAutoOffset != null && player.providerSubtitleTiming === "Automatic timing (prototype)"
                 ? `Auto ${formatSubtitleOffset(player.providerSubtitleAutoOffset)}`
-                : player.providerSubtitleTiming === "Checking automatic timing" ? "Syncing…" : "",
+                : player.providerSubtitleTiming === "Checking automatic timing" ? "Syncing…"
+                  : player.providerSubtitleTiming === "Manual timing" ? formatSubtitleOffset(player.providerSubtitleDelay) : "",
               run: async () => {
                 const openTiming = (keepChoice?: number) => {
                   const auto = player.providerSubtitleAutoOffset;
+                  const delay = player.providerSubtitleDelay;
                   const heading = player.providerSubtitleTiming === "Automatic timing (prototype)" && auto != null
                     ? `${player.providerSubtitleTiming} (${formatSubtitleOffset(auto)})`
                     : player.providerSubtitleTiming === "Manual timing"
-                      ? `Manual timing (${formatSubtitleOffset(player.providerSubtitleDelay)})`
+                      ? `Manual timing (${formatSubtitleOffset(delay)})`
                       : player.providerSubtitleTiming ?? "Subtitle timing";
                   const step = async (work: () => Promise<unknown>, rowIndex: number) => {
                     const current = overlay(), lease = player.leaseId;
                     await work();
                     if (overlay() === current && player.leaseId === lease) openTiming(rowIndex);
                   };
+                  const roundTenth = (value: number) => Math.round(value * 10) / 10;
                   replaceOverlay({ kind: "tracks", title: "Subtitle timing", columns: [{ title: heading, items: [
-                    { id: "subtitle-earlier", label: "Earlier by 0.5 s", value: formatSubtitleOffset(player.providerSubtitleDelay - 0.5), run: () => step(() => player.adjustProviderSubtitle(player.providerSubtitleDelay - 0.5), 0) },
-                    { id: "subtitle-later", label: "Later by 0.5 s", value: formatSubtitleOffset(player.providerSubtitleDelay + 0.5), run: () => step(() => player.adjustProviderSubtitle(player.providerSubtitleDelay + 0.5), 1) },
-                    { id: "subtitle-reset", label: "Reset automatic timing", value: "", run: () => step(() => player.resetProviderSubtitle(), 2) },
+                    { id: "subtitle-earlier", label: "Earlier by 0.5 s", value: formatSubtitleOffset(roundTenth(delay - 0.5)), run: () => step(() => player.adjustProviderSubtitle(roundTenth(delay - 0.5)), 0) },
+                    { id: "subtitle-later", label: "Later by 0.5 s", value: formatSubtitleOffset(roundTenth(delay + 0.5)), run: () => step(() => player.adjustProviderSubtitle(roundTenth(delay + 0.5)), 1) },
+                    { id: "subtitle-earlier-fine", label: "Earlier by 0.1 s", value: formatSubtitleOffset(roundTenth(delay - 0.1)), run: () => step(() => player.adjustProviderSubtitle(roundTenth(delay - 0.1)), 2) },
+                    { id: "subtitle-later-fine", label: "Later by 0.1 s", value: formatSubtitleOffset(roundTenth(delay + 0.1)), run: () => step(() => player.adjustProviderSubtitle(roundTenth(delay + 0.1)), 3) },
+                    { id: "subtitle-earlier-coarse", label: "Earlier by 1.0 s", value: formatSubtitleOffset(roundTenth(delay - 1.0)), run: () => step(() => player.adjustProviderSubtitle(roundTenth(delay - 1.0)), 4) },
+                    { id: "subtitle-later-coarse", label: "Later by 1.0 s", value: formatSubtitleOffset(roundTenth(delay + 1.0)), run: () => step(() => player.adjustProviderSubtitle(roundTenth(delay + 1.0)), 5) },
+                    { id: "subtitle-reset", label: "Reset automatic timing", value: "0.0 s", run: () => step(() => player.resetProviderSubtitle(), 6) },
                   ] }] });
                   setTrackColumn(0);
                   setChoice(keepChoice ?? 0);

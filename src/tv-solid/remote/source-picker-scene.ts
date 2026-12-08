@@ -115,7 +115,7 @@ export function createSourcePickerScene(options: {
     manual = false;
     generation++;
     setFilterFocus(false);
-    setSourceLoading(true);
+    setSourceLoading(false);
   }
   /** A new profile or session: nothing about the old picker survives. */
   function reset() {

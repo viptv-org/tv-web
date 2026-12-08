@@ -83,13 +83,22 @@ export function SettingsView(props: SettingsViewProps) {
       content={props.tabs[props.tab]}
     />
     <Show when={props.loading && !props.items.length}>
-      <Label
-        x={640}
-        y={220}
-        size={26}
-        color={palette.muted}
-        content="Loading settings…"
-      />
+      <For each={[0, 1, 2, 3, 4]}>
+        {(index) => (
+          <TvView shape="settingsRow"
+            x={640}
+            y={220 + index * 108}
+            w={1184}
+            h={96}
+            color={palette.surface}
+            alpha={0.7 - index * 0.08}
+          >
+            <TvView shape="pill" x={28} y={28} w={280 + (index % 3) * 70} h={20} color="#2C2C30" />
+            <TvView shape="pill" x={28} y={58} w={420 - (index % 2) * 90} h={14} color="#232327" />
+            <TvView shape="pill" x={1020} y={36} w={128} h={24} color="#28282C" />
+          </TvView>
+        )}
+      </For>
     </Show>
     <For
       each={props.items.slice(

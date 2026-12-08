@@ -20,8 +20,8 @@ export function CatalogGrid(props: { screen: Screen; cards: readonly Card[]; win
         props.screen === "search"
           ? 196
           : props.screen === "library"
-            ? 236
-            : 244
+            ? 208
+            : 212
       }
       w={props.screen === "search" ? 1124 : CONTENT_WIDTH - 8}
       h={
@@ -29,7 +29,7 @@ export function CatalogGrid(props: { screen: Screen; cards: readonly Card[]; win
           ? props.search.channels()
             ? 406
             : 800
-          : 844
+          : 852
       }
       clipping={true}
       atlasGroup={`grid:${props.screen}`}
@@ -67,11 +67,11 @@ export function CatalogGrid(props: { screen: Screen; cards: readonly Card[]; win
                 (props.screen === "search"
                   ? 388
                   : props.screen === "library"
-                    ? 446
-                    : 460) - props.window.offset()
+                    ? 418
+                    : 424) - props.window.offset()
             }
             w={props.screen === "search" ? 212 : 232}
-            h={props.screen === "search" ? 318 : 348}
+            h={props.screen === "search" ? 318 : 324}
             focused={
               props.focus.active() && i() + props.window.start() === props.focus.index()
             }

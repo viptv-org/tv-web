@@ -637,6 +637,13 @@ function markModal(node: any, modal: boolean) {
   if (node) removeRecord(node);
 };
 
+function sameRadius(a: number | number[] | undefined, b: number | number[] | undefined): boolean {
+  if (a === b) return true;
+  if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
 function applyShape(record: NativeRecord, radius: number | number[], width: number, color: string) {
   if (!radius && !width) return clearEffect(record);
   if (!record.effect) {
@@ -644,12 +651,18 @@ function applyShape(record: NativeRecord, radius: number | number[], width: numb
     insertNode(record.visual, record.effect);
     setProp(record.visual, "effect", record.effect);
   }
-  if (record.effectRadius !== radius) setProp(record.effect, "borderRadius", radius || 0);
-  if (record.effectWidth !== width) setProp(record.effect, "borderWidth", width);
-  if (width && record.effectColor !== color) setProp(record.effect, "borderColor", color);
-  record.effectRadius = radius;
-  record.effectWidth = width;
-  record.effectColor = color;
+  if (!sameRadius(record.effectRadius, radius)) {
+    setProp(record.effect, "borderRadius", radius || 0);
+    record.effectRadius = Array.isArray(radius) ? [...radius] : radius;
+  }
+  if (record.effectWidth !== width) {
+    setProp(record.effect, "borderWidth", width);
+    record.effectWidth = width;
+  }
+  if (width && record.effectColor !== color) {
+    setProp(record.effect, "borderColor", color);
+    record.effectColor = color;
+  }
 }
 
 function clearEffect(record: NativeRecord) {
