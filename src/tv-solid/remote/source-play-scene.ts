@@ -115,7 +115,7 @@ export function createSourcePlayScene(options: {
     titleKey: card => options.deviceTitleKey(options.deviceScope(), card),
     health: options.sourceHealth,
     onFallbackSuccess: (card, source) => options.onFallbackSuccess?.(card, source),
-    play: (source, direct, manual) => playSource(source, direct, manual),
+    play: (source, direct, manual, forceGateway) => playSource(source, direct, manual, forceGateway),
     notify: options.notify, fail: options.fail,
   });
 

@@ -731,8 +731,8 @@ export class RemotePlayback {
     this.seekView = undefined;
     const previousProviderContext = retireForSeek ? this.providerContext() : undefined;
     if (!retireForSeek) this.providerIntentGeneration++;
-    const directMode = direct || (replacement ? this.directMode : false);
-    const effectiveForceGateway = forceGateway || (replacement ? this.forceGatewayMode : false);
+    const directMode = forceGateway ? false : (direct || (replacement ? this.directMode : false));
+    const effectiveForceGateway = direct ? false : (forceGateway || (replacement ? this.forceGatewayMode : false));
     if (!isFallback) {
       this.externalIntent++;
       this.fallbackInProgress = false;

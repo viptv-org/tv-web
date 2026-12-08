@@ -17,7 +17,7 @@ export function createSourceIntent(options: {
   page: Setter<SourcePage | undefined>; ids: Setter<string[]>; loading: Setter<boolean>; discovering: Setter<boolean>;
   failure: {current: Accessor<string>; set: Setter<string>}; rows: Accessor<Source[]>; reconcile: (rows: Source[]) => void;
   publish: (operation: AbortController, rows: Source[], page: SourcePage, ids: string[], height?: number) => void;
-  play: (source: Source, direct?: boolean, manual?: boolean) => Promise<boolean>; notify: (message: string) => void; fail: (error: unknown) => void;
+  play: (source: Source, direct?: boolean, manual?: boolean, forceGateway?: boolean) => Promise<boolean>; notify: (message: string) => void; fail: (error: unknown) => void;
 }) {
   const {api, page: setSourcePage, ids: setAllSourceIds, loading: setLoading, discovering: setSourceLoading, rows: sources,
     reconcile: reconcileSources, publish: publishSources, play: playSource, notify, fail} = options;
