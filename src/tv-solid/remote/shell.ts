@@ -84,6 +84,10 @@ export function createShell(options: {
   }
 
   const devicePlayback = new DevicePlayback(undefined, () => options.tv.setDeviceRevision(v => v + 1));
+  options.api.setHdrModeProvider?.(async () => {
+    await devicePlayback.ready;
+    return devicePlayback.hdrPassthrough;
+  });
   const deviceScope = () => deviceProfileKey(options.api.origin, options.api.profile);
 
   const [progressFreshness, setProgressFreshness] = createSignal(0);

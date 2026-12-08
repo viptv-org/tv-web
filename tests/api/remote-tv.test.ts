@@ -51,7 +51,7 @@ const card: Card = {
   title: "Title",
   badges: [],
 };
-it.each(["web", "tizen", "vizio", "webos"] as const)(
+it.each(["web", "tizen", "vizio", "webos", "roku"] as const)(
   "reports the %s platform in decoder admission facts",
   async (platform) => {
     const fetcher = vi.fn(async () =>
@@ -1226,5 +1226,109 @@ describe("calendar transport", () => {
       message: "Calendar isn’t available for this profile.",
     });
     expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("playback admission capabilities payload", () => {
+  const readyLease = () =>
+    response({
+      id: "lease-caps",
+      status: "ready",
+      expires_at: Math.floor(Date.now() / 1000) + 120,
+      renew_after_seconds: 30,
+      delivery: {
+        kind: "gateway",
+        url: "https://media.example/video.m3u8",
+        format: "hls",
+      },
+    });
+
+  it("includes containers, video facts, codecs and dimensions when enhanced capabilities are provided", async () => {
+    const fetcher = vi.fn(async () => readyLease());
+    const api = new RemoteTvApi("https://example.test", store(), fetcher, "roku");
+    await api.admit(
+      { id: "source-4k" },
+      false,
+      new AbortController().signal,
+      0,
+      {},
+      undefined,
+      false,
+      {
+        capabilities: {
+          containers: ["hls_fmp4", "hls_ts"],
+          video: [
+            { codec: "h264", max_width: 1920, max_height: 1080, max_level: 42, ten_bit: false, hdr: [] },
+            { codec: "hevc", max_width: 3840, max_height: 2160, max_level: 153, ten_bit: true, hdr: ["hdr10", "hlg"] },
+          ],
+          video_codecs: ["h264", "hevc"],
+          audio_codecs: ["aac", "ac3", "eac3"],
+          max_width: 3840,
+          max_height: 2160,
+          enhanced: true,
+        },
+      },
+    );
+    const body = JSON.parse((fetcher.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);
+    expect(body.force_gateway).toBe(true);
+    expect(body.client).toEqual({
+      platform: "roku",
+      max_width: 3840,
+      max_height: 2160,
+      can_play_direct: false,
+      containers: ["hls_fmp4", "hls_ts"],
+      video: [
+        { codec: "h264", max_width: 1920, max_height: 1080, max_level: 42, ten_bit: false, hdr: [] },
+        { codec: "hevc", max_width: 3840, max_height: 2160, max_level: 153, ten_bit: true, hdr: ["hdr10", "hlg"] },
+      ],
+      video_codecs: ["h264", "hevc"],
+      audio_codecs: ["aac", "ac3", "eac3"],
+    });
+  });
+
+  it("omits containers and video facts for safeBaseline and keeps direct payloads exact", async () => {
+    const fetcher = vi.fn(async () => readyLease());
+    const api = new RemoteTvApi("https://example.test", store(), fetcher, "roku");
+    await api.admit(
+      { id: "source-safe" },
+      false,
+      new AbortController().signal,
+      0,
+      {},
+      undefined,
+      false,
+      { safeBaseline: true },
+    );
+    await api.admit(
+      { id: "source-direct" },
+      false,
+      new AbortController().signal,
+      0,
+      {},
+      undefined,
+      true,
+    );
+    const safeBody = JSON.parse((fetcher.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);
+    expect(safeBody.client).toEqual({
+      platform: "roku",
+      max_width: 1920,
+      max_height: 1080,
+      can_play_direct: false,
+      video_codecs: ["h264"],
+      audio_codecs: ["aac"],
+    });
+    expect(safeBody.client.containers).toBeUndefined();
+    expect(safeBody.client.video).toBeUndefined();
+
+    const directBody = JSON.parse((fetcher.mock.calls[1] as unknown as [string, RequestInit])[1].body as string);
+    expect(directBody.force_gateway).toBe(false);
+    expect(directBody.client).toEqual({
+      platform: "web",
+      max_width: 1920,
+      max_height: 1080,
+      can_play_direct: true,
+      video_codecs: ["h264", "hevc", "vp9", "av1"],
+      audio_codecs: ["aac", "mp3", "ac3", "eac3", "opus"],
+    });
   });
 });

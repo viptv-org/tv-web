@@ -93,6 +93,7 @@ export function createSettingsScene(options: {
   const devicePreferenceRows = createDevicePreferenceRows({
     device: options.devicePlayback, scope: options.deviceScope,
     reload: () => load(tabIndex("Playback"), options.scope()),
+    dialogs: { open: options.dialogs.open, close: options.dialogs.close },
   });
   const household = {
     request: options.call, path: (path: string) => options.api.scoped(path), mayWrite: mayWriteHousehold,

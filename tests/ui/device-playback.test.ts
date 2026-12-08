@@ -1,5 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { DevicePlayback, deviceProfileKey, deviceTitleKey, type SourceChoice } from '../../src/tv-solid/remote/device-playback';
+import { createDevicePreferenceRows } from '../../src/tv-solid/remote/settings/device-preferences';
+import type { Overlay } from '../../src/tv-solid/remote/app-types';
 import type { Card, Source } from '../../src/tv-solid/remote/types';
 const scope=deviceProfileKey('https://api.example','one');
 const card:Card={identity:{kind:'series',id:'episode-1',ids:[],episode:{order:'aired',season:1,episode:1}},parent_identity:{kind:'series',id:'series',ids:[]},provider_id:'metadata',title:'Episode',badges:[]};
@@ -71,4 +73,68 @@ it('retains confirmed settings if durable storage rejects a save',async()=>{
 });
 it('retains stable supplier identity through persistence and legacy setting toggles',async()=>{
  const port=storage(),device=new DevicePlayback(port);await device.ready;await device.remember(scope,'movie-one',{...a,source_id:'supplier-a'});await device.setAcross(scope,true);const restored=new DevicePlayback(port);await restored.ready;expect((await restored.context(scope,'movie-two')).across).toEqual({...a,source_id:'supplier-a'});await restored.setAcross(scope,false);expect((await restored.context(scope,'movie-two')).across).toBeUndefined();expect((await restored.context(scope,'movie-one')).title?.source_id).toBe('supplier-a');
+});
+it('defaults hdrPassthrough to auto for legacy v1 JSON and persists explicit on/off values', async () => {
+ const legacyPort = storage();
+ await legacyPort.save(JSON.stringify({ version: 1, autoplay: false, across: [], entries: [] }));
+ const legacy = new DevicePlayback(legacyPort);
+ await legacy.ready;
+ expect(legacy.autoplay).toBe(false);
+ expect(legacy.hdrPassthrough).toBe('auto');
+
+ await legacy.setHdrPassthrough('on');
+ let restored = new DevicePlayback(legacyPort);
+ await restored.ready;
+ expect(restored.hdrPassthrough).toBe('on');
+ expect(restored.autoplay).toBe(false);
+
+ await restored.setHdrPassthrough('off');
+ restored = new DevicePlayback(legacyPort);
+ await restored.ready;
+ expect(restored.hdrPassthrough).toBe('off');
+
+ await expect(restored.setHdrPassthrough('invalid' as any)).rejects.toThrow('Invalid HDR pass-through mode.');
+ expect(restored.hdrPassthrough).toBe('off');
+});
+it('exposes the HDR pass-through device preference row with choice overlay and cycling fallback', async () => {
+ const port = storage();
+ const device = new DevicePlayback(port);
+ await device.ready;
+ const reload = vi.fn(async () => {});
+ let opened: Overlay | undefined;
+ const close = vi.fn();
+ const rows = createDevicePreferenceRows({
+   device,
+   scope: () => scope,
+   reload,
+   dialogs: { open: (overlay) => { opened = overlay; }, close },
+ });
+ const build = await rows();
+ const items = build([{ id: 'next_episode_button', label: 'Next episode button', run: () => {} }]);
+ const hdr = items.find(item => item.id === 'device-hdr-passthrough')!;
+ expect(hdr.label).toBe('HDR pass-through');
+ expect(hdr.value).toBe('Auto');
+ expect(hdr.chevron).toBe(true);
+ expect(hdr.description).toContain('Auto uses TV display detection');
+
+ await hdr.run();
+ expect(opened?.kind).toBe('choices');
+ if (opened?.kind === 'choices') {
+   expect(opened.items.map(item => item.label)).toEqual(['Auto', 'On (HDR10 / HLG)', 'Off (SDR)']);
+   await opened.items[1].run();
+ }
+ expect(device.hdrPassthrough).toBe('on');
+ expect(close).toHaveBeenCalledOnce();
+ expect(reload).toHaveBeenCalledOnce();
+
+ // Without dialogs, running the row cycles cleanly through auto -> on -> off -> auto.
+ const cycling = createDevicePreferenceRows({ device, scope: () => scope, reload });
+ const hdrOn = (await cycling())([]).find(item => item.id === 'device-hdr-passthrough')!;
+ expect(hdrOn.value).toBe('On (HDR10 / HLG)');
+ await hdrOn.run();
+ expect(device.hdrPassthrough).toBe('off');
+ const hdrOff = (await cycling())([]).find(item => item.id === 'device-hdr-passthrough')!;
+ expect(hdrOff.value).toBe('Off (SDR)');
+ await hdrOff.run();
+ expect(device.hdrPassthrough).toBe('auto');
 });

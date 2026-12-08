@@ -6,6 +6,7 @@ import { DeferredPlayer } from "./deferred-player";
 import { inScope } from "./operation-scope";
 import { renewWithinLease } from "./lease-renewal";
 import { ensureTizenSurface } from "../platform/tizen-host";
+import type { PlaybackClientCapabilities } from "../platform/playback-capabilities";
 import { bindVideoAspect, type VideoAspectController, type VideoAspectMode } from "./player/video-aspect";
 import type {
   Card,
@@ -27,6 +28,10 @@ const noActions: PlaybackActions = {
 };
 
 type VideoEvidence = "compositor" | "playback-quality" | "decoded-counter" | "adapter-first-frame" | "native-progress";
+
+function isAbortError(error: unknown): boolean {
+  return error instanceof DOMException && error.name === "AbortError";
+}
 
 function observedVideoEvidence(snapshot: PlayerSnapshot, platform: string, startPosition: number): VideoEvidence | undefined {
   const facts = snapshot.diagnostics;
@@ -81,6 +86,17 @@ export class RemotePlayback {
   private awaitingFirstFrame = false;
   private frameTimer?: ReturnType<typeof setTimeout>;
   private failing = false;
+  private enhancedAttempt = false;
+  private enhancedRetry?: {
+    card: Card;
+    source: Source;
+    resume: boolean;
+    position?: number;
+    selection: { audio_track?: number; subtitle_track?: number; subtitles_off?: boolean };
+    paused: boolean;
+  };
+  private openingActive = false;
+  private openingError?: Error;
   private lastProgress = 0;
   private startPosition = 0;
   private activity = 0;
@@ -186,7 +202,7 @@ export class RemotePlayback {
       }
       // Once a seek retires its lease, late decoder/network errors belong
       // to that paused outgoing picture, not the incoming admission.
-      if (snapshot.error && !(this.seekView && !this.lease)) this.fail(new Error(snapshot.error.message));
+      if (snapshot.error && !(this.seekView && !this.lease)) this.fail(new Error(snapshot.error.message), true);
     });
     this.video.addEventListener("loadeddata", this.videoHint);
     this.video.addEventListener("playing", this.videoPlaying);
@@ -513,7 +529,43 @@ export class RemotePlayback {
     this.renewal = { id: lease.id, generation, controller, promise };
     return promise;
   }
-  private fail(error: Error) {
+  private fail(error: Error, fromDecoder = false) {
+    if (fromDecoder && this.enhancedAttempt && !this.firstVideo && !this.started && !isAbortError(error)) {
+      if (this.openingActive) {
+        this.openingError = error;
+        return;
+      }
+      const retry = this.enhancedRetry;
+      if (retry) {
+        const retryIntent = this.intentGeneration;
+        this.enhancedAttempt = false;
+        this.enhancedRetry = undefined;
+        void (async () => {
+          try {
+            try { await this.stopCurrent(true); } catch { /* dead decoder already errored */ }
+            if (retryIntent !== this.intentGeneration) return;
+            await this.start(
+              retry.card,
+              retry.source,
+              retry.resume,
+              retry.position,
+              retry.selection,
+              undefined,
+              false,
+              retry.paused,
+              false,
+              true,
+            );
+          } catch (retryError) {
+            if (isAbortError(retryError)) return;
+            if (retryIntent === this.intentGeneration || retryIntent + 1 === this.intentGeneration) {
+              this.fail(retryError instanceof Error ? retryError : new Error(String(retryError)));
+            }
+          }
+        })();
+        return;
+      }
+    }
     if (this.failing) return;
     this.failing = true;
     const position = this.seekView?.time.positionSeconds ?? this.player.snapshot.time.positionSeconds;
@@ -609,7 +661,8 @@ export class RemotePlayback {
     direct = false,
     paused = false,
     retireForSeek = false,
-  ) {
+    safeBaseline = false,
+  ): Promise<void> {
     this.seekView = undefined;
     const previousProviderContext = retireForSeek ? this.providerContext() : undefined;
     if (!retireForSeek) this.providerIntentGeneration++;
@@ -637,9 +690,20 @@ export class RemotePlayback {
     const admitScope = new AbortController();
     this.operation = admitScope;
     this.admitting = true;
+    let capabilities: PlaybackClientCapabilities | undefined;
     let lease: Lease;
     try {
-      lease = await this.api.admit(source, resume, admitScope.signal, position, selection, replacement, directMode);
+      if (!directMode && !safeBaseline && typeof this.api.resolveCapabilities === "function") {
+        capabilities = await this.api.resolveCapabilities();
+        if (intent !== this.intentGeneration || admitScope.signal.aborted)
+          throw new DOMException("Playback cancelled", "AbortError");
+      }
+      const requestedEnhanced = !directMode && !safeBaseline && capabilities?.enhanced === true;
+      lease = safeBaseline
+        ? await this.api.admit(source, resume, admitScope.signal, position, selection, replacement, directMode, { safeBaseline: true })
+        : requestedEnhanced
+          ? await this.api.admit(source, resume, admitScope.signal, position, selection, replacement, directMode, { capabilities })
+          : await this.api.admit(source, resume, admitScope.signal, position, selection, replacement, directMode);
     } finally {
       if (this.operation === admitScope) this.admitting = false;
     }
@@ -679,10 +743,24 @@ export class RemotePlayback {
     this.videoEvidence = undefined;
     this.pausedForTransition = false;
     const delivery = lease.delivery!;
+    const enhancedAttempt = !directMode && !safeBaseline && capabilities?.enhanced === true && delivery.kind === "gateway";
+    this.enhancedAttempt = enhancedAttempt;
+    this.enhancedRetry = enhancedAttempt
+      ? {
+          card,
+          source,
+          resume: replacement ? false : resume,
+          position: position ?? replacement?.observed_position,
+          selection: { ...selection },
+          paused,
+        }
+      : undefined;
     this.startPosition =
       (delivery.position ?? 0) + (delivery.timeline_offset_seconds ?? 0);
     this.schedule();
     this.present({ ...this.player.snapshot });
+    this.openingActive = true;
+    this.openingError = undefined;
     try {
       if (generation !== this.generation || intent !== this.intentGeneration)
         throw new DOMException("Playback cancelled", "AbortError");
@@ -713,14 +791,48 @@ export class RemotePlayback {
         await this.dropIncoming(lease);
         throw new DOMException("Playback cancelled", "AbortError");
       }
+      if (this.openingError) throw this.openingError;
       if (retainedProvider && retainedProviderGeneration === this.providerIntentGeneration && previousProviderContext === this.providerContext()) {
         void this.applyProviderSubtitle(retainedProvider.selected, retainedProviderGeneration, retainedProvider).catch(() => {});
       }
     } catch (error) {
       // A superseded start already dropped its decoder; stopping again here
       // would abort the admission that superseded it.
-      if (generation === this.generation && intent === this.intentGeneration) await this.stopCurrent(false);
+      const canFallback =
+        generation === this.generation &&
+        intent === this.intentGeneration &&
+        this.enhancedAttempt &&
+        !this.firstVideo &&
+        !this.started &&
+        !isAbortError(error);
+      const retry = this.enhancedRetry;
+      if (generation === this.generation && intent === this.intentGeneration) {
+        if (canFallback) {
+          try { await this.stopCurrent(true); } catch { /* dead decoder already errored */ }
+        } else {
+          await this.stopCurrent(false);
+        }
+      }
+      if (canFallback && retry && intent === this.intentGeneration) {
+        return await this.start(
+          retry.card,
+          retry.source,
+          retry.resume,
+          retry.position,
+          retry.selection,
+          undefined,
+          false,
+          retry.paused,
+          false,
+          true,
+        );
+      }
       throw error;
+    } finally {
+      if (generation === this.generation) {
+        this.openingActive = false;
+        this.openingError = undefined;
+      }
     }
   }
   /** Stop and release a decoder whose start a newer intent superseded. */
@@ -790,6 +902,10 @@ export class RemotePlayback {
     this.firstVideo = false;
     this.presentedNotified = false;
     this.videoEvidence = undefined;
+    this.enhancedAttempt = false;
+    this.enhancedRetry = undefined;
+    this.openingActive = false;
+    this.openingError = undefined;
     // Silent on this JS turn: a native stop may wait for a pending seek, and
     // the picture it keeps for a managed seek must not be hidden.
     if (!keepPicture) this.hideUntilFrame();
