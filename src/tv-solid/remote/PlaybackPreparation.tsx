@@ -68,7 +68,12 @@ function convertLogo(image: HTMLImageElement): LogoPixels {
 export function PlaybackPreparation(props: { card?: Card; parentCard?: Card; fill: number; status: string }) {
   const rawBackdrop = () => props.card?.landscape?.trim() || props.parentCard?.landscape?.trim() || "";
   const rawLogo = () => props.card?.logo?.trim() || props.parentCard?.logo?.trim() || "";
-  const episodeText = createMemo(() => preparationEpisodeText(props.card, props.parentCard));
+  const episodeText = createMemo(() => {
+    const label = preparationEpisodeText(props.card, props.parentCard);
+    if (!label) return "";
+    if (!rawLogo() && label.toLowerCase() === titleText().toLowerCase()) return "";
+    return label;
+  });
 
   // The background is the page ground unless the title carries a genuinely
   // high-resolution landscape. A low-resolution or portrait still is worse

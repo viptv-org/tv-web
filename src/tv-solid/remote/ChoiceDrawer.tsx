@@ -1,8 +1,8 @@
 /** @jsxImportSource @solidtv/solid */
-import { For } from "solid-js";
+import { For, Show } from "solid-js";
 import { TvView } from "../runtime";
 import { SlidingDrawer, type DrawerState } from "./SlidingDrawer";
-import { Label, palette } from "./visuals";
+import { icon, Label, palette } from "./visuals";
 import type { Overlay } from "./app-types";
 
 export function ChoiceDrawer(props: { dialog: Extract<Overlay, { kind: "choices" | "confirm" }>; selected: number; entered: boolean; closing: boolean; onSettled?: (state: DrawerState) => void }) {
@@ -60,6 +60,20 @@ export function ChoiceDrawer(props: { dialog: Extract<Overlay, { kind: "choices"
                   : palette.text
               }
             />
+            <Show when={item.value?.startsWith("✓")}>
+              <TvView
+                x={item.value === "✓" ? 644 : 552}
+                centerY={44}
+                w={24}
+                h={24}
+                src={icon(
+                  "check",
+                  i() + Math.max(0, props.selected - 5) === props.selected,
+                  2.4,
+                  i() + Math.max(0, props.selected - 5) === props.selected ? "#111113" : "#7EE787",
+                )}
+              />
+            </Show>
             <Label
               x={448}
               centerY={44}
@@ -68,7 +82,7 @@ export function ChoiceDrawer(props: { dialog: Extract<Overlay, { kind: "choices"
               maxwidth={220}
               maxlines={1}
               align="right"
-              content={item.value ?? ""}
+              content={item.value ? item.value.replace(/^✓\s*/, "") : ""}
               color={
                 i() + Math.max(0, props.selected - 5) === props.selected
                   ? item.value === "Off"
