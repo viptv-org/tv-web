@@ -44,8 +44,7 @@ test('prepares the next episode without admission, Next bypasses Ask and never o
  expect(fixture.requests.filter(r=>r.path==='/api/playback'&&r.method==='POST')).toHaveLength(1);
  const remembered=await page.evaluate(()=>localStorage.getItem('viptv-device-playback:v1'));
  expect(remembered).toContain('Supplier A');expect(remembered).not.toContain('stream-0');
- await page.keyboard.press('ArrowUp');
- await page.keyboard.press('ArrowRight');await page.keyboard.press('ArrowRight');await page.keyboard.press('ArrowRight');
+ await focusTool(page,'next');
  await page.keyboard.press('Enter');
  await expect.poll(()=>fixture.requests.filter(r=>r.path==='/api/playback'&&r.method==='POST').length).toBe(2);
  await expect(page.locator('html')).toHaveAttribute('data-tv-overlay','');

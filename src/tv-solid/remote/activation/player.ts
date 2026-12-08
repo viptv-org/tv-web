@@ -14,6 +14,7 @@ export function createPlayerActivation(options: {
   segments: {active: Accessor<PlaybackSegment | undefined>; clear: () => void; refresh: () => Promise<void>};
   setPlaying: (playing: boolean) => Promise<void>;
   skipEnabled: Accessor<boolean>; next: () => Promise<void>; tracks: () => void; play: PlayIntent;
+  toggleAspect?: () => void;
   details: (card: Card) => Promise<Detail>; dialogs: Pick<DialogActions, "open">;
 }) {
   const {player, snapshot, actions: playerActions, action: activeAction, channel: activeChannel, choice, buttons: playerButtons,
@@ -68,6 +69,9 @@ export function createPlayerActivation(options: {
         });
     } else if (control === "tracks") {
       openTracks();
+    } else if (control === "aspect") {
+      options.toggleAspect?.();
+      hideControls();
     } else if (control === "sources") {
       await playIntent(
         activeAction()!.card,

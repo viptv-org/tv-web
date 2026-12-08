@@ -42,6 +42,7 @@ export function publishTestSurface(view: Accessor<{
   snapshot: PlayerSnapshot | undefined;
   timelineFocused: boolean;
   playerTools: string;
+  playerAspect?: string;
   sourcePhase: string;
   sourcePreparing: boolean;
   busy: boolean;
@@ -101,6 +102,9 @@ export function publishTestSurface(view: Accessor<{
   // The row's order, so a session can reach a control by name instead of by
   // counting presses.
   writeDataset(root, "tvPlayerTools", value.playerTools);
+  if (value.playerAspect !== undefined) {
+    writeDataset(root, "tvPlayerAspect", value.playerAspect);
+  }
   writeDataset(root, "tvSourcePhase", value.sourcePhase);
   writeDataset(root, "tvSourcePreparing", String(value.sourcePreparing));
   writeDataset(root, "tvPlayerBusy", String(value.busy));

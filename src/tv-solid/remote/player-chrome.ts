@@ -1,5 +1,6 @@
 import { createEffect, createMemo, createSignal, type Accessor, type Setter } from "solid-js";
 import { SKIP_BUTTON } from "./player/skip-intro";
+import type { VideoAspectMode } from "./player/video-aspect";
 import { LAYOUT } from "./layout";
 
 export interface PlayerButton { id: string; label: string }
@@ -28,6 +29,8 @@ export function createPlayerChrome(options: {
   canEpisodes: Accessor<boolean>;
   canTracks: Accessor<boolean>;
   canChangeSource: Accessor<boolean>;
+  canAspect?: Accessor<boolean>;
+  aspectMode?: Accessor<VideoAspectMode>;
   nextAvailable: Accessor<boolean>;
   segment: Accessor<unknown>;
   skipEnabled: Accessor<boolean>;
@@ -44,6 +47,9 @@ export function createPlayerChrome(options: {
     ...(options.canEpisodes() ? [{ id: "episodes", label: "Episodes" }] : []),
     ...(options.canTracks() ? [{ id: "tracks", label: "Audio & subtitles" }] : []),
     ...(options.canChangeSource() ? [{ id: "sources", label: "Source" }] : []),
+    ...(options.canAspect?.()
+      ? [{ id: "aspect", label: options.aspectMode?.() === "fill" ? "Fill" : "Fit" }]
+      : []),
     ...(options.nextAvailable() ? [{ id: "next", label: "Next episode" }] : []),
     // Skip is a control-row button like Next episode: last, at the far right, so
     // it is one button in one place whatever the chrome does.
@@ -56,8 +62,15 @@ export function createPlayerChrome(options: {
     const laid = buttons().slice(1).map(button => {
       if (button.id === "skip" || button.id === "next")
         return { ...button, x: 0, width: button.id === "next" ? 240 : SKIP_BUTTON.width, icon: "" };
-      const width = button.id === "tracks" ? 304 : 228;
-      const tool = { ...button, x: left, width, icon: button.id === "episodes" ? "episodes" : button.id === "tracks" ? "audio" : "settings" };
+      const width = button.id === "tracks" ? 304 : button.id === "aspect" ? 148 : 228;
+      const icon = button.id === "episodes"
+        ? "episodes"
+        : button.id === "tracks"
+          ? "audio"
+          : button.id === "aspect"
+            ? (button.label === "Fill" ? "fill" : "fit")
+            : "settings";
+      const tool = { ...button, x: left, width, icon };
       left += width + LAYOUT.controlGap;
       return tool;
     });

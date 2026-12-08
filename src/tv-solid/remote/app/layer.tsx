@@ -347,6 +347,7 @@ export function createScreenLayer(options: {
       timeline: {value: seek, set: setSeek, seeking: setSeeking}, chrome: {visible: showControls, set: setShowControls, hide: hideControls},
       segments: {active: activeSegment, clear: segments.clear, refresh: refreshPlaybackSegments},
       skipEnabled: () => preferences()?.preferences.skip_intros !== false, next: advanceEpisode, tracks: openTracks, play: playIntent,
+      toggleAspect: () => { player.toggleAspectMode(); },
       details: card => api.detail(card, "0", scopeSignal()), dialogs: {open: openOverlay}});
     const chooseSeason = createSeasonPicker({current: detail, adopt: setDetail, season: {current: seasonIndex, set: setSeasonIndex},
       focus: navigationFocus, choice: setChoice, loading: setLoading, rememberedEpisode: () => detailFocus.resolve(detailRow("episodes")), restart: restartPaging,
@@ -406,6 +407,7 @@ export function createScreenLayer(options: {
         showControls: showControls(), heroStarted: heroCycle.active() ? heroCycle.started() : undefined,
         seeking: seeking(), snapshot: snapshot(), timelineFocused: timelineFocused(),
         playerTools: playerTools().map(tool => tool.id).join(","),
+        playerAspect: tv.aspectMode(),
         sourcePhase: sourcePage()?.discovery_phase ?? "",
         sourcePreparing: sourceLoading() && !overlay(),
         busy: loading() || seeking() || snapshot()?.state === "buffering",

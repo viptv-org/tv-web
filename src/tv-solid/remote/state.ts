@@ -4,6 +4,7 @@ import type { Screen } from "./app-types";
 import type { CountdownState } from "./autoplay-countdown";
 import type { EpisodePreparationState } from "./episode-preparation";
 import type { PlayerSnapshot } from "../../../vendor/video/src/types";
+import type { VideoAspectMode } from "./player/video-aspect";
 
 type CaptionOverride = {
   leaseId: string;
@@ -58,6 +59,7 @@ export function createTvState(options: { initialLoading?: boolean }) {
   // The player session: what is being watched and what the engine reports.
   const [snapshot, setSnapshot] = createSignal<PlayerSnapshot>();
   const [showControls, setShowControls] = createSignal(true);
+  const [aspectMode, setAspectMode] = createSignal<VideoAspectMode>("fit");
   const [pauseRequested, setPauseRequested] = createSignal(false);
   const [seek, setSeek] = createSignal<number>();
   const [seeking, setSeeking] = createSignal(false);
@@ -96,7 +98,7 @@ export function createTvState(options: { initialLoading?: boolean }) {
     page, setPage, controls, setControls, catalog, setCatalog, filters, setFilters, selected, setSelected,
     pairing, setPairing, pairingDeadline, setPairingDeadline, pairingFocused, setPairingFocused,
     signedIn, setSignedIn, qr, setQr, accountEmail, setAccountEmail, canManageAccount, setCanManageAccount,
-    snapshot, setSnapshot, showControls, setShowControls, pauseRequested, setPauseRequested,
+    snapshot, setSnapshot, showControls, setShowControls, aspectMode, setAspectMode, pauseRequested, setPauseRequested,
     seek, setSeek, seeking, setSeeking, trackColumn, setTrackColumn,
     activeAction, setActiveAction, activeChannel, setActiveChannel, activeSource, setActiveSource,
     openingSource, setOpeningSource, hasPresentedFrame, setHasPresentedFrame, captionOverride, setCaptionOverride, saved, setSaved,
