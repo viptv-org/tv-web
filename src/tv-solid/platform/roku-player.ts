@@ -256,7 +256,8 @@ export class RokuPlayer implements Player {
     throw new Error("Native SceneGraph Video selects audio from the stream.");
   }
 
-  async selectTextTrack(): Promise<void> {
+  async selectTextTrack(id: string | null): Promise<void> {
+    if (id === null) return;
     throw new Error("Native SceneGraph Video selects subtitles from the stream.");
   }
 }

@@ -445,7 +445,7 @@ export class RemotePlayback {
     const token = ++this.providerOperation, lease = this.lease;
     this.providerCaption?.dispose(); this.providerCaption = undefined;
     if (!candidate || !lease || !this.providerSubtitleSupport) return;
-    await this.player.selectTextTrack(null);
+    await this.player.selectTextTrack(null).catch(() => {});
     if (intent !== this.providerIntentGeneration || token !== this.providerOperation || this.lease?.id !== lease.id) return;
     this.embeddedCaptionSuppressed = true;
     const captions = new ProviderSubtitles(this.video, this.api.call.bind(this.api), `/api/playback/${segment(lease.id)}`, candidate, this.onSubtitleSync, this.onSubtitleCue);
