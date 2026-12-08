@@ -145,7 +145,7 @@ export function createAppScenes(options: {
       api, overlays: { open: value => openOverlay(value), hide: () => overlays.hide(), origin: () => overlays.origin() },
       choice, setChoice, screen, signal: () => scopeSignal(), fail: error => fail(error), notify: message => notify(message), setLoading,
       prewarm: () => player.prewarm(), sourceMemory: card => playerScene.sourceMemory(card),
-      play: (source, direct, manual) => play(source, direct, manual), drawerOpen: () => overlay()?.kind === "sources",
+      play: (source, direct, manual, forceGateway) => play(source, direct, manual, forceGateway), drawerOpen: () => overlay()?.kind === "sources",
       opening: () => !!openingSource(),
     });
     const { facet: sourceFacet, setFacet: setSourceFacet, filterFocus: sourceFilterFocus,

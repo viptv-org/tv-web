@@ -899,4 +899,33 @@ describe("1-shot safe-baseline automatic fallback", () => {
     expect(formatDeliveryBadge({ kind: "gateway", url: "https://x/a.m3u8", format: "hls", mode: "transcode", video_mode: "encode", audio_mode: "encode" })).toBe("Transcode");
     expect(formatDeliveryBadge({ kind: "gateway", url: "https://x/a.m3u8", format: "hls" })).toBe("Gateway");
   });
+
+  it("switches from direct playback to explicit gateway delivery via replaceSource(source, true)", async () => {
+    const { controller, api } = enhancedSetup();
+    const directLease = {
+      ...lease("direct-start"),
+      delivery: { kind: "direct" as const, url: "https://media.example/video.mkv", format: "mkv" },
+    };
+    const remuxLease = {
+      ...lease("gw-replace"),
+      delivery: {
+        kind: "gateway" as const,
+        url: "https://media.example/video.m3u8",
+        format: "hls",
+        mode: "remux" as const,
+        video_mode: "copy" as const,
+        audio_mode: "copy" as const,
+      },
+    };
+    api.admit.mockResolvedValueOnce(directLease).mockResolvedValueOnce(remuxLease);
+
+    await controller.start(card, { id: "source-1" }, false, 0, {}, undefined, true);
+    expect(controller.deliveryBadge).toBe("Direct Play");
+
+    await controller.replaceSource({ id: "source-2" }, true);
+    expect(api.admit).toHaveBeenCalledTimes(2);
+    expect(api.admit.mock.calls[1][6]).toBe(false);
+    expect(api.admit.mock.calls[1][7]).toEqual({ capabilities: enhancedCaps, forceGateway: true });
+    expect(controller.deliveryBadge).toBe("Remux");
+  });
 });
