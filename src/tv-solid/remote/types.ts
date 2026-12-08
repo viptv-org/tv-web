@@ -188,9 +188,11 @@ export interface Source {
   description?: string;
   filename?: string;
   quality_height?: number;
+  delivery?: string;
   release_type?: string;
   video_codec?: string;
   audio_codecs?: string[];
+  dynamic_range?: string[];
   audio_languages?: string[];
   subtitle_languages?: string[];
   audio_language_status?: string;
@@ -295,6 +297,9 @@ export interface Delivery {
   subtitle_tracks?: ServerTrack[];
   subtitles_supported?: boolean;
   kind: "gateway" | "direct";
+  mode?: "direct" | "remux" | "transcode";
+  video_mode?: "copy" | "encode";
+  audio_mode?: "copy" | "encode" | "none";
   url: string;
   format: string;
   position?: number;

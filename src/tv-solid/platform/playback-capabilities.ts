@@ -1,4 +1,5 @@
 import { qualifiedVizioEvidence } from "../../../vendor/video/src/vizio-evidence";
+import type { Source } from "../remote/types";
 
 export type HdrPassthroughMode = "auto" | "on" | "off";
 export type HdrFormat = "hdr10" | "hlg" | "dolby_vision";
@@ -823,4 +824,133 @@ export async function probePlaybackCapabilities(
   }
   const raw = await pending;
   return applyHdrPassthroughMode(raw, hdrMode);
+}
+
+export interface RankingDeviceCapability {
+  max_height?: number;
+  video_codecs?: { codec: string; support: "supported" | "unsupported"; max_height?: number }[];
+  dolby_vision?: "supported" | "unsupported";
+  display_hdr?: { hdr: string; support: "supported" | "unsupported" }[];
+  audio_codecs?: { codec: string; support: "supported" | "unsupported" }[];
+}
+
+const RANKING_VIDEO_CODECS: readonly [VideoCodec, string][] = [
+  ["h264", "avc"],
+  ["hevc", "hevc"],
+  ["vp9", "vp9"],
+  ["av1", "av1"],
+];
+
+export function toRankingDeviceCapability(caps: PlaybackClientCapabilities): RankingDeviceCapability {
+  if (!caps.enhanced) {
+    return { max_height: caps.max_height };
+  }
+  const video_codecs = RANKING_VIDEO_CODECS.map(([codec, wireName]) => {
+    const fact = caps.video.find((entry) => entry.codec === codec);
+    if (fact) {
+      return { codec: wireName, support: "supported" as const, max_height: fact.max_height };
+    }
+    if (caps.video_codecs.includes(codec)) {
+      return { codec: wireName, support: "supported" as const, max_height: caps.max_height };
+    }
+    return { codec: wireName, support: "unsupported" as const };
+  });
+
+  const hasHdr = (format: HdrFormat) => caps.video.some((entry) => entry.hdr.includes(format));
+  const hasHdr10 = hasHdr("hdr10");
+  const hasHlg = hasHdr("hlg");
+  const hasDv = hasHdr("dolby_vision");
+
+  const audioSet = new Set(caps.audio_codecs.map((codec) => codec.toLowerCase()));
+  const audio_codecs: { codec: string; support: "supported" | "unsupported" }[] = [
+    { codec: "ac3", support: audioSet.has("ac3") ? "supported" : "unsupported" },
+    { codec: "eac3", support: audioSet.has("eac3") ? "supported" : "unsupported" },
+    { codec: "dts", support: "unsupported" },
+  ];
+
+  return {
+    max_height: caps.max_height,
+    video_codecs,
+    dolby_vision: hasDv ? "supported" : "unsupported",
+    display_hdr: [
+      { hdr: "hdr10", support: hasHdr10 ? "supported" : "unsupported" },
+      { hdr: "hlg", support: hasHlg ? "supported" : "unsupported" },
+      { hdr: "dv", support: hasDv ? "supported" : "unsupported" },
+    ],
+    audio_codecs,
+  };
+}
+
+function normalizeSourceVideoCodec(raw: string): string {
+  const value = raw.trim().toLowerCase();
+  if (!value || value === "unknown") return "";
+  if (value === "h265" || value === "x265" || value === "h.265") return "hevc";
+  if (value === "avc" || value === "h264" || value === "x264" || value === "h.264") return "h264";
+  return value;
+}
+
+function normalizeSourceAudioCodec(raw: string): string {
+  const value = raw.trim().toLowerCase();
+  if (!value) return "";
+  if (value === "dd" || value === "ac-3" || value === "ac3") return "ac3";
+  if (value === "dd+" || value === "ddp" || value === "ec-3" || value === "eac-3" || value === "eac3") return "eac3";
+  if (value === "mp4a" || value.startsWith("mp4a.") || value === "aac") return "aac";
+  return value;
+}
+
+export function canAttemptAutoDirectPlay(
+  platform: CapabilityPlatform,
+  source: Pick<Source, "delivery" | "video_codec" | "audio_codecs" | "dynamic_range" | "presentation">,
+  caps: PlaybackClientCapabilities,
+  selection: { audio_track?: number; subtitle_track?: number; subtitles_off?: boolean } = {},
+  hdrMode: HdrPassthroughMode = "auto",
+): boolean {
+  if (platform !== "roku" || !caps.enhanced) return false;
+  if (
+    selection.audio_track !== undefined ||
+    selection.subtitle_track !== undefined ||
+    selection.subtitles_off === true
+  ) {
+    return false;
+  }
+  if (source.delivery?.toLowerCase() === "torrent") return false;
+
+  const videoCodec = normalizeSourceVideoCodec(
+    source.video_codec ?? source.presentation?.video_codec ?? "",
+  );
+  if (videoCodec) {
+    const supportedVideo = new Set(caps.video_codecs.map((codec) => codec.toLowerCase()));
+    if (!supportedVideo.has(videoCodec)) return false;
+  }
+
+  const audioCodecs = source.audio_codecs ?? source.presentation?.audio_codecs ?? [];
+  const normalizedAudio = audioCodecs.map(normalizeSourceAudioCodec).filter(Boolean);
+  if (normalizedAudio.length > 0) {
+    const supportedAudio = new Set(caps.audio_codecs.map((codec) => codec.toLowerCase()));
+    if (!normalizedAudio.some((codec) => supportedAudio.has(codec))) return false;
+  }
+
+  const hdrTags = (source.dynamic_range ?? [])
+    .map((tag) => tag.trim().toLowerCase().replace(/[\s-]+/g, "_"))
+    .filter((tag) => tag.length > 0 && tag !== "sdr");
+  if (hdrTags.length > 0) {
+    if (hdrMode === "off") return false;
+    const relevantFacts = videoCodec
+      ? caps.video.filter((entry) => entry.codec === videoCodec)
+      : caps.video;
+    const supportedHdr = new Set<HdrFormat>();
+    for (const fact of relevantFacts) {
+      for (const format of fact.hdr) supportedHdr.add(format);
+    }
+    const hasDv = hdrTags.some((tag) => tag === "dv" || tag === "dolby_vision" || tag === "dovi");
+    const hasHdr10 = hdrTags.some(
+      (tag) => tag === "hdr10" || tag === "hdr" || tag === "hdr10+" || tag === "hdr10plus" || tag === "hdr10_plus",
+    );
+    const hasHlg = hdrTags.some((tag) => tag === "hlg");
+    if (hasDv && !hasHdr10 && !hasHlg && !supportedHdr.has("dolby_vision")) return false;
+    if (hasHdr10 && !supportedHdr.has("hdr10")) return false;
+    if (hasHlg && !supportedHdr.has("hlg")) return false;
+  }
+
+  return true;
 }

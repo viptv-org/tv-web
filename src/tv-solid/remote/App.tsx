@@ -92,7 +92,7 @@ export function createRemoteTvApp(
     let cancelHold: () => void = () => {};
     const scenes = createAppScenes({
       api, platform, initialLoading: options.initialLoading, tv, model, overlays, screenSaver,
-      cancelHold: () => cancelHold(), play: (source, direct, manual) => layer.playSource(source, direct, manual),
+      cancelHold: () => cancelHold(), play: (source, direct, manual, forceGateway) => layer.playSource(source, direct, manual, forceGateway),
       applyRevision: (fresh, signal, profile, commit) => applyRevision(fresh as never, signal, profile, commit),
       settingsTabIndex: label => layer.settingsTabIndex(label),
       loadSettings: (tab, signal) => layer.loadSettings(tab, signal),

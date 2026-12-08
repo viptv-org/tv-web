@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   applyHdrPassthroughMode,
+  canAttemptAutoDirectPlay,
   probePlaybackCapabilities,
   resetPlaybackCapabilitiesCache,
   SAFE_BASELINE_CAPABILITIES,
+  toRankingDeviceCapability,
 } from "../../src/tv-solid/platform/playback-capabilities";
 
 function stubMediaSource(supported: (mime: string) => boolean) {
@@ -348,5 +350,73 @@ describe("Generic Web browser capability probe", () => {
     };
     const forced = applyHdrPassthroughMode(base, "on");
     expect(forced.video[0].hdr).toEqual(["hdr10", "hlg"]);
+  });
+});
+
+describe("toRankingDeviceCapability and canAttemptAutoDirectPlay", () => {
+  const roku4kHdr = {
+    containers: ["hls_fmp4", "hls_ts"] as ("hls_fmp4" | "hls_ts")[],
+    video: [
+      { codec: "h264" as const, max_width: 1920, max_height: 1080, max_level: 42, ten_bit: false, hdr: [] },
+      { codec: "hevc" as const, max_width: 3840, max_height: 2160, max_level: 153, ten_bit: true, hdr: ["hdr10" as const, "hlg" as const] },
+      { codec: "vp9" as const, max_width: 3840, max_height: 2160, ten_bit: true, hdr: ["hdr10" as const, "hlg" as const] },
+    ],
+    video_codecs: ["h264", "hevc", "vp9"],
+    audio_codecs: ["aac", "ac3", "eac3"],
+    max_width: 3840,
+    max_height: 2160,
+    enhanced: true,
+  };
+
+  it("maps enhanced capabilities to backend RankingDeviceCapability and keeps baseline minimal", () => {
+    expect(toRankingDeviceCapability(SAFE_BASELINE_CAPABILITIES)).toEqual({ max_height: 1080 });
+    expect(toRankingDeviceCapability(roku4kHdr)).toEqual({
+      max_height: 2160,
+      video_codecs: [
+        { codec: "avc", support: "supported", max_height: 1080 },
+        { codec: "hevc", support: "supported", max_height: 2160 },
+        { codec: "vp9", support: "supported", max_height: 2160 },
+        { codec: "av1", support: "unsupported" },
+      ],
+      dolby_vision: "unsupported",
+      display_hdr: [
+        { hdr: "hdr10", support: "supported" },
+        { hdr: "hlg", support: "supported" },
+        { hdr: "dv", support: "unsupported" },
+      ],
+      audio_codecs: [
+        { codec: "ac3", support: "supported" },
+        { codec: "eac3", support: "supported" },
+        { codec: "dts", support: "unsupported" },
+      ],
+    });
+  });
+
+  it("allows auto-direct on compatible Roku HTTPS sources and declines incompatible ones", () => {
+    expect(
+      canAttemptAutoDirectPlay(
+        "roku",
+        { delivery: "direct", video_codec: "HEVC", audio_codecs: ["DD+"], dynamic_range: ["HDR10"] },
+        roku4kHdr,
+      ),
+    ).toBe(true);
+
+    // Hybrid DV + HDR10 falls back to HDR10 base layer on HDR10-capable Roku TVs.
+    expect(
+      canAttemptAutoDirectPlay(
+        "roku",
+        { delivery: "direct", video_codec: "hevc", audio_codecs: ["eac3"], dynamic_range: ["DV", "HDR10"] },
+        roku4kHdr,
+      ),
+    ).toBe(true);
+
+    // Non-Roku, torrent, explicit track selection, DV-only without DV display, HDR when off, unsupported video/audio.
+    expect(canAttemptAutoDirectPlay("web", { delivery: "direct" }, roku4kHdr)).toBe(false);
+    expect(canAttemptAutoDirectPlay("roku", { delivery: "torrent" }, roku4kHdr)).toBe(false);
+    expect(canAttemptAutoDirectPlay("roku", { delivery: "direct" }, roku4kHdr, { audio_track: 1 })).toBe(false);
+    expect(canAttemptAutoDirectPlay("roku", { delivery: "direct", dynamic_range: ["DV"] }, roku4kHdr)).toBe(false);
+    expect(canAttemptAutoDirectPlay("roku", { delivery: "direct", dynamic_range: ["HDR10"] }, roku4kHdr, {}, "off")).toBe(false);
+    expect(canAttemptAutoDirectPlay("roku", { delivery: "direct", video_codec: "av1" }, roku4kHdr)).toBe(false);
+    expect(canAttemptAutoDirectPlay("roku", { delivery: "direct", audio_codecs: ["dts"] }, roku4kHdr)).toBe(false);
   });
 });

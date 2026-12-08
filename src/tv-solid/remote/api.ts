@@ -1,8 +1,10 @@
 import { inScope } from "./operation-scope";
 import { runtimeObserver } from "../platform/runtime-observation";
 import {
+  canAttemptAutoDirectPlay,
   probePlaybackCapabilities,
   SAFE_BASELINE_CAPABILITIES,
+  toRankingDeviceCapability,
   type CapabilityPlatform,
   type HdrPassthroughMode,
   type PlaybackClientCapabilities,
@@ -182,6 +184,7 @@ export function originFields(card: Card): Record<string, unknown> {
 export interface AdmitOptions {
   capabilities?: PlaybackClientCapabilities;
   safeBaseline?: boolean;
+  forceGateway?: boolean;
 }
 /** Only HTTP, session rotation and operation lifetimes; no client engine. */
 export class RemoteTvApi {
@@ -733,6 +736,13 @@ export class RemoteTvApi {
     reuse?: import('./device-playback').SourceReuseContext,
     excludePreferred = false,
   ): Promise<Source[]> {
+    const includePreferredReuse =
+      !channel && this.preferredSourceDiscoverySupported && !!(reuse?.title || reuse?.across);
+    const preferredCaps = includePreferredReuse
+      ? await this.resolveCapabilities().catch(() => undefined)
+      : undefined;
+    if (includePreferredReuse) abort(signal);
+    const preferredMaxHeight = preferredCaps?.max_height ?? this.deviceHeight();
     const started = await this.call<{
       id?: string;
       streams?: Source[];
@@ -751,10 +761,10 @@ export class RemoteTvApi {
             season: card.identity.episode?.season,
             episode: card.identity.episode?.episode,
             ...originFields(card),
-            ...(this.preferredSourceDiscoverySupported && (reuse?.title || reuse?.across) ? {
-              ...(reuse.title ? { remembered_source: this.memoryWire(reuse.title) } : {}),
-              ...(reuse.across ? { cross_title_source: this.memoryWire(reuse.across) } : {}),
-              device_max_height: this.deviceHeight(),
+            ...(includePreferredReuse ? {
+              ...(reuse?.title ? { remembered_source: this.memoryWire(reuse.title) } : {}),
+              ...(reuse?.across ? { cross_title_source: this.memoryWire(reuse.across) } : {}),
+              device_max_height: preferredMaxHeight,
               ...(excludePreferred ? { exclude_preferred_source: true } : {}),
             } : {}),
           },
@@ -872,12 +882,20 @@ export class RemoteTvApi {
     // UUID then answers 413 — which used to leave the picker empty. Rank in
     // bounded batches and merge the pages back into one ranked list.
     const unique = [...new Set(ids)];
-    const deviceMaxHeight = this.deviceHeight();
+    const caps = await this.resolveCapabilities().catch(() => undefined);
+    abort(signal);
+    const deviceMaxHeight = caps?.max_height ?? this.deviceHeight();
+    const device = caps?.enhanced ? toRankingDeviceCapability(caps) : undefined;
     const batch = 400;
     const pages: SourcePage[] = [];
     const hasMemory = !!(reuse?.title || reuse?.across);
     const rank = async (ids: string[]): Promise<SourcePage> => {
-      const body = { ids, device_max_height: deviceMaxHeight, quality_height: height };
+      const body = {
+        ids,
+        device_max_height: deviceMaxHeight,
+        quality_height: height,
+        ...(device ? { device } : {}),
+      };
       const memory = { ...(reuse?.title ? { remembered_source: this.memoryWire(reuse.title) } : {}),
         ...(reuse?.across ? { cross_title_source: this.memoryWire(reuse.across) } : {}) };
       const sentMemory = this.sourceReuseSupported && hasMemory;
@@ -945,11 +963,20 @@ export class RemoteTvApi {
     const started = Date.now();
     const safeBaseline = options?.safeBaseline === true;
     let capabilities: PlaybackClientCapabilities | undefined;
+    let hdrMode: HdrPassthroughMode = "auto";
     if (!direct && !safeBaseline) {
-      capabilities = options?.capabilities ?? await this.resolveCapabilities();
+      hdrMode = await this.hdrModeProvider();
+      abort(signal);
+      capabilities = options?.capabilities ?? await this.resolveCapabilities(hdrMode);
       abort(signal);
     }
     const enhanced = !direct && !safeBaseline && capabilities?.enhanced === true;
+    const autoDirect =
+      enhanced &&
+      capabilities !== undefined &&
+      options?.forceGateway !== true &&
+      canAttemptAutoDirectPlay(this.platform, source, capabilities, selection, hdrMode);
+    const forceGateway = !direct && !autoDirect;
     const client = direct
       ? {
           // A direct session is the browser's own decoder. The backend only
@@ -968,7 +995,7 @@ export class RemoteTvApi {
             platform: this.platform,
             max_width: capabilities.max_width,
             max_height: capabilities.max_height,
-            can_play_direct: false,
+            can_play_direct: autoDirect,
             containers: capabilities.containers,
             video: capabilities.video,
             video_codecs: capabilities.video_codecs,
@@ -990,11 +1017,11 @@ export class RemoteTvApi {
           request_id: requestId,
           stream_id: source.id,
           client,
-          force_gateway: !direct,
+          force_gateway: forceGateway,
           resume,
           position: position ?? 0,
           ...selection,
-          ...(this.preferredSourceDiscoverySupported && !direct && selection.audio_track === undefined && source.reuse_audio_language ? { audio_language: source.reuse_audio_language } : {}),
+          ...(this.preferredSourceDiscoverySupported && forceGateway && selection.audio_track === undefined && source.reuse_audio_language ? { audio_language: source.reuse_audio_language } : {}),
           ...(replaceSource ? { replace_source: replaceSource } : {}),
         },
         signal,

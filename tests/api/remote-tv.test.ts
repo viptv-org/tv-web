@@ -1243,39 +1243,38 @@ describe("playback admission capabilities payload", () => {
       },
     });
 
-  it("includes containers, video facts, codecs and dimensions when enhanced capabilities are provided", async () => {
+  it("includes containers, video facts, codecs and dimensions and enables auto-direct on compatible Roku sources", async () => {
     const fetcher = vi.fn(async () => readyLease());
     const api = new RemoteTvApi("https://example.test", store(), fetcher, "roku");
+    const caps = {
+      containers: ["hls_fmp4", "hls_ts"] as ("hls_fmp4" | "hls_ts")[],
+      video: [
+        { codec: "h264" as const, max_width: 1920, max_height: 1080, max_level: 42, ten_bit: false, hdr: [] },
+        { codec: "hevc" as const, max_width: 3840, max_height: 2160, max_level: 153, ten_bit: true, hdr: ["hdr10" as const, "hlg" as const] },
+      ],
+      video_codecs: ["h264", "hevc"],
+      audio_codecs: ["aac", "ac3", "eac3"],
+      max_width: 3840,
+      max_height: 2160,
+      enhanced: true,
+    };
     await api.admit(
-      { id: "source-4k" },
+      { id: "source-4k", delivery: "direct", video_codec: "hevc", audio_codecs: ["eac3"], dynamic_range: ["HDR10"] },
       false,
       new AbortController().signal,
       0,
       {},
       undefined,
       false,
-      {
-        capabilities: {
-          containers: ["hls_fmp4", "hls_ts"],
-          video: [
-            { codec: "h264", max_width: 1920, max_height: 1080, max_level: 42, ten_bit: false, hdr: [] },
-            { codec: "hevc", max_width: 3840, max_height: 2160, max_level: 153, ten_bit: true, hdr: ["hdr10", "hlg"] },
-          ],
-          video_codecs: ["h264", "hevc"],
-          audio_codecs: ["aac", "ac3", "eac3"],
-          max_width: 3840,
-          max_height: 2160,
-          enhanced: true,
-        },
-      },
+      { capabilities: caps },
     );
-    const body = JSON.parse((fetcher.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);
-    expect(body.force_gateway).toBe(true);
-    expect(body.client).toEqual({
+    const autoBody = JSON.parse((fetcher.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);
+    expect(autoBody.force_gateway).toBe(false);
+    expect(autoBody.client).toEqual({
       platform: "roku",
       max_width: 3840,
       max_height: 2160,
-      can_play_direct: false,
+      can_play_direct: true,
       containers: ["hls_fmp4", "hls_ts"],
       video: [
         { codec: "h264", max_width: 1920, max_height: 1080, max_level: 42, ten_bit: false, hdr: [] },
@@ -1283,6 +1282,68 @@ describe("playback admission capabilities payload", () => {
       ],
       video_codecs: ["h264", "hevc"],
       audio_codecs: ["aac", "ac3", "eac3"],
+    });
+
+    await api.admit(
+      { id: "source-4k", delivery: "direct", video_codec: "hevc", audio_codecs: ["eac3"], dynamic_range: ["HDR10"] },
+      false,
+      new AbortController().signal,
+      0,
+      {},
+      undefined,
+      false,
+      { capabilities: caps, forceGateway: true },
+    );
+    const gwBody = JSON.parse((fetcher.mock.calls[1] as unknown as [string, RequestInit])[1].body as string);
+    expect(gwBody.force_gateway).toBe(true);
+    expect(gwBody.client.can_play_direct).toBe(false);
+    expect(gwBody.client.containers).toEqual(["hls_fmp4", "hls_ts"]);
+    expect(gwBody.client.video).toEqual(caps.video);
+  });
+
+  it("sends probed 4K device_max_height and structured device capabilities in rankSources on Roku", async () => {
+    const fetcher = vi.fn(async () =>
+      new Response(JSON.stringify({ streams: [], quality_filters: [], total: 0 }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    const api = new RemoteTvApi("https://example.test", store(), fetcher, "roku");
+    (api as unknown as { profile: string }).profile = "1";
+    vi.spyOn(api, "resolveCapabilities").mockResolvedValue({
+      containers: ["hls_fmp4", "hls_ts"],
+      video: [
+        { codec: "h264", max_width: 1920, max_height: 1080, max_level: 42, ten_bit: false, hdr: [] },
+        { codec: "hevc", max_width: 3840, max_height: 2160, max_level: 153, ten_bit: true, hdr: ["hdr10", "hlg"] },
+      ],
+      video_codecs: ["h264", "hevc"],
+      audio_codecs: ["aac", "ac3", "eac3"],
+      max_width: 3840,
+      max_height: 2160,
+      enhanced: true,
+    });
+    await api.rankSources(["s-4k", "s-1080"]);
+    const body = JSON.parse((fetcher.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);
+    expect(body.device_max_height).toBe(2160);
+    expect(body.device).toEqual({
+      max_height: 2160,
+      video_codecs: [
+        { codec: "avc", support: "supported", max_height: 1080 },
+        { codec: "hevc", support: "supported", max_height: 2160 },
+        { codec: "vp9", support: "unsupported" },
+        { codec: "av1", support: "unsupported" },
+      ],
+      dolby_vision: "unsupported",
+      display_hdr: [
+        { hdr: "hdr10", support: "supported" },
+        { hdr: "hlg", support: "supported" },
+        { hdr: "dv", support: "unsupported" },
+      ],
+      audio_codecs: [
+        { codec: "ac3", support: "supported" },
+        { codec: "eac3", support: "supported" },
+        { codec: "dts", support: "unsupported" },
+      ],
     });
   });
 

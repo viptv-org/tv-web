@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { RemotePlayback } from "../../src/tv-solid/remote/playback";
+import { formatDeliveryBadge, RemotePlayback } from "../../src/tv-solid/remote/playback";
 import { RemoteError, type RemoteTvApi } from "../../src/tv-solid/remote/api";
 import type { Card, Lease } from "../../src/tv-solid/remote/types";
 import { IDLE_SNAPSHOT, type Player } from "../../vendor/video/src/types";
@@ -840,5 +840,63 @@ describe("1-shot safe-baseline automatic fallback", () => {
     player.open.mockRejectedValueOnce(new Error("Direct open failed"));
     await expect(controller.start(card, { id: "source-direct" }, false, 0, {}, undefined, true)).rejects.toThrow("Direct open failed");
     expect(api.admit).toHaveBeenCalledTimes(2);
+  });
+
+  it("escalates 3 steps when auto-direct fails before first frame: direct -> gateway enhanced -> safeBaseline", async () => {
+    const { controller, api, player, failure } = enhancedSetup();
+    const directLease = {
+      ...lease("direct-1"),
+      delivery: { kind: "direct" as const, url: "https://media.example/video.mkv", format: "mkv" },
+    };
+    const gwEnhancedLease = {
+      ...lease("gw-2"),
+      delivery: {
+        kind: "gateway" as const,
+        url: "https://media.example/video.m3u8",
+        format: "hls",
+        mode: "remux" as const,
+        video_mode: "copy" as const,
+        audio_mode: "copy" as const,
+      },
+    };
+    const safeLease = {
+      ...lease("safe-3"),
+      delivery: {
+        kind: "gateway" as const,
+        url: "https://media.example/safe.m3u8",
+        format: "hls",
+        mode: "transcode" as const,
+        video_mode: "encode" as const,
+        audio_mode: "encode" as const,
+      },
+    };
+    api.admit
+      .mockResolvedValueOnce(directLease)
+      .mockResolvedValueOnce(gwEnhancedLease)
+      .mockResolvedValueOnce(safeLease);
+    player.open
+      .mockRejectedValueOnce(new Error("Roku direct container error"))
+      .mockRejectedValueOnce(new Error("HEVC remux error"));
+
+    await controller.start(card, { id: "source-4k" }, false, 30);
+
+    expect(api.admit).toHaveBeenCalledTimes(3);
+    expect(api.admit.mock.calls[0][7]).toEqual({ capabilities: enhancedCaps });
+    expect(api.admit.mock.calls[1][7]).toEqual({ capabilities: enhancedCaps, forceGateway: true });
+    expect(api.admit.mock.calls[2][7]).toEqual({ safeBaseline: true });
+    expect(api.release).toHaveBeenCalledWith("/api/playback/direct-1");
+    expect(api.release).toHaveBeenCalledWith("/api/playback/gw-2");
+    expect(controller.leaseId).toBe("safe-3");
+    expect(controller.deliveryBadge).toBe("Transcode");
+    expect(failure).not.toHaveBeenCalled();
+  });
+
+  it("formats delivery badges for Direct Play, Remux, Remux · Audio, Transcode and Gateway", () => {
+    expect(formatDeliveryBadge(undefined)).toBe("");
+    expect(formatDeliveryBadge({ kind: "direct", url: "https://x/a.mp4", format: "mp4" })).toBe("Direct Play");
+    expect(formatDeliveryBadge({ kind: "gateway", url: "https://x/a.m3u8", format: "hls", mode: "remux", video_mode: "copy", audio_mode: "copy" })).toBe("Remux");
+    expect(formatDeliveryBadge({ kind: "gateway", url: "https://x/a.m3u8", format: "hls", mode: "remux", video_mode: "copy", audio_mode: "encode" })).toBe("Remux · Audio");
+    expect(formatDeliveryBadge({ kind: "gateway", url: "https://x/a.m3u8", format: "hls", mode: "transcode", video_mode: "encode", audio_mode: "encode" })).toBe("Transcode");
+    expect(formatDeliveryBadge({ kind: "gateway", url: "https://x/a.m3u8", format: "hls" })).toBe("Gateway");
   });
 });

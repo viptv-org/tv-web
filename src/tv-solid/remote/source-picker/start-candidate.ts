@@ -2,14 +2,16 @@ import type { RemotePlayback } from "../playback";
 import type { Source, TitleAction } from "../types";
 
 export async function startSourceCandidate(options: {
-  player: Pick<RemotePlayback, "replaceSource" | "start" | "stop" | "hasPlaybackProgress" | "leaseId">;
+  player: Pick<RemotePlayback, "replaceSource" | "start" | "stop" | "hasPlaybackProgress" | "leaseId"> & { isRetrying?: boolean };
   source: Source; action: TitleAction; direct: boolean; manual: boolean; replacing: boolean; position: () => number;
   positionIsAuthoritative?: () => boolean;
+  forceGateway?: boolean;
   current: () => boolean; notify: (message: string) => void;
 }) {
   const {player, source, action: current, direct, manual, notify} = options;
+  const forceGateway = options.forceGateway === true;
   const resume = () => options.position() > 0 || (!options.positionIsAuthoritative?.() && current.resume);
-  if (options.replacing) await player.replaceSource(source);
+  if (options.replacing) await player.replaceSource(source, forceGateway);
   else if (direct) {
     try {
       await player.start(
@@ -33,9 +35,30 @@ export async function startSourceCandidate(options: {
         source,
         resume(),
         options.position(),
+        {},
+        undefined,
+        false,
+        false,
+        false,
+        false,
+        true,
       );
     }
-  } else
+  } else if (forceGateway)
+    await player.start(
+      current.card,
+      source,
+      resume(),
+      options.position(),
+      {},
+      undefined,
+      false,
+      false,
+      false,
+      false,
+      true,
+    );
+  else
     await player.start(
       current.card,
       source,
@@ -43,7 +66,7 @@ export async function startSourceCandidate(options: {
       options.position(),
     );
   const progressDeadline = Date.now() + 20000;
-  while (!manual && !player.hasPlaybackProgress && player.leaseId && options.current() && Date.now() < progressDeadline)
+  while (!manual && !player.hasPlaybackProgress && (player.leaseId || player.isRetrying) && options.current() && Date.now() < progressDeadline)
     await new Promise(resolve => setTimeout(resolve, 25));
   if (!options.current()) throw new DOMException("Playback cancelled", "AbortError");
   if (!manual && !player.hasPlaybackProgress) throw new Error("This source didn’t start playback.");
