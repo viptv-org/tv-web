@@ -91,7 +91,7 @@ export function createAppScenes(options: {
     page, setPage, controls, setControls, catalog, setCatalog, filters, setFilters, selected, setSelected,
     setPairing, setPairingDeadline, setPairingFocused,
     signedIn, setSignedIn, setQr, setAccountEmail, setCanManageAccount,
-    snapshot, setSnapshot, showControls, setShowControls, pauseRequested, setPauseRequested,
+    snapshot, setSnapshot, showControls, setShowControls, aspectMode, setAspectMode, pauseRequested, setPauseRequested,
     seek, setSeek, seeking, setTrackColumn,
     activeAction, setActiveAction, activeChannel, setActiveChannel, activeSource, setActiveSource,
     openingSource, hasPresentedFrame, setHasPresentedFrame, setCaptionOverride, saved, setSaved,
@@ -242,7 +242,7 @@ export function createAppScenes(options: {
     const playerScene = createPlayerScene({
       api, platform, video: () => document.getElementById("tv-video") as HTMLVideoElement,
       snapshot, setSnapshot, setPauseRequested, screen, home, preferences, deviceScope, devicePlayback,
-      sourceHealth, onSubtitleSync: handleSubtitleSync,
+      sourceHealth, onSubtitleSync: handleSubtitleSync, onAspectModeChange: setAspectMode,
       notify: message => notify(message), fail: error => fail(error), retry: work => { retry = work; },
       openingSource: () => openingSource(), overlay: () => overlay(), setShowControls, showControls, setChoice,
       hideControls: () => hideControls(), activeAction, activeChannel, setPresentationRevision,
@@ -304,6 +304,8 @@ export function createAppScenes(options: {
       canTracks: () => playerActions().tracks && (player.tracks.audio.some(track => track.selectable && track.supported !== false) ||
         player.tracks.subtitlesSupported || player.providerSubtitleSupport),
       canChangeSource: () => playerActions().change_source,
+      canAspect: () => player.supportsVideoAspect,
+      aspectMode,
       nextAvailable: () => playerActions().next_episode && episodeState().status !== "none",
       segment: activeSegment, skipEnabled, skipText: () => skipLabel(activeSegment()),
       seekBusy: seeking, pauseRequested, loading, error, playing: () => snapshot()?.state === "playing",

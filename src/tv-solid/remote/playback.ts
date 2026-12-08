@@ -6,6 +6,7 @@ import { DeferredPlayer } from "./deferred-player";
 import { inScope } from "./operation-scope";
 import { renewWithinLease } from "./lease-renewal";
 import { ensureTizenSurface } from "../platform/tizen-host";
+import { bindVideoAspect, type VideoAspectController, type VideoAspectMode } from "./player/video-aspect";
 import type {
   Card,
   Lease,
@@ -43,8 +44,10 @@ function observedVideoEvidence(snapshot: PlayerSnapshot, platform: string, start
  * episode, resume position and output; this class never chooses a fallback. */
 export class RemotePlayback {
   readonly player: Player;
+  readonly supportsVideoAspect: boolean;
   /** The engine holder, when the platform needs one fetched. */
   private readonly prewarmable?: { prewarm: () => void };
+  private readonly videoAspect: VideoAspectController;
   private providerCaption?: ProviderSubtitles;
   private providerOperation = 0;
   private providerIntentGeneration = 0;
@@ -97,6 +100,7 @@ export class RemotePlayback {
     private failure: (error: Error, position?: number) => void,
     private presented?: (leaseId: string, card: Card, source: Source) => void,
     private onSubtitleSync?: (state: SubtitleSyncUiState) => void,
+    onAspectModeChange?: (mode: VideoAspectMode) => void,
   ) {
     // AVPlay is a small SDK shim the platform needs from the first session, so
     // it stays in the boot graph. The HTML/HLS engine drags in hls.js (1450 KiB
@@ -104,9 +108,13 @@ export class RemotePlayback {
     // from a session, so `playback.ts` fetches it through `import()` in
     // `hls-engine.ts` instead of importing it here.
     const nativePlayer = (globalThis as any).__viptvCreatePlayer;
+    const isRokuUi = typeof (globalThis as any).__SolidTVRokuRenderer !== "undefined";
+    const isTizenAvplay = typeof nativePlayer !== "function" && platform === "tizen" && Boolean((window as any).webapis?.avplay);
+    this.supportsVideoAspect = !isRokuUi && !isTizenAvplay;
+    this.videoAspect = bindVideoAspect(this.video, { onChange: onAspectModeChange });
     if (typeof nativePlayer === "function") {
       this.player = nativePlayer();
-    } else if (platform === "tizen" && (window as any).webapis?.avplay) {
+    } else if (isTizenAvplay) {
       ensureTizenSurface();
       this.player = new TizenAvplayAdapter();
     } else {
@@ -212,6 +220,7 @@ export class RemotePlayback {
     this.awaitingFirstFrame = true;
     clearTimeout(this.frameTimer);
     this.frameTimer = undefined;
+    this.videoAspect.reset(false);
     this.video.style.visibility = "hidden";
     this.video.style.opacity = "0";
   }
@@ -219,6 +228,7 @@ export class RemotePlayback {
     clearTimeout(this.frameTimer);
     this.frameTimer = undefined;
     this.awaitingFirstFrame = false;
+    this.videoAspect.sync();
     this.video.style.visibility = "visible";
     this.video.style.opacity = "1";
   };
@@ -276,6 +286,18 @@ export class RemotePlayback {
       if (active) { this.mutedBeforeTransition = this.video.muted; this.video.muted = true; }
       else this.video.muted = this.mutedBeforeTransition;
     } catch { /* native surfaces own the media element */ }
+  }
+  get aspectMode(): VideoAspectMode {
+    return this.videoAspect.mode();
+  }
+  setAspectMode(mode: VideoAspectMode): void {
+    this.videoAspect.setMode(mode);
+    void this.player.setPictureMode?.(mode)?.catch(() => {});
+  }
+  toggleAspectMode(): VideoAspectMode {
+    const next = this.videoAspect.toggle();
+    void this.player.setPictureMode?.(next)?.catch(() => {});
+    return next;
   }
   get subtitleAppearance() {
     return (this.lease ?? this.seekView?.lease)?.delivery?.subtitle_appearance;
@@ -746,6 +768,8 @@ export class RemotePlayback {
     this.intentGeneration++;
     this.sourceRetry = undefined;
     this.directMode = false;
+    this.videoAspect.reset(true);
+    void this.player.setPictureMode?.("fit")?.catch(() => {});
     await this.stopCurrent(false);
     this.setTransitionMute(false);
   }
@@ -800,6 +824,7 @@ export class RemotePlayback {
     else void complete.catch(() => {});
   }
   async dispose() {
+    this.videoAspect.dispose();
     this.video.removeEventListener("loadeddata", this.videoHint);
     this.video.removeEventListener("playing", this.videoPlaying);
     this.video.removeEventListener("resize", this.videoHint);

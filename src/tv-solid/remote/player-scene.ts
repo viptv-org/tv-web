@@ -8,6 +8,7 @@ import type { RemoteTvApi } from "./api";
 import type { DevicePlayback } from "./device-playback";
 import type { SourceHealth } from "./source-health";
 import type { SubtitleSyncUiState } from "./player/provider-subtitles";
+import type { VideoAspectMode } from "./player/video-aspect";
 import type { AutoplayCountdown } from "./autoplay-countdown";
 import type { Card, Detail, Preferences, TitleAction } from "./types";
 import type { Overlay } from "./app-types";
@@ -40,6 +41,7 @@ export function createPlayerScene(options: {
   devicePlayback: DevicePlayback;
   sourceHealth?: SourceHealth;
   onSubtitleSync?: (state: SubtitleSyncUiState) => void;
+  onAspectModeChange?: (mode: VideoAspectMode) => void;
   notify: (message: string) => void;
   fail: (error: unknown) => void;
   retry: (work: () => void) => void;
@@ -110,6 +112,7 @@ export function createPlayerScene(options: {
         .finally(() => options.setSourceMemoryPending(v => Math.max(0, v - 1)));
     },
     options.onSubtitleSync,
+    options.onAspectModeChange,
   );
   const transport = createPlayerTransport({
     play: () => player.player.play(), pause: () => player.player.pause(), pending: options.setPauseRequested,
@@ -243,6 +246,7 @@ export function createPlayerScene(options: {
   /** A new profile: no intent, no countdown, no prepared episode. */
   function reset() {
     manual = undefined; nextIntent++; dismissedEnd = "";
+    player.setAspectMode("fit");
     options.countdown.cancel(); episodes.clear();
   }
   return {
