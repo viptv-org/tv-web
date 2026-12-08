@@ -84,6 +84,35 @@ describe("Roku hardware & live EDID probe", () => {
     expect(offCaps.enhanced).toBe(true);
   });
 
+  it("handles BrightScript lowercase AA keys (videomode/dolbyvision) for 4K and Dolby Vision", async () => {
+    vi.stubGlobal(
+      "__viptvProbeRokuCapabilities",
+      vi.fn(async () => ({
+        videomode: "2160p60",
+        display: { hdr10: true, hlg: true, dolbyvision: true },
+        video: {
+          h264: { supported: true, max_level: 42, ten_bit: false, disphres: 3840, dispvres: 2160 },
+          hevc: { supported: true, max_level: 153, ten_bit: true, disphres: 3840, dispvres: 2160 },
+          vp9: { supported: true, ten_bit: true },
+          av1: { supported: false, ten_bit: false },
+        },
+        audio: { aac: true, ac3: true, eac3: true },
+      })),
+    );
+
+    const caps = await probePlaybackCapabilities("roku", "auto");
+    expect(caps.max_width).toBe(3840);
+    expect(caps.max_height).toBe(2160);
+    expect(caps.video.find((v) => v.codec === "hevc")).toEqual({
+      codec: "hevc",
+      max_width: 3840,
+      max_height: 2160,
+      max_level: 153,
+      ten_bit: true,
+      hdr: ["hdr10", "hlg", "dolby_vision"],
+    });
+  });
+
   it("caps a 4K Roku Stick connected to a non-HDR 1080p TV via live HDMI EDID", async () => {
     vi.stubGlobal(
       "__viptvProbeRokuCapabilities",

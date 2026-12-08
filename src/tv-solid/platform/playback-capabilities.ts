@@ -45,10 +45,12 @@ interface RokuVideoProbeResult {
 
 interface RokuProbeResult {
   videoMode?: string;
+  videomode?: string;
   display?: {
     hdr10?: boolean;
     hlg?: boolean;
     dolbyVision?: boolean;
+    dolbyvision?: boolean;
   };
   video?: {
     h264?: RokuVideoProbeResult;
@@ -267,11 +269,11 @@ async function probeRoku(): Promise<PlaybackClientCapabilities> {
     return cloneCapabilities(SAFE_BASELINE_CAPABILITIES);
   }
 
-  const modeDims = parseRokuVideoMode(raw.videoMode);
+  const modeDims = parseRokuVideoMode(raw.videoMode ?? raw.videomode);
   const displayHdr: HdrFormat[] = [];
   if (raw.display?.hdr10 === true) displayHdr.push("hdr10");
   if (raw.display?.hlg === true) displayHdr.push("hlg");
-  if (raw.display?.dolbyVision === true) displayHdr.push("dolby_vision");
+  if (raw.display?.dolbyVision === true || raw.display?.dolbyvision === true) displayHdr.push("dolby_vision");
   const nonDvHdr = displayHdr.filter((format) => format !== "dolby_vision");
 
   const resolveDims = (

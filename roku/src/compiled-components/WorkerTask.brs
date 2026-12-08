@@ -245,11 +245,11 @@ function deviceCapabilitiesOperation() as Object
         ok: true,
         error: "",
         result: {
-            videoMode: videoMode,
+            "videoMode": videoMode,
             display: {
                 hdr10: hdr10,
                 hlg: hlg,
-                dolbyVision: dolbyVision
+                "dolbyVision": dolbyVision
             },
             video: {
                 h264: h264,
