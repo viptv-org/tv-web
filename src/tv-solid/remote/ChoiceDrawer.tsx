@@ -64,14 +64,21 @@ export function ChoiceDrawer(props: { dialog: Extract<Overlay, { kind: "choices"
               x={448}
               centerY={44}
               size={22}
+              font={item.value?.startsWith("✓") ? "Onest700" : "Onest500"}
               maxwidth={220}
               maxlines={1}
               align="right"
               content={item.value ?? ""}
               color={
                 i() + Math.max(0, props.selected - 5) === props.selected
-                  ? "#111113"
-                  : palette.text
+                  ? item.value === "Off"
+                    ? "#5A5854"
+                    : "#111113"
+                  : item.value?.startsWith("✓")
+                    ? "#7EE787"
+                    : item.value === "Off"
+                      ? palette.muted
+                      : palette.text
               }
             />
           </TvView>

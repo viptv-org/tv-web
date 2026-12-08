@@ -68,12 +68,16 @@ export function createSettingsScene(options: {
   const tabIndex = (label: string) => Math.max(0, tabs.indexOf(label));
   const [tab, setTab] = createSignal(0);
   const [items, setItems] = createSignal<Item[]>([]);
+  const tabCache = new Map<number, Item[]>();
   let scope: AbortController | undefined;
-  const abort = () => scope?.abort();
+  let prefetchScope: AbortController | undefined;
+  let prefetched = false;
+  const abort = () => { scope?.abort(); prefetchScope?.abort(); };
 
+  const reloadTab = (target = tab()) => load(target, options.scope(), { preserveItems: true });
   const { choice: preferenceChoice, displayItem } = createPreferenceControls({
     current: options.preferences, adopt: options.adoptPreferences, request: options.call,
-    path: () => options.api.scoped("/preferences"), reload: () => load(tab(), options.scope()),
+    path: () => options.api.scoped("/preferences"), reload: () => reloadTab(tab()),
     dialogs: { open: options.dialogs.open, close: options.dialogs.close }, calibrate: options.calibrate,
   });
   /** Household writes (add-ons, source integrations, the parent PIN, kids
@@ -88,37 +92,26 @@ export function createSettingsScene(options: {
   }
   const profilePreferenceRows = createProfilePreferenceRows({
     current: options.preferences, adopt: options.adoptPreferences, request: options.call,
-    path: () => options.api.scoped("/preferences"), reload: () => load(tab(), options.scope()), choose: preferenceChoice,
+    path: () => options.api.scoped("/preferences"), reload: () => reloadTab(tab()), choose: preferenceChoice,
   });
   const devicePreferenceRows = createDevicePreferenceRows({
     device: options.devicePlayback, scope: options.deviceScope,
-    reload: () => load(tabIndex("Playback"), options.scope()),
+    reload: () => reloadTab(tabIndex("Playback")),
     dialogs: { open: options.dialogs.open, close: options.dialogs.close },
   });
   const household = {
     request: options.call, path: (path: string) => options.api.scoped(path), mayWrite: mayWriteHousehold,
-    dialogs: { open: options.dialogs.open, close: options.dialogs.close, dismiss: options.dialogs.dismiss },
+    dialogs: { open: options.dialogs.open, update: options.dialogs.update, close: options.dialogs.close, dismiss: options.dialogs.dismiss },
     prompt: options.prompt, notify: options.notify,
   };
-  const addonSettings = createAddonSettings({ ...household, reload: () => load(tabIndex("Add-ons"), options.scope()) });
-  const integrationSettings = createIntegrationSettings({ ...household, reload: () => load(tabIndex("Source integrations"), options.scope()) });
+  const addonSettings = createAddonSettings({ ...household, reload: () => reloadTab(tabIndex("Add-ons")) });
+  const integrationSettings = createIntegrationSettings({ ...household, reload: () => reloadTab(tabIndex("Source integrations")) });
   const parentSettings = createParentSettings({ ...household, profiles: options.management,
-    refreshProfiles: () => refreshProfiles(), reload: () => load(tabIndex("Parental controls"), options.scope()) });
+    refreshProfiles: () => refreshProfiles(), reload: () => reloadTab(tabIndex("Parental controls")) });
 
-  async function load(next: number, signal: AbortSignal): Promise<void> {
-    if (signal.aborted) return;
-    options.retry(() => void load(next, options.scope()).catch(options.fail));
-    abort();
-    scope = new AbortController();
-    signal = scope.signal;
-    setTab(next);
-    setItems([]);
-    options.loading(true);
-    if (next === tabIndex("Account")) {
-      // Account: server identity facts plus this device's sign-out. The boards'
-      // Devices row needs account-wide revocation, which the producer
-      // deliberately does not offer — the row stays absent.
-      setItems(accountSettings({
+  async function buildTabItems(target: number, signal: AbortSignal, cachedPrefs?: Preferences): Promise<Item[]> {
+    if (target === tabIndex("Account")) {
+      return accountSettings({
         email: options.accountEmail,
         dialogs: { open: options.dialogs.open, close: options.dialogs.close },
         signOut: async () => {
@@ -129,52 +122,150 @@ export function createSettingsScene(options: {
           options.setScreen("welcome");
           options.loading(false);
         },
-      }));
-      options.loading(false);
-      return;
+      });
     }
-    if (next === tabIndex("Profiles")) {
+    if (target === tabIndex("Profiles")) {
       const value = await options.api.profiles(signal);
       options.setManagement(value);
-      setItems(value.profiles.map((profile, index) => ({
+      return value.profiles.map((profile, index) => ({
         id: profile.id,
         label: profile.name,
         value: profile.id === options.api.profile ? "Watching" : "",
         run: () => options.manageProfile(index),
-      })));
-      options.loading(false);
-      return;
+      }));
     }
-    const preferences = await options.api.preferences(signal);
-    options.adoptPreferences(preferences);
-    if (next === tabIndex("Playback") || next === tabIndex("Subtitles & audio"))
-      setItems(profilePreferenceRows(preferences, next));
-    if (next === tabIndex("Playback")) setItems(await devicePreferenceRows());
-    if (next === tabIndex("Display"))
-      setItems((preferences.controls ?? [])
-        .filter(control => control.group === "display")
-        .map(control => displayItem(control)));
-    if (next === tabIndex("Add-ons")) setItems(await addonSettings(signal));
-    if (next === tabIndex("Source integrations")) setItems(await integrationSettings(signal));
-    if (next === tabIndex("Parental controls")) setItems(await parentSettings(signal));
-    if (next === tabIndex("About"))
-      setItems([{
+    if (target === tabIndex("About")) {
+      return [{
         id: "about", label: "VIPTV", value: "TV app",
         description: options.api.origin, run: () => {},
-      }]);
-    options.loading(false);
+      }];
+    }
+    if (target === tabIndex("Add-ons")) return await addonSettings(signal);
+    if (target === tabIndex("Source integrations")) return await integrationSettings(signal);
+    if (target === tabIndex("Parental controls")) return await parentSettings(signal);
+
+    const preferences = cachedPrefs ?? await options.api.preferences(signal);
+    if (!cachedPrefs) options.adoptPreferences(preferences);
+    if (target === tabIndex("Playback")) {
+      const base = profilePreferenceRows(preferences, target);
+      const mergeDevice = await devicePreferenceRows();
+      return mergeDevice(base);
+    }
+    if (target === tabIndex("Subtitles & audio"))
+      return profilePreferenceRows(preferences, target);
+    if (target === tabIndex("Display"))
+      return (preferences.controls ?? [])
+        .filter(control => control.group === "display")
+        .map(control => displayItem(control));
+    return [];
+  }
+
+  function warmTabs() {
+    if (prefetched) return;
+    prefetched = true;
+    prefetchScope?.abort();
+    const controller = new AbortController();
+    prefetchScope = controller;
+    const signal = controller.signal;
+    const store = (target: number, rows: Item[]) => {
+      if (signal.aborted) return;
+      tabCache.set(target, rows);
+      if (options.screen() === "settings" && tab() === target && !items().length) {
+        setItems(rows);
+        options.loading(false);
+      }
+    };
+    void (async () => {
+      try {
+        const account = await buildTabItems(tabIndex("Account"), signal);
+        store(tabIndex("Account"), account);
+        const about = await buildTabItems(tabIndex("About"), signal);
+        store(tabIndex("About"), about);
+      } catch { /* ignore */ }
+      void options.api.preferences(signal).then(async prefs => {
+        if (signal.aborted) return;
+        options.adoptPreferences(prefs);
+        for (const label of ["Playback", "Subtitles & audio", "Display"]) {
+          const idx = tabIndex(label);
+          if (!tabCache.has(idx)) {
+            const rows = await buildTabItems(idx, signal, prefs).catch(() => undefined);
+            if (rows) store(idx, rows);
+          }
+        }
+      }).catch(() => {});
+      void buildTabItems(tabIndex("Profiles"), signal).then(rows => store(tabIndex("Profiles"), rows)).catch(() => {});
+      void buildTabItems(tabIndex("Add-ons"), signal).then(rows => store(tabIndex("Add-ons"), rows)).catch(() => {});
+      void buildTabItems(tabIndex("Source integrations"), signal).then(rows => store(tabIndex("Source integrations"), rows)).catch(() => {});
+      void buildTabItems(tabIndex("Parental controls"), signal).then(rows => store(tabIndex("Parental controls"), rows)).catch(() => {});
+    })();
+  }
+
+  async function load(next: number, signal: AbortSignal, opts?: { preserveItems?: boolean }): Promise<void> {
+    if (signal.aborted) return;
+    const preserveItems = opts?.preserveItems === true;
+    options.retry(() => void load(next, options.scope()).catch(options.fail));
+    scope?.abort();
+    scope = new AbortController();
+    signal = scope.signal;
+    setTab(next);
+    warmTabs();
+
+    const cached = tabCache.get(next);
+    const hasWarmDisplay = preserveItems || (cached !== undefined && cached.length > 0);
+    if (!preserveItems) {
+      if (cached !== undefined) {
+        setItems(cached);
+        options.loading(false);
+      } else {
+        setItems([]);
+        options.loading(true);
+      }
+    }
+
+    try {
+      const nextItems = await buildTabItems(next, signal);
+      if (signal.aborted) return;
+      tabCache.set(next, nextItems);
+      if (tab() === next) {
+        setItems(nextItems);
+        options.loading(false);
+      }
+      // Refresh sibling preference-backed tabs in cache when preferences changed.
+      if (preserveItems && [tabIndex("Playback"), tabIndex("Subtitles & audio"), tabIndex("Display")].includes(next)) {
+        const latestPrefs = options.preferences();
+        if (latestPrefs) {
+          for (const label of ["Playback", "Subtitles & audio", "Display"]) {
+            const idx = tabIndex(label);
+            if (idx !== next) {
+              void buildTabItems(idx, signal, latestPrefs).then(rows => {
+                if (!signal.aborted) tabCache.set(idx, rows);
+              }).catch(() => {});
+            }
+          }
+        }
+      }
+    } catch (error) {
+      if (signal.aborted) return;
+      if (hasWarmDisplay) {
+        options.loading(false);
+        return;
+      }
+      throw error;
+    }
   }
 
   async function refreshProfiles(): Promise<void> {
     const value = await options.api.profiles(options.scope());
     options.setManagement(value);
+    const profileRows = value.profiles.map((profile, index) => ({
+      id: profile.id,
+      label: profile.name,
+      value: profile.id === options.api.profile ? "Watching" : "",
+      run: () => options.manageProfile(index),
+    }));
+    tabCache.set(tabIndex("Profiles"), profileRows);
     if (options.screen() === "settings" && (tab() === 0 || tab() === 1))
-      setItems(value.profiles.map((profile, index) => ({
-        id: profile.id,
-        label: profile.name,
-        value: profile.id === options.api.profile ? "Watching" : "",
-        run: () => options.manageProfile(index),
-      })));
+      setItems(profileRows);
   }
 
   const management = createProfileManagement({
@@ -188,7 +279,7 @@ export function createSettingsScene(options: {
   });
   /** A new profile: no tab, no rows, no requests. */
   function reset() {
-    abort(); setTab(0); setItems([]);
+    abort(); tabCache.clear(); prefetched = false; setTab(0); setItems([]);
   }
   return { reset, tabs, tab, setTab, items, setItems, tabIndex, load, refreshProfiles, manageProfile: management, navigate,
     mayWriteHousehold, abort, preferenceChoice, displayItem };

@@ -133,6 +133,7 @@ export class RemotePlayback {
     private presented?: (leaseId: string, card: Card, source: Source) => void,
     private onSubtitleSync?: (state: SubtitleSyncUiState) => void,
     onAspectModeChange?: (mode: VideoAspectMode) => void,
+    private onSubtitleCue?: (text: string) => void,
   ) {
     // AVPlay is a small SDK shim the platform needs from the first session, so
     // it stays in the boot graph. The HTML/HLS engine drags in hls.js (1450 KiB
@@ -419,7 +420,12 @@ export class RemotePlayback {
       throw error;
     }
   }
-  get providerSubtitleSupport() { return this.lease?.delivery?.provider_subtitles_version === 1 && !!this.lease?.delivery?.external_subtitles_supported && typeof this.video.addTextTrack === "function" && this.player.capabilities.platform !== "tizen" && !(globalThis as any).__viptvCreatePlayer; }
+  get providerSubtitleSupport() {
+    const canRender =
+      (typeof this.video.addTextTrack === "function" && this.player.capabilities.platform !== "tizen" && !(globalThis as any).__viptvCreatePlayer) ||
+      (typeof this.onSubtitleCue === "function" && Boolean((globalThis as any).__viptvCreatePlayer));
+    return this.lease?.delivery?.provider_subtitles_version === 1 && !!this.lease?.delivery?.external_subtitles_supported && canRender;
+  }
   get providerSubtitleSelected() { return this.providerCaption?.ready ? this.providerCaption.selected.id : undefined; }
   get providerSubtitleTiming() { return this.providerCaption?.state; }
   get providerSubtitleDelay() { return this.providerCaption?.manualSeconds ?? 0; }
@@ -442,7 +448,7 @@ export class RemotePlayback {
     await this.player.selectTextTrack(null);
     if (intent !== this.providerIntentGeneration || token !== this.providerOperation || this.lease?.id !== lease.id) return;
     this.embeddedCaptionSuppressed = true;
-    const captions = new ProviderSubtitles(this.video, this.api.call.bind(this.api), `/api/playback/${segment(lease.id)}`, candidate, this.onSubtitleSync);
+    const captions = new ProviderSubtitles(this.video, this.api.call.bind(this.api), `/api/playback/${segment(lease.id)}`, candidate, this.onSubtitleSync, this.onSubtitleCue);
     this.providerCaption = captions;
     try {
       await captions.attach(retained);
@@ -983,6 +989,7 @@ export class RemotePlayback {
   }
   private async stopCurrent(waitForControl: boolean, keepPicture = false) {
     this.providerOperation++; this.providerCaption?.dispose(); this.providerCaption = undefined; this.embeddedCaptionSuppressed = false;
+    this.onSubtitleCue?.("");
     this.pausedForTransition = false;
     this.firstVideo = false;
     this.presentedNotified = false;

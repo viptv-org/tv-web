@@ -49,6 +49,7 @@ export interface IntegrationSchema {
   provider_choices: { id: string; label: string }[];
   maximum_providers: number;
   saved_provider_count?: number;
+  saved_providers?: string[];
 }
 export type Item = {
   id: string;

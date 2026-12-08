@@ -26,6 +26,7 @@ export class ProviderSubtitles {
   private abort = new AbortController();
   private track?: TextTrack;
   private cue?: TextTrackCue;
+  private usingOverlay = false;
   private view?: SubtitleSyncView;
   private canonical?: ReturnType<typeof parseWebVtt>;
   private record?: SubtitleSyncRecord;
@@ -44,6 +45,7 @@ export class ProviderSubtitles {
     private readonly path: string,
     readonly selected: ProviderSubtitle,
     private readonly onChange?: (state: SubtitleSyncUiState) => void,
+    private readonly onCue?: (text: string) => void,
   ) {}
   get autoOffsetSeconds(): number | null {
     const offsetUs = this.record?.correction?.offsetUs;
@@ -79,9 +81,17 @@ export class ProviderSubtitles {
     this.view = new SubtitleSyncView(this.canonical, "original", this.hash);
     if (this.manualMode) this.view.manualDelay(this.delay);
     this.state = this.manualMode ? "Manual timing" : "Original timing";
-    this.track = providerTracks.get(this.video);
-    if (!this.track) { this.track = this.video.addTextTrack("subtitles", "Provider subtitles", ""); providerTracks.set(this.video, this.track); }
-    this.track.mode = "showing";
+    const supportsTextTrack = typeof this.video?.addTextTrack === "function" && typeof VTTCue === "function";
+    if (supportsTextTrack) {
+      this.usingOverlay = false;
+      this.track = providerTracks.get(this.video);
+      if (!this.track) { this.track = this.video.addTextTrack("subtitles", "Provider subtitles", ""); providerTracks.set(this.video, this.track); }
+      this.track.mode = "showing";
+    } else if (this.onCue) {
+      this.usingOverlay = true;
+    } else {
+      throw new Error("Subtitles are not supported on this device.");
+    }
     this.tick(this.lastTitle);
     this.emit();
     if (retained) {
@@ -152,7 +162,7 @@ export class ProviderSubtitles {
       }
     }
   }
-  get ready(): boolean { return !!this.track && !this.retired; }
+  get ready(): boolean { return (!!this.track || this.usingOverlay) && !this.retired; }
   get intent(): ProviderSubtitleIntent | undefined {
     return this.ready ? { selected: { ...this.selected }, subtitleHash: this.hash, manual: this.manualMode,
       delaySeconds: this.delay, audioIdentity: this.record?.audio_identity } : undefined;
@@ -163,11 +173,30 @@ export class ProviderSubtitles {
     if (this.canonical) { this.view?.dispose(); this.view = new SubtitleSyncView(this.canonical, "original", this.hash); }
     this.tick(this.lastTitle);
     this.emit();
-    if (this.canonical) await this.start();
+    if (this.canonical) {
+      try { await this.start(); }
+      catch {
+        if (!this.retired && !this.manualMode) {
+          this.state = "Automatic timing unavailable";
+          this.emit();
+        }
+      }
+    }
   }
   tick(titleSeconds: number): void {
     this.lastTitle = titleSeconds;
-    if (this.retired || !this.view || !this.track || !Number.isFinite(this.video.currentTime)) return;
+    if (this.retired || !this.view) return;
+    if (this.usingOverlay) {
+      if (!Number.isFinite(titleSeconds)) return;
+      const window = this.view.at(titleSeconds, 0);
+      if (window.deferred) return;
+      const text = window.texts.join("\n").slice(0, 8192);
+      if (text === this.text) return;
+      this.text = text;
+      this.onCue?.(text);
+      return;
+    }
+    if (!this.track || !Number.isFinite(this.video.currentTime)) return;
     const window = this.view.at(titleSeconds, 0);
     if (window.deferred) return;
     const text = window.texts.join("\n").slice(0, 8192);
@@ -184,6 +213,8 @@ export class ProviderSubtitles {
     this.retired = true; this.generation++; this.abort.abort(); clearTimeout(this.timer); this.view?.dispose();
     if (this.cue && this.track) this.track.removeCue(this.cue);
     if (this.track) this.track.mode = "disabled";
+    if (this.usingOverlay && this.text) this.onCue?.("");
+    this.text = ""; this.usingOverlay = false;
     this.cue = undefined; this.view = undefined;
     this.emit();
   }

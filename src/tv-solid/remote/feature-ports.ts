@@ -4,6 +4,7 @@ import type { Overlay } from "./app-types";
 export type ScopedRequest = <T>(path: string, method?: string, body?: unknown) => Promise<T>;
 export interface DialogActions {
   open: (value: Overlay, nested?: boolean) => void;
+  update?: (value: Overlay) => void;
   close: () => void;
   dismiss: () => void;
 }

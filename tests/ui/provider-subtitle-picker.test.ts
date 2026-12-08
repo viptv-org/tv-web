@@ -33,13 +33,17 @@ describe('provider subtitle picker', () => {
     await f.modal().columns[0].items[0].run();
     expect(f.player.adjustProviderSubtitle).toHaveBeenCalledWith(1);
   });
-  it('does not reopen discovery after Back or expose browser controls on Roku', async () => {
+  it('does not reopen discovery after Back and exposes provider controls on Roku', async () => {
     const f = fixture(); let resolve!: (value: any[]) => void;
     f.player.providerSubtitles.mockImplementation(() => new Promise(done => { resolve = done; }));
     f.open(); const pending = f.modal().columns[0].items[0].run(); f.close();
     resolve([{ id: 'stale', label: 'Old', language: 'en' }]); await pending;
     expect(f.modal()).toBeUndefined();
-    const roku = fixture(true); roku.open(); expect(roku.modal().columns).toEqual([]);
+    const roku = fixture(true);
+    (roku.player as any).providerSubtitleSelected = 'scoped';
+    roku.open();
+    const ids = roku.modal().columns[0].items.map((item: any) => item.id);
+    expect(ids).toEqual(['provider-subtitles', 'provider-timing']);
   });
 });
 

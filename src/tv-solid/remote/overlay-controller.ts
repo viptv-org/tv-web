@@ -55,6 +55,10 @@ export function createOverlayController(options: { focus: OverlayUi; text: Overl
     if (!reduced) frame = requestAnimationFrame(() => setEntered(true));
   }
   const replace = (value: Overlay) => open(value, false, true);
+  function update(value: Overlay) {
+    dispose(); setClosing(false); setEntered(true); setSettled(true);
+    setCurrent(value);
+  }
   function close(restoreFocus = true) {
     parents.length = 0; dispose();
     const focus = origin, layer = current();
@@ -102,6 +106,6 @@ export function createOverlayController(options: { focus: OverlayUi; text: Overl
     options.text.clear(); options.errors.clear();
     return true;
   }
-  return { current, entered, closing, settled, open, replace, close, restoreParent, captureOrigin,
+  return { current, entered, closing, settled, open, replace, update, close, restoreParent, captureOrigin,
     origin: () => origin, hide: () => setCurrent(undefined), retireAnimations, dispose, reportSettled };
 }

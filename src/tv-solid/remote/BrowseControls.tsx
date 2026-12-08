@@ -30,9 +30,9 @@ export function BrowseControls(props: {
           <TvView
             shape="pill"
             x={layout()[index()].x}
-            y={140}
+            y={128}
             w={layout()[index()].w}
-            h={64}
+            h={60}
             color={
               props.focused && props.index === index()
                 ? palette.text

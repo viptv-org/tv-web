@@ -106,7 +106,7 @@ function ArtworkFrame(props: ArtworkProps & { frame: Accessor<Frame>; foreground
           onLoad={() => done("poster")} onError={() => done("poster",true)} />
       </Show>
     </> : <>
-      <TvView x={layout().viewport.x} y={layout().viewport.y} w={layout().viewport.width} h={layout().viewport.height} clipping={layout().clipped}>
+      <TvView x={layout().viewport.x} y={layout().viewport.y} w={layout().viewport.width} h={layout().viewport.height} clipping={true}>
         <Show when={frame().background && !frame().failed.has("background")}>
         <TvView nativePaintBand="backdrop" x={layout().image.x} y={layout().image.y} w={layout().image.width} h={layout().image.height}
           decodeWidth={backdropWidth()} decodeHeight={backdropHeight()} fit="cover" preload
@@ -160,14 +160,24 @@ export function HeroArtwork(props: ArtworkProps) {
           scrimReady={native || (frame().kind === "detail" ? detailScrimReady() : bandScrimReady())} register={register} />
       }</KeyedFor>
     </TvView>
-    {native ? <TvView nativePaintBand="scrim" x={bandViewport()?.x ?? 0} y={bandViewport()?.y ?? 0}
-      w={bandViewport()?.width ?? 1920} h={bandViewport()?.height ?? 690} alpha={bandViewport() ? 1 : 0} src={bandScrimSource()} />
-      : <TvView x={bandViewport()?.x ?? 0} y={bandViewport()?.y ?? 0}
-        w={bandViewport()?.width ?? 1920} h={bandViewport()?.height ?? 690} alpha={bandViewport() ? 1 : 0}>
-        <TvView nativePaintBand="scrim" x={0} y={0}
-          w={bandViewport()?.width ?? 1920} h={bandViewport()?.height ?? 690} src={bandScrimSource()} preload
-          onLoad={() => setBandScrimReady(true)} onError={() => setBandScrimReady(true)} />
-      </TvView>}
+    {native ? <>
+      <TvView nativePaintBand="scrim" x={bandViewport()?.x ?? 0} y={bandViewport()?.y ?? 0}
+        w={bandViewport()?.width ?? 1920} h={bandViewport()?.height ?? 690} alpha={bandViewport() ? 1 : 0} src={bandScrimSource()} />
+      <TvView nativePaintBand="scrim" x={0} y={bandViewport()?.height ?? 1080}
+        w={1920} h={Math.max(1, 1080 - (bandViewport()?.height ?? 1080))}
+        color={palette.bg} alpha={bandViewport() && (bandViewport()!.height < 1080) ? 1 : 0} />
+    </>
+      : <>
+        <TvView x={bandViewport()?.x ?? 0} y={bandViewport()?.y ?? 0}
+          w={bandViewport()?.width ?? 1920} h={bandViewport()?.height ?? 690} alpha={bandViewport() ? 1 : 0}>
+          <TvView nativePaintBand="scrim" x={0} y={0}
+            w={bandViewport()?.width ?? 1920} h={bandViewport()?.height ?? 690} src={bandScrimSource()} preload
+            onLoad={() => setBandScrimReady(true)} onError={() => setBandScrimReady(true)} />
+        </TvView>
+        <TvView nativePaintBand="scrim" x={0} y={bandViewport()?.height ?? 1080}
+          w={1920} h={Math.max(1, 1080 - (bandViewport()?.height ?? 1080))}
+          color={palette.bg} alpha={bandViewport() && (bandViewport()!.height < 1080) ? 1 : 0} />
+      </>}
     {/* The detail backdrop stays full bleed behind its own pinned scrim. The
         scrim is mounted in every mode and only its alpha changes: a node
         adopted after mount would append above the prepared foreground. */}

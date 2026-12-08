@@ -1,14 +1,17 @@
 /** @jsxImportSource @solidtv/solid */
 import { Show, createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
 import { TvView } from "../runtime";
-import { Label, palette } from "./visuals";
+import { Label, Logo, palette } from "./visuals";
 import { clearlogoSource, imagePixels, imageSource } from "./image-source";
 import { easeProgress, reducedMotion } from "./motion";
 import { sdfTextMetrics } from "./text-measure";
+import { preparationEpisodeText } from "./preparation-text";
 import type { Card } from "./types";
 
+const isRokuUi = () => typeof (globalThis as any).__SolidTVRokuRenderer !== "undefined";
+
 /** The art box the title logo or the title fallback is drawn in. */
-const ART = { x: 560, y: 340, w: 800, h: 220 } as const;
+const ART = { x: 560, y: 310, w: 800, h: 220 } as const;
 /** The transparent wordmark sits above the status block at the frame's centre. */
 const LOGO_MAX_WIDTH = 800;
 const LOGO_MAX_HEIGHT = 220;
@@ -63,14 +66,22 @@ function convertLogo(image: HTMLImageElement): LogoPixels {
 }
 
 export function PlaybackPreparation(props: { card?: Card; parentCard?: Card; fill: number; status: string }) {
+  const rawBackdrop = () => props.card?.landscape?.trim() || props.parentCard?.landscape?.trim() || "";
+  const rawLogo = () => props.card?.logo?.trim() || props.parentCard?.logo?.trim() || "";
+  const episodeText = createMemo(() => preparationEpisodeText(props.card, props.parentCard));
+
   // The background is the page ground unless the title carries a genuinely
   // high-resolution landscape. A low-resolution or portrait still is worse
   // than clean black, and its dimensions are never guessed from the URL.
   const [backdrop, setBackdrop] = createSignal<string>();
   createEffect(() => {
-    const url = props.card?.landscape?.trim() || props.parentCard?.landscape?.trim();
+    const url = rawBackdrop();
     setBackdrop(undefined);
     if (!url) return;
+    if (isRokuUi()) {
+      setBackdrop(url);
+      return;
+    }
     let cancelled = false;
     const image = new Image();
     image.onload = () => {
@@ -90,9 +101,9 @@ export function PlaybackPreparation(props: { card?: Card; parentCard?: Card; fil
   // already a valid progress bar while the artwork is still decoding.
   const [logoArt, setLogoArt] = createSignal<LogoArt>();
   createEffect(() => {
-    const raw = props.card?.logo?.trim() || props.parentCard?.logo?.trim();
+    const raw = rawLogo();
     setLogoArt(undefined);
-    if (!raw) return;
+    if (!raw || isRokuUi()) return;
     let cancelled = false;
     const clearlogo = clearlogoSource(raw);
     if (clearlogo) {
@@ -139,14 +150,17 @@ export function PlaybackPreparation(props: { card?: Card; parentCard?: Card; fil
     };
   });
 
-  const titleText = () => props.card?.title?.trim() || "";
+  const titleText = () =>
+    (props.card?.identity?.episode ? props.parentCard?.title?.trim() : undefined) ||
+    props.card?.title?.trim() ||
+    "";
   const titleBox = createMemo<ArtBox | undefined>(() => {
     const value = titleText();
     if (!value) return undefined;
     const measured = sdfTextMetrics("60px Onest700").measureText(value).width;
     const width = Math.min(ART.w, Math.max(1, Math.ceil(measured)));
     const lines = measured > ART.w ? 2 : 1;
-    const height = Math.round(60 * 1.15 * lines);
+    const height = Math.round(60 * 1.3 * lines) + 12;
     return {
       x: ART.x + (ART.w - width) / 2,
       y: ART.y + (ART.h - height) / 2,
@@ -189,7 +203,27 @@ export function PlaybackPreparation(props: { card?: Card; parentCard?: Card; fil
       <TvView w={1920} h={1080} color="rgba(11,11,12,.76)" />
     </Show>
 
-    <Show when={logoBox()}>
+    <Show when={isRokuUi()}>
+      <Show
+        when={rawLogo()}
+        fallback={
+          <Show when={titleText()}>
+            <Label x={460} y={356} w={1000} align="center" size={56} font="Onest700"
+              maxwidth={1000} maxlines={2} content={titleText()} />
+          </Show>
+        }
+      >
+        <TvView x={ART.x} y={ART.y} w={ART.w} h={ART.h}>
+          <Logo src={rawLogo()} w={ART.w} h={ART.h} maxWidth={ART.w} boxH={ART.h}
+            centered fade={false} title={titleText()} size={56} />
+        </TvView>
+      </Show>
+      <TvView shape="pill" x={740} y={episodeText() ? 598 : 562} w={440} h={6} color="rgba(255,255,255,.18)">
+        <TvView shape="pill" x={0} y={0} w={Math.max(12, Math.round(440 * displayFill()))} h={6} color={palette.accent} />
+      </TvView>
+    </Show>
+
+    <Show when={!isRokuUi() && logoBox()}>
       {(box) => (
         <>
           <TvView x={box().x} y={box().y} w={edge(box())} h={box().height} clipping={true} show={edge(box()) > 0}>
@@ -203,7 +237,7 @@ export function PlaybackPreparation(props: { card?: Card; parentCard?: Card; fil
       )}
     </Show>
 
-    <Show when={!logoBox() && titleBox()}>
+    <Show when={!isRokuUi() && !logoBox() && titleBox()}>
       {(box) => (
         <>
           <TvView x={box().x} y={box().y} w={edge(box())} h={box().height} clipping={true} show={edge(box()) > 0}>
@@ -219,7 +253,12 @@ export function PlaybackPreparation(props: { card?: Card; parentCard?: Card; fil
       )}
     </Show>
 
-    <Label x={460} y={604} w={1000} align="center" size={26} font="Onest500" color={palette.muted} content={props.status} />
-    <Label x={460} y={650} w={1000} align="center" size={22} color="rgba(182,180,175,.65)" content="Press Back to cancel" />
+    <Show when={episodeText()}>
+      <Label x={460} y={544} w={1000} align="center" size={30} font="Onest600"
+        maxwidth={1000} maxlines={2} color={palette.text} content={episodeText()} />
+    </Show>
+
+    <Label x={460} y={episodeText() ? 626 : 604} w={1000} align="center" size={26} font="Onest500" color={palette.muted} content={props.status} />
+    <Label x={460} y={episodeText() ? 672 : 650} w={1000} align="center" size={22} color="rgba(182,180,175,.65)" content="Press Back to cancel" />
   </TvView>;
 }

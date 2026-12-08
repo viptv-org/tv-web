@@ -211,6 +211,7 @@ export function createAppScenes(options: {
     });
     const { pageSignal, restart: restartPaging, moveToItem, settle: settlePendingFocus } = paging;
     const sourceHealth = new SourceHealth();
+    const [subtitleCue, setSubtitleCue] = createSignal("");
     const [subtitleSync, setSubtitleSync] = createSignal<SubtitleSyncUiState>({
       status: "idle", label: "", autoOffsetSeconds: null, manualOffsetSeconds: 0,
     });
@@ -232,6 +233,9 @@ export function createAppScenes(options: {
     const subtitleSyncStatus = createMemo(() => {
       const state = subtitleSync();
       if (state.status === "observing") return "Auto-syncing subtitles…";
+      if (state.status === "manual" && showControls()) {
+        return `Subtitle timing: ${formatSubtitleOffset(state.manualOffsetSeconds)}`;
+      }
       if (state.status === "applied" && showControls()) {
         return state.autoOffsetSeconds != null && Math.abs(state.autoOffsetSeconds) >= 0.05
           ? `Subtitles synced (${formatSubtitleOffset(state.autoOffsetSeconds)})`
@@ -239,10 +243,23 @@ export function createAppScenes(options: {
       }
       return "";
     });
+    const subtitleAppearance = createMemo(() => {
+      const override = tv.captionOverride();
+      const prefs = preferences()?.preferences;
+      const leaseAppearance = override && override.leaseId === player.leaseId ? override.appearance : player.subtitleAppearance;
+      const fontScale = Number(leaseAppearance?.font_scale ?? prefs?.subtitle_font_scale ?? 1);
+      const textColor = String(leaseAppearance?.text_color ?? prefs?.subtitle_text_color ?? "#FFFFFF");
+      const backgroundColor = String(leaseAppearance?.background_color ?? prefs?.subtitle_background_color ?? "rgba(11,11,12,.78)");
+      return {
+        fontScale: Number.isFinite(fontScale) && fontScale > 0 ? fontScale : 1,
+        textColor,
+        backgroundColor,
+      };
+    });
     const playerScene = createPlayerScene({
       api, platform, video: () => document.getElementById("tv-video") as HTMLVideoElement,
       snapshot, setSnapshot, setPauseRequested, screen, home, preferences, deviceScope, devicePlayback,
-      sourceHealth, onSubtitleSync: handleSubtitleSync, onAspectModeChange: setAspectMode,
+      sourceHealth, onSubtitleSync: handleSubtitleSync, onSubtitleCue: setSubtitleCue, onAspectModeChange: setAspectMode,
       notify: message => notify(message), fail: error => fail(error), retry: work => { retry = work; },
       openingSource: () => openingSource(), overlay: () => overlay(), setShowControls, showControls, setChoice,
       hideControls: () => hideControls(), activeAction, activeChannel, setPresentationRevision,
@@ -422,11 +439,9 @@ export function createAppScenes(options: {
       screen() === "search" && searchCapabilities().channels
         ? 5
         : gridColumns() * 2;
-    // A LazyVerticalGrid scrolls the focused row just inside its viewport; 26px
-    // is the overlap needed for the 424px row (348 poster + 76 captions) to fit
-    // under the 236px page offset. The container clips the row above.
-    const gridOffset = () =>
-      screen() !== "search" && contentColumn() >= gridColumns() ? 26 : 0;
+    // Two full 400px rows (324px poster + 76px captions) now fit cleanly inside
+    // the 852px browse viewport (y=212..1064) without clipping the bottom row.
+    const gridOffset = () => 0;
     const heroScene = createHeroScene({
       home, detail, screen, zone, row, column, screenSaver,
       overlayVisible: () => !!overlay(), pending, loading, error,
@@ -574,7 +589,7 @@ export function createAppScenes(options: {
     heroCycle, heroIntentCard, heroLogoBox, heroPresentation, heroScene, heroSlide, hidePlayerControls, history, interruptHero, invalidateHistory, isSaved, libraryApplying, libraryControlCount, libraryDefaultQuery,
     libraryFilters, librarySort, libraryType, list, liveChannelIndex, liveEmptyFocus, liveFailure, liveGroup, liveIdentity, livePages, liveRecovery, liveScene, liveSpread, liveViewer,
     loadHomePage, loadCalendarMonth, moreChannels, moveChannel, moveSearchRow, moveToItem, navigate, navigationScene, openDetail, openSourceMenuOptions, openTracks, pageRequestOwner, pageSignal,
-    paging, picker, pickerCard, player, playerActions, playerButtons, playerButtonBounds, playerScene, playerTools, playerTransport: playerScene.transport, transport: playerScene.transport, initialBuffering, sourceHealth, subtitleSync, subtitleSyncStatus, deliveryBadge,
+    paging, picker, pickerCard, player, playerActions, playerButtons, playerButtonBounds, playerScene, playerTools, playerTransport: playerScene.transport, transport: playerScene.transport, initialBuffering, sourceHealth, subtitleCue, subtitleAppearance, subtitleSync, subtitleSyncStatus, deliveryBadge,
     revealEndedControls: playerScene.revealEndedControls, scheduleRevisions: shell.scheduleRevisions, previewCard, programs, refreshChannelPage, refreshDetail, remember, rememberContentFocus, rememberHomeRow, rememberSearchRow,
     resetScope, restartHeroCycling, restartPaging, restorePrevious, retry: () => retry(), savedList, search, searchChannelError, searchChannelPages, searchChannelPaging, searchChannels, searchChannelsPending, searchError, searchMediaPending,
     searchNeedsRetry, searchResults, searchRowIndex, searchRowPositions, searchScene, searchSignal, seasonIndex, segments, session, setCalendar, setCalendarDay, setCalendarEntry, setCalendarHeaderFocus, setCalendarMonth, setDetail, setDetailAction,
