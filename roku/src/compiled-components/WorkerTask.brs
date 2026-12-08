@@ -24,6 +24,8 @@ sub runWorker()
     else if op = "caption-mode" then
         info = CreateObject("roDeviceInfo")
         response = { ok: true, error: "", result: info.GetCaptionsMode() }
+    else if op = "device-capabilities" then
+        response = deviceCapabilitiesOperation()
     else if op = "sleep" then
         ms = 0
         if request.ms <> invalid then ms = Int(request.ms)
@@ -129,4 +131,137 @@ function storageOperation(request as Object) as Object
         return { ok: false, error: "Device settings could not be verified." }
     end if
     return { ok: true, result: invalid }
+end function
+
+function canDecodeOk(res as Dynamic) as Boolean
+    if res = invalid then return false
+    return res.result = true
+end function
+
+function readDecodeDims(res as Dynamic, target as Object) as Void
+    if res = invalid then return
+    if res.DoesExist("disphres") and res.disphres <> invalid then target.disphres = res.disphres
+    if res.DoesExist("dispvres") and res.dispvres <> invalid then target.dispvres = res.dispvres
+end function
+
+function readBoolProp(obj as Dynamic, key as String) as Boolean
+    if obj = invalid then return false
+    if not obj.DoesExist(key) then return false
+    return obj[key] = true
+end function
+
+function deviceCapabilitiesOperation() as Object
+    di = CreateObject("roDeviceInfo")
+    if di = invalid then
+        return { ok: false, error: "roDeviceInfo unavailable", result: invalid }
+    end if
+
+    displayProps = di.GetDisplayProperties()
+    hdr10 = readBoolProp(displayProps, "Hdr10")
+    hlg = readBoolProp(displayProps, "HLG")
+    dolbyVision = readBoolProp(displayProps, "DolbyVision")
+
+    videoMode = di.GetVideoMode()
+    if videoMode = invalid then videoMode = ""
+
+    h264 = { supported: false, max_level: 0, ten_bit: false }
+    res = di.CanDecodeVideo({ Codec: "mpeg4 avc", Profile: "high", Level: "5.1" })
+    if canDecodeOk(res) then
+        h264.supported = true
+        h264.max_level = 51
+        readDecodeDims(res, h264)
+    else
+        res = di.CanDecodeVideo({ Codec: "mpeg4 avc", Profile: "high", Level: "4.2" })
+        if canDecodeOk(res) then
+            h264.supported = true
+            h264.max_level = 42
+            readDecodeDims(res, h264)
+        else
+            res = di.CanDecodeVideo({ Codec: "mpeg4 avc", Profile: "high", Level: "4.1" })
+            if canDecodeOk(res) then
+                h264.supported = true
+                h264.max_level = 41
+                readDecodeDims(res, h264)
+            end if
+        end if
+    end if
+
+    hevc = { supported: false, max_level: 0, ten_bit: false }
+    res = di.CanDecodeVideo({ Codec: "hevc", Profile: "main 10", Level: "5.1" })
+    if canDecodeOk(res) then
+        hevc.supported = true
+        hevc.ten_bit = true
+        hevc.max_level = 153
+        readDecodeDims(res, hevc)
+    else
+        res = di.CanDecodeVideo({ Codec: "hevc", Profile: "main 10", Level: "5.0" })
+        if canDecodeOk(res) then
+            hevc.supported = true
+            hevc.ten_bit = true
+            hevc.max_level = 150
+            readDecodeDims(res, hevc)
+        else
+            res = di.CanDecodeVideo({ Codec: "hevc", Profile: "main", Level: "5.0" })
+            if canDecodeOk(res) then
+                hevc.supported = true
+                hevc.ten_bit = false
+                hevc.max_level = 150
+                readDecodeDims(res, hevc)
+            end if
+        end if
+    end if
+
+    vp9 = { supported: false, ten_bit: false }
+    res = di.CanDecodeVideo({ Codec: "vp9", Profile: "profile 2" })
+    if canDecodeOk(res) then
+        vp9.supported = true
+        vp9.ten_bit = true
+        readDecodeDims(res, vp9)
+    else
+        res = di.CanDecodeVideo({ Codec: "vp9", Profile: "profile 0" })
+        if canDecodeOk(res) then
+            vp9.supported = true
+            vp9.ten_bit = false
+            readDecodeDims(res, vp9)
+        end if
+    end if
+
+    av1 = { supported: false, ten_bit: false }
+    res = di.CanDecodeVideo({ Codec: "av1", Profile: "main" })
+    if canDecodeOk(res) then
+        av1.supported = true
+        av1.ten_bit = true
+        readDecodeDims(res, av1)
+    end if
+
+    aacOk = canDecodeOk(di.CanDecodeAudio({ Codec: "aac", ChCnt: 2 }))
+    ac3Ok = canDecodeOk(di.CanDecodeAudio({ Codec: "ac3", ChCnt: 6 }))
+    eac3Ok = canDecodeOk(di.CanDecodeAudio({ Codec: "eac3", ChCnt: 8 }))
+    if not eac3Ok then
+        eac3Ok = canDecodeOk(di.CanDecodeAudio({ Codec: "eac3", ChCnt: 6 }))
+    end if
+
+    return {
+        ok: true,
+        error: "",
+        result: {
+            videoMode: videoMode,
+            display: {
+                hdr10: hdr10,
+                hlg: hlg,
+                dolbyVision: dolbyVision
+            },
+            video: {
+                h264: h264,
+                hevc: hevc,
+                vp9: vp9,
+                av1: av1
+            },
+            audio: {
+                aac: aacOk,
+                ac3: ac3Ok,
+                eac3: eac3Ok
+            }
+        }
+    }
 end function

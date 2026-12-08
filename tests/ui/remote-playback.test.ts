@@ -749,3 +749,96 @@ it("exposes the captured final progress flush without delaying Back on decoder o
   expect(flushed).toBe(true);
   expect(api.call).toHaveBeenCalledWith("/api/profiles/fixture/progress", "PUT", expect.objectContaining({ record: expect.objectContaining({ position_millis: 123000 }) }));
 });
+
+describe("1-shot safe-baseline automatic fallback", () => {
+  const enhancedCaps = {
+    containers: ["hls_fmp4", "hls_ts"] as ("hls_fmp4" | "hls_ts")[],
+    video: [
+      { codec: "hevc" as const, max_width: 3840, max_height: 2160, max_level: 153, ten_bit: true, hdr: ["hdr10" as const] },
+    ],
+    video_codecs: ["hevc"],
+    audio_codecs: ["aac", "eac3"],
+    max_width: 3840,
+    max_height: 2160,
+    enhanced: true,
+  };
+
+  function enhancedSetup() {
+    const f = setup();
+    Object.assign(f.api, { resolveCapabilities: vi.fn(async () => enhancedCaps) });
+    return f;
+  }
+
+  it("retries once with safeBaseline when open() rejects before the first frame on an enhanced gateway attempt", async () => {
+    const { controller, api, player, failure } = enhancedSetup();
+    player.open.mockRejectedValueOnce(new Error("HEVC decode failed"));
+
+    await controller.start(card, { id: "source-4k" }, false, 45);
+
+    expect(api.admit).toHaveBeenCalledTimes(2);
+    expect(api.admit.mock.calls[0][7]).toEqual({ capabilities: enhancedCaps });
+    expect(api.admit.mock.calls[1][7]).toEqual({ safeBaseline: true });
+    expect(api.admit.mock.calls[1][3]).toBe(45);
+    expect(api.release).toHaveBeenCalledWith("/api/playback/1");
+    expect(controller.leaseId).toBe("2");
+    expect(failure).not.toHaveBeenCalled();
+  });
+
+  it("retries once with safeBaseline when play() rejects before the first frame, and stops if the fallback also fails", async () => {
+    const { controller, api, player } = enhancedSetup();
+    player.play
+      .mockRejectedValueOnce(new Error("HDR pipeline failed"))
+      .mockRejectedValueOnce(new Error("Baseline decode failed"));
+
+    await expect(controller.start(card, { id: "source-4k" }, false)).rejects.toThrow("Baseline decode failed");
+    expect(api.admit).toHaveBeenCalledTimes(2);
+    expect(api.admit.mock.calls[1][7]).toEqual({ safeBaseline: true });
+  });
+
+  it("retries once with safeBaseline on an async decoder snapshot.error before the first frame", async () => {
+    const { controller, api, player, emit, failure } = enhancedSetup();
+    await controller.start(card, { id: "source-4k" }, false);
+    expect(api.admit).toHaveBeenCalledTimes(1);
+
+    player.snapshot = { ...player.snapshot, state: "error", error: { code: "unsupported-format", message: "HEVC hardware error" } };
+    emit();
+
+    await vi.waitFor(() => expect(api.admit).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(controller.leaseId).toBe("2"));
+    expect(api.admit.mock.calls[1][7]).toEqual({ safeBaseline: true });
+    expect(api.release).toHaveBeenCalledWith("/api/playback/1");
+    expect(failure).not.toHaveBeenCalled();
+
+    // A second pre-first-frame error on the safe-baseline attempt fails without retrying again.
+    player.snapshot = { ...player.snapshot, state: "error", error: { code: "unsupported-format", message: "H.264 failed" } };
+    emit();
+    await Promise.resolve();
+    expect(api.admit).toHaveBeenCalledTimes(2);
+    expect(failure).toHaveBeenCalledWith(expect.objectContaining({ message: "H.264 failed" }), expect.any(Number));
+  });
+
+  it("does NOT retry with safeBaseline after the first video frame has been presented", async () => {
+    const { controller, api, player, emit, failure } = enhancedSetup();
+    await controller.start(card, { id: "source-4k" }, false);
+    player.snapshot = { ...player.snapshot, state: "playing", diagnostics: { engine: "native-html", transport: "hls", firstFrameMs: 0 } };
+    emit();
+
+    player.snapshot = { ...player.snapshot, state: "error", error: { code: "connection-failed", message: "Stream dropped mid-playback" } };
+    emit();
+    await Promise.resolve();
+
+    expect(api.admit).toHaveBeenCalledTimes(1);
+    expect(failure).toHaveBeenCalledWith(expect.objectContaining({ message: "Stream dropped mid-playback" }), expect.any(Number));
+  });
+
+  it("does NOT retry with safeBaseline on user abort or direct playback", async () => {
+    const { controller, api, player } = enhancedSetup();
+    player.open.mockRejectedValueOnce(new DOMException("Playback cancelled", "AbortError"));
+    await expect(controller.start(card, { id: "source-4k" }, false)).rejects.toMatchObject({ name: "AbortError" });
+    expect(api.admit).toHaveBeenCalledTimes(1);
+
+    player.open.mockRejectedValueOnce(new Error("Direct open failed"));
+    await expect(controller.start(card, { id: "source-direct" }, false, 0, {}, undefined, true)).rejects.toThrow("Direct open failed");
+    expect(api.admit).toHaveBeenCalledTimes(2);
+  });
+});

@@ -30,6 +30,7 @@ import { nativePaintOrder } from "./platform/native-paint-order";
 import { modalPaintStack } from "./platform/modal-paint-stack";
 import { jsonDeviceStorage, jsonStringPort } from "../../roku/src/roku/device-storage";
 import { createRokuSessionStore } from "../../roku/src/roku/session-store";
+import { probeRokuCapabilities } from "../../roku/src/roku/capabilities";
 
 const API_ORIGIN = "https://beta-viptv.syek.tech";
 configureImageApiOrigin(API_ORIGIN);
@@ -37,10 +38,11 @@ const sessionStorage = jsonDeviceStorage<Tokens>("viptv-session", "tokens");
 (globalThis as any).__viptvDevicePlaybackPort = jsonStringPort(
   jsonDeviceStorage<unknown>("viptv-playback", "settings-v1"),
 );
+(globalThis as any).__viptvProbeRokuCapabilities = probeRokuCapabilities;
 
 const store = createRokuSessionStore(sessionStorage);
 
-const api = new RemoteTvApi(API_ORIGIN, store, undefined, "web");
+const api = new RemoteTvApi(API_ORIGIN, store, undefined, "roku");
 
 Config.fontSettings = { fontFamily: "Onest", fontSize: 32 };
 Config.animationsEnabled = true;
@@ -870,7 +872,7 @@ function iconSource(svg: string, width: number, height: number): { uri: string; 
 (globalThis as any).__viptvSyncOverlays = (deadline: number) => nativeSync.flush(deadline);
 
 try {
-  render(() => createComponent(createRemoteTvApp(api, "web"), {}));
+  render(() => createComponent(createRemoteTvApp(api, "roku"), {}));
 
 
 // Font faces publish asynchronously after the shared entry mounts. Bump the

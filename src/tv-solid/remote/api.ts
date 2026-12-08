@@ -1,5 +1,12 @@
 import { inScope } from "./operation-scope";
 import { runtimeObserver } from "../platform/runtime-observation";
+import {
+  probePlaybackCapabilities,
+  SAFE_BASELINE_CAPABILITIES,
+  type CapabilityPlatform,
+  type HdrPassthroughMode,
+  type PlaybackClientCapabilities,
+} from "../platform/playback-capabilities";
 let requestSequence = 0;
 import type {
   Bootstrap,
@@ -172,10 +179,15 @@ export function originFields(card: Card): Record<string, unknown> {
   }
   return fields;
 }
+export interface AdmitOptions {
+  capabilities?: PlaybackClientCapabilities;
+  safeBaseline?: boolean;
+}
 /** Only HTTP, session rotation and operation lifetimes; no client engine. */
 export class RemoteTvApi {
   private sourceReuseSupported = false;
   preferredSourceDiscoverySupported = false;
+  private hdrModeProvider: () => HdrPassthroughMode | Promise<HdrPassthroughMode> = () => "auto";
   private tokens: Tokens | null = null;
   private pendingTokens?: Tokens;
   private refreshFlight?: Promise<void>;
@@ -195,7 +207,7 @@ export class RemoteTvApi {
     origin: string,
     private readonly store: SessionStore,
     fetcher?: typeof fetch,
-    readonly platform: "web" | "tizen" | "vizio" | "webos" = "web",
+    readonly platform: CapabilityPlatform = "web",
   ) {
     const url = new URL(origin);
     if (
@@ -907,6 +919,13 @@ export class RemoteTvApi {
     return { ...decision, streams, quality_filters: [...filters.values()].sort((a, b) => b.height - a.height),
       total: pages.reduce((total, page) => total + page.total, 0) };
   }
+  setHdrModeProvider(provider: () => HdrPassthroughMode | Promise<HdrPassthroughMode>): void {
+    this.hdrModeProvider = provider;
+  }
+  async resolveCapabilities(hdrMode?: HdrPassthroughMode): Promise<PlaybackClientCapabilities> {
+    const mode = hdrMode ?? await this.hdrModeProvider();
+    return probePlaybackCapabilities(this.platform, mode);
+  }
   async admit(
     source: Source,
     resume: boolean,
@@ -919,10 +938,50 @@ export class RemoteTvApi {
     } = {},
     replaceSource?: SourceReplacement,
     direct = false,
+    options?: AdmitOptions,
   ): Promise<Lease> {
     const requestId = requestUuid();
     let id: string | undefined;
     const started = Date.now();
+    const safeBaseline = options?.safeBaseline === true;
+    let capabilities: PlaybackClientCapabilities | undefined;
+    if (!direct && !safeBaseline) {
+      capabilities = options?.capabilities ?? await this.resolveCapabilities();
+      abort(signal);
+    }
+    const enhanced = !direct && !safeBaseline && capabilities?.enhanced === true;
+    const client = direct
+      ? {
+          // A direct session is the browser's own decoder. The backend only
+          // returns original media for a non-Vizio web platform, an https
+          // source and no upstream headers; otherwise it returns a gateway
+          // delivery and the normal path takes over.
+          platform: "web",
+          max_width: 1920,
+          max_height: 1080,
+          can_play_direct: true,
+          video_codecs: ["h264", "hevc", "vp9", "av1"],
+          audio_codecs: ["aac", "mp3", "ac3", "eac3", "opus"],
+        }
+      : enhanced && capabilities
+        ? {
+            platform: this.platform,
+            max_width: capabilities.max_width,
+            max_height: capabilities.max_height,
+            can_play_direct: false,
+            containers: capabilities.containers,
+            video: capabilities.video,
+            video_codecs: capabilities.video_codecs,
+            audio_codecs: capabilities.audio_codecs,
+          }
+        : {
+            platform: this.platform,
+            max_width: SAFE_BASELINE_CAPABILITIES.max_width,
+            max_height: SAFE_BASELINE_CAPABILITIES.max_height,
+            can_play_direct: false,
+            video_codecs: [...SAFE_BASELINE_CAPABILITIES.video_codecs],
+            audio_codecs: [...SAFE_BASELINE_CAPABILITIES.audio_codecs],
+          };
     try {
       let value = await this.call<Lease>(
         "/api/playback",
@@ -930,22 +989,7 @@ export class RemoteTvApi {
         {
           request_id: requestId,
           stream_id: source.id,
-          client: {
-            // A direct session is the browser's own decoder. The backend only
-            // returns original media for a non-Vizio web platform, an https
-            // source and no upstream headers; otherwise it returns a gateway
-            // delivery and the normal path takes over.
-            platform: direct ? "web" : this.platform,
-            max_width: 1920,
-            max_height: 1080,
-            can_play_direct: direct,
-            video_codecs: direct
-              ? ["h264", "hevc", "vp9", "av1"]
-              : ["h264"],
-            audio_codecs: direct
-              ? ["aac", "mp3", "ac3", "eac3", "opus"]
-              : ["aac"],
-          },
+          client,
           force_gateway: !direct,
           resume,
           position: position ?? 0,

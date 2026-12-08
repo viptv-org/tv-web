@@ -4,6 +4,7 @@
  * The shared SolidTV UI should keep importing `@solidtv/solid`; these exports
  * are the platform-specific services a Roku app may use directly.
  */
+export * as capabilities from './capabilities';
 export * as tasks from './tasks';
 export * as video from './video';
 export * as workerTask from './worker-task';
