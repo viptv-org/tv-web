@@ -243,19 +243,6 @@ export function createAppScenes(options: {
       }
       return "";
     });
-    const subtitleAppearance = createMemo(() => {
-      const override = tv.captionOverride();
-      const prefs = preferences()?.preferences;
-      const leaseAppearance = override && override.leaseId === player.leaseId ? override.appearance : player.subtitleAppearance;
-      const fontScale = Number(leaseAppearance?.font_scale ?? prefs?.subtitle_font_scale ?? 1);
-      const textColor = String(leaseAppearance?.text_color ?? prefs?.subtitle_text_color ?? "#FFFFFF");
-      const backgroundColor = String(leaseAppearance?.background_color ?? prefs?.subtitle_background_color ?? "rgba(11,11,12,.78)");
-      return {
-        fontScale: Number.isFinite(fontScale) && fontScale > 0 ? fontScale : 1,
-        textColor,
-        backgroundColor,
-      };
-    });
     const playerScene = createPlayerScene({
       api, platform, video: () => document.getElementById("tv-video") as HTMLVideoElement,
       snapshot, setSnapshot, setPauseRequested, screen, home, preferences, deviceScope, devicePlayback,
@@ -273,6 +260,20 @@ export function createAppScenes(options: {
     const deliveryBadge = createMemo(() => {
       snapshot();
       return player.deliveryBadge;
+    });
+    const subtitleAppearance = createMemo(() => {
+      snapshot();
+      const override = tv.captionOverride();
+      const prefs = preferences()?.preferences;
+      const leaseAppearance = override && override.leaseId === player.leaseId ? override.appearance : player.subtitleAppearance;
+      const fontScale = Number(leaseAppearance?.font_scale ?? prefs?.subtitle_font_scale ?? 1);
+      const textColor = String(leaseAppearance?.text_color ?? prefs?.subtitle_text_color ?? "#FFFFFF");
+      const backgroundColor = String(leaseAppearance?.background_color ?? prefs?.subtitle_background_color ?? "rgba(11,11,12,.78)");
+      return {
+        fontScale: Number.isFinite(fontScale) && fontScale > 0 ? fontScale : 1,
+        textColor,
+        backgroundColor,
+      };
     });
     // The engine's own presentation fact is not a Solid signal. Snapshot
     // publication is the moment it can have changed, so mirror it then and
