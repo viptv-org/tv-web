@@ -114,7 +114,9 @@ export class RokuPlayer implements Player {
               }
             : this.latest.diagnostics,
         error: event.error
-          ? { code: "unknown", message: String(event.error) }
+          ? /\b406\b|not acceptable|compatible_delivery_required/i.test(String(event.error))
+            ? { code: "unsupported-format", message: String(event.error), reason: "container" }
+            : { code: "unknown", message: String(event.error) }
           : null,
       };
       if (this.opening && state === "error") {
