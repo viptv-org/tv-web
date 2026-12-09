@@ -190,6 +190,9 @@ export function createRemoteTvApp(
         !overlay() &&
         !pending() &&
         !tv.showControls() &&
+        !tv.openingSource() &&
+        !scenes.initialBuffering() &&
+        !player.isRetrying &&
         !scenes.subtitleCue() &&
         !scenes.sourceLoading() &&
         !tv.loading() &&

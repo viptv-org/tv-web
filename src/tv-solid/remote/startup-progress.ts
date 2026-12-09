@@ -11,6 +11,7 @@ export interface StartupSignals {
   sourceLoading: boolean;
   sourcesCount: number;
   openingSource?: Source;
+  retrying?: boolean;
   leaseId?: string;
   snapshot?: PlayerSnapshot;
   hasPresentedFrame: boolean;
@@ -67,9 +68,11 @@ export function createStartupProgress() {
   return (signals: StartupSignals): StartupProgress => {
     const key = signals.leaseId
       ? `lease:${signals.leaseId}`
-      : signals.openingSource
-        ? `source:${signals.openingSource.id}`
-        : "discovery";
+      : signals.retrying
+        ? "retrying"
+        : signals.openingSource
+          ? `source:${signals.openingSource.id}`
+          : "discovery";
     if (!signals.active) {
       previous = undefined;
       return {
@@ -81,7 +84,7 @@ export function createStartupProgress() {
     if (key !== previous?.key) previous = undefined;
 
     const opening =
-      !!signals.openingSource &&
+      (!!signals.openingSource || !!signals.retrying) &&
       (!signals.leaseId || signals.snapshot?.state === "opening" || signals.snapshot?.state === "idle");
     const buffering = !!signals.leaseId && !opening;
     const current: StartupStage = buffering ? "buffering" : opening ? "opening" : "discovery";
@@ -116,7 +119,9 @@ export function createStartupProgress() {
             ? "Still checking sources…"
             : "Finding sources…"
           : stage === "opening"
-            ? sourceStatus(signals.openingSource)
+            ? signals.retrying && !signals.openingSource
+              ? "Switching to compatible stream…"
+              : sourceStatus(signals.openingSource)
             : "Buffering…",
     };
   };

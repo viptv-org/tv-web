@@ -286,9 +286,13 @@ export function createAppScenes(options: {
     });
     const initialBuffering = createMemo(() => {
       const current = snapshot();
-      return screen() === "player" && !overlay() && !error() && !openingSource() &&
-        !hasPresentedFrame() &&
-        (loading() || current?.state === "opening" || current?.state === "ready" || current?.state === "buffering");
+      if (screen() !== "player" || overlay() || error() || openingSource() || hasPresentedFrame()) return false;
+      if (player.isRetrying) return true;
+      return loading() ||
+        current?.state === "opening" ||
+        current?.state === "ready" ||
+        current?.state === "buffering" ||
+        (current?.state === "playing" && !!player.leaseId && !player.hasPlaybackProgress);
     });
     const startup = createStartupProgress();
     const startupProgress = createMemo(() => startup({
@@ -298,6 +302,7 @@ export function createAppScenes(options: {
       sourceLoading: sourceLoading(),
       sourcesCount: sources().length,
       openingSource: openingSource(),
+      retrying: player.isRetrying,
       leaseId: player.leaseId,
       snapshot: snapshot(),
       hasPresentedFrame: hasPresentedFrame(),

@@ -122,6 +122,7 @@ export function createSourcePlayScene(options: {
   async function playSource(source: Source, direct = false, manual = true, forceGateway = false): Promise<boolean> {
     const current = options.picker.action();
     if (!current) return false;
+    if (manual && options.openingSource()?.id === source.id) return false;
     // Choosing a source is a committed transition: the outgoing stream goes
     // quiet before admission, not when the new one eventually opens.
     options.player.pauseForTransition();
