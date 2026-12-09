@@ -1,6 +1,6 @@
 {
   "repository": "viptv-org/video",
-  "revision": "fe36726ed3700cf09251bfce3fb6c505b0ea9f72",
+  "revision": "5f0ef0c2ed8dfbf26fc43b799f862ad9778ec7de",
   "files": {
     "vendor/video/src/browser-capabilities.ts": "1ee5a80e09c5a72d891877f270c9846ac97629974d94da93cfb1082b1e7587a7",
     "vendor/video/src/browser-policy.ts": "463891c85e85cf6b9b09083f99f671e882976171f07307a4d5d9569939ac311a",
