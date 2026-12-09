@@ -21,9 +21,10 @@ export function formatDeliveryBadge(delivery?: Delivery): string {
   if (!delivery) return "";
   if (delivery.kind === "direct") return "Direct Play";
   if (delivery.kind === "gateway") {
-    if (delivery.video_mode === "copy" && delivery.audio_mode === "encode") return "Remux · Audio";
-    if (delivery.mode === "remux" || delivery.video_mode === "copy") return "Remux";
-    if (delivery.mode === "transcode" || delivery.video_mode === "encode") return "Transcode";
+    if (delivery.mode === "direct") return "Proxying";
+    if (delivery.video_mode === "copy" && delivery.audio_mode === "encode") return "Transmuxing · Audio";
+    if (delivery.mode === "remux" || delivery.video_mode === "copy") return "Transmuxing";
+    if (delivery.mode === "transcode" || delivery.video_mode === "encode") return "Transcoding";
     return "Gateway";
   }
   return "";
@@ -380,13 +381,14 @@ export class RemotePlayback {
     const context = this.sourceRetry ?? this.replacementObservation();
     if (!context)
       throw new Error("Source changes are unavailable for this playback.");
-    await this.replaceWith(source, context, {}, forceGateway);
+    await this.replaceWith(source, context, {}, forceGateway, false);
   }
   private async replaceWith(
     source: Source,
     context: { card: Card; request: SourceReplacement },
     selection: typeof this.selection = {},
     forceGateway = false,
+    keepPaused = true,
   ) {
     this.sourceRetry = context;
     try {
@@ -398,10 +400,9 @@ export class RemotePlayback {
         selection,
         context.request,
         false,
-        // A transition pauses the outgoing picture, so its own pause must not
-        // turn the replacement into a paused stream: the viewer chose to keep
-        // watching. A pause the viewer made before the transition does.
-        this.player.snapshot.state === "paused" && !this.pausedForTransition,
+        // Choosing a new source always intends to start playing it. Track
+        // switches preserve a viewer's explicit pause (not the transition pause).
+        keepPaused && this.player.snapshot.state === "paused" && !this.pausedForTransition,
         false,
         false,
         forceGateway,
@@ -575,6 +576,7 @@ export class RemotePlayback {
         this.fallbackStage = undefined;
         this.fallbackRetry = undefined;
         this.fallbackInProgress = true;
+        this.present({ ...this.player.snapshot });
         void (async () => {
           try {
             try { await this.stopCurrent(true); } catch { /* dead decoder already errored */ }
@@ -601,6 +603,7 @@ export class RemotePlayback {
           } finally {
             if (retryExternal === this.externalIntent) {
               this.fallbackInProgress = false;
+              this.present({ ...this.player.snapshot });
             }
           }
         })();

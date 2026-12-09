@@ -155,10 +155,10 @@ export function HomeContent(props: HomeContentProps) {
     <Show when={props.home?.rows?.length}>
       <HomeShelves rows={props.home!.rows} row={props.focus.row()} column={props.focus.column()}
         focused={props.focus.zone() === "rows"} columnForRow={shelf => props.columnForRow(shelf)} top={props.shelfTop}
-        renderTile={(card, _index, x, focused, portrait) => (
+        renderTile={(card, _index, x, focused, portrait, preload) => (
           <Tile card={card()} x={x()} y={0}
             w={homeCardSize(portrait()).width} h={homeCardSize(portrait()).height}
-            poster={portrait()} focused={focused()} focusBorder={false} preload />
+            poster={portrait()} focused={focused()} focusBorder={false} preload={preload()} />
         )} />
     </Show>
 

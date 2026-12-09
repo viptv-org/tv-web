@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detailBodyOffset, detailLogoBox, heroArtworkLayout, homeLogoBox, logoScale } from '../../src/tv-solid/remote/hero-layout';
+import { detailBodyOffset, detailLogoBox, heroArtworkLayout, heroBackdropDecode, homeLogoBox, logoScale, shouldRetainRetiringHeroFrame } from '../../src/tv-solid/remote/hero-layout';
 import { imageSource } from '../../src/tv-solid/remote/image-source';
 
 describe('branding clearance throughout shared motion', () => {
@@ -61,5 +61,24 @@ describe('branding clearance throughout shared motion', () => {
     expect(new URL(imageSource(plain, detail.decodeWidth, detail.decodeHeight, 'cover', detail.blur)).searchParams.has('blur')).toBe(false);
     expect(new URL(imageSource(plain, hero.decodeWidth, hero.decodeHeight, 'cover', hero.blur)).searchParams.has('blur')).toBe(false);
     expect(new URL(imageSource(plain, landscape.decodeWidth, landscape.decodeHeight, 'cover', landscape.blur)).searchParams.has('blur')).toBe(false);
+  });
+  it('never retains a retiring frame across different band heights so no strip can appear', () => {
+    expect(shouldRetainRetiringHeroFrame(undefined, { kind: 'hero', carouselTop: 824 })).toBe(false);
+    expect(shouldRetainRetiringHeroFrame({ kind: 'hero', carouselTop: 824 }, { kind: 'hero', carouselTop: 824 })).toBe(true);
+    expect(shouldRetainRetiringHeroFrame({ kind: 'landscape', carouselTop: 690.4 }, { kind: 'landscape', carouselTop: 690.4 })).toBe(true);
+    expect(shouldRetainRetiringHeroFrame({ kind: 'portrait', carouselTop: 545.2 }, { kind: 'portrait', carouselTop: 545.2 })).toBe(true);
+    expect(shouldRetainRetiringHeroFrame({ kind: 'detail', carouselTop: 824 }, { kind: 'detail', carouselTop: 824 })).toBe(true);
+    // Cross-height transitions must drop the retiring frame immediately.
+    expect(shouldRetainRetiringHeroFrame({ kind: 'hero', carouselTop: 824 }, { kind: 'landscape', carouselTop: 690.4 })).toBe(false);
+    expect(shouldRetainRetiringHeroFrame({ kind: 'landscape', carouselTop: 690.4 }, { kind: 'hero', carouselTop: 824 })).toBe(false);
+    expect(shouldRetainRetiringHeroFrame({ kind: 'portrait', carouselTop: 545.2 }, { kind: 'landscape', carouselTop: 690.4 })).toBe(false);
+    expect(shouldRetainRetiringHeroFrame({ kind: 'portrait', carouselTop: 545.2 }, { kind: 'hero', carouselTop: 824 })).toBe(false);
+    expect(shouldRetainRetiringHeroFrame({ kind: 'hero', carouselTop: 824 }, { kind: 'detail', carouselTop: 824 })).toBe(false);
+  });
+  it('bounds browser TV backdrop decode dimensions while preserving native dimensions', () => {
+    expect(heroBackdropDecode(1920, 901, 0, false)).toEqual({ width: 1280, height: 601, blur: 0 });
+    expect(heroBackdropDecode(1920, 622, 60, false)).toEqual({ width: 480, height: 156, blur: 15 });
+    expect(heroBackdropDecode(1280, 601, 0, false)).toEqual({ width: 1280, height: 601, blur: 0 });
+    expect(heroBackdropDecode(1920, 901, 0, true)).toEqual({ width: 1920, height: 901, blur: 0 });
   });
 });

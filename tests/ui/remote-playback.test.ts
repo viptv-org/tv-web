@@ -887,17 +887,60 @@ describe("1-shot safe-baseline automatic fallback", () => {
     expect(api.release).toHaveBeenCalledWith("/api/playback/direct-1");
     expect(api.release).toHaveBeenCalledWith("/api/playback/gw-2");
     expect(controller.leaseId).toBe("safe-3");
-    expect(controller.deliveryBadge).toBe("Transcode");
+    expect(controller.deliveryBadge).toBe("Transcoding");
     expect(failure).not.toHaveBeenCalled();
   });
 
-  it("formats delivery badges for Direct Play, Remux, Remux · Audio, Transcode and Gateway", () => {
+  it("formats delivery badges for Direct Play, Proxying, Transmuxing, Transmuxing · Audio, Transcoding and Gateway", () => {
     expect(formatDeliveryBadge(undefined)).toBe("");
     expect(formatDeliveryBadge({ kind: "direct", url: "https://x/a.mp4", format: "mp4" })).toBe("Direct Play");
-    expect(formatDeliveryBadge({ kind: "gateway", url: "https://x/a.m3u8", format: "hls", mode: "remux", video_mode: "copy", audio_mode: "copy" })).toBe("Remux");
-    expect(formatDeliveryBadge({ kind: "gateway", url: "https://x/a.m3u8", format: "hls", mode: "remux", video_mode: "copy", audio_mode: "encode" })).toBe("Remux · Audio");
-    expect(formatDeliveryBadge({ kind: "gateway", url: "https://x/a.m3u8", format: "hls", mode: "transcode", video_mode: "encode", audio_mode: "encode" })).toBe("Transcode");
+    expect(formatDeliveryBadge({ kind: "gateway", url: "https://x/a.m3u8", format: "hls", mode: "direct", video_mode: "copy", audio_mode: "copy" })).toBe("Proxying");
+    expect(formatDeliveryBadge({ kind: "gateway", url: "https://x/a.mp4", format: "mp4", mode: "direct", video_mode: "copy", audio_mode: "copy" })).toBe("Proxying");
+    expect(formatDeliveryBadge({ kind: "gateway", url: "https://x/a.m3u8", format: "hls", mode: "remux", video_mode: "copy", audio_mode: "copy" })).toBe("Transmuxing");
+    expect(formatDeliveryBadge({ kind: "gateway", url: "https://x/a.m3u8", format: "hls", mode: "remux", video_mode: "copy", audio_mode: "encode" })).toBe("Transmuxing · Audio");
+    expect(formatDeliveryBadge({ kind: "gateway", url: "https://x/a.m3u8", format: "hls", mode: "transcode", video_mode: "copy", audio_mode: "encode" })).toBe("Transmuxing · Audio");
+    expect(formatDeliveryBadge({ kind: "gateway", url: "https://x/a.m3u8", format: "hls", mode: "transcode", video_mode: "encode", audio_mode: "encode" })).toBe("Transcoding");
     expect(formatDeliveryBadge({ kind: "gateway", url: "https://x/a.m3u8", format: "hls" })).toBe("Gateway");
+  });
+
+  it("starts a manually chosen replacement source playing even when the outgoing stream was paused", async () => {
+    const { controller, player, api } = enhancedSetup();
+    api.admit.mockResolvedValueOnce(lease("first")).mockResolvedValueOnce(lease("second"));
+    await controller.start(card, { id: "source-1" }, false);
+    await player.pause();
+    expect(player.snapshot.state).toBe("paused");
+    player.open.mockClear();
+    player.play.mockClear();
+
+    await controller.replaceSource({ id: "source-2" });
+    expect(player.open).toHaveBeenLastCalledWith(expect.objectContaining({ paused: false }));
+    expect(player.play).toHaveBeenCalledOnce();
+    expect(player.snapshot.state).toBe("playing");
+  });
+
+  it("publishes snapshot updates when async safe-baseline fallback retry starts and finishes", async () => {
+    const { controller, player, api, publish, emit } = enhancedSetup();
+    const observedRetrying: boolean[] = [];
+    publish.mockImplementation(() => { observedRetrying.push(controller.isRetrying); });
+    let resolveFallback!: (value: Lease) => void;
+    api.admit
+      .mockResolvedValueOnce(lease("enhanced-1"))
+      .mockImplementationOnce(() => new Promise<Lease>(resolve => { resolveFallback = resolve; }));
+
+    await controller.start(card, { id: "source-hevc" }, false, 15);
+    observedRetrying.length = 0;
+
+    // Post-open decoder rejection triggers async 1-shot safe-baseline fallback.
+    player.snapshot = { ...player.snapshot, state: "error", error: { code: "unsupported-format", message: "HEVC unsupported" } };
+    emit();
+    await vi.waitFor(() => expect(resolveFallback).toBeTypeOf("function"));
+    expect(controller.isRetrying).toBe(true);
+    expect(observedRetrying).toContain(true);
+
+    resolveFallback(lease("baseline-2"));
+    await vi.waitFor(() => expect(controller.isRetrying).toBe(false));
+    expect(observedRetrying.at(-1)).toBe(false);
+    expect(controller.leaseId).toBe("baseline-2");
   });
 
   it("switches from direct playback to explicit gateway delivery via replaceSource(source, true)", async () => {
@@ -926,6 +969,6 @@ describe("1-shot safe-baseline automatic fallback", () => {
     expect(api.admit).toHaveBeenCalledTimes(2);
     expect(api.admit.mock.calls[1][6]).toBe(false);
     expect(api.admit.mock.calls[1][7]).toEqual({ capabilities: enhancedCaps, forceGateway: true });
-    expect(controller.deliveryBadge).toBe("Remux");
+    expect(controller.deliveryBadge).toBe("Transmuxing");
   });
 });

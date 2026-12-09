@@ -1,10 +1,10 @@
 /** @jsxImportSource @solidtv/solid */
-import { batch, createEffect, createMemo, createSignal, onCleanup, untrack, Show, type Accessor } from "solid-js";
+import { batch, createEffect, createMemo, createRenderEffect, createSignal, onCleanup, untrack, Show, type Accessor } from "solid-js";
 import { ArtworkGate, type ArtworkRequest } from "../platform/artwork-gate";
 import { KeyedFor, TvView } from "../runtime";
 import { palette } from "./visuals";
 import { HeroBranding } from "./HeroBranding";
-import { heroArtworkLayout, type HeroLogoBox, type HeroMode } from "./hero-layout";
+import { heroArtworkLayout, heroBackdropDecode, shouldRetainRetiringHeroFrame, type HeroLogoBox, type HeroMode } from "./hero-layout";
 import { imagePixels, imageSource } from "./image-source";
 import { presentationCard, presentationKey } from "./presentation-card";
 import { backdropScrimSource, bandScrimSource } from "./tv-artwork.generated";
@@ -38,9 +38,11 @@ export function createCoherentHero(source: Accessor<Card | undefined>, scope: Ac
     const request=untrack(pending);
     if (request?.value === value) {
       const old=untrack(current);
-      setRetiring(old);setCurrent({...value,id:request.id,failed:new Set(failed)});setPending(undefined);
+      const keepRetiring = shouldRetainRetiringHeroFrame(old, value);
+      setRetiring(keepRetiring ? old : undefined);
+      setCurrent({...value,id:request.id,failed:new Set(failed)});setPending(undefined);
       clearTimeout(retireTimer);
-      if (typeof (globalThis as any).__SolidTVRokuRenderer === "undefined")
+      if (keepRetiring && typeof (globalThis as any).__SolidTVRokuRenderer === "undefined")
         retireTimer=setTimeout(() => {if (old) retire(old.id);},reducedMotion() ? 0 : 160);
     }
     setShown(previous => {
@@ -54,7 +56,7 @@ export function createCoherentHero(source: Accessor<Card | undefined>, scope: Ac
     setPending(request);
   });
   let previousScope="";
-  createEffect(() => {
+  createRenderEffect(() => {
     const currentScope=scope();
     if (!ready()) {gate.hold(currentScope);return;}
     const next=source(), kind=mode(), box=logoBox(), top=carouselTop();
@@ -79,7 +81,13 @@ export function createCoherentHero(source: Accessor<Card | undefined>, scope: Ac
     const displayed = shown(), preparing = pending()?.value.card;
     return displayed ?? preparing;
   });
+  const liveBandHeight = createMemo(() => {
+    const kind = mode();
+    if (kind === "detail") return 1080;
+    return heroArtworkLayout(kind, carouselTop()).viewport.height;
+  });
   return {card:displayCard,frames,scope,current:() => current()?.id,mode:() => current()?.kind ?? pending()?.value.kind,
+    liveBandHeight,
     retiring:() => retiring()?.id, retire,
     settled:(id:number,resource:string,failed=false) => gate.settled(id,resource,failed)};
 }
@@ -93,9 +101,15 @@ function ArtworkFrame(props: ArtworkProps & { frame: Accessor<Frame>; foreground
   const layer = props.foreground ? 1 : 0;
   onCleanup(() => props.register(id,layer));
   const frame=props.frame;
+  const native = typeof (globalThis as any).__SolidTVRokuRenderer !== "undefined";
   const layout = () => heroArtworkLayout(frame().kind, frame().carouselTop);
-  const backdropWidth=() => imagePixels(layout().decodeWidth);
-  const backdropHeight=() => imagePixels(layout().decodeHeight);
+  const backdropDecode = () => {
+    const current = layout();
+    return heroBackdropDecode(imagePixels(current.decodeWidth), imagePixels(current.decodeHeight), current.blur, native);
+  };
+  const backdropWidth=() => backdropDecode().width;
+  const backdropHeight=() => backdropDecode().height;
+  const backdropBlur=() => backdropDecode().blur;
   const done=(name:string,failed=false) => {void Promise.resolve().then(() => props.presentation.settled(id,name,failed));};
   return <TvView nodeRef={(node:any) => props.register(id,layer,node)} w={1920} h={1080}
     alpha={props.presentation.current() === id && (props.foreground || props.scrimReady) ? 1 : 0}
@@ -110,7 +124,7 @@ function ArtworkFrame(props: ArtworkProps & { frame: Accessor<Frame>; foreground
         <Show when={frame().background && !frame().failed.has("background")}>
         <TvView nativePaintBand="backdrop" x={layout().image.x} y={layout().image.y} w={layout().image.width} h={layout().image.height}
           decodeWidth={backdropWidth()} decodeHeight={backdropHeight()} fit="cover" preload
-          src={imageSource(frame().background,backdropWidth(),backdropHeight(),"cover",layout().blur)}
+          src={imageSource(frame().background,backdropWidth(),backdropHeight(),"cover",backdropBlur())}
           onLoad={() => done("background")} onError={() => done("background",true)} />
         </Show>
       </TvView>
@@ -130,7 +144,13 @@ export function HeroArtwork(props: ArtworkProps) {
     const frame = currentFrame();
     if (!frame || frame.kind === "detail") return undefined;
     const layout = heroArtworkLayout(frame.kind, frame.carouselTop);
-    return layout.scrim ? layout.viewport : undefined;
+    if (!layout.scrim) return undefined;
+    const height = Math.min(layout.viewport.height, props.presentation.liveBandHeight());
+    return { ...layout.viewport, height };
+  };
+  const floorTop = () => {
+    const vp = bandViewport();
+    return vp ? Math.max(0, vp.height - 2) : 1080;
   };
   const [bandScrimReady, setBandScrimReady] = createSignal(false);
   const [detailScrimReady, setDetailScrimReady] = createSignal(false);
@@ -154,7 +174,7 @@ export function HeroArtwork(props: ArtworkProps) {
   // opacity above the fading frames so non-isolated parent alpha never causes
   // a bright left-side flash during load-in or crossfades.
   return <TvView w={1920} h={1080}>
-    <TvView w={1920} h={1080}>
+    <TvView w={1920} h={bandViewport()?.height ?? 1080} clipping={!!bandViewport()}>
       <KeyedFor each={props.presentation.frames()} keyOf={frame => frame.id}>{frame =>
         <ArtworkFrame {...props} frame={frame} foreground={false}
           scrimReady={native || (frame().kind === "detail" ? detailScrimReady() : bandScrimReady())} register={register} />
@@ -163,8 +183,8 @@ export function HeroArtwork(props: ArtworkProps) {
     {native ? <>
       <TvView nativePaintBand="scrim" x={bandViewport()?.x ?? 0} y={bandViewport()?.y ?? 0}
         w={bandViewport()?.width ?? 1920} h={bandViewport()?.height ?? 690} alpha={bandViewport() ? 1 : 0} src={bandScrimSource()} />
-      <TvView nativePaintBand="scrim" x={0} y={bandViewport()?.height ?? 1080}
-        w={1920} h={Math.max(1, 1080 - (bandViewport()?.height ?? 1080))}
+      <TvView nativePaintBand="scrim" x={0} y={floorTop()}
+        w={1920} h={Math.max(1, 1080 - floorTop())}
         color={palette.bg} alpha={bandViewport() && (bandViewport()!.height < 1080) ? 1 : 0} />
     </>
       : <>
@@ -174,8 +194,8 @@ export function HeroArtwork(props: ArtworkProps) {
             w={bandViewport()?.width ?? 1920} h={bandViewport()?.height ?? 690} src={bandScrimSource()} preload
             onLoad={() => setBandScrimReady(true)} onError={() => setBandScrimReady(true)} />
         </TvView>
-        <TvView nativePaintBand="scrim" x={0} y={bandViewport()?.height ?? 1080}
-          w={1920} h={Math.max(1, 1080 - (bandViewport()?.height ?? 1080))}
+        <TvView nativePaintBand="scrim" x={0} y={floorTop()}
+          w={1920} h={Math.max(1, 1080 - floorTop())}
           color={palette.bg} alpha={bandViewport() && (bandViewport()!.height < 1080) ? 1 : 0} />
       </>}
     {/* The detail backdrop stays full bleed behind its own pinned scrim. The

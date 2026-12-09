@@ -24,7 +24,7 @@ export function HomeShelves(props: {
   focused: boolean;
   columnForRow: (row: Row) => number;
   top: number;
-  renderTile: (card: Accessor<Card>, index: Accessor<number>, x: Accessor<number>, focused: Accessor<boolean>, portrait: Accessor<boolean>) => JSX.Element;
+  renderTile: (card: Accessor<Card>, index: Accessor<number>, x: Accessor<number>, focused: Accessor<boolean>, portrait: Accessor<boolean>, preload: Accessor<boolean>) => JSX.Element;
 }) {
   const [moving, setMoving] = createSignal(false);
   const motion = reducedMotion() ? undefined : MOTION;
@@ -136,7 +136,8 @@ export function HomeShelves(props: {
               <KeyedFor each={rendered()} keyOf={entry => entry.index % CARD_SLOTS}>
                 {entry => {
                   const absolute = createMemo(() => entry().index);
-                  return props.renderTile(() => entry().card, absolute, () => absolute() * step(), () => selected() && props.focused && absolute() === props.column, portrait);
+                  const shouldPreload = createMemo(() => (selected() || moving()) && Math.abs(absolute() - index()) <= 4);
+                  return props.renderTile(() => entry().card, absolute, () => absolute() * step(), () => selected() && props.focused && absolute() === props.column, portrait, shouldPreload);
                 }}
               </KeyedFor>
             </TvView>

@@ -57,3 +57,37 @@ export function heroArtworkLayout(mode: HeroMode, carouselTop?: number): {
     scrim: stage.scrim,
   };
 }
+
+/** Crossfading two frames of different band heights exposes a seam/strip of
+ * the taller image below the shorter retiring frame. Only retain an outgoing
+ * frame when both frames share the exact same band geometry. */
+export function shouldRetainRetiringHeroFrame(
+  outgoing: { kind: HeroMode; carouselTop: number } | undefined,
+  incoming: { kind: HeroMode; carouselTop: number },
+): boolean {
+  if (!outgoing) return false;
+  if (outgoing.kind === "detail" || incoming.kind === "detail") {
+    return outgoing.kind === "detail" && incoming.kind === "detail";
+  }
+  return heroArtworkLayout(outgoing.kind, outgoing.carouselTop).viewport.height ===
+    heroArtworkLayout(incoming.kind, incoming.carouselTop).viewport.height;
+}
+
+/** Bound browser TV backdrop decode dimensions so proxy resizing and WebGL
+ * uploads stay fast without altering logical frame geometry. */
+export function heroBackdropDecode(
+  rawW: number,
+  rawH: number,
+  blur: number | undefined,
+  native: boolean,
+): { width: number; height: number; blur?: number } {
+  if (native) return { width: rawW, height: rawH, blur };
+  const maxW = blur && blur > 0 ? 480 : 1280;
+  if (rawW <= maxW) return { width: rawW, height: rawH, blur };
+  const ratio = maxW / rawW;
+  return {
+    width: maxW,
+    height: Math.max(1, Math.round(rawH * ratio)),
+    blur: blur && blur > 0 ? Math.max(1, Math.round(blur * ratio)) : blur,
+  };
+}

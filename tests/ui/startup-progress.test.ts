@@ -82,6 +82,21 @@ it("never moves backwards while an attempt is alive and resets for a new one", (
   expect(progress({ ...base, sourcesCount: 8 }).fill).toBe(0.28);
 });
 
+it("keeps an active opening state with a compatibility status during safe-baseline fallback retry", () => {
+  const progress = createStartupProgress();
+  expect(progress({
+    active: true, sourceLoading: false, sourcesCount: 8,
+    retrying: true, hasPresentedFrame: false,
+    snapshot: snapshot("idle", 0, null),
+  })).toEqual({ stage: "opening", fill: 0.45, status: "Switching to compatible stream…" });
+
+  expect(progress({
+    active: true, sourceLoading: false, sourcesCount: 8,
+    retrying: true, leaseId: "safe-2", hasPresentedFrame: false,
+    snapshot: snapshot("buffering", 15, 16.5),
+  })).toEqual({ stage: "buffering", fill: 0.82, status: "Buffering…" });
+});
+
 it("clamps the buffered lead to a fraction", () => {
   expect(bufferedFraction(snapshot("buffering", 10, null))).toBeUndefined();
   expect(bufferedFraction(snapshot("buffering", 10, 9))).toBe(0);
