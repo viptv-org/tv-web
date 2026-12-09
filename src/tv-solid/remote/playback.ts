@@ -1,6 +1,6 @@
 import { TizenAvplayAdapter } from "../../../vendor/video/src/tizen-avplay";
 import type { Player, PlayerSnapshot } from "../../../vendor/video/src/types";
-import { RemoteTvApi, RemoteError, segment, query, originFields } from "./api";
+import { RemoteTvApi, RemoteError, segment, query, originFields, type AdmitOptions } from "./api";
 import { ProviderSubtitles, type ProviderSubtitle, type ProviderSubtitleIntent, type SubtitleSyncUiState } from "./player/provider-subtitles";
 import { DeferredPlayer } from "./deferred-player";
 import { inScope } from "./operation-scope";
@@ -76,6 +76,7 @@ export class RemotePlayback {
   private source?: Source;
   private directMode = false;
   private forceGatewayMode = false;
+  private conversionMode?: "video";
   private seekView?: { time: PlayerSnapshot["time"]; actions: PlaybackActions; lease: Lease; opened: boolean };
   private sourceRetry?: { card: Card; request: SourceReplacement };
   private heartbeat?: ReturnType<typeof setTimeout>;
@@ -114,6 +115,7 @@ export class RemotePlayback {
   private fallbackInProgress = false;
   private openingActive = false;
   private openingError?: Error;
+  private openingFailure?: PlayerSnapshot["error"];
   private lastProgress = 0;
   private startPosition = 0;
   private activity = 0;
@@ -220,7 +222,7 @@ export class RemotePlayback {
       }
       // Once a seek retires its lease, late decoder/network errors belong
       // to that paused outgoing picture, not the incoming admission.
-      if (snapshot.error && !(this.seekView && !this.lease)) this.fail(new Error(snapshot.error.message), true);
+      if (snapshot.error && !(this.seekView && !this.lease)) this.fail(new Error(snapshot.error.message), true, snapshot.error);
     });
     this.video.addEventListener("loadeddata", this.videoHint);
     this.video.addEventListener("playing", this.videoPlaying);
@@ -345,7 +347,7 @@ export class RemotePlayback {
   get isRetrying(): boolean {
     return this.fallbackInProgress;
   }
-  get hasPresentedFrame() { return this.firstVideo && !!this.lease; }
+  get hasPresentedFrame() { return this.firstVideo && !!this.lease && !this.fallbackInProgress; }
   get firstVideoEvidence() { return this.lease ? this.videoEvidence : undefined; }
   get hasPlaybackProgress() { return this.started && !!this.lease; }
   /**
@@ -562,10 +564,79 @@ export class RemotePlayback {
     this.renewal = { id: lease.id, generation, controller, promise };
     return promise;
   }
-  private fail(error: Error, fromDecoder = false) {
+  private canEscalateCompatibleDelivery(failure?: PlayerSnapshot["error"]): boolean {
+    return (
+      failure?.code === "unsupported-format" &&
+      failure?.reason === "container" &&
+      this.lease?.delivery?.kind === "gateway" &&
+      this.lease.delivery.video_mode !== "encode" &&
+      this.conversionMode !== "video" &&
+      !!this.card &&
+      !!this.source
+    );
+  }
+  private fail(error: Error, fromDecoder = false, decoderFailure?: PlayerSnapshot["error"]) {
+    if (fromDecoder && !isAbortError(error) && this.canEscalateCompatibleDelivery(decoderFailure)) {
+      if (this.openingActive) {
+        this.openingError = error;
+        this.openingFailure = decoderFailure;
+        return;
+      }
+      const card = this.card!;
+      const source = this.source!;
+      const live = this.lease?.delivery?.live === true;
+      const position = live
+        ? 0
+        : this.started
+          ? Math.max(0, this.player.snapshot.time.positionSeconds)
+          : this.startPosition;
+      const selection = { ...this.selection };
+      const paused = this.player.snapshot.state === "paused";
+      const retainedProvider = this.providerCaption?.intent;
+      const retryIntent = this.intentGeneration;
+      const retryExternal = this.externalIntent;
+      this.fallbackStage = undefined;
+      this.fallbackRetry = undefined;
+      this.fallbackInProgress = true;
+      this.present({ ...this.player.snapshot });
+      void (async () => {
+        try {
+          try { await this.stopCurrent(true); } catch { /* dead decoder already errored */ }
+          if (retryIntent !== this.intentGeneration) return;
+          await this.startInternal(
+            card,
+            source,
+            false,
+            position,
+            selection,
+            undefined,
+            false,
+            paused,
+            false,
+            false,
+            true,
+            true,
+            "video",
+            retainedProvider,
+          );
+        } catch (retryError) {
+          if (isAbortError(retryError)) return;
+          if (retryExternal === this.externalIntent) {
+            this.fail(retryError instanceof Error ? retryError : new Error(String(retryError)));
+          }
+        } finally {
+          if (retryExternal === this.externalIntent) {
+            this.fallbackInProgress = false;
+            this.present({ ...this.player.snapshot });
+          }
+        }
+      })();
+      return;
+    }
     if (fromDecoder && this.fallbackStage !== undefined && !this.firstVideo && !this.started && !isAbortError(error)) {
       if (this.openingActive) {
         this.openingError = error;
+        this.openingFailure = decoderFailure;
         return;
       }
       const stage = this.fallbackStage;
@@ -736,12 +807,15 @@ export class RemotePlayback {
     safeBaseline = false,
     forceGateway = false,
     isFallback = false,
+    conversion?: "video",
+    preservedProvider?: ProviderSubtitleIntent,
   ): Promise<void> {
     this.seekView = undefined;
     const previousProviderContext = retireForSeek ? this.providerContext() : undefined;
-    if (!retireForSeek) this.providerIntentGeneration++;
-    const directMode = forceGateway ? false : (direct || (replacement ? this.directMode : false));
-    const effectiveForceGateway = direct ? false : (forceGateway || (replacement ? this.forceGatewayMode : false));
+    if (!retireForSeek && !preservedProvider) this.providerIntentGeneration++;
+    const directMode = forceGateway || conversion ? false : (direct || (replacement ? this.directMode : false));
+    const effectiveForceGateway = direct ? false : (forceGateway || Boolean(conversion) || (replacement ? this.forceGatewayMode : false));
+    const effectiveConversion = conversion ?? (retireForSeek || (replacement && this.source?.id === source.id) ? this.conversionMode : undefined);
     if (!isFallback) {
       this.externalIntent++;
       this.fallbackInProgress = false;
@@ -778,12 +852,19 @@ export class RemotePlayback {
           throw new DOMException("Playback cancelled", "AbortError");
       }
       const requestedEnhanced = !directMode && !safeBaseline && capabilities?.enhanced === true;
-      const admitOptions = safeBaseline
-        ? { safeBaseline: true }
+      const admitOptions: AdmitOptions | undefined = safeBaseline
+        ? { safeBaseline: true, ...(effectiveConversion ? { conversion: effectiveConversion } : {}) }
         : requestedEnhanced
-          ? { capabilities, ...(effectiveForceGateway ? { forceGateway: true } : {}) }
-          : effectiveForceGateway
-            ? { forceGateway: true }
+          ? {
+              capabilities,
+              ...(effectiveForceGateway ? { forceGateway: true } : {}),
+              ...(effectiveConversion ? { conversion: effectiveConversion } : {}),
+            }
+          : effectiveForceGateway || effectiveConversion
+            ? {
+                ...(effectiveForceGateway ? { forceGateway: true } : {}),
+                ...(effectiveConversion ? { conversion: effectiveConversion } : {}),
+              }
             : undefined;
       lease = admitOptions
         ? await this.api.admit(source, resume, admitScope.signal, position, selection, replacement, directMode, admitOptions)
@@ -795,7 +876,7 @@ export class RemotePlayback {
       void this.api.release(`/api/playback/${segment(lease.id)}`);
       throw new DOMException("Playback cancelled", "AbortError");
     }
-    const retainedProvider = previousProviderContext ? this.providerCaption?.intent : undefined;
+    const retainedProvider = preservedProvider ?? (previousProviderContext ? this.providerCaption?.intent : undefined);
     const retainedProviderGeneration = this.providerIntentGeneration;
     const retiring = this.stopCurrent(true, retireForSeek);
     const handoff = new AbortController();
@@ -821,6 +902,7 @@ export class RemotePlayback {
     this.selection = selection;
     this.directMode = directMode;
     this.forceGatewayMode = effectiveForceGateway;
+    this.conversionMode = effectiveConversion;
     this.sequence = 0;
     this.started = false;
     this.firstVideo = false;
@@ -849,6 +931,7 @@ export class RemotePlayback {
     this.present({ ...this.player.snapshot });
     this.openingActive = true;
     this.openingError = undefined;
+    this.openingFailure = undefined;
     try {
       if (generation !== this.generation || intent !== this.intentGeneration)
         throw new DOMException("Playback cancelled", "AbortError");
@@ -880,12 +963,20 @@ export class RemotePlayback {
         throw new DOMException("Playback cancelled", "AbortError");
       }
       if (this.openingError) throw this.openingError;
-      if (retainedProvider && retainedProviderGeneration === this.providerIntentGeneration && previousProviderContext === this.providerContext()) {
+      if (retainedProvider && retainedProviderGeneration === this.providerIntentGeneration && (preservedProvider || previousProviderContext === this.providerContext())) {
         void this.applyProviderSubtitle(retainedProvider.selected, retainedProviderGeneration, retainedProvider).catch(() => {});
       }
     } catch (error) {
       // A superseded start already dropped its decoder; stopping again here
       // would abort the admission that superseded it.
+      const failureFromError = error instanceof Error && "code" in error && "reason" in error
+        ? { code: String((error as any).code), reason: String((error as any).reason), message: error.message } as PlayerSnapshot["error"]
+        : undefined;
+      const escalateCompatible =
+        generation === this.generation &&
+        intent === this.intentGeneration &&
+        !isAbortError(error) &&
+        this.canEscalateCompatibleDelivery(this.openingFailure ?? failureFromError);
       const canFallback =
         generation === this.generation &&
         intent === this.intentGeneration &&
@@ -896,11 +987,29 @@ export class RemotePlayback {
       const stage = this.fallbackStage;
       const retry = this.fallbackRetry;
       if (generation === this.generation && intent === this.intentGeneration) {
-        if (canFallback) {
+        if (escalateCompatible || canFallback) {
           try { await this.stopCurrent(true); } catch { /* dead decoder already errored */ }
         } else {
           await this.stopCurrent(false);
         }
+      }
+      if (escalateCompatible && intent === this.intentGeneration) {
+        return await this.startInternal(
+          card,
+          source,
+          false,
+          position ?? replacement?.observed_position,
+          { ...selection },
+          undefined,
+          false,
+          paused,
+          false,
+          false,
+          true,
+          true,
+          "video",
+          retainedProvider,
+        );
       }
       if (canFallback && stage && retry && intent === this.intentGeneration) {
         return await this.startInternal(
@@ -923,6 +1032,7 @@ export class RemotePlayback {
       if (generation === this.generation) {
         this.openingActive = false;
         this.openingError = undefined;
+        this.openingFailure = undefined;
       }
     }
   }
@@ -974,6 +1084,7 @@ export class RemotePlayback {
     this.sourceRetry = undefined;
     this.directMode = false;
     this.forceGatewayMode = false;
+    this.conversionMode = undefined;
     this.videoAspect.reset(true);
     void this.player.setPictureMode?.("fit")?.catch(() => {});
     await this.stopCurrent(false);
@@ -1001,6 +1112,7 @@ export class RemotePlayback {
     this.fallbackRetry = undefined;
     this.openingActive = false;
     this.openingError = undefined;
+    this.openingFailure = undefined;
     // Silent on this JS turn: a native stop may wait for a pending seek, and
     // the picture it keeps for a managed seek must not be hidden.
     if (!keepPicture) this.hideUntilFrame();
