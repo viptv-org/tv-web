@@ -185,6 +185,7 @@ export interface AdmitOptions {
   capabilities?: PlaybackClientCapabilities;
   safeBaseline?: boolean;
   forceGateway?: boolean;
+  conversion?: "video" | "audio" | "audio_video";
 }
 /** Only HTTP, session rotation and operation lifetimes; no client engine. */
 export class RemoteTvApi {
@@ -971,12 +972,14 @@ export class RemoteTvApi {
       abort(signal);
     }
     const enhanced = !direct && !safeBaseline && capabilities?.enhanced === true;
+    const conversion = options?.conversion;
     const autoDirect =
       enhanced &&
       capabilities !== undefined &&
       options?.forceGateway !== true &&
+      !conversion &&
       canAttemptAutoDirectPlay(this.platform, source, capabilities, selection, hdrMode);
-    const forceGateway = !direct && !autoDirect;
+    const forceGateway = (!direct && !autoDirect) || Boolean(conversion);
     const client = direct
       ? {
           // A direct session is the browser's own decoder. The backend only
@@ -1018,6 +1021,7 @@ export class RemoteTvApi {
           stream_id: source.id,
           client,
           force_gateway: forceGateway,
+          ...(conversion ? { conversion } : {}),
           resume,
           position: position ?? 0,
           ...selection,

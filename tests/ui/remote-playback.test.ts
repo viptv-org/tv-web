@@ -971,4 +971,88 @@ describe("1-shot safe-baseline automatic fallback", () => {
     expect(api.admit.mock.calls[1][7]).toEqual({ capabilities: enhancedCaps, forceGateway: true });
     expect(controller.deliveryBadge).toBe("Transmuxing");
   });
+
+  it("escalates mid-playback HTTP 406 compatible_delivery_required to conversion=video at current position and preserves it across seeks", async () => {
+    const { controller, player, api, emit, failure } = enhancedSetup();
+    const copyLease = {
+      ...lease("copy-1"),
+      delivery: {
+        kind: "gateway" as const,
+        url: "https://media.example/copy/index.m3u8",
+        format: "hls",
+        mode: "remux" as const,
+        video_mode: "copy" as const,
+        audio_mode: "copy" as const,
+      },
+    };
+    const transcodeLease = {
+      ...lease("transcode-2"),
+      delivery: {
+        kind: "gateway" as const,
+        url: "https://media.example/encode/index.m3u8",
+        format: "hls",
+        mode: "transcode" as const,
+        video_mode: "encode" as const,
+        audio_mode: "copy" as const,
+      },
+    };
+    const seekLease = { ...transcodeLease, id: "transcode-3" };
+    api.admit
+      .mockResolvedValueOnce(copyLease)
+      .mockResolvedValueOnce(transcodeLease)
+      .mockResolvedValueOnce(seekLease);
+
+    await controller.start(card, { id: "source-gop" }, false, 0);
+    // Simulate 23 minutes of active playback (firstVideo + started both true).
+    player.snapshot = {
+      ...player.snapshot,
+      state: "playing",
+      time: { positionSeconds: 1393.2, durationSeconds: 2468, bufferedEndSeconds: 1410 },
+      diagnostics: { engine: "hls.js", transport: "hls", presentedFrames: 1200 },
+    };
+    emit();
+    expect(controller.hasPresentedFrame).toBe(true);
+    expect(controller.deliveryBadge).toBe("Transmuxing");
+
+    // Gateway returns HTTP 406 (copied HLS GOP exceeded initial target duration).
+    player.snapshot = {
+      ...player.snapshot,
+      state: "error",
+      error: { code: "unsupported-format", message: "The selected HLS source could not be played.", reason: "container" },
+    };
+    emit();
+
+    await vi.waitFor(() => expect(controller.leaseId).toBe("transcode-2"));
+    await vi.waitFor(() => expect(controller.isRetrying).toBe(false));
+    expect(api.admit).toHaveBeenCalledTimes(2);
+    expect(api.admit.mock.calls[1][3]).toBeCloseTo(1393.2, 1);
+    expect(api.admit.mock.calls[1][7]).toEqual({ capabilities: enhancedCaps, forceGateway: true, conversion: "video" });
+    expect(api.release).toHaveBeenCalledWith("/api/playback/copy-1");
+    expect(controller.deliveryBadge).toBe("Transcoding");
+    expect(failure).not.toHaveBeenCalled();
+
+    // Seeking after escalation keeps conversion=video so it does not hit the same long GOP again.
+    await controller.seek(1500);
+    expect(api.admit).toHaveBeenCalledTimes(3);
+    expect(api.admit.mock.calls[2][7]).toEqual({ capabilities: enhancedCaps, forceGateway: true, conversion: "video" });
+
+    player.snapshot = {
+      ...player.snapshot,
+      state: "playing",
+      time: { positionSeconds: 1505, durationSeconds: 2468, bufferedEndSeconds: 1520 },
+      diagnostics: { engine: "hls.js", transport: "hls", presentedFrames: 30 },
+    };
+    emit();
+
+    // A second 406 on the already-transcoded stream fails terminally rather than looping.
+    player.snapshot = {
+      ...player.snapshot,
+      state: "error",
+      error: { code: "unsupported-format", message: "The selected HLS source could not be played.", reason: "container" },
+    };
+    emit();
+    await Promise.resolve();
+    expect(api.admit).toHaveBeenCalledTimes(3);
+    expect(failure).toHaveBeenCalledOnce();
+  });
 });
