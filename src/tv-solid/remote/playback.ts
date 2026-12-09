@@ -129,7 +129,7 @@ export class RemotePlayback {
 
   constructor(
     private api: RemoteTvApi,
-    platform: string,
+    private readonly platform: string,
     private readonly video: HTMLVideoElement,
     private publish: (snapshot: PlayerSnapshot) => void,
     private failure: (error: Error, position?: number) => void,
@@ -565,9 +565,14 @@ export class RemotePlayback {
     return promise;
   }
   private canEscalateCompatibleDelivery(failure?: PlayerSnapshot["error"]): boolean {
+    const isContainerRefusal =
+      failure?.code === "unsupported-format" && failure?.reason === "container";
+    const isRokuMidPlaybackCopyError =
+      (this.platform === "roku" || typeof (globalThis as any).__SolidTVRokuRenderer !== "undefined") &&
+      this.started &&
+      !!failure;
     return (
-      failure?.code === "unsupported-format" &&
-      failure?.reason === "container" &&
+      (isContainerRefusal || isRokuMidPlaybackCopyError) &&
       this.lease?.delivery?.kind === "gateway" &&
       this.lease.delivery.video_mode !== "encode" &&
       this.conversionMode !== "video" &&

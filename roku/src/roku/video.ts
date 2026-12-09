@@ -236,6 +236,23 @@ export async function init(element?: any): Promise<void> {
   );
   setProp(
     video,
+    "onErrorInfo",
+    safe((value: any) => {
+      if (!value || typeof value !== "object") return;
+      const status = value.httpstatus ?? value.httpStatus ?? value.status ?? value.statusCode;
+      const detail = value.dbgmsg ?? value.errorMsg ?? value.message ?? "";
+      if (status !== undefined || detail) {
+        state.playingState = false;
+        lastState = "error";
+        const msg = [status !== undefined ? "HTTP " + String(status) : "", String(detail || "")].filter(Boolean).join(" ");
+        console.error(LOG + " errorInfo=" + msg);
+        notify(msg || "Playback error");
+        accept();
+      }
+    })
+  );
+  setProp(
+    video,
     "onErrorMsg",
     safe((value: any) => {
       state.playingState = false;
