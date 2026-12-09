@@ -435,16 +435,22 @@ export function createScreenLayer(options: {
     });
     const textInput = textEntry.textInput, nativeTextTarget = textEntry.nativeTarget;
     let inputRequested = false;
+    let mediaKeys: ReturnType<typeof createPlayerMediaKeys> | undefined;
+    createEffect(() => {
+      if (screen() !== "player") mediaKeys?.cancel();
+    });
     createEffect(() => {
       if (inputRequested) return;
       inputRequested = true;
+      mediaKeys = createPlayerMediaKeys({player, snapshot, setPlaying: playerTransport.setPlaying, actions: playerActions, active: activeAction,
+        seeking: {current: seeking, set: setSeeking}, preview: {current: seek, set: setSeek},
+        revealEnded: revealEndedControls, play: playIntent, chrome: {show: setShowControls, hide: hideControls},
+        segments: {clear: segments.clear, refresh: refreshPlaybackSegments,
+          active: activeSegment, skipEnabled: skipEnabled}, fail});
       const input = createKeyboardInput({screen, overlay, zone, cancelCountdown: () => countdown.cancel(), hideControls,
         handleIdleInput: () => handleIdleInput(),
         pair: beginPairing, stop: leavePlayer, text: setText, query: search, search: updateSearch, fail,
-        media: createPlayerMediaKeys({player, snapshot, setPlaying: playerTransport.setPlaying, actions: playerActions, active: activeAction, seeking: {current: seeking, set: setSeeking},
-          revealEnded: revealEndedControls, play: playIntent, chrome: {show: setShowControls, hide: hideControls},
-          segments: {clear: segments.clear, refresh: refreshPlaybackSegments,
-            active: activeSegment, skipEnabled: skipEnabled}, fail})});
+        media: mediaKeys});
       onCleanup(installWindowInputs({keyboard: input, screen, overlay, loading, error, pair: beginPairing, stop: leavePlayer,
         handleIdleInput: () => handleIdleInput(),
         textInput,
@@ -452,6 +458,7 @@ export function createScreenLayer(options: {
         visible: setHeroVisible, wake: reloadIdleImages, fail}));
     });
     onCleanup(() => {
+      mediaKeys?.cancel();
       shell.dispose();
       playerTransport.retire();
       heldSelect.cancel();

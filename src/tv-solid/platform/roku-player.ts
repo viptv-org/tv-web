@@ -38,6 +38,19 @@ function mapState(value: string): PlayerState {
   }
 }
 
+function resolveRokuStreamFormat(request: OpenPlayerRequest): string {
+  const fmt = request.deliveryFormat?.toLowerCase();
+  if (fmt === "mp4" || fmt === "m4v" || fmt === "mov") return "mp4";
+  if (fmt === "mkv") return "mkv";
+  if (fmt === "dash") return "dash";
+  if (fmt === "hls") return "hls";
+  if (/\.(?:mp4|m4v|mov)(?:[?#]|$)/i.test(request.url)) return "mp4";
+  if (/\.mkv(?:[?#]|$)/i.test(request.url)) return "mkv";
+  if (/\.mpd(?:[?#]|$)/i.test(request.url)) return "dash";
+  if (/\.m3u8(?:[?#]|$)/i.test(request.url)) return "hls";
+  return request.deliveryMode === "direct" ? "mp4" : "hls";
+}
+
 export class RokuPlayer implements Player {
   readonly capabilities: PlayerCapabilities = {
     platform: "html5",
@@ -61,6 +74,7 @@ export class RokuPlayer implements Player {
   private timelineOffset = 0;
   private timelineDuration: number | null = null;
   private seekTarget: number | null = null;
+  private activeTransport: "hls" | "file" = "hls";
   private openGeneration = 0;
   private opening = false;
   private openingFailure: Error | undefined;
@@ -108,7 +122,7 @@ export class RokuPlayer implements Player {
           state === "playing"
             ? {
                 engine: "native-html",
-                transport: "hls",
+                transport: this.activeTransport,
                 networkTransport: "native-http",
                 firstFrameMs: 0,
               }
@@ -169,10 +183,15 @@ export class RokuPlayer implements Player {
       },
     };
     this.emit();
+    const streamFormat = resolveRokuStreamFormat(request);
+    this.activeTransport = streamFormat === "mp4" || streamFormat === "mkv" ? "file" : "hls";
+    const startAt = request.kind !== "live" && Number(request.startAtSeconds) > 0 ? Number(request.startAtSeconds) : 0;
     try {
       await nativeVideo.init();
       await nativeVideo.load({
         streamUrl: request.url,
+        streamFormat,
+        ...(startAt > 0 ? { startAtSeconds: startAt } : {}),
         paused: request.paused,
         captionsEnabled: request.preferredSubtitleLanguage !== undefined && request.textTrackId !== null,
       });
@@ -182,9 +201,10 @@ export class RokuPlayer implements Player {
     } finally {
       if (generation === this.openGeneration) this.opening = false;
     }
-    if (request.kind !== "live" && Number(request.startAtSeconds) > 0)
-      nativeVideo.seek(Number(request.startAtSeconds));
-    if (request.paused) nativeVideo.pause();
+    if (request.paused) {
+      if (startAt > 0) nativeVideo.seek(startAt);
+      nativeVideo.pause();
+    }
   }
 
   async play(): Promise<void> {

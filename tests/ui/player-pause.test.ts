@@ -68,6 +68,43 @@ describe('pause chrome intent', () => {
     expect(f.setPlaying).toHaveBeenCalledWith(false); expect(f.visible()).toBe(true);
     expect(f.seek).not.toHaveBeenCalled();
   });
+  it('coalesces rapid MediaFastForward presses into one 350ms debounced seek with live preview', async () => {
+    vi.useFakeTimers();
+    try {
+      const f = fixture();
+      let previewPos: number | undefined;
+      let isSeeking = false;
+      const setPreview = vi.fn((value: number | undefined) => { previewPos = value; });
+      const setSeeking = vi.fn((value: boolean) => { isSeeking = value; });
+      const options = {
+        ...f.options,
+        snapshot: () => ({ state: 'playing', time: { positionSeconds: 100, durationSeconds: 600 } }),
+        active: () => undefined,
+        seeking: { current: () => isSeeking, set: setSeeking },
+        preview: { current: () => previewPos, set: setPreview },
+        revealEnded: () => false,
+        chrome: { show: f.options.chrome.set, hide: vi.fn() },
+        fail: vi.fn(),
+      };
+      const handler = createPlayerMediaKeys(options as unknown as Parameters<typeof createPlayerMediaKeys>[0]);
+      handler(new KeyboardEvent('keydown', { key: 'MediaFastForward' }));
+      expect(previewPos).toBe(110);
+      await vi.advanceTimersByTimeAsync(150);
+      handler(new KeyboardEvent('keydown', { key: 'MediaFastForward' }));
+      expect(previewPos).toBe(120);
+      await vi.advanceTimersByTimeAsync(150);
+      handler(new KeyboardEvent('keydown', { key: 'MediaFastForward' }));
+      expect(previewPos).toBe(130);
+      expect(f.seek).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(350);
+      expect(f.seek).toHaveBeenCalledOnce();
+      expect(f.seek).toHaveBeenCalledWith(130);
+      expect(previewPos).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 function deferred() {

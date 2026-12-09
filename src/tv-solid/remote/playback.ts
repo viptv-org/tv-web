@@ -102,6 +102,8 @@ export class RemotePlayback {
   private mutedBeforeTransition = false;
   private awaitingFirstFrame = false;
   private frameTimer?: ReturnType<typeof setTimeout>;
+  private frameStallTimer?: ReturnType<typeof setTimeout>;
+  private bufferingStallTimer?: ReturnType<typeof setTimeout>;
   private failing = false;
   private fallbackStage?: "gateway" | "baseline";
   private fallbackRetry?: {
@@ -223,8 +225,11 @@ export class RemotePlayback {
       // Once a seek retires its lease, late decoder/network errors belong
       // to that paused outgoing picture, not the incoming admission.
       if (snapshot.error && !(this.seekView && !this.lease)) this.fail(new Error(snapshot.error.message), true, snapshot.error);
+      else this.updateStallWatchdogs(snapshot);
     });
     this.video.addEventListener("loadeddata", this.videoHint);
+    this.video.addEventListener("canplay", this.videoHint);
+    this.video.addEventListener("timeupdate", this.videoHint);
     this.video.addEventListener("playing", this.videoPlaying);
     this.video.addEventListener("resize", this.videoHint);
     document.addEventListener("visibilitychange", this.foreground);
@@ -289,11 +294,12 @@ export class RemotePlayback {
         });
       } catch { /* an unsupported callback must not block the fallback */ }
     }
+    const fallbackDelayMs = this.video.readyState >= 2 && this.video.videoWidth > 0 ? 200 : 1500;
     clearTimeout(this.frameTimer);
     this.frameTimer = setTimeout(() => {
       if (!this.awaitingFirstFrame) return;
       if (this.video.readyState >= 2 && !this.video.paused && !this.video.ended) this.revealVideo();
-    }, 1500);
+    }, fallbackDelayMs);
   };
   /** Silence the outgoing stream the moment the viewer commits to a transition.
    * The lease stays alive so a cancelled admission can restore its picture. */
@@ -564,15 +570,98 @@ export class RemotePlayback {
     this.renewal = { id: lease.id, generation, controller, promise };
     return promise;
   }
+  private clearStallWatchdogs(): void {
+    clearTimeout(this.frameStallTimer);
+    this.frameStallTimer = undefined;
+    clearTimeout(this.bufferingStallTimer);
+    this.bufferingStallTimer = undefined;
+  }
+  private isCopiedHlsWatchdogEligible(): boolean {
+    const isHtmlPlatform =
+      this.platform === "web" ||
+      this.platform === "vizio" ||
+      this.platform === "webos" ||
+      this.platform === "tizen";
+    return (
+      isHtmlPlatform &&
+      this.started &&
+      !this.fallbackInProgress &&
+      this.lease?.delivery?.kind === "gateway" &&
+      this.lease.delivery.video_mode === "copy" &&
+      this.conversionMode !== "video" &&
+      !!this.card &&
+      !!this.source
+    );
+  }
+  private updateStallWatchdogs(snapshot: PlayerSnapshot): void {
+    if (
+      !this.isCopiedHlsWatchdogEligible() ||
+      snapshot.state === "paused" ||
+      snapshot.state === "ended" ||
+      snapshot.state === "stopped" ||
+      snapshot.error
+    ) {
+      this.clearStallWatchdogs();
+      return;
+    }
+    if (snapshot.diagnostics?.videoFrameProgress === "stalled") {
+      if (!this.frameStallTimer) {
+        const leaseId = this.lease?.id;
+        const generation = this.generation;
+        this.frameStallTimer = setTimeout(() => {
+          this.frameStallTimer = undefined;
+          if (this.generation !== generation || this.lease?.id !== leaseId || !this.isCopiedHlsWatchdogEligible()) return;
+          this.fail(
+            new Error("Video frames stalled during copied HLS playback."),
+            true,
+            { code: "performance-limited", reason: "rendering", message: "Video frames stalled during copied HLS playback." },
+          );
+        }, 4500);
+      }
+    } else if (this.frameStallTimer) {
+      clearTimeout(this.frameStallTimer);
+      this.frameStallTimer = undefined;
+    }
+    if (snapshot.state === "buffering") {
+      if (!this.bufferingStallTimer) {
+        const leaseId = this.lease?.id;
+        const generation = this.generation;
+        this.bufferingStallTimer = setTimeout(() => {
+          this.bufferingStallTimer = undefined;
+          if (this.generation !== generation || this.lease?.id !== leaseId || !this.isCopiedHlsWatchdogEligible()) return;
+          this.fail(
+            new Error("Copied HLS buffering stalled."),
+            true,
+            { code: "performance-limited", reason: "rendering", message: "Copied HLS buffering stalled." },
+          );
+        }, 18000);
+      }
+    } else if (this.bufferingStallTimer) {
+      clearTimeout(this.bufferingStallTimer);
+      this.bufferingStallTimer = undefined;
+    }
+  }
+  private canEscalateMidPlaybackDirect(failure?: PlayerSnapshot["error"]): boolean {
+    return (
+      this.started &&
+      !!failure &&
+      this.lease?.delivery?.kind === "direct" &&
+      !this.forceGatewayMode &&
+      !!this.card &&
+      !!this.source
+    );
+  }
   private canEscalateCompatibleDelivery(failure?: PlayerSnapshot["error"]): boolean {
     const isContainerRefusal =
       failure?.code === "unsupported-format" && failure?.reason === "container";
+    const isCopiedHlsStall =
+      failure?.code === "performance-limited" && failure?.reason === "rendering";
     const isRokuMidPlaybackCopyError =
       (this.platform === "roku" || typeof (globalThis as any).__SolidTVRokuRenderer !== "undefined") &&
       this.started &&
       !!failure;
     return (
-      (isContainerRefusal || isRokuMidPlaybackCopyError) &&
+      (isContainerRefusal || isCopiedHlsStall || isRokuMidPlaybackCopyError) &&
       this.lease?.delivery?.kind === "gateway" &&
       this.lease.delivery.video_mode !== "encode" &&
       this.conversionMode !== "video" &&
@@ -581,6 +670,62 @@ export class RemotePlayback {
     );
   }
   private fail(error: Error, fromDecoder = false, decoderFailure?: PlayerSnapshot["error"]) {
+    this.clearStallWatchdogs();
+    if (fromDecoder && !isAbortError(error) && this.canEscalateMidPlaybackDirect(decoderFailure ?? { code: "unknown", message: error.message })) {
+      if (this.openingActive) {
+        this.openingError = error;
+        this.openingFailure = decoderFailure;
+        return;
+      }
+      const card = this.card!;
+      const source = this.source!;
+      const live = this.lease?.delivery?.live === true;
+      const position = live
+        ? 0
+        : Math.max(0, this.player.snapshot.time.positionSeconds);
+      const selection = { ...this.selection };
+      const paused = this.player.snapshot.state === "paused";
+      const retainedProvider = this.providerCaption?.intent;
+      const retryIntent = this.intentGeneration;
+      const retryExternal = this.externalIntent;
+      this.fallbackStage = undefined;
+      this.fallbackRetry = undefined;
+      this.fallbackInProgress = true;
+      this.present({ ...this.player.snapshot });
+      void (async () => {
+        try {
+          try { await this.stopCurrent(true); } catch { /* dead decoder already errored */ }
+          if (retryIntent !== this.intentGeneration) return;
+          await this.startInternal(
+            card,
+            source,
+            false,
+            position,
+            selection,
+            undefined,
+            false,
+            paused,
+            false,
+            false,
+            true,
+            true,
+            undefined,
+            retainedProvider,
+          );
+        } catch (retryError) {
+          if (isAbortError(retryError)) return;
+          if (retryExternal === this.externalIntent) {
+            this.fail(retryError instanceof Error ? retryError : new Error(String(retryError)));
+          }
+        } finally {
+          if (retryExternal === this.externalIntent) {
+            this.fallbackInProgress = false;
+            this.present({ ...this.player.snapshot });
+          }
+        }
+      })();
+      return;
+    }
     if (fromDecoder && !isAbortError(error) && this.canEscalateCompatibleDelivery(decoderFailure)) {
       if (this.openingActive) {
         this.openingError = error;
@@ -1055,15 +1200,57 @@ export class RemotePlayback {
     await this.api.release(`/api/playback/${segment(lease.id)}`);
   }
   /** Seek without losing the current track selection, direct-play mode, or
-   * paused intent. */
+   * paused intent. Prefers instant local engine seek for direct play, gateway
+   * range-proxied MP4s, and in-buffer HLS windows before falling back to a
+   * server session teardown and re-admission. */
   async seek(
     positionSeconds: number,
     paused = this.player.snapshot.state !== "playing",
   ): Promise<void> {
     if (!this.lease || !this.card || !this.source) return;
-    const held = { time: { ...(this.seekView?.time ?? this.player.snapshot.time), positionSeconds }, actions: this.actions, lease: this.lease, opened: false };
+    const delivery = this.lease.delivery;
+    const duration = this.player.snapshot.time.durationSeconds ?? delivery?.duration ?? null;
+    const clampedTarget = Math.max(
+      0,
+      typeof duration === "number" && Number.isFinite(duration) && duration > 0
+        ? Math.min(duration, positionSeconds)
+        : positionSeconds,
+    );
+    if (this.started && delivery && !delivery.live) {
+      const isDirectOrRangeProxied =
+        delivery.kind === "direct" ||
+        (delivery.kind === "gateway" &&
+          (delivery.mode === "direct" ||
+            delivery.format?.toLowerCase() === "mp4" ||
+            /\.(?:mp4|m4v|mov|mkv|webm)(?:[?#]|$)/i.test(delivery.url)));
+      const timelineOffset = Number(delivery.timeline_offset_seconds) || 0;
+      const bufferedRanges = this.player.snapshot.time.bufferedRanges ?? [];
+      const inBufferedWindow =
+        delivery.kind === "gateway" &&
+        clampedTarget >= timelineOffset &&
+        bufferedRanges.some(
+          (range) => clampedTarget >= range.start + 0.25 && clampedTarget <= range.end - 1.0,
+        );
+      if (isDirectOrRangeProxied || inBufferedWindow) {
+        try {
+          await this.player.seek(clampedTarget);
+          if (paused && this.player.snapshot.state === "playing") {
+            await this.player.pause().catch(() => {});
+          } else if (!paused && this.player.snapshot.state === "paused") {
+            await this.player.play().catch(() => {});
+          }
+          this.lastProgress = Date.now();
+          this.event(paused ? "pause" : "start");
+          this.present(this.player.snapshot);
+          return;
+        } catch {
+          // Local engine seek failed; fall back cleanly to server re-admission.
+        }
+      }
+    }
+    const held = { time: { ...(this.seekView?.time ?? this.player.snapshot.time), positionSeconds: clampedTarget }, actions: this.actions, lease: this.lease, opened: false };
     const opening = this.start(
-      this.card, this.source, false, positionSeconds, this.selection,
+      this.card, this.source, false, clampedTarget, this.selection,
       undefined, this.directMode, paused, true, false, this.forceGatewayMode,
     );
     this.seekView = held;
@@ -1107,6 +1294,7 @@ export class RemotePlayback {
     return true;
   }
   private async stopCurrent(waitForControl: boolean, keepPicture = false) {
+    this.clearStallWatchdogs();
     this.providerOperation++; this.providerCaption?.dispose(); this.providerCaption = undefined; this.embeddedCaptionSuppressed = false;
     this.onSubtitleCue?.("");
     this.pausedForTransition = false;
@@ -1152,8 +1340,11 @@ export class RemotePlayback {
     else void complete.catch(() => {});
   }
   async dispose() {
+    this.clearStallWatchdogs();
     this.videoAspect.dispose();
     this.video.removeEventListener("loadeddata", this.videoHint);
+    this.video.removeEventListener("canplay", this.videoHint);
+    this.video.removeEventListener("timeupdate", this.videoHint);
     this.video.removeEventListener("playing", this.videoPlaying);
     this.video.removeEventListener("resize", this.videoHint);
     clearTimeout(this.frameTimer);

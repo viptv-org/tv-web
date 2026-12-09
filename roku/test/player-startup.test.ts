@@ -50,3 +50,20 @@ it("reports the known VOD end even when firmware finishes before its final clock
  emit({state:"finished",position:19.1,duration:20});
  expect(player.snapshot.state).toBe("ended");expect(player.snapshot.time.positionSeconds).toBe(120);
 });
+
+it("passes streamFormat='mp4' and startAtSeconds directly on load for gateway range-proxied MP4s without redundant post-open seek", async () => {
+  const player = new RokuPlayer();
+  native.load.mockResolvedValueOnce(undefined);
+  await player.open({
+    url: "https://gateway.example/media/1/stream.mp4",
+    kind: "vod",
+    deliveryMode: "managed",
+    deliveryFormat: "mp4",
+    startAtSeconds: 95,
+  });
+  expect(native.load).toHaveBeenCalledWith(expect.objectContaining({
+    streamUrl: "https://gateway.example/media/1/stream.mp4",
+    streamFormat: "mp4",
+    startAtSeconds: 95,
+  }));
+});

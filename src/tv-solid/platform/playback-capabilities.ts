@@ -3,7 +3,7 @@ import type { Source } from "../remote/types";
 
 export type HdrPassthroughMode = "auto" | "on" | "off";
 export type HdrFormat = "hdr10" | "hlg" | "dolby_vision";
-export type PlaybackContainer = "hls_fmp4" | "hls_ts" | "mp4" | "dash";
+export type PlaybackContainer = "hls_fmp4" | "hls_ts" | "mp4" | "mkv" | "dash";
 export type VideoCodec = "h264" | "hevc" | "vp9" | "av1";
 export type CapabilityPlatform = "roku" | "webos" | "tizen" | "vizio" | "web";
 
@@ -228,11 +228,51 @@ function mseIsTypeSupported(mime: string): boolean {
   }
 }
 
-function probeMseAudio(): string[] {
+function videoCanPlayType(mime: string): boolean {
+  try {
+    if (typeof document === "undefined" || typeof document.createElement !== "function") {
+      return false;
+    }
+    const video = document.createElement("video");
+    if (!video || typeof video.canPlayType !== "function") return false;
+    return video.canPlayType(mime) !== "";
+  } catch {
+    return false;
+  }
+}
+
+function probeMseAudio(platform?: CapabilityPlatform): string[] {
   const audio: string[] = [];
   if (mseIsTypeSupported('audio/mp4; codecs="mp4a.40.2"')) audio.push("aac");
-  if (mseIsTypeSupported('audio/mp4; codecs="ac-3"')) audio.push("ac3");
-  if (mseIsTypeSupported('audio/mp4; codecs="ec-3"')) audio.push("eac3");
+  const tvCanPlayFallback = platform === "webos" || platform === "tizen";
+  if (
+    mseIsTypeSupported('audio/mp4; codecs="ac-3"') ||
+    (tvCanPlayFallback &&
+      (videoCanPlayType('audio/mp4; codecs="ac-3"') ||
+        videoCanPlayType('video/mp4; codecs="avc1.640028, ac-3"')))
+  ) {
+    audio.push("ac3");
+  }
+  if (
+    mseIsTypeSupported('audio/mp4; codecs="ec-3"') ||
+    (tvCanPlayFallback &&
+      (videoCanPlayType('audio/mp4; codecs="ec-3"') ||
+        videoCanPlayType('video/mp4; codecs="avc1.640028, ec-3"')))
+  ) {
+    audio.push("eac3");
+  }
+  if (
+    mseIsTypeSupported('audio/mp4; codecs="opus"') ||
+    mseIsTypeSupported('audio/webm; codecs="opus"')
+  ) {
+    audio.push("opus");
+  }
+  if (mseIsTypeSupported('audio/mp4; codecs="flac"')) {
+    audio.push("flac");
+  }
+  if (mseIsTypeSupported("audio/mpeg")) {
+    audio.push("mp3");
+  }
   if (!audio.includes("aac")) audio.unshift("aac");
   return audio;
 }
@@ -360,7 +400,7 @@ async function probeRoku(): Promise<PlaybackClientCapabilities> {
   if (raw.audio?.ac3 === true) audio.push("ac3");
   if (raw.audio?.eac3 === true) audio.push("eac3");
 
-  return finalizeCapabilities(["hls_fmp4", "hls_ts"], video, audio, modeDims);
+  return finalizeCapabilities(["hls_fmp4", "hls_ts", "mp4"], video, audio, modeDims);
 }
 
 async function queryWebOsDeviceInfo(): Promise<WebOsDeviceInfo | null> {
@@ -461,7 +501,7 @@ async function probeWebOs(): Promise<PlaybackClientCapabilities> {
     });
   }
 
-  return finalizeCapabilities(["hls_fmp4", "hls_ts"], video, probeMseAudio(), panel);
+  return finalizeCapabilities(["hls_fmp4", "hls_ts", "mp4"], video, probeMseAudio("webos"), panel);
 }
 
 function safeWebapisFlag(getter: () => unknown): boolean {
@@ -493,17 +533,15 @@ async function probeTizen(): Promise<PlaybackClientCapabilities> {
         hdr: [],
       },
     ];
-    if (isUhd || isHdr) {
-      video.push({
-        codec: "hevc",
-        max_width: panel.width,
-        max_height: panel.height,
-        max_level: 153,
-        ten_bit: true,
-        hdr,
-      });
-    }
-    return finalizeCapabilities(["hls_fmp4", "hls_ts"], video, ["aac", "ac3", "eac3"], panel);
+    video.push({
+      codec: "hevc",
+      max_width: panel.width,
+      max_height: panel.height,
+      max_level: isUhd || isHdr ? 153 : 150,
+      ten_bit: true,
+      hdr,
+    });
+    return finalizeCapabilities(["hls_fmp4", "hls_ts", "mp4", "mkv"], video, ["aac", "ac3", "eac3"], panel);
   }
 
   // Hosted Tizen browser without AVPlay falls back to MSE probing.
@@ -543,7 +581,7 @@ async function probeTizen(): Promise<PlaybackClientCapabilities> {
       hdr: tenBit ? [...hdr] : [],
     });
   }
-  return finalizeCapabilities(["hls_fmp4", "hls_ts"], video, probeMseAudio(), panel);
+  return finalizeCapabilities(["hls_fmp4", "hls_ts", "mp4"], video, probeMseAudio("tizen"), panel);
 }
 
 async function probeVizio(): Promise<PlaybackClientCapabilities> {
@@ -619,7 +657,7 @@ async function probeVizio(): Promise<PlaybackClientCapabilities> {
     }
   }
 
-  return finalizeCapabilities(["hls_fmp4", "hls_ts"], video, probeMseAudio());
+  return finalizeCapabilities(["hls_fmp4", "hls_ts", "mp4"], video, probeMseAudio("vizio"));
 }
 
 function webPanelDimensions(): { width: number; height: number } {
@@ -793,7 +831,7 @@ async function probeWeb(): Promise<PlaybackClientCapabilities> {
     }
   }
 
-  return finalizeCapabilities(["hls_fmp4", "hls_ts"], video, probeMseAudio(), panel);
+  return finalizeCapabilities(["hls_fmp4", "hls_ts", "mp4"], video, probeMseAudio("web"), panel);
 }
 
 function runPlatformProbe(platform: CapabilityPlatform): Promise<PlaybackClientCapabilities> {
@@ -832,6 +870,9 @@ export interface RankingDeviceCapability {
   dolby_vision?: "supported" | "unsupported";
   display_hdr?: { hdr: string; support: "supported" | "unsupported" }[];
   audio_codecs?: { codec: string; support: "supported" | "unsupported" }[];
+  containers?: string[];
+  can_play_direct?: boolean;
+  max_bitrate_mbps?: number;
 }
 
 const RANKING_VIDEO_CODECS: readonly [VideoCodec, string][] = [
@@ -841,7 +882,18 @@ const RANKING_VIDEO_CODECS: readonly [VideoCodec, string][] = [
   ["av1", "av1"],
 ];
 
-export function toRankingDeviceCapability(caps: PlaybackClientCapabilities): RankingDeviceCapability {
+export function canPlatformAutoDirectPlay(
+  platform: CapabilityPlatform,
+  caps: PlaybackClientCapabilities,
+): boolean {
+  if (!caps.enhanced) return false;
+  return platform === "roku" || platform === "tizen" || platform === "webos" || platform === "web";
+}
+
+export function toRankingDeviceCapability(
+  caps: PlaybackClientCapabilities,
+  platform?: CapabilityPlatform,
+): RankingDeviceCapability {
   if (!caps.enhanced) {
     return { max_height: caps.max_height };
   }
@@ -868,6 +920,13 @@ export function toRankingDeviceCapability(caps: PlaybackClientCapabilities): Ran
     { codec: "dts", support: "unsupported" },
   ];
 
+  const maxBitrateMbps =
+    platform === "vizio"
+      ? 35
+      : platform === "roku" || platform === "webos" || platform === "tizen"
+        ? 65
+        : undefined;
+
   return {
     max_height: caps.max_height,
     video_codecs,
@@ -878,6 +937,11 @@ export function toRankingDeviceCapability(caps: PlaybackClientCapabilities): Ran
       { hdr: "dv", support: hasDv ? "supported" : "unsupported" },
     ],
     audio_codecs,
+    containers: [...caps.containers],
+    ...(platform !== undefined
+      ? { can_play_direct: canPlatformAutoDirectPlay(platform, caps) }
+      : {}),
+    ...(maxBitrateMbps !== undefined ? { max_bitrate_mbps: maxBitrateMbps } : {}),
   };
 }
 
@@ -905,7 +969,7 @@ export function canAttemptAutoDirectPlay(
   selection: { audio_track?: number; subtitle_track?: number; subtitles_off?: boolean } = {},
   hdrMode: HdrPassthroughMode = "auto",
 ): boolean {
-  if (platform !== "roku" || !caps.enhanced) return false;
+  if (!canPlatformAutoDirectPlay(platform, caps)) return false;
   if (
     selection.audio_track !== undefined ||
     selection.subtitle_track !== undefined ||

@@ -127,7 +127,10 @@ export function createPlayerScene(options: {
   createEffect(() => {
     if (engineWarmed || options.screen() !== "home" || !options.home()) return;
     engineWarmed = true;
-    whenIdle(() => player.prewarm());
+    whenIdle(() => {
+      player.prewarm();
+      void options.api.resolveCapabilities?.().catch(() => {});
+    });
   });
   // Defensive: no decoder of ours outlives the player screen. Exits other than
   // Back (navigation, profile switch, session failure) must not leave audio

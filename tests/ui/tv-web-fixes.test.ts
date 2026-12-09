@@ -11,6 +11,7 @@ import { spatialControlIndex } from "../../src/tv-solid/remote/navigation/player
 import { timelineSegments } from "../../src/tv-solid/remote/playerTimeline";
 import { presentationCard } from "../../src/tv-solid/remote/presentation-card";
 import { SourceHealth, supplierKey } from "../../src/tv-solid/remote/source-health";
+import { sourceDeliveryBadge, sourceFacts, sourceWarningBadge } from "../../src/tv-solid/remote/source-presentation";
 import { createHeroNavigation } from "../../src/tv-solid/remote/navigation/hero";
 import type { Card, Source } from "../../src/tv-solid/remote/types";
 
@@ -105,6 +106,40 @@ describe("TV Web bugfix regressions", () => {
     // Manual success immediately restores provider health
     health.recordSuccess("title:third", torrent1, now + 6000);
     expect(health.isDegraded(torrent1, now + 7000)).toBe(false);
+  });
+
+  it("skips uncached Debrid and CAM sources in SourceHealth.pickNextCandidate and formats rich source badges and facts", () => {
+    const health = new SourceHealth({ load: () => null, save: () => {} });
+    const uncachedFlag: Source = { id: "u1", title: "Movie 4K", view: { title: "Movie", debrid_cached: false } };
+    const rdDownload: Source = { id: "u2", title: "[RD download] Movie 1080p" };
+    const camRip: Source = { id: "c1", title: "Movie CAM", release_type: "cam" };
+    const good: Source = {
+      id: "g1",
+      title: "Movie 2160p",
+      delivery: "direct",
+      video_codec: "hevc",
+      audio_codecs: ["eac3"],
+      dynamic_range: ["DV", "HDR10"],
+      presentation: { container: "mp4", size_label: "14.2 GB", provider_name: "Torrentio" },
+      view: { title: "Movie", predicted_tier: "direct", audio_label: "DD+ 5.1", container_label: "MP4" },
+    };
+    const picked = health.pickNextCandidate(
+      "title:movie",
+      [uncachedFlag, rdDownload, camRip, good],
+      ["u1", "u2", "c1", "g1"],
+      new Set(),
+      new Set(),
+    );
+    expect(picked).toBe("g1");
+    expect(sourceDeliveryBadge(good)).toEqual({ label: "Direct", tone: "good" });
+    expect(sourceWarningBadge(good)).toBeNull();
+    expect(sourceFacts(good)).toEqual(["14.2 GB", "DV · HDR10", "HEVC", "DD+ 5.1", "MP4", "Torrentio"]);
+    expect(sourceWarningBadge(uncachedFlag)).toEqual({ label: "Uncached", tone: "warn" });
+    expect(sourceWarningBadge(rdDownload)).toEqual({ label: "Uncached", tone: "warn" });
+    expect(sourceWarningBadge(camRip)).toEqual({ label: "CAM", tone: "warn" });
+    expect(sourceWarningBadge({ id: "l1", delivery: "torrent", seeders: 2 })).toEqual({ label: "Low seeds", tone: "warn" });
+    expect(sourceDeliveryBadge({ id: "t1", view: { title: "T", predicted_tier: "video_transcode" } })).toEqual({ label: "Transcode", tone: "warn" });
+    expect(sourceDeliveryBadge({ id: "a1", view: { title: "A", predicted_tier: "audio_transcode" } })).toEqual({ label: "Audio convert", tone: "neutral" });
   });
 
   it("lands directly on episodes when pressing Down from Detail hero even when seasons exist", () => {

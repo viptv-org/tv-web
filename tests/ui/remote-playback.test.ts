@@ -32,6 +32,9 @@ function setup(presented = vi.fn()) {
     subscribe: vi.fn((listener: any) => { snapshotListener = listener; return () => {}; }), open: vi.fn(async () => {}),
     play: vi.fn(async () => { player.snapshot = { ...player.snapshot, state: "playing" }; }),
     pause: vi.fn(async () => { player.snapshot = { ...player.snapshot, state: "paused" }; }),
+    seek: vi.fn(async (positionSeconds: number) => {
+      player.snapshot = { ...player.snapshot, time: { ...player.snapshot.time, positionSeconds } };
+    }),
     selectTextTrack: vi.fn(async () => {}),
     stop: vi.fn(async () => {}), dispose: vi.fn(async () => {}),
   };
@@ -42,10 +45,11 @@ function setup(presented = vi.fn()) {
     release: vi.fn(async () => {}), call: vi.fn(async (..._args: any[]) => ({})), serverNow: Date.now(),
   };
   const publish = vi.fn();
+  const video = document.createElement("video");
   const controller = new RemotePlayback(api as unknown as RemoteTvApi,
-    "web", document.createElement("video"), publish, failure, presented);
+    "web", video, publish, failure, presented);
   controllers.push(controller);
-  return { controller, player, api, failure, presented, publish, emit: () => snapshotListener?.(player.snapshot) };
+  return { controller, player, api, failure, presented, publish, video, emit: () => snapshotListener?.(player.snapshot) };
 }
 
 describe("remote playback lease transitions", () => {
@@ -1054,5 +1058,193 @@ describe("1-shot safe-baseline automatic fallback", () => {
     await Promise.resolve();
     expect(api.admit).toHaveBeenCalledTimes(3);
     expect(failure).toHaveBeenCalledOnce();
+  });
+
+  it("performs instant local seek on direct play and gateway range-proxied MP4 without tearing down the server lease", async () => {
+    const directLease = {
+      ...lease("direct-mp4"),
+      delivery: { kind: "direct" as const, url: "https://media.example/movie.mp4", format: "mp4", duration: 600 },
+    };
+    const proxyMp4Lease = {
+      ...lease("proxy-mp4"),
+      delivery: { kind: "gateway" as const, mode: "direct" as const, url: "https://gateway.example/media/1/stream.mp4", format: "mp4", duration: 600 },
+    };
+    for (const activeLease of [directLease, proxyMp4Lease]) {
+      const { controller, api, player, emit } = setup();
+      api.admit.mockResolvedValueOnce(activeLease);
+      await controller.start(card, { id: "source-mp4" }, false);
+      player.snapshot = {
+        ...player.snapshot,
+        state: "playing",
+        time: { positionSeconds: 10, durationSeconds: 600 },
+        diagnostics: { engine: "native-html", transport: "file", presentedFrames: 30 },
+      };
+      emit();
+      api.admit.mockClear();
+      api.release.mockClear();
+
+      await controller.seek(240, false);
+      expect(player.seek).toHaveBeenCalledWith(240);
+      expect(api.admit).not.toHaveBeenCalled();
+      expect(api.release).not.toHaveBeenCalled();
+      expect(controller.leaseId).toBe(activeLease.id);
+      await controller.dispose();
+    }
+  });
+
+  it("performs instant local seek inside buffered HLS window and falls back to server re-admission outside it", async () => {
+    const hlsLease = {
+      ...lease("hls-buf"),
+      delivery: {
+        kind: "gateway" as const,
+        mode: "remux" as const,
+        video_mode: "copy" as const,
+        url: "https://gateway.example/media/hls/index.m3u8",
+        format: "hls",
+        timeline_offset_seconds: 600,
+        duration: 1800,
+      },
+    };
+    const { controller, api, player, emit } = setup();
+    api.admit.mockResolvedValueOnce(hlsLease);
+    await controller.start(card, { id: "source-hls" }, false);
+    player.snapshot = {
+      ...player.snapshot,
+      state: "playing",
+      time: {
+        positionSeconds: 615,
+        durationSeconds: 1800,
+        bufferedRanges: [{ start: 600, end: 660 }],
+        bufferedEndSeconds: 660,
+      },
+      diagnostics: { engine: "hls.js", transport: "hls", presentedFrames: 30 },
+    };
+    emit();
+    api.admit.mockClear();
+    api.release.mockClear();
+
+    // Inside buffered window [600.25, 659]: instant local seek!
+    await controller.seek(640, false);
+    expect(player.seek).toHaveBeenCalledWith(640);
+    expect(api.admit).not.toHaveBeenCalled();
+    expect(api.release).not.toHaveBeenCalled();
+
+    // Outside buffered window: server re-admission seek.
+    api.admit.mockResolvedValueOnce({ ...hlsLease, id: "hls-seek-2" });
+    await controller.seek(1200, false);
+    expect(api.release).toHaveBeenCalledWith("/api/playback/hls-buf");
+    expect(api.admit).toHaveBeenCalledOnce();
+    await controller.dispose();
+  });
+
+  it("reveals video within 200ms fallback when readyState >= 2 and videoWidth > 0, or immediately on timeupdate/canplay", async () => {
+    vi.useFakeTimers();
+    try {
+      const { controller, video, player } = setup();
+      await controller.start(card, { id: "source" }, false);
+      Object.defineProperty(video, "readyState", { configurable: true, value: 2 });
+      Object.defineProperty(video, "videoWidth", { configurable: true, value: 1920 });
+      Object.defineProperty(video, "videoHeight", { configurable: true, value: 1080 });
+      Object.defineProperty(video, "paused", { configurable: true, value: false });
+      Object.defineProperty(video, "ended", { configurable: true, value: false });
+      player.snapshot = { ...player.snapshot, state: "buffering" };
+      video.dispatchEvent(new Event("playing"));
+      expect(video.style.visibility).toBe("hidden");
+      await vi.advanceTimersByTimeAsync(200);
+      expect(video.style.visibility).toBe("visible");
+      await controller.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("fails over mid-playback Direct Play decoder error to Gateway at current position", async () => {
+    const directLease = {
+      ...lease("direct-mid"),
+      delivery: { kind: "direct" as const, url: "https://media.example/video.mp4", format: "mp4", duration: 600 },
+    };
+    const gatewayLease = {
+      ...lease("gw-recovery"),
+      delivery: { kind: "gateway" as const, mode: "remux" as const, video_mode: "copy" as const, url: "https://gateway.example/media/gw/index.m3u8", format: "hls", duration: 600 },
+    };
+    const { controller, api, player, emit, failure } = setup();
+    api.admit.mockResolvedValueOnce(directLease).mockResolvedValueOnce(gatewayLease);
+    await controller.start(card, { id: "source" }, false);
+    player.snapshot = {
+      ...player.snapshot,
+      state: "playing",
+      time: { positionSeconds: 185, durationSeconds: 600 },
+      diagnostics: { engine: "native-html", transport: "file", presentedFrames: 120 },
+    };
+    emit();
+
+    // Mid-playback network/media failure on direct play seamlessly fails over to Gateway.
+    player.snapshot = {
+      ...player.snapshot,
+      state: "error",
+      error: { code: "connection-failed", message: "Upstream dropped connection" },
+    };
+    emit();
+
+    await vi.waitFor(() => expect(controller.leaseId).toBe("gw-recovery"));
+    expect(api.admit).toHaveBeenCalledTimes(2);
+    expect(api.admit.mock.calls[1][3]).toBeCloseTo(185, 1);
+    expect(api.admit.mock.calls[1][7]).toMatchObject({ forceGateway: true });
+    expect(failure).not.toHaveBeenCalled();
+    await controller.dispose();
+  });
+
+  it("escalates stalled Web/Vizio copied-HLS playback to conversion=video after 4500ms frame stall", async () => {
+    vi.useFakeTimers();
+    try {
+      const copyLease = {
+        ...lease("copy-stall"),
+        delivery: {
+          kind: "gateway" as const,
+          mode: "remux" as const,
+          video_mode: "copy" as const,
+          audio_mode: "copy" as const,
+          url: "https://gateway.example/media/copy/index.m3u8",
+          format: "hls",
+          duration: 1200,
+        },
+      };
+      const transcodeLease = {
+        ...lease("transcode-stall"),
+        delivery: {
+          kind: "gateway" as const,
+          mode: "transcode" as const,
+          video_mode: "encode" as const,
+          audio_mode: "copy" as const,
+          url: "https://gateway.example/media/transcode/index.m3u8",
+          format: "hls",
+          duration: 1200,
+        },
+      };
+      const { controller, api, player, emit, failure } = setup();
+      api.admit.mockResolvedValueOnce(copyLease).mockResolvedValueOnce(transcodeLease);
+      await controller.start(card, { id: "source" }, false);
+      player.snapshot = {
+        ...player.snapshot,
+        state: "playing",
+        time: { positionSeconds: 320, durationSeconds: 1200 },
+        diagnostics: { engine: "hls.js", transport: "hls", presentedFrames: 300, videoFrameProgress: "stalled" },
+      };
+      emit();
+
+      await vi.advanceTimersByTimeAsync(4499);
+      expect(api.admit).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1);
+      await vi.runAllTicks();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(api.admit).toHaveBeenCalledTimes(2);
+      expect(api.admit.mock.calls[1][3]).toBeCloseTo(320, 1);
+      expect(api.admit.mock.calls[1][7]).toMatchObject({ forceGateway: true, conversion: "video" });
+      expect(failure).not.toHaveBeenCalled();
+      await controller.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

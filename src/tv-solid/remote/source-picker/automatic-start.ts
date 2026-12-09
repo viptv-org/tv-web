@@ -1,7 +1,7 @@
 import type { RemoteTvApi } from "../api";
 import type { SourceReuseContext } from "../device-playback";
 import { sourcePageReady, sourceStartIds } from "../episode-preparation";
-import { supplierKey, type SourceHealth } from "../source-health";
+import { isAutoSelectableCandidate, supplierKey, type SourceHealth } from "../source-health";
 import type { Source, SourcePage, TitleAction } from "../types";
 
 function combinedStartIds(page: SourcePage, hasMemory: boolean): string[] {
@@ -41,7 +41,11 @@ export async function startAutomaticSources(options: {
     }
     const id = options.health
       ? options.health.pickNextCandidate(titleKey, rows, ids, tried, triedSuppliers)
-      : ids.find(candidate => !tried.has(candidate));
+      : ids.find((candidate) => {
+          if (tried.has(candidate)) return false;
+          const row = rows.find((item) => item.id === candidate);
+          return !!row && isAutoSelectableCandidate(row);
+        });
     if (!id) {
       if (!waitedFull && options.waitForMore) {
         waitedFull = true;
@@ -79,7 +83,7 @@ export async function startAutomaticSources(options: {
     triedSuppliers.add(supplierKey(source));
     if (attempts) {
       options.notify("Trying the next matching source…");
-      await new Promise(resolve => setTimeout(resolve, 2000));
+      await new Promise(resolve => setTimeout(resolve, 350));
       if (!options.active()) return "cancelled";
     }
     attempts++;

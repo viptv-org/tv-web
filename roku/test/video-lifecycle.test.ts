@@ -54,3 +54,14 @@ it("keeps SDK time in milliseconds for short initial HLS windows", async () => {
   expect(video.playbackStats()).toMatchObject({ duration: 61, position: 2 });
   await video.destroy();delete (globalThis as any).__viptvVideoLayer;
 });
+
+it("applies streamFormat and PlayStart on ContentNode for gateway MP4 playback", async () => {
+  (globalThis as any).__viptvVideoLayer = { r: {}, t: "group" };
+  await video.init();
+  await video.load({ streamUrl: "https://gateway.example/media/1/stream.mp4", streamFormat: "mp4", startAtSeconds: 120.7 });
+  const node = host.videos[host.videos.length - 1];
+  expect(node.props.content.props.streamFormat).toBe("mp4");
+  expect(node.props.content.props.PlayStart).toBe(120);
+  await video.destroy();
+  delete (globalThis as any).__viptvVideoLayer;
+});
