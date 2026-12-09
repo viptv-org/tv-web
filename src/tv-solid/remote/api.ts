@@ -190,6 +190,7 @@ export interface AdmitOptions {
 /** Only HTTP, session rotation and operation lifetimes; no client engine. */
 export class RemoteTvApi {
   private sourceReuseSupported = false;
+  private extendedRankingDeviceSupported = true;
   preferredSourceDiscoverySupported = false;
   private hdrModeProvider: () => HdrPassthroughMode | Promise<HdrPassthroughMode> = () => "auto";
   private tokens: Tokens | null = null;
@@ -886,27 +887,66 @@ export class RemoteTvApi {
     const caps = await this.resolveCapabilities().catch(() => undefined);
     abort(signal);
     const deviceMaxHeight = caps?.max_height ?? this.deviceHeight();
-    const device = caps?.enhanced ? toRankingDeviceCapability(caps) : undefined;
+    const fullDevice = caps?.enhanced ? toRankingDeviceCapability(caps, this.platform) : undefined;
+    const legacyDevice = fullDevice
+      ? {
+          max_height: fullDevice.max_height,
+          video_codecs: fullDevice.video_codecs,
+          dolby_vision: fullDevice.dolby_vision,
+          display_hdr: fullDevice.display_hdr,
+          audio_codecs: fullDevice.audio_codecs,
+        }
+      : undefined;
+    const hasExtendedFields = Boolean(
+      fullDevice &&
+        (fullDevice.containers !== undefined ||
+          fullDevice.can_play_direct !== undefined ||
+          fullDevice.max_bitrate_mbps !== undefined),
+    );
     const batch = 400;
     const pages: SourcePage[] = [];
     const hasMemory = !!(reuse?.title || reuse?.across);
     const rank = async (ids: string[]): Promise<SourcePage> => {
-      const body = {
-        ids,
-        device_max_height: deviceMaxHeight,
-        quality_height: height,
-        ...(device ? { device } : {}),
+      const makeBody = (useExtended: boolean) => {
+        const device = useExtended ? fullDevice : legacyDevice;
+        return {
+          ids,
+          device_max_height: deviceMaxHeight,
+          quality_height: height,
+          ...(device ? { device } : {}),
+        };
       };
       const memory = { ...(reuse?.title ? { remembered_source: this.memoryWire(reuse.title) } : {}),
         ...(reuse?.across ? { cross_title_source: this.memoryWire(reuse.across) } : {}) };
       const sentMemory = this.sourceReuseSupported && hasMemory;
-      let result = await this.call<SourcePage>(this.scoped("/source-ranking"), "POST",
-        { ...body, ...(sentMemory ? memory : {}) }, signal);
+      const postRank = async (includeMemory: boolean): Promise<SourcePage> => {
+        const useExtended = this.extendedRankingDeviceSupported && hasExtendedFields;
+        try {
+          return await this.call<SourcePage>(
+            this.scoped("/source-ranking"),
+            "POST",
+            { ...makeBody(useExtended), ...(includeMemory ? memory : {}) },
+            signal,
+          );
+        } catch (error) {
+          if (useExtended && error instanceof RemoteError && error.status === 400) {
+            this.extendedRankingDeviceSupported = false;
+            return await this.call<SourcePage>(
+              this.scoped("/source-ranking"),
+              "POST",
+              { ...makeBody(false), ...(includeMemory ? memory : {}) },
+              signal,
+            );
+          }
+          throw error;
+        }
+      };
+      let result = await postRank(sentMemory);
       this.sourceReuseSupported = result.source_reuse_supported === true;
       // Old servers reject unknown fields. Negotiate through their ordinary
       // rank response before sending optional device-memory observations.
       if (this.sourceReuseSupported && hasMemory && !sentMemory)
-        result = await this.call<SourcePage>(this.scoped("/source-ranking"), "POST", { ...body, ...memory }, signal);
+        result = await postRank(true);
       if (!this.preferredSourceDiscoverySupported) delete result.source_reuse_ready;
       return result;
     };
@@ -959,21 +999,22 @@ export class RemoteTvApi {
     direct = false,
     options?: AdmitOptions,
   ): Promise<Lease> {
-    const requestId = requestUuid();
+    let requestId = requestUuid();
     let id: string | undefined;
     const started = Date.now();
     const safeBaseline = options?.safeBaseline === true;
     let capabilities: PlaybackClientCapabilities | undefined;
     let hdrMode: HdrPassthroughMode = "auto";
-    if (!direct && !safeBaseline) {
+    if (!safeBaseline) {
       hdrMode = await this.hdrModeProvider();
       abort(signal);
       capabilities = options?.capabilities ?? await this.resolveCapabilities(hdrMode);
       abort(signal);
     }
-    const enhanced = !direct && !safeBaseline && capabilities?.enhanced === true;
+    const enhanced = !safeBaseline && capabilities?.enhanced === true;
     const conversion = options?.conversion;
     const autoDirect =
+      !direct &&
       enhanced &&
       capabilities !== undefined &&
       options?.forceGateway !== true &&
@@ -981,18 +1022,31 @@ export class RemoteTvApi {
       canAttemptAutoDirectPlay(this.platform, source, capabilities, selection, hdrMode);
     const forceGateway = (!direct && !autoDirect) || Boolean(conversion);
     const client = direct
-      ? {
-          // A direct session is the browser's own decoder. The backend only
-          // returns original media for a non-Vizio web platform, an https
-          // source and no upstream headers; otherwise it returns a gateway
-          // delivery and the normal path takes over.
-          platform: "web",
-          max_width: 1920,
-          max_height: 1080,
-          can_play_direct: true,
-          video_codecs: ["h264", "hevc", "vp9", "av1"],
-          audio_codecs: ["aac", "mp3", "ac3", "eac3", "opus"],
-        }
+      ? enhanced && capabilities
+        ? {
+            // Manual Direct Play carries the actual probed device codecs,
+            // resolution, containers and HDR facts instead of a 1080p SDR cap.
+            platform: this.platform === "vizio" ? "web" : this.platform,
+            max_width: capabilities.max_width,
+            max_height: capabilities.max_height,
+            can_play_direct: true,
+            containers: capabilities.containers,
+            video: capabilities.video,
+            video_codecs: capabilities.video_codecs,
+            audio_codecs: capabilities.audio_codecs,
+          }
+        : {
+            // A direct session is the browser's own decoder. The backend only
+            // returns original media for a non-Vizio web platform, an https
+            // source and no upstream headers; otherwise it returns a gateway
+            // delivery and the normal path takes over.
+            platform: "web",
+            max_width: 1920,
+            max_height: 1080,
+            can_play_direct: true,
+            video_codecs: ["h264", "hevc", "vp9", "av1"],
+            audio_codecs: ["aac", "mp3", "ac3", "eac3", "opus"],
+          }
       : enhanced && capabilities
         ? {
             platform: this.platform,
@@ -1012,25 +1066,48 @@ export class RemoteTvApi {
             video_codecs: [...SAFE_BASELINE_CAPABILITIES.video_codecs],
             audio_codecs: [...SAFE_BASELINE_CAPABILITIES.audio_codecs],
           };
-    try {
-      let value = await this.call<Lease>(
+    const submitAdmit = (overrideForceGateway: boolean) => {
+      const effectiveForceGateway = overrideForceGateway ? true : forceGateway;
+      const effectiveClient = overrideForceGateway
+        ? { ...client, can_play_direct: false }
+        : client;
+      return this.call<Lease>(
         "/api/playback",
         "POST",
         {
           request_id: requestId,
           stream_id: source.id,
-          client,
-          force_gateway: forceGateway,
+          client: effectiveClient,
+          force_gateway: effectiveForceGateway,
           ...(conversion ? { conversion } : {}),
           resume,
           position: position ?? 0,
           ...selection,
-          ...(this.preferredSourceDiscoverySupported && forceGateway && selection.audio_track === undefined && source.reuse_audio_language ? { audio_language: source.reuse_audio_language } : {}),
+          ...(this.preferredSourceDiscoverySupported && effectiveForceGateway && selection.audio_track === undefined && source.reuse_audio_language ? { audio_language: source.reuse_audio_language } : {}),
           ...(replaceSource ? { replace_source: replaceSource } : {}),
         },
         signal,
       );
+    };
+    try {
+      let value: Lease;
+      try {
+        value = await submitAdmit(false);
+      } catch (error) {
+        if (
+          error instanceof RemoteError &&
+          error.status === 406 &&
+          (autoDirect || (!forceGateway && !conversion))
+        ) {
+          requestId = requestUuid();
+          value = await submitAdmit(true);
+        } else {
+          throw error;
+        }
+      }
       id = value.id;
+      const pollDelays = [80, 120, 180, 250];
+      let pollAttempt = 0;
       while (value.status !== "ready") {
         if (
           ["failed", "stopped", "expired"].includes(value.status) ||
@@ -1041,7 +1118,9 @@ export class RemoteTvApi {
             "playback_failed",
             "This source could not play. Choose another source.",
           );
-        await delay(250, signal);
+        const waitMs = pollDelays[Math.min(pollAttempt, pollDelays.length - 1)];
+        pollAttempt += 1;
+        await delay(waitMs, signal);
         value = await this.call<Lease>(
           `/api/playback/${segment(id)}`,
           "GET",

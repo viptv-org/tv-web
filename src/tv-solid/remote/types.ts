@@ -180,6 +180,11 @@ export interface Source {
     format_label?: string;
     addon_label?: string | null;
     provider_label?: string | null;
+    predicted_tier?: string;
+    audio_label?: string;
+    container_label?: string;
+    debrid_cached?: boolean;
+    warnings?: string[];
   };
   id: string;
   name?: string;

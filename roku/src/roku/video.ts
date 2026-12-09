@@ -271,7 +271,7 @@ export async function init(element?: any): Promise<void> {
   attach(target);
 }
 
-export async function load(config: { streamUrl: string; captionsEnabled?: boolean; paused?: boolean }): Promise<void> {
+export async function load(config: { streamUrl: string; streamFormat?: string; startAtSeconds?: number; captionsEnabled?: boolean; paused?: boolean }): Promise<void> {
   const streamUrl = config && config.streamUrl;
   if (!streamUrl) {
     console.error(LOG + " load: missing streamUrl");
@@ -324,6 +324,10 @@ export async function load(config: { streamUrl: string; captionsEnabled?: boolea
   setProp(video, "autoplayAfterSeek", !pauseOnStart);
   setProp(video, "mute", pauseOnStart);
   setProp(content, "url", streamUrl);
+  if (config.streamFormat) setProp(content, "streamFormat", config.streamFormat);
+  if (typeof config.startAtSeconds === "number" && isFinite(config.startAtSeconds) && config.startAtSeconds > 0) {
+    setProp(content, "PlayStart", Math.floor(config.startAtSeconds));
+  }
   // Prebuffer immediately instead of waiting three seconds before the first
   // play command. A paused replacement must initialize the decoder first.
   setProp(video, "control", pauseOnStart ? "play" : "prebuffer");

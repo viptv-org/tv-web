@@ -51,3 +51,73 @@ it.each(['intent', 'profile'])('a late title action cannot publish an obsolete r
   await pending;
   expect(resolve).not.toHaveBeenCalled(); expect(sources).not.toHaveBeenCalled();
 });
+
+it("does not flash the source picker drawer when source_selection is best and auto-start succeeds", async () => {
+  const card = { identity: { kind: "movie", id: "best-movie", ids: [] }, provider_id: "fixture", title: "Best Movie", badges: [] };
+  const operation = new AbortController();
+  const presentation = { capture: vi.fn(), hide: vi.fn(), show: vi.fn() };
+  const action: TitleAction = { card, label: "Play", resume: false, source_selection: "best" };
+  const row = { id: "s1", delivery: "direct", title: "Cached 4K" };
+  const page: SourcePage = { streams: [row], best_match_id: "s1", best_match_fully_matches: true, automatic_source_ids: ["s1"], quality_filters: [], total: 1 };
+  const playSource = vi.fn(async () => true);
+  const sources = vi.fn(async (_card, publish) => {
+    publish([row], page, ["s1"], undefined);
+    return [row];
+  });
+  const play = createSourceIntent({
+    api: { titleAction: async () => action, sources, preferredSourceDiscoverySupported: false },
+    begin: () => ({ id: 1, epoch: 1, operation }),
+    owner: { intent: () => 1, epoch: () => 1, operation: () => operation, replace: vi.fn(), aborted: () => operation.signal.aborted },
+    position: () => 0, manual: () => false, playerScreen: () => false, memory: async () => ({}),
+    presentation, resolve: vi.fn(), retry: vi.fn(),
+    page: createSignal<SourcePage>()[1], ids: createSignal<string[]>([])[1],
+    loading: createSignal(false)[1], discovering: createSignal(false)[1],
+    failure: { current: () => "", set: createSignal("")[1] },
+    rows: () => [row], reconcile: vi.fn(), publish: vi.fn(), play: playSource, notify: vi.fn(), fail: vi.fn(),
+  });
+  await play(card);
+  expect(playSource).toHaveBeenCalledWith(row, false, false);
+  expect(presentation.show).not.toHaveBeenCalled();
+  expect(presentation.hide).toHaveBeenCalledOnce();
+});
+
+it("waits up to 450ms for a cached HTTP/Debrid source when firstReady arrives with a torrent while discovery is still running", async () => {
+  vi.useFakeTimers();
+  try {
+    const card = { identity: { kind: "movie", id: "settle-movie", ids: [] }, provider_id: "fixture", title: "Settle Movie", badges: [] };
+    const operation = new AbortController();
+    const action: TitleAction = { card, label: "Play", resume: false, source_selection: "best" };
+    const torrentRow = { id: "t1", delivery: "torrent", title: "Raw Torrent" };
+    const cachedRow = { id: "d1", delivery: "direct", title: "Cached Debrid" };
+    const torrentPage: SourcePage = { streams: [torrentRow], best_match_id: "t1", best_match_fully_matches: true, automatic_source_ids: ["t1"], quality_filters: [], total: 1 };
+    const cachedPage: SourcePage = { streams: [cachedRow, torrentRow], best_match_id: "d1", best_match_fully_matches: true, automatic_source_ids: ["d1", "t1"], quality_filters: [], total: 2 };
+    const playSource = vi.fn(async () => true);
+    let publishLater!: (rows: any[], page: SourcePage, ids: string[], height?: number) => void;
+    let finishDiscovery!: (rows: any[]) => void;
+    const sources = vi.fn((_card, publish) => {
+      publishLater = publish;
+      publish([torrentRow], torrentPage, ["t1"], undefined);
+      return new Promise<any[]>(resolve => { finishDiscovery = resolve; });
+    });
+    const play = createSourceIntent({
+      api: { titleAction: async () => action, sources, preferredSourceDiscoverySupported: false },
+      begin: () => ({ id: 1, epoch: 1, operation }),
+      owner: { intent: () => 1, epoch: () => 1, operation: () => operation, replace: vi.fn(), aborted: () => operation.signal.aborted },
+      position: () => 0, manual: () => false, playerScreen: () => false, memory: async () => ({}),
+      presentation: { capture: vi.fn(), hide: vi.fn(), show: vi.fn() }, resolve: vi.fn(), retry: vi.fn(),
+      page: createSignal<SourcePage>()[1], ids: createSignal<string[]>([])[1],
+      loading: createSignal(false)[1], discovering: createSignal(false)[1],
+      failure: { current: () => "", set: createSignal("")[1] },
+      rows: () => [cachedRow, torrentRow], reconcile: vi.fn(), publish: vi.fn(), play: playSource, notify: vi.fn(), fail: vi.fn(),
+    });
+    const pending = play(card);
+    await vi.advanceTimersByTimeAsync(120);
+    // Debrid source arrives within 450ms settle window and beats the raw torrent!
+    publishLater([cachedRow, torrentRow], cachedPage, ["d1", "t1"], undefined);
+    finishDiscovery([cachedRow, torrentRow]);
+    await pending;
+    expect(playSource).toHaveBeenCalledWith(cachedRow, false, false);
+  } finally {
+    vi.useRealTimers();
+  }
+});

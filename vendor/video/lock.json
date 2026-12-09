@@ -1,6 +1,6 @@
 {
   "repository": "viptv-org/video",
-  "revision": "6bf2273f4560490e4bf21fbc0791ab0d14edec5c",
+  "revision": "fe36726ed3700cf09251bfce3fb6c505b0ea9f72",
   "files": {
     "vendor/video/src/browser-capabilities.ts": "1ee5a80e09c5a72d891877f270c9846ac97629974d94da93cfb1082b1e7587a7",
     "vendor/video/src/browser-policy.ts": "463891c85e85cf6b9b09083f99f671e882976171f07307a4d5d9569939ac311a",
@@ -34,6 +34,6 @@
     "vendor/video/src/tizen-avplay.ts": "96f5f4198ac0a622e894f68ac32383275c84491eca29dba398ad38d5afd0239d",
     "vendor/video/src/types.ts": "c14c9ef4083adbdbdccb3d35921fe1f550b355c8f9f33c40da9ccf9bcfe97a3e",
     "vendor/video/src/vizio-evidence.ts": "3f6135c3a6b99677d84fce70d393a6cb43ced88397cb2098ed3e0f1bcbea42e0",
-    "vendor/video/src/vizio-html5.ts": "64920ae6aa5d04788849ebdc569cdf9056b498b942d3bda9c35791bd31bf5d60"
+    "vendor/video/src/vizio-html5.ts": "342a019dbbe324cd9518cd746f57a47bbc26ad4d5cc7a0857ec9be5fc6b93113"
   }
 }

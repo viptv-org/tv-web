@@ -67,7 +67,7 @@ describe("Roku hardware & live EDID probe", () => {
 
     const autoCaps = await probePlaybackCapabilities("roku", "auto");
     expect(autoCaps.enhanced).toBe(true);
-    expect(autoCaps.containers).toEqual(["hls_fmp4", "hls_ts"]);
+    expect(autoCaps.containers).toEqual(["hls_fmp4", "hls_ts", "mp4"]);
     expect(autoCaps.max_width).toBe(3840);
     expect(autoCaps.max_height).toBe(2160);
     expect(autoCaps.video_codecs).toEqual(["h264", "hevc", "vp9", "av1"]);
@@ -174,7 +174,7 @@ describe("LG webOS capability probe", () => {
 
     const autoCaps = await probePlaybackCapabilities("webos", "auto");
     expect(autoCaps.enhanced).toBe(true);
-    expect(autoCaps.containers).toEqual(["hls_fmp4", "hls_ts"]);
+    expect(autoCaps.containers).toEqual(["hls_fmp4", "hls_ts", "mp4"]);
     expect(autoCaps.max_width).toBe(3840);
     expect(autoCaps.max_height).toBe(2160);
     expect(autoCaps.video_codecs).toEqual(["h264", "hevc", "vp9", "av1"]);
@@ -213,7 +213,7 @@ describe("Samsung Tizen capability probe", () => {
 
     const autoCaps = await probePlaybackCapabilities("tizen", "auto");
     expect(autoCaps.enhanced).toBe(true);
-    expect(autoCaps.containers).toEqual(["hls_fmp4", "hls_ts"]);
+    expect(autoCaps.containers).toEqual(["hls_fmp4", "hls_ts", "mp4", "mkv"]);
     expect(autoCaps.max_width).toBe(3840);
     expect(autoCaps.max_height).toBe(2160);
     expect(autoCaps.video_codecs).toEqual(["h264", "hevc"]);
@@ -225,6 +225,26 @@ describe("Samsung Tizen capability probe", () => {
 
     const offCaps = await probePlaybackCapabilities("tizen", "off");
     expect(offCaps.video.find((v) => v.codec === "hevc")?.hdr).toEqual([]);
+  });
+
+  it("reports 1080p HEVC 10-bit L5.0 and mp4+mkv containers on non-UHD Tizen AVPlay TVs", async () => {
+    vi.stubGlobal("webapis", {
+      avplay: {},
+      productinfo: { isUdPanelSupported: () => false },
+      avinfo: { isHdrTvSupport: () => false },
+    });
+
+    const caps = await probePlaybackCapabilities("tizen", "auto");
+    expect(caps.enhanced).toBe(true);
+    expect(caps.containers).toEqual(["hls_fmp4", "hls_ts", "mp4", "mkv"]);
+    expect(caps.video.find((v) => v.codec === "hevc")).toEqual({
+      codec: "hevc",
+      max_width: 1920,
+      max_height: 1080,
+      max_level: 150,
+      ten_bit: true,
+      hdr: [],
+    });
   });
 });
 
@@ -248,7 +268,7 @@ describe("Vizio SmartCast Chrome 85 capability probe", () => {
 
     const autoCaps = await probePlaybackCapabilities("vizio", "auto");
     expect(autoCaps.enhanced).toBe(true);
-    expect(autoCaps.containers).toEqual(["hls_fmp4", "hls_ts"]);
+    expect(autoCaps.containers).toEqual(["hls_fmp4", "hls_ts", "mp4"]);
     expect(autoCaps.max_width).toBe(3840);
     expect(autoCaps.max_height).toBe(2160);
     expect(autoCaps.audio_codecs).toEqual(["aac", "ac3", "eac3"]);
@@ -336,6 +356,33 @@ describe("Generic Web browser capability probe", () => {
     expect(caps).toEqual(SAFE_BASELINE_CAPABILITIES);
   });
 
+  it("probes opus, flac, and mp3 via MSE and falls back to video.canPlayType for ac-3/ec-3 on webOS", async () => {
+    vi.stubGlobal("webOS", {
+      deviceInfo: (cb: (info: Record<string, unknown>) => void) => cb({ uhd: true }),
+    });
+    stubMediaSource((mime) =>
+      [
+        'video/mp4; codecs="avc1.640033"',
+        'audio/mp4; codecs="mp4a.40.2"',
+        'audio/mp4; codecs="opus"',
+        'audio/mp4; codecs="flac"',
+        "audio/mpeg",
+      ].includes(mime),
+    );
+    const origCreate = document.createElement.bind(document);
+    vi.spyOn(document, "createElement").mockImplementation(((tag: string) => {
+      const el = origCreate(tag);
+      if (tag === "video") {
+        (el as HTMLVideoElement).canPlayType = (mime: string) =>
+          mime.includes("ac-3") || mime.includes("ec-3") ? "probably" : "";
+      }
+      return el;
+    }) as typeof document.createElement);
+
+    const caps = await probePlaybackCapabilities("webos", "auto");
+    expect(caps.audio_codecs).toEqual(["aac", "ac3", "eac3", "opus", "flac", "mp3"]);
+  });
+
   it("never invents Dolby Vision in On mode when hardware did not report it", () => {
     const base = {
       containers: ["hls_fmp4", "hls_ts"] as ("hls_fmp4" | "hls_ts")[],
@@ -355,7 +402,7 @@ describe("Generic Web browser capability probe", () => {
 
 describe("toRankingDeviceCapability and canAttemptAutoDirectPlay", () => {
   const roku4kHdr = {
-    containers: ["hls_fmp4", "hls_ts"] as ("hls_fmp4" | "hls_ts")[],
+    containers: ["hls_fmp4", "hls_ts", "mp4"] as ("hls_fmp4" | "hls_ts" | "mp4")[],
     video: [
       { codec: "h264" as const, max_width: 1920, max_height: 1080, max_level: 42, ten_bit: false, hdr: [] },
       { codec: "hevc" as const, max_width: 3840, max_height: 2160, max_level: 153, ten_bit: true, hdr: ["hdr10" as const, "hlg" as const] },
@@ -370,7 +417,7 @@ describe("toRankingDeviceCapability and canAttemptAutoDirectPlay", () => {
 
   it("maps enhanced capabilities to backend RankingDeviceCapability and keeps baseline minimal", () => {
     expect(toRankingDeviceCapability(SAFE_BASELINE_CAPABILITIES)).toEqual({ max_height: 1080 });
-    expect(toRankingDeviceCapability(roku4kHdr)).toEqual({
+    expect(toRankingDeviceCapability(roku4kHdr, "roku")).toEqual({
       max_height: 2160,
       video_codecs: [
         { codec: "avc", support: "supported", max_height: 1080 },
@@ -389,10 +436,19 @@ describe("toRankingDeviceCapability and canAttemptAutoDirectPlay", () => {
         { codec: "eac3", support: "supported" },
         { codec: "dts", support: "unsupported" },
       ],
+      containers: ["hls_fmp4", "hls_ts", "mp4"],
+      can_play_direct: true,
+      max_bitrate_mbps: 65,
     });
+    expect(toRankingDeviceCapability(roku4kHdr, "vizio")).toMatchObject({
+      can_play_direct: false,
+      max_bitrate_mbps: 35,
+    });
+    expect(toRankingDeviceCapability(roku4kHdr, "web").max_bitrate_mbps).toBeUndefined();
+    expect(toRankingDeviceCapability(roku4kHdr, "web").can_play_direct).toBe(true);
   });
 
-  it("allows auto-direct on compatible Roku HTTPS sources and declines incompatible ones", () => {
+  it("allows auto-direct on compatible Roku/webOS/Tizen/Web HTTPS sources and declines Vizio or incompatible ones", () => {
     expect(
       canAttemptAutoDirectPlay(
         "roku",
@@ -400,6 +456,9 @@ describe("toRankingDeviceCapability and canAttemptAutoDirectPlay", () => {
         roku4kHdr,
       ),
     ).toBe(true);
+    expect(canAttemptAutoDirectPlay("webos", { delivery: "direct" }, roku4kHdr)).toBe(true);
+    expect(canAttemptAutoDirectPlay("tizen", { delivery: "direct" }, roku4kHdr)).toBe(true);
+    expect(canAttemptAutoDirectPlay("web", { delivery: "direct" }, roku4kHdr)).toBe(true);
 
     // Hybrid DV + HDR10 falls back to HDR10 base layer on HDR10-capable Roku TVs.
     expect(
@@ -410,8 +469,9 @@ describe("toRankingDeviceCapability and canAttemptAutoDirectPlay", () => {
       ),
     ).toBe(true);
 
-    // Non-Roku, torrent, explicit track selection, DV-only without DV display, HDR when off, unsupported video/audio.
-    expect(canAttemptAutoDirectPlay("web", { delivery: "direct" }, roku4kHdr)).toBe(false);
+    // Vizio, baseline, torrent, explicit track selection, DV-only without DV display, HDR when off, unsupported video/audio.
+    expect(canAttemptAutoDirectPlay("vizio", { delivery: "direct" }, roku4kHdr)).toBe(false);
+    expect(canAttemptAutoDirectPlay("web", { delivery: "direct" }, SAFE_BASELINE_CAPABILITIES)).toBe(false);
     expect(canAttemptAutoDirectPlay("roku", { delivery: "torrent" }, roku4kHdr)).toBe(false);
     expect(canAttemptAutoDirectPlay("roku", { delivery: "direct" }, roku4kHdr, { audio_track: 1 })).toBe(false);
     expect(canAttemptAutoDirectPlay("roku", { delivery: "direct", dynamic_range: ["DV"] }, roku4kHdr)).toBe(false);

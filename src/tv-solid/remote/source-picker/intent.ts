@@ -2,7 +2,7 @@ import type { Accessor, Setter } from "solid-js";
 import type { RemoteTvApi } from "../api";
 import type { Card, Source, SourcePage, TitleAction } from "../types";
 import type { SourceReuseContext } from "../device-playback";
-import { sourcePageReady, type PreparedEpisode } from "../episode-preparation";
+import { sourcePageReady, sourceStartIds, type PreparedEpisode } from "../episode-preparation";
 import type { SourceHealth } from "../source-health";
 import { startAutomaticSources } from "./automatic-start";
 
@@ -37,11 +37,19 @@ export function createSourceIntent(options: {
     const initialMemory = channel || forcePicker ? {} : await options.memory(card);
     const remembered = !!(initialMemory.title || initialMemory.across);
     if (intent !== options.owner.intent() || operation.signal.aborted || epoch !== options.owner.epoch()) return;
-    const hidden = !forcePicker && (automaticNext || remembered);
-    if (hidden && !options.playerScreen()) options.presentation.capture();
-    if (hidden) { options.presentation.hide();setLoading(true); }
-    else options.presentation.show();
-    setSourceLoading(true);
+    let hidden = !forcePicker && (automaticNext || remembered);
+    let presentationOpened = false;
+    const applyPresentation = () => {
+      if (presentationOpened) return;
+      presentationOpened = true;
+      if (hidden && !options.playerScreen()) options.presentation.capture();
+      if (hidden) { options.presentation.hide(); setLoading(true); }
+      else options.presentation.show();
+      setSourceLoading(true);
+    };
+    if (forcePicker || hidden || channel) {
+      applyPresentation();
+    }
     options.retry(() =>
       void playIntent(
         card,
@@ -58,11 +66,16 @@ export function createSourceIntent(options: {
       if (intent !== options.owner.intent() || epoch !== options.owner.epoch() || operation.signal.aborted) return;
       if (resolved) {
         options.resolve(resolved);
+        if (!forcePicker && resolved.source_selection === "best") {
+          hidden = true;
+        }
       }
+      applyPresentation();
       let finalPage = prepared?.page;
       const memory = channel || forcePicker ? {} : await options.memory(resolved?.card ?? card);
       let preferredWaitElapsed = false;
       let firstMatch!: (rows: Source[]) => void;
+      let notifyNonTorrent: (() => void) | undefined;
       const matchTimer = !options.api.preferredSourceDiscoverySupported && !forcePicker && (memory.title || memory.across) ? setTimeout(() => {
         preferredWaitElapsed = true;
         if (finalPage && sourcePageReady(finalPage, true, false)) firstMatch(finalPage.streams);
@@ -70,6 +83,10 @@ export function createSourceIntent(options: {
       const firstReady = new Promise<Source[]>(resolve => { firstMatch = resolve; });
       let latestRows: Source[] = [];
       let discoveryDone = false;
+      const topCandidate = (page: SourcePage | undefined, rows: Source[], hasMemory: boolean): Source | undefined => {
+        const topId = page ? sourceStartIds(page, hasMemory)[0] : undefined;
+        return (topId ? rows.find(row => row.id === topId) : undefined) ?? rows[0];
+      };
       const discovery = prepared ? Promise.resolve(prepared.page.streams) : options.api.sources(
         resolved?.card ?? card,
         (value, page, ids, height) => {
@@ -77,6 +94,11 @@ export function createSourceIntent(options: {
           finalPage = page;
           latestRows = value;
           const memoryMatch = !!(memory.title || memory.across);
+          if (notifyNonTorrent && topCandidate(page, value, memoryMatch)?.delivery?.toLowerCase() !== "torrent") {
+            const done = notifyNonTorrent;
+            notifyNonTorrent = undefined;
+            done();
+          }
           if (!forcePicker && (memoryMatch || automaticNext || resolved?.source_selection === "best") && sourcePageReady(page, memoryMatch, !preferredWaitElapsed)) firstMatch(value);
           if (page.action) {
             resolved = page.action;
@@ -90,12 +112,38 @@ export function createSourceIntent(options: {
         memory,
       );
       void discovery.then(value => { discoveryDone = true; latestRows = value; }, () => { discoveryDone = true; });
-      const ranked = await Promise.race([discovery, firstReady]).finally(() => clearTimeout(matchTimer));
+      let ranked = await Promise.race([discovery, firstReady]).finally(() => clearTimeout(matchTimer));
       if (intent !== options.owner.intent() || epoch !== options.owner.epoch() || operation.signal.aborted) return;
-      setLoading(false);
-      if (finalPage) { setSourcePage(finalPage);reconcileSources(ranked); }
       const hasMemory = !!(memory.title || memory.across);
       const automatic = !forcePicker && !options.manual() && (automaticNext || hasMemory || resolved?.source_selection === "best");
+      if (
+        automatic &&
+        !discoveryDone &&
+        !prepared &&
+        topCandidate(finalPage, ranked, hasMemory)?.delivery?.toLowerCase() === "torrent"
+      ) {
+        // Give fast cached HTTP/Debrid addons up to 450ms to arrive before
+        // settling for a raw torrent as the top automatic candidate.
+        await new Promise<void>(resolve => {
+          let settled = false;
+          const finish = () => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            notifyNonTorrent = undefined;
+            operation.signal.removeEventListener("abort", finish);
+            resolve();
+          };
+          const timer = setTimeout(finish, 450);
+          notifyNonTorrent = finish;
+          operation.signal.addEventListener("abort", finish, { once: true });
+          void discovery.finally(finish);
+        });
+        if (intent !== options.owner.intent() || epoch !== options.owner.epoch() || operation.signal.aborted) return;
+        if (latestRows.length) ranked = latestRows;
+      }
+      setLoading(false);
+      if (finalPage) { setSourcePage(finalPage); reconcileSources(ranked); }
       if (automatic && finalPage && resolved) {
         const currentCard = resolved.card;
         const result = await startAutomaticSources({api, page: finalPage, rows: ranked, action: () => resolved!, memory, hasMemory,

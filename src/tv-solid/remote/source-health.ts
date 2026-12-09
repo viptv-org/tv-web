@@ -44,6 +44,22 @@ const defaultStorage = (): SourceHealthStorage => ({
   },
 });
 
+const UNCACHED_DOWNLOAD_PATTERN = /\[(?:RD|TB)\s+download\]/i;
+
+export function isUncachedDebridSource(
+  source: Pick<Source, "title" | "name" | "detail" | "view">,
+): boolean {
+  if (source.view?.debrid_cached === false) return true;
+  const text = `${source.title ?? ""} ${source.name ?? ""} ${source.detail ?? ""}`;
+  return UNCACHED_DOWNLOAD_PATTERN.test(text);
+}
+
+export function isAutoSelectableCandidate(source: Source): boolean {
+  if (isUncachedDebridSource(source)) return false;
+  if (source.release_type?.toLowerCase() === "cam") return false;
+  return true;
+}
+
 export function supplierKey(source: Pick<Source, "source_addon_id" | "presentation">): string {
   const provider = source.source_addon_id ?? "";
   const supplier = source.presentation?.source_id ?? source.presentation?.provider_name ?? "";
@@ -171,6 +187,7 @@ export class SourceHealth {
       if (triedIds.has(id)) continue;
       const source = byId.get(id);
       if (!source) continue;
+      if (!isAutoSelectableCandidate(source)) continue;
       if (this.isExcludedForTitle(titleKey, source, now)) continue;
       const supplier = supplierKey(source);
       if (this.isDegraded(source, now)) {

@@ -3,8 +3,38 @@ import { For, Show } from "solid-js";
 import { TvView } from "../../runtime";
 import { icon, Label, palette } from "../visuals";
 import { sdfTextMetrics } from "../text-measure";
-import { sourceAudioSubs, sourceFacts, sourceQuality, sourceReleaseGroup, sourceReleaseType } from "../source-presentation";
+import {
+  sourceAudioSubs,
+  sourceDeliveryBadge,
+  sourceFacts,
+  sourceQuality,
+  sourceReleaseGroup,
+  sourceReleaseType,
+  sourceWarningBadge,
+  type SourceBadge,
+} from "../source-presentation";
 import type { Source } from "../types";
+
+function badgeColors(tone: SourceBadge["tone"], focused: boolean): { bg: string; fg: string } {
+  if (tone === "good") {
+    return focused
+      ? { bg: "#1B4332", fg: palette.text }
+      : { bg: "rgba(140,224,168,.18)", fg: palette.segmentCredits };
+  }
+  if (tone === "warn") {
+    return focused
+      ? { bg: "#7A2E1D", fg: palette.text }
+      : { bg: "rgba(255,122,110,.20)", fg: "#FF9A8B" };
+  }
+  return focused
+    ? { bg: "#2C2C30", fg: palette.text }
+    : { bg: "rgba(244,242,238,.14)", fg: palette.body };
+}
+
+function measurePillWidth(label: string): number {
+  const width = Math.ceil(sdfTextMetrics("16px Onest700").measureText(label).width) + 22;
+  return Math.max(72, Math.min(168, width));
+}
 
 export function SourceList(props: { sources: readonly Source[]; selected: number; focused: boolean; bestMatch?: string; failed: ReadonlySet<string> }) {
   return <>
@@ -30,15 +60,26 @@ export function SourceList(props: { sources: readonly Source[]; selected: number
           i() + Math.max(0, props.selected - 4) === props.selected &&
           props.focused;
         const title = () => sourceReleaseGroup(source);
+        const isBest = () => source.id === props.bestMatch;
+        const delivery = () => sourceDeliveryBadge(source);
+        const warning = () => sourceWarningBadge(source);
+        const deliveryWidth = () => (delivery() ? measurePillWidth(delivery()!.label) : 0);
+        const warningWidth = () => (warning() ? measurePillWidth(warning()!.label) : 0);
+        const maxTitleWidth = () => {
+          const rightReserve = delivery() ? deliveryWidth() + 24 : 0;
+          const bestReserve = isBest() ? 152 : 0;
+          return Math.max(160, Math.min(420, 608 - rightReserve - bestReserve));
+        };
         const titleWidth = () =>
           Math.min(
-            420,
+            maxTitleWidth(),
             Math.ceil(
               sdfTextMetrics("26px Onest600").measureText(
                 title(),
               ).width,
             ),
           );
+        const failed = () => props.failed.has(source.id);
         return (
           <TvView shape="settingsRow"
             x={64}
@@ -76,16 +117,14 @@ export function SourceList(props: { sources: readonly Source[]; selected: number
               y={14}
               size={26}
               font="Onest600"
-              maxwidth={420}
+              maxwidth={maxTitleWidth()}
               maxlines={1}
               content={title()}
               color={
                 rowFocused() ? "#111113" : palette.text
               }
             />
-            <Show
-              when={source.id === props.bestMatch}
-            >
+            <Show when={isBest()}>
               <TvView shape="bestMatch"
                 x={180 + titleWidth()}
                 y={14}
@@ -112,7 +151,58 @@ export function SourceList(props: { sources: readonly Source[]; selected: number
                 />
               </TvView>
             </Show>
-            <Show when={props.failed.has(source.id)}>
+            <Show when={delivery()}>
+              {(badge) => {
+                const colors = () => badgeColors(badge().tone, rowFocused());
+                const w = () => deliveryWidth();
+                return (
+                  <TvView shape="bestMatch"
+                    x={772 - w()}
+                    y={14}
+                    w={w()}
+                    h={28}
+                    color={colors().bg}
+                  >
+                    <Label
+                      w={w()}
+                      centerY={14}
+                      align="center"
+                      size={16}
+                      font="Onest700"
+                      content={badge().label}
+                      color={colors().fg}
+                    />
+                  </TvView>
+                );
+              }}
+            </Show>
+            <Show when={!failed() ? warning() : null}>
+              {(badge) => {
+                const colors = () => badgeColors(badge().tone, rowFocused());
+                const w = () => warningWidth();
+                const rightEdge = () => (rowFocused() ? 732 : 772);
+                return (
+                  <TvView shape="bestMatch"
+                    x={rightEdge() - w()}
+                    y={48}
+                    w={w()}
+                    h={26}
+                    color={colors().bg}
+                  >
+                    <Label
+                      w={w()}
+                      centerY={13}
+                      align="center"
+                      size={15}
+                      font="Onest700"
+                      content={badge().label}
+                      color={colors().fg}
+                    />
+                  </TvView>
+                );
+              }}
+            </Show>
+            <Show when={failed()}>
               <Label
                 x={600}
                 y={80}
@@ -131,7 +221,7 @@ export function SourceList(props: { sources: readonly Source[]; selected: number
               y={52}
               size={18}
               font="Onest600"
-              maxwidth={420}
+              maxwidth={warning() && !failed() ? Math.max(240, (rowFocused() ? 720 : 760) - 164 - warningWidth()) : 420}
               maxlines={1}
               content={sourceAudioSubs(source)}
               color={
@@ -142,7 +232,7 @@ export function SourceList(props: { sources: readonly Source[]; selected: number
               x={164}
               y={80}
               size={18}
-              maxwidth={420}
+              maxwidth={failed() ? 420 : 560}
               maxlines={1}
               content={sourceFacts(source).join(" · ")}
               color={
