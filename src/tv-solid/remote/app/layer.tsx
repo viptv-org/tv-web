@@ -161,7 +161,7 @@ export function createScreenLayer(options: {
         // Save per-media override only so global defaults stay intact for other titles.
         void devicePlayback.rememberSource(scope, deviceTitleKey(scope, card), source, language, true).catch(() => {});
       },
-      sourceChannel, signal: () => scopeSignal(),
+      sourceChannel, preferDirect: () => devicePlayback.preferDirectPlay, signal: () => scopeSignal(),
     });
     const playIntent = sourcePlay.playIntent, playSource = sourcePlay.playSource;
     const backScene = createBackScene({

@@ -105,7 +105,7 @@ export function createSettingsScene(options: {
     prompt: options.prompt, notify: options.notify,
   };
   const addonSettings = createAddonSettings({ ...household, reload: () => reloadTab(tabIndex("Add-ons")) });
-  const integrationSettings = createIntegrationSettings({ ...household, reload: () => reloadTab(tabIndex("Source integrations")) });
+  const integrationSettings = createIntegrationSettings({ ...household, iptvRequest: options.call, reload: () => reloadTab(tabIndex("Source integrations")) });
   const parentSettings = createParentSettings({ ...household, profiles: options.management,
     refreshProfiles: () => refreshProfiles(), reload: () => reloadTab(tabIndex("Parental controls")) });
 
