@@ -18,6 +18,7 @@ export function createSourceIntent(options: {
   failure: {current: Accessor<string>; set: Setter<string>}; rows: Accessor<Source[]>; reconcile: (rows: Source[]) => void;
   publish: (operation: AbortController, rows: Source[], page: SourcePage, ids: string[], height?: number) => void;
   play: (source: Source, direct?: boolean, manual?: boolean, forceGateway?: boolean) => Promise<boolean>; notify: (message: string) => void; fail: (error: unknown) => void;
+  preferDirect?: () => boolean;
 }) {
   const {api, page: setSourcePage, ids: setAllSourceIds, loading: setLoading, discovering: setSourceLoading, rows: sources,
     reconcile: reconcileSources, publish: publishSources, play: playSource, notify, fail} = options;
@@ -37,7 +38,7 @@ export function createSourceIntent(options: {
     const initialMemory = channel || forcePicker ? {} : await options.memory(card);
     const remembered = !!(initialMemory.title || initialMemory.across);
     if (intent !== options.owner.intent() || operation.signal.aborted || epoch !== options.owner.epoch()) return;
-    let hidden = !forcePicker && (automaticNext || remembered);
+    let hidden = !forcePicker && (Boolean(channel) || automaticNext || remembered);
     let presentationOpened = false;
     const applyPresentation = () => {
       if (presentationOpened) return;
@@ -115,7 +116,7 @@ export function createSourceIntent(options: {
       let ranked = await Promise.race([discovery, firstReady]).finally(() => clearTimeout(matchTimer));
       if (intent !== options.owner.intent() || epoch !== options.owner.epoch() || operation.signal.aborted) return;
       const hasMemory = !!(memory.title || memory.across);
-      const automatic = !forcePicker && !options.manual() && (automaticNext || hasMemory || resolved?.source_selection === "best");
+      const automatic = !forcePicker && !options.manual() && (Boolean(channel) || automaticNext || hasMemory || resolved?.source_selection === "best");
       if (
         automatic &&
         !discoveryDone &&
@@ -145,20 +146,24 @@ export function createSourceIntent(options: {
       setLoading(false);
       if (finalPage) { setSourcePage(finalPage); reconcileSources(ranked); }
       if (automatic && finalPage && resolved) {
+        const effectivePage: SourcePage =
+          channel && !(finalPage.automatic_source_ids?.length) && !finalPage.best_match_id && ranked.length
+            ? { ...finalPage, best_match_id: ranked[0].id, automatic_source_ids: ranked.map(row => row.id) }
+            : finalPage;
         const currentCard = resolved.card;
-        const result = await startAutomaticSources({api, page: finalPage, rows: ranked, action: () => resolved!, memory, hasMemory,
+        const result = await startAutomaticSources({api, page: effectivePage, rows: ranked, action: () => resolved!, memory, hasMemory,
           titleKey: options.titleKey?.(currentCard), health: options.health,
-          latest: () => ({ page: finalPage, rows: latestRows.length ? latestRows : ranked }),
+          latest: () => ({ page: effectivePage, rows: latestRows.length ? latestRows : ranked }),
           waitForMore: discoveryDone || prepared ? undefined : async () => {
             const all = await discovery.catch(() => latestRows);
-            return finalPage ? { page: finalPage, rows: all.length ? all : latestRows } : undefined;
+            return effectivePage ? { page: effectivePage, rows: all.length ? all : latestRows } : undefined;
           },
           onFallbackSuccess: source => options.onFallbackSuccess?.(resolved?.card ?? currentCard, source),
           active: () => intent === options.owner.intent() && epoch === options.owner.epoch() && !options.owner.aborted(),
           intent: () => intent === options.owner.intent() && epoch === options.owner.epoch(), owns: operation => options.owner.operation() === operation,
           fallback: operation => {options.owner.replace(operation);ownedOperation = operation;setSourceLoading(true);setLoading(true);},
           publish: (value, page, ids) => {setSourcePage(page);setAllSourceIds(ids);reconcileSources(value);}, ready: () => {setLoading(false);},
-          play: source => playSource(source, false, false), notify});
+          play: source => playSource(source, Boolean(options.preferDirect?.()), false), notify});
         if (result === "cancelled") return;
         if (result === "started") {operation.abort();setSourceLoading(false);return;}
       }

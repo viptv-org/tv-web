@@ -12,11 +12,11 @@ export interface DevicePlaybackPort {
   load(): Promise<string | null>;
   save(value: string): Promise<void>;
 }
-type State = { version: 1; autoplay: boolean; hdrPassthrough: HdrPassthroughMode; across: string[]; entries: [string, SourceChoice][] };
+type State = { version: 1; autoplay: boolean; preferDirectPlay: boolean; hdrPassthrough: HdrPassthroughMode; across: string[]; entries: [string, SourceChoice][] };
 const KEY = 'viptv-device-playback:v1';
 const MAX_BYTES = 16_384, MAX_ENTRIES = 200;
 const validHdrMode = (value: unknown): value is HdrPassthroughMode => value === 'auto' || value === 'on' || value === 'off';
-const empty = (): State => ({ version: 1, autoplay: true, hdrPassthrough: 'auto', across: [], entries: [] });
+const empty = (): State => ({ version: 1, autoplay: true, preferDirectPlay: false, hdrPassthrough: 'auto', across: [], entries: [] });
 const bytes = (value: string) => encodeURIComponent(value).replace(/%[A-F\d]{2}/g, 'x').length;
 const text = (value: unknown, max = 256): value is string => typeof value === 'string' &&
   !!value.trim() && bytes(value) <= max && !/[\u0000-\u001f\u007f]/.test(value) && !value.includes('://');
@@ -58,6 +58,7 @@ export class DevicePlayback {
       if (v.version !== 1) return;
       this.state = {
         version: 1, autoplay: typeof v.autoplay === 'boolean' ? v.autoplay : true,
+        preferDirectPlay: typeof v.preferDirectPlay === 'boolean' ? v.preferDirectPlay : false,
         hdrPassthrough: validHdrMode(v.hdrPassthrough) ? v.hdrPassthrough : 'auto',
         across: Array.isArray(v.across) ? v.across.filter(validKey).slice(-32) : [],
         entries: Array.isArray(v.entries) ? v.entries.flatMap(entry => {
@@ -69,6 +70,7 @@ export class DevicePlayback {
     finally { this.version++; this.changed(); }
   }
   get autoplay() { return this.state.autoplay; }
+  get preferDirectPlay() { return this.state.preferDirectPlay; }
   get hdrPassthrough(): HdrPassthroughMode { return this.state.hdrPassthrough; }
   across(scope: string) { return this.state.across.includes(scope); }
   async context(scope: string, title: string): Promise<SourceReuseContext> {
@@ -97,6 +99,7 @@ export class DevicePlayback {
     this.queue = operation;return operation;
   }
   setAutoplay(enabled: boolean) { return this.mutate(state => { state.autoplay = enabled; }); }
+  setPreferDirectPlay(enabled: boolean) { return this.mutate(state => { state.preferDirectPlay = enabled; }); }
   setHdrPassthrough(mode: HdrPassthroughMode) {
     if (!validHdrMode(mode)) return Promise.reject(new Error('Invalid HDR pass-through mode.'));
     return this.mutate(state => { state.hdrPassthrough = mode; });

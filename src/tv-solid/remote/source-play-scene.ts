@@ -67,6 +67,7 @@ export function createSourcePlayScene(options: {
   sourceHealth?: SourceHealth;
   onFallbackSuccess?: (card: Card, source: Source) => void;
   sourceChannel: () => string | undefined;
+  preferDirect?: () => boolean;
   signal: () => AbortSignal;
 }) {
   let sourceIntent = 0;
@@ -116,10 +117,12 @@ export function createSourcePlayScene(options: {
     health: options.sourceHealth,
     onFallbackSuccess: (card, source) => options.onFallbackSuccess?.(card, source),
     play: (source, direct, manual, forceGateway) => playSource(source, direct, manual, forceGateway),
+    preferDirect: options.preferDirect,
     notify: options.notify, fail: options.fail,
   });
 
-  async function playSource(source: Source, direct = false, manual = true, forceGateway = false): Promise<boolean> {
+  async function playSource(source: Source, direct?: boolean, manual = true, forceGateway = false): Promise<boolean> {
+    const resolvedDirect = forceGateway ? false : (direct ?? Boolean(options.preferDirect?.()));
     const current = options.picker.action();
     if (!current) return false;
     if (manual && options.openingSource()?.id === source.id) return false;
@@ -175,7 +178,7 @@ export function createSourcePlayScene(options: {
     let started = false;
     try {
       await startSourceCandidate({
-        player: options.player, source, action: current, direct, manual, replacing: options.picker.replacing(),
+        player: options.player, source, action: current, direct: resolvedDirect, manual, replacing: options.picker.replacing(),
         position: options.picker.startPosition.current,
         positionIsAuthoritative: options.picker.startPosition.authoritative,
         forceGateway,

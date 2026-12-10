@@ -1128,10 +1128,14 @@ export class RemoteTvApi {
           signal,
         );
       }
+      const deliveryProtocol = value.delivery ? new URL(value.delivery.url).protocol : "";
+      const pageIsHttps = typeof location !== "undefined" && location.protocol === "https:";
+      const allowedDirectHttp =
+        value.delivery?.kind === "direct" && !pageIsHttps && deliveryProtocol === "http:";
       if (
         !value.delivery ||
         !["gateway", "direct"].includes(value.delivery.kind) ||
-        new URL(value.delivery.url).protocol !== "https:"
+        (deliveryProtocol !== "https:" && !allowedDirectHttp)
       )
         throw new RemoteError(
           502,

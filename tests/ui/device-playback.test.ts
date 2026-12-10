@@ -138,3 +138,20 @@ it('exposes the HDR pass-through device preference row with choice overlay and c
  await hdrOff.run();
  expect(device.hdrPassthrough).toBe('auto');
 });
+it('defaults preferDirectPlay to false (gateway) and toggles + persists via Playback settings', async () => {
+ const port = storage();
+ const device = new DevicePlayback(port);
+ await device.ready;
+ expect(device.preferDirectPlay).toBe(false);
+ const reload = vi.fn(async () => {});
+ const rows = createDevicePreferenceRows({ device, scope: () => scope, reload });
+ const directRow = (await rows())([]).find(item => item.id === 'device-prefer-direct-play')!;
+ expect(directRow.label).toBe('Prefer direct play');
+ expect(directRow.toggle).toBe(false);
+ await directRow.run();
+ expect(device.preferDirectPlay).toBe(true);
+ expect(reload).toHaveBeenCalledOnce();
+ const restored = new DevicePlayback(port);
+ await restored.ready;
+ expect(restored.preferDirectPlay).toBe(true);
+});
