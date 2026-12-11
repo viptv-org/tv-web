@@ -1,5 +1,37 @@
+/** Assign a missing `globalThis` alias on an ES2017 engine root (Chrome < 71). */
+export function installGlobalThisCompatibility(
+  root: Record<string, unknown> = globalThis as unknown as Record<string, unknown>,
+): void {
+  if ('globalThis' in root) return;
+  try {
+    Object.defineProperty(root, 'globalThis', { configurable: true, writable: true, value: root });
+  } catch {
+    try { root.globalThis = root; } catch { /* a frozen host root has no alias to add */ }
+  }
+}
+
 /** ES2017 TV engines predate these APIs used by the shared UI and renderer. */
 export function installTvCompatibility(): void {
+  installGlobalThisCompatibility();
+  if (typeof Array.prototype.flatMap !== 'function') Object.defineProperty(Array.prototype, 'flatMap', {
+    configurable: true, writable: true,
+    value: function (this: ArrayLike<unknown> | null, callback: unknown, thisArg?: unknown) {
+      if (this == null) throw new TypeError('Array.prototype.flatMap requires an object.');
+      if (typeof callback !== 'function') throw new TypeError('Array.prototype.flatMap requires a function.');
+      const value = Object(this) as ArrayLike<unknown>;
+      const length = Math.min(Math.max(Math.trunc(+value.length) || 0, 0), Number.MAX_SAFE_INTEGER);
+      const result: unknown[] = [];
+      for (let index = 0; index < length; index++) {
+        if (!(index in value)) continue;
+        const mapped = (callback as (value: unknown, index: number, array: ArrayLike<unknown>) => unknown)
+          .call(thisArg, value[index], index, value);
+        if (Array.isArray(mapped)) {
+          for (const entry of mapped) result.push(entry);
+        } else result.push(mapped);
+      }
+      return result;
+    },
+  });
   if (typeof Promise.allSettled !== 'function') Object.defineProperty(Promise, 'allSettled', {
     configurable: true, writable: true,
     value: function (this: PromiseConstructor, values: Iterable<unknown>) {

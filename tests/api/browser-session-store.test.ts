@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { createBrowserSessionStore } from "../../src/tv-solid/platform/browser-session-store";
+import {
+  canUseWebLocks,
+  createBrowserSessionStore,
+} from "../../src/tv-solid/platform/browser-session-store";
 import type { Tokens } from "../../src/tv-solid/remote/types";
 
 const old: Tokens = { accessToken: "old-access", refreshToken: "old-refresh" };
@@ -58,11 +61,56 @@ describe("browser session persistence", () => {
     expect(await session.load()).toBeNull();
   });
 
-  it("uses Web Locks when supplied and does not claim a cross-context fallback", async () => {
+  it("uses Web Locks when supplied and keeps an in-memory mutex fallback otherwise", async () => {
     const request = vi.fn(async (_key: string, work: () => Promise<unknown>) => work());
     const session = createBrowserSessionStore("device", storage, { request } as unknown as LockManager);
     await expect(session.withLock!(async () => "rotated")).resolves.toBe("rotated");
     expect(request).toHaveBeenCalledWith("device", expect.any(Function));
-    expect(createBrowserSessionStore("device", storage).withLock).toBeUndefined();
+    const fallback = createBrowserSessionStore("device", storage);
+    await expect(fallback.withLock!(async () => "serialized")).resolves.toBe("serialized");
+  });
+
+  it("falls back to a promise-chain mutex when opaque Tizen origins reject Web Locks", async () => {
+    const request = vi.fn(async () => {
+      throw new DOMException("Opaque origins cannot use the lock manager", "SecurityError");
+    });
+    const session = createBrowserSessionStore(
+      "device",
+      storage,
+      { request } as unknown as LockManager,
+      { protocol: "file:", origin: "null" },
+    );
+    expect(canUseWebLocks({ request } as unknown as LockManager, { protocol: "file:", origin: "null" })).toBe(false);
+    expect(canUseWebLocks({ request } as unknown as LockManager, { protocol: "https:", origin: "https://tv.example" })).toBe(true);
+    expect(canUseWebLocks(undefined)).toBe(false);
+    expect(request).not.toHaveBeenCalled();
+    await expect(session.withLock!(async () => "native-app")).resolves.toBe("native-app");
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it("retries through the mutex when a supplied lock manager throws SecurityError", async () => {
+    const request = vi.fn(async () => {
+      throw new DOMException("Lock request denied", "SecurityError");
+    });
+    const session = createBrowserSessionStore("device", storage, { request } as unknown as LockManager);
+    await expect(session.withLock!(async () => "rotated")).resolves.toBe("rotated");
+    expect(request).toHaveBeenCalledOnce();
+  });
+
+  it("serializes concurrent work on the fallback mutex", async () => {
+    const session = createBrowserSessionStore("device", storage, undefined, { protocol: "file:", origin: "null" });
+    const order: string[] = [];
+    let release!: () => void;
+    const first = session.withLock!(async () => {
+      order.push("first-start");
+      await new Promise<void>(resolve => { release = resolve; });
+      order.push("first-end");
+    });
+    const second = session.withLock!(async () => { order.push("second"); });
+    await Promise.resolve();
+    expect(order).toEqual(["first-start"]);
+    release();
+    await Promise.all([first, second]);
+    expect(order).toEqual(["first-start", "first-end", "second"]);
   });
 });

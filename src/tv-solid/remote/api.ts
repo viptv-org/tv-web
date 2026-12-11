@@ -413,9 +413,18 @@ export class RemoteTvApi {
           throw error;
         }
       };
-      this.refreshFlight = (
-        this.store.withLock ? this.store.withLock(rotate) : rotate()
-      ).finally(() => {
+      // An opaque packaged origin can expose Web Locks and still reject the
+      // request with SecurityError. The refresh flight already serializes this
+      // client, so run the rotation directly instead of failing sign-in.
+      this.refreshFlight = (async () => {
+        if (!this.store.withLock) return rotate();
+        try {
+          return await this.store.withLock(rotate);
+        } catch (error) {
+          if (error instanceof DOMException && error.name === "SecurityError") return rotate();
+          throw error;
+        }
+      })().finally(() => {
         this.refreshFlight = undefined;
       });
     }
