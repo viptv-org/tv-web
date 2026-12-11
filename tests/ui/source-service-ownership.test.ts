@@ -77,3 +77,47 @@ it.each(['start', 'cleanup'])('an obsolete direct fallback cannot stop or start 
   expect(player.start).toHaveBeenCalledOnce(); expect(notify).not.toHaveBeenCalled();
   expect(player.stop).toHaveBeenCalledTimes(cancelledAt === 'start' ? 0 : 1);
 });
+
+it("passes direct=true to replaceSource and falls back to gateway when direct replacement fails", async () => {
+  const player = {
+    start: vi.fn(async () => {}),
+    stop: vi.fn(async () => {}),
+    replaceSource: vi.fn(async () => {
+      throw new Error("Roku could not decode this stream's audio.");
+    }),
+    hasPlaybackProgress: true,
+    leaseId: "gw-2",
+  };
+  const notify = vi.fn();
+  await startSourceCandidate({
+    player,
+    source: { id: "mkv-stream" },
+    action: {
+      card: { identity: { kind: "movie", id: "tt0099785", ids: [] }, provider_id: "fixture", title: "Home Alone", badges: [] },
+      resume: false,
+      label: "Play",
+      source_selection: "ask",
+    },
+    direct: true,
+    manual: true,
+    replacing: true,
+    position: () => 42,
+    current: () => true,
+    notify,
+  });
+  expect(player.replaceSource).toHaveBeenCalledWith({ id: "mkv-stream" }, false, true);
+  expect(notify).toHaveBeenCalledWith("Direct play didn't start; trying the gateway.");
+  expect(player.start).toHaveBeenCalledWith(
+    expect.objectContaining({ title: "Home Alone" }),
+    { id: "mkv-stream" },
+    true,
+    42,
+    {},
+    undefined,
+    false,
+    false,
+    false,
+    false,
+    true,
+  );
+});

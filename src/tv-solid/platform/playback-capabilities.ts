@@ -400,7 +400,7 @@ async function probeRoku(): Promise<PlaybackClientCapabilities> {
   if (raw.audio?.ac3 === true) audio.push("ac3");
   if (raw.audio?.eac3 === true) audio.push("eac3");
 
-  return finalizeCapabilities(["hls_fmp4", "hls_ts", "mp4"], video, audio, modeDims);
+  return finalizeCapabilities(["hls_fmp4", "hls_ts", "mp4", "mkv"], video, audio, modeDims);
 }
 
 async function queryWebOsDeviceInfo(): Promise<WebOsDeviceInfo | null> {

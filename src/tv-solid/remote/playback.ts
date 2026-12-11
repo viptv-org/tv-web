@@ -385,11 +385,11 @@ export class RemotePlayback {
   get canReplaceSource() {
     return !!(this.sourceRetry ?? this.replacementObservation());
   }
-  async replaceSource(source: Source, forceGateway = false) {
+  async replaceSource(source: Source, forceGateway = false, direct = false) {
     const context = this.sourceRetry ?? this.replacementObservation();
     if (!context)
       throw new Error("Source changes are unavailable for this playback.");
-    await this.replaceWith(source, context, {}, forceGateway, false);
+    await this.replaceWith(source, context, {}, forceGateway, false, direct);
   }
   private async replaceWith(
     source: Source,
@@ -397,6 +397,7 @@ export class RemotePlayback {
     selection: typeof this.selection = {},
     forceGateway = false,
     keepPaused = true,
+    direct = false,
   ) {
     this.sourceRetry = context;
     try {
@@ -407,7 +408,7 @@ export class RemotePlayback {
         undefined,
         selection,
         context.request,
-        false,
+        direct,
         // Choosing a new source always intends to start playing it. Track
         // switches preserve a viewer's explicit pause (not the transition pause).
         keepPaused && this.player.snapshot.state === "paused" && !this.pausedForTransition,
@@ -1092,7 +1093,7 @@ export class RemotePlayback {
         timelineOffsetSeconds: delivery.timeline_offset_seconds ?? 0,
         timelineDurationSeconds: delivery.duration,
         deliveryMode: delivery.kind === "direct" ? "direct" : "managed",
-        deliveryFormat: delivery.format === "original" ? undefined : delivery.format,
+        deliveryFormat: delivery.format === "original" ? (delivery.container ?? undefined) : delivery.format,
         paused,
         // The gateway publishes only the server-selected subtitle rendition.
         // Language carries that presentation intent without passing input-track

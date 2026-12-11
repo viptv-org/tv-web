@@ -307,6 +307,7 @@ export interface Delivery {
   audio_mode?: "copy" | "encode" | "none";
   url: string;
   format: string;
+  container?: string | null;
   position?: number;
   timeline_offset_seconds?: number;
   duration?: number;

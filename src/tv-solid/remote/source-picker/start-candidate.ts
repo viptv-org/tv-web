@@ -11,7 +11,31 @@ export async function startSourceCandidate(options: {
   const {player, source, action: current, direct, manual, notify} = options;
   const forceGateway = options.forceGateway === true;
   const resume = () => options.position() > 0 || (!options.positionIsAuthoritative?.() && current.resume);
-  if (options.replacing) await player.replaceSource(source, forceGateway);
+  if (options.replacing && direct) {
+    try {
+      await player.replaceSource(source, false, true);
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError")
+        throw error;
+      if (!options.current()) throw new DOMException("Playback cancelled", "AbortError");
+      await player.stop().catch(() => {});
+      if (!options.current()) throw new DOMException("Playback cancelled", "AbortError");
+      notify("Direct play didn't start; trying the gateway.");
+      await player.start(
+        current.card,
+        source,
+        resume(),
+        options.position(),
+        {},
+        undefined,
+        false,
+        false,
+        false,
+        false,
+        true,
+      );
+    }
+  } else if (options.replacing) await player.replaceSource(source, forceGateway, false);
   else if (direct) {
     try {
       await player.start(
