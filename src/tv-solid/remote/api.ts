@@ -1069,17 +1069,27 @@ export class RemoteTvApi {
             video_codecs: capabilities.video_codecs,
             audio_codecs: capabilities.audio_codecs,
           }
-        : {
-            // A non-enhanced direct session still declares its real platform
-            // and safe baseline. Spoofing `platform: "web"` with every codec
-            // made a stereo Roku look like a full Chromium decoder.
-            platform: this.platform,
-            max_width: SAFE_BASELINE_CAPABILITIES.max_width,
-            max_height: SAFE_BASELINE_CAPABILITIES.max_height,
-            can_play_direct: true,
-            video_codecs: [...SAFE_BASELINE_CAPABILITIES.video_codecs],
-            audio_codecs: [...SAFE_BASELINE_CAPABILITIES.audio_codecs],
-          }
+        : capabilities
+          ? {
+              // A non-enhanced direct session keeps its real platform and the
+              // safe facts the probe reported (e.g. a 720p stereo Roku).
+              platform: this.platform,
+              max_width: capabilities.max_width,
+              max_height: capabilities.max_height,
+              can_play_direct: true,
+              video_codecs: capabilities.video_codecs,
+              audio_codecs: capabilities.audio_codecs,
+            }
+          : {
+              // No probe survived. Spoofing `platform: "web"` with every codec
+              // made a stereo Roku look like a full Chromium decoder.
+              platform: this.platform,
+              max_width: SAFE_BASELINE_CAPABILITIES.max_width,
+              max_height: SAFE_BASELINE_CAPABILITIES.max_height,
+              can_play_direct: true,
+              video_codecs: [...SAFE_BASELINE_CAPABILITIES.video_codecs],
+              audio_codecs: [...SAFE_BASELINE_CAPABILITIES.audio_codecs],
+            }
       : enhanced && capabilities
         ? {
             platform: this.platform,

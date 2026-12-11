@@ -1,12 +1,22 @@
 /** Assign a missing `globalThis` alias on an ES2017 engine root (Chrome < 71). */
 export function installGlobalThisCompatibility(
-  root: Record<string, unknown> = globalThis as unknown as Record<string, unknown>,
+  root?: Record<string, unknown>,
 ): void {
-  if ('globalThis' in root) return;
+  // `globalThis` is the very binding this polyfill creates, so it must be read
+  // with `typeof` and never used as an unconditional default value.
+  const target = root ?? (typeof globalThis !== 'undefined'
+    ? globalThis as unknown as Record<string, unknown>
+    : typeof self !== 'undefined'
+      ? self as unknown as Record<string, unknown>
+      : typeof window !== 'undefined'
+        ? window as unknown as Record<string, unknown>
+        : undefined);
+  if (!target) return;
+  if ('globalThis' in target) return;
   try {
-    Object.defineProperty(root, 'globalThis', { configurable: true, writable: true, value: root });
+    Object.defineProperty(target, 'globalThis', { configurable: true, writable: true, value: target });
   } catch {
-    try { root.globalThis = root; } catch { /* a frozen host root has no alias to add */ }
+    try { target.globalThis = target; } catch { /* a frozen host root has no alias to add */ }
   }
 }
 
