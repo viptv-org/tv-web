@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import {
+  playbackFailureStatus,
   RemoteTvApi,
   requestUuid,
   RemoteError,
@@ -1491,13 +1492,64 @@ describe("playback admission capabilities payload", () => {
 
     const directBody = JSON.parse((fetcher.mock.calls[1] as unknown as [string, RequestInit])[1].body as string);
     expect(directBody.force_gateway).toBe(false);
+    // A non-enhanced Roku keeps its real platform and safe codecs instead of
+    // pretending to be a full Chromium decoder.
     expect(directBody.client).toEqual({
-      platform: "web",
+      platform: "roku",
       max_width: 1920,
       max_height: 1080,
       can_play_direct: true,
-      video_codecs: ["h264", "hevc", "vp9", "av1"],
-      audio_codecs: ["aac", "mp3", "ac3", "eac3", "opus"],
+      video_codecs: ["h264"],
+      audio_codecs: ["aac"],
+    });
+  });
+});
+
+describe("polled playback lease failures", () => {
+  it("propagates the server error code, message and HTTP-like status", async () => {
+    const fetcher = vi.fn(async () =>
+      response({ id: "lease-failed", status: "failed", error_code: "unsupported_format", error: "No compatible delivery." }),
+    );
+    const api = new RemoteTvApi("https://example.test", store(), fetcher, "web");
+    const outcome = api.admit(
+      { id: "source" },
+      false,
+      new AbortController().signal,
+      0,
+      {},
+      undefined,
+      false,
+      { safeBaseline: true },
+    );
+    await expect(outcome).rejects.toMatchObject({
+      name: "RemoteError",
+      status: 422,
+      code: "unsupported_format",
+      message: "No compatible delivery.",
+    });
+    expect(playbackFailureStatus("unsupported_format")).toBe(422);
+    expect(playbackFailureStatus("authorization_failed")).toBe(403);
+    expect(playbackFailureStatus("source_unavailable")).toBe(404);
+    expect(playbackFailureStatus("gateway_timeout")).toBe(504);
+    expect(playbackFailureStatus("something_else")).toBe(502);
+  });
+
+  it("keeps the generic 502 classification when a failed lease has no code", async () => {
+    const fetcher = vi.fn(async () => response({ id: "lease-failed", status: "failed" }));
+    const api = new RemoteTvApi("https://example.test", store(), fetcher, "web");
+    await expect(api.admit(
+      { id: "source" },
+      false,
+      new AbortController().signal,
+      0,
+      {},
+      undefined,
+      false,
+      { safeBaseline: true },
+    )).rejects.toMatchObject({
+      status: 502,
+      code: "playback_failed",
+      message: "This source could not play. Choose another source.",
     });
   });
 });

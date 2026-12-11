@@ -519,6 +519,11 @@ export class RemotePlayback {
     );
   }
   private foreground = () => {
+    // A hidden tab stops presenting frames by definition. Re-arm the copied-HLS
+    // watchdog only once the page is visible again so Chrome's background
+    // throttling never escalates to a server transcode.
+    if (document.visibilityState === "visible")
+      this.updateStallWatchdogs(this.player.snapshot);
     if (this.foregroundFlight || document.visibilityState !== "visible" || !this.lease || this.player.snapshot.state === "ended") return;
     const lease = this.lease, generation = this.generation, intent = this.intentGeneration,
       activity = this.activity, playing = this.player.snapshot.state === "playing";
@@ -595,6 +600,13 @@ export class RemotePlayback {
     );
   }
   private updateStallWatchdogs(snapshot: PlayerSnapshot): void {
+    // Chrome throttles timers and decoders in background tabs. A visible
+    // "stalled" observation from before the tab hid must not survive as a
+    // pending escalation; clear it and re-arm on the next visibility change.
+    if (typeof document !== "undefined" && document.hidden === true) {
+      this.clearStallWatchdogs();
+      return;
+    }
     if (
       !this.isCopiedHlsWatchdogEligible() ||
       snapshot.state === "paused" ||
@@ -669,6 +681,18 @@ export class RemotePlayback {
       !!this.card &&
       !!this.source
     );
+  }
+  /** A copied fMP4/AC-3 delivery that already failed to render must not be
+   * re-admitted as the same copy under video conversion. Let that escalation
+   * also drop to safe-baseline capabilities so the server picks compatible
+   * audio/container output instead of preserving the broken copy. */
+  private shouldResetEscalationToBaseline(failure?: PlayerSnapshot["error"]): boolean {
+    if (!failure) return false;
+    return failure.code === "performance-limited"
+      || failure.reason === "rendering"
+      || failure.reason === "performance"
+      || failure.reason === "video-codec"
+      || failure.reason === "audio-codec";
   }
   private fail(error: Error, fromDecoder = false, decoderFailure?: PlayerSnapshot["error"]) {
     this.clearStallWatchdogs();
@@ -746,6 +770,7 @@ export class RemotePlayback {
       const retainedProvider = this.providerCaption?.intent;
       const retryIntent = this.intentGeneration;
       const retryExternal = this.externalIntent;
+      const resetBaseline = this.shouldResetEscalationToBaseline(decoderFailure);
       this.fallbackStage = undefined;
       this.fallbackRetry = undefined;
       this.fallbackInProgress = true;
@@ -764,7 +789,7 @@ export class RemotePlayback {
             false,
             paused,
             false,
-            false,
+            resetBaseline,
             true,
             true,
             "video",
