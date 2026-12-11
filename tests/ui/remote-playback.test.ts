@@ -1280,7 +1280,92 @@ describe("1-shot safe-baseline automatic fallback", () => {
       await Promise.resolve();
       expect(api.admit).toHaveBeenCalledTimes(2);
       expect(api.admit.mock.calls[1][3]).toBeCloseTo(320, 1);
-      expect(api.admit.mock.calls[1][7]).toMatchObject({ forceGateway: true, conversion: "video" });
+      // A rendering stall re-admits under safe baseline as well, so broken
+      // copied fMP4/AC-3 output is not preserved by a video-only conversion.
+      expect(api.admit.mock.calls[1][7]).toEqual({ safeBaseline: true, conversion: "video" });
+      expect(failure).not.toHaveBeenCalled();
+      await controller.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("copied-HLS watchdog visibility", () => {
+  const copyLease = (id: string) => ({
+    ...lease(id),
+    delivery: {
+      kind: "gateway" as const,
+      mode: "remux" as const,
+      video_mode: "copy" as const,
+      audio_mode: "copy" as const,
+      url: "https://gateway.example/media/copy/index.m3u8",
+      format: "hls",
+      duration: 1200,
+    },
+  });
+  const transcodeLease = (id: string) => ({
+    ...lease(id),
+    delivery: {
+      kind: "gateway" as const,
+      mode: "transcode" as const,
+      video_mode: "encode" as const,
+      audio_mode: "copy" as const,
+      url: "https://gateway.example/media/transcode/index.m3u8",
+      format: "hls",
+      duration: 1200,
+    },
+  });
+
+  it("clears the frame stall timer while hidden and re-arms on visibilitychange", async () => {
+    vi.useFakeTimers();
+    try {
+      const { controller, api, player, emit, failure } = setup();
+      api.admit.mockResolvedValueOnce(copyLease("copy-hidden")).mockResolvedValueOnce(transcodeLease("transcode-visible"));
+      await controller.start(card, { id: "source" }, false);
+      player.snapshot = {
+        ...player.snapshot,
+        state: "playing",
+        time: { positionSeconds: 320, durationSeconds: 1200 },
+        diagnostics: { engine: "hls.js", transport: "hls", presentedFrames: 300, videoFrameProgress: "stalled" },
+      };
+      const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+      emit();
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(api.admit).toHaveBeenCalledTimes(1);
+      expect(failure).not.toHaveBeenCalled();
+
+      hidden.mockReturnValue(false);
+      vi.spyOn(controller as unknown as { renew: () => Promise<boolean> }, "renew").mockResolvedValue(true);
+      document.dispatchEvent(new Event("visibilitychange"));
+      await vi.advanceTimersByTimeAsync(0);
+      await vi.advanceTimersByTimeAsync(4500);
+      await vi.runAllTicks();
+      expect(api.admit).toHaveBeenCalledTimes(2);
+      expect(failure).not.toHaveBeenCalled();
+      await controller.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not arm a watchdog for a background tab even if the snapshot is already stalled", async () => {
+    vi.useFakeTimers();
+    try {
+      const { controller, api, player, failure } = setup();
+      api.admit.mockResolvedValueOnce(copyLease("copy-bg"));
+      await controller.start(card, { id: "source" }, false);
+      player.snapshot = {
+        ...player.snapshot,
+        state: "playing",
+        time: { positionSeconds: 200, durationSeconds: 1200 },
+        diagnostics: { engine: "hls.js", transport: "hls", presentedFrames: 120, videoFrameProgress: "stalled" },
+      };
+      vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+      (controller as unknown as { updateStallWatchdogs(snapshot: typeof player.snapshot): void })
+        .updateStallWatchdogs(player.snapshot);
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(api.admit).toHaveBeenCalledTimes(1);
       expect(failure).not.toHaveBeenCalled();
       await controller.dispose();
     } finally {

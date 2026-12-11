@@ -24,6 +24,8 @@ export interface PlaybackClientCapabilities {
   max_width: number;
   max_height: number;
   enhanced: boolean; // true when requesting beyond safe 1080p SDR h264/aac baseline
+  /** Roku's CanDecodeAudio result for E-AC-3 (8-channel first, then 6). */
+  eac3_max_channels?: 6 | 8;
 }
 
 export const SAFE_BASELINE_CAPABILITIES: PlaybackClientCapabilities = {
@@ -60,9 +62,10 @@ interface RokuProbeResult {
     av1?: RokuVideoProbeResult;
   };
   audio?: {
-    aac?: boolean;
-    ac3?: boolean;
-    eac3?: boolean;
+    aac?: boolean | { supported?: boolean };
+    ac3?: boolean | { supported?: boolean };
+    eac3?: boolean | { supported?: boolean; max_channels?: number; maxChannels?: number };
+    eac3_channels?: number;
   };
 }
 
@@ -92,7 +95,10 @@ type PlatformGlobals = typeof globalThis & {
   };
 };
 
-const rawProbeCache = new Map<CapabilityPlatform, Promise<PlaybackClientCapabilities>>();
+/** Cold AVR wakes, Private Listening toggles and HDMI hot-plugs change the
+ * real answer, so a probe result is only a short-lived observation. */
+const PROBE_CACHE_TTL_MS = 30_000;
+const rawProbeCache = new Map<CapabilityPlatform, { at: number; raw: PlaybackClientCapabilities }>();
 
 export function resetPlaybackCapabilitiesCache(): void {
   rawProbeCache.clear();
@@ -110,6 +116,7 @@ function cloneCapabilities(caps: PlaybackClientCapabilities): PlaybackClientCapa
     max_width: caps.max_width,
     max_height: caps.max_height,
     enhanced: caps.enhanced,
+    ...(caps.eac3_max_channels ? { eac3_max_channels: caps.eac3_max_channels } : {}),
   };
 }
 
@@ -123,11 +130,19 @@ function isEnhancedCapabilities(caps: Omit<PlaybackClientCapabilities, "enhanced
   return false;
 }
 
+interface FinalizeOptions {
+  /** Roku reports its own display size; keep a 720p panel's facts instead of
+   * collapsing it into the fixed 1080p safe baseline. */
+  preserveFacts?: boolean;
+  eac3MaxChannels?: 6 | 8;
+}
+
 function finalizeCapabilities(
   containers: PlaybackContainer[],
   video: VideoCapabilityFact[],
   audioCodecs: string[],
   fallbackDims: { width: number; height: number } = { width: 1920, height: 1080 },
+  options: FinalizeOptions = {},
 ): PlaybackClientCapabilities {
   if (!video.length) return cloneCapabilities(SAFE_BASELINE_CAPABILITIES);
   const video_codecs = [...new Set(video.map((fact) => fact.codec))];
@@ -149,12 +164,13 @@ function finalizeCapabilities(
     audio_codecs,
     max_width,
     max_height,
+    ...(options.eac3MaxChannels ? { eac3_max_channels: options.eac3MaxChannels } : {}),
   };
   const enhanced = isEnhancedCapabilities(base);
-  if (!enhanced) {
+  if (!enhanced && !options.preserveFacts) {
     return cloneCapabilities(SAFE_BASELINE_CAPABILITIES);
   }
-  return { ...base, enhanced: true };
+  return { ...base, enhanced };
 }
 
 export function applyHdrPassthroughMode(
@@ -228,51 +244,18 @@ function mseIsTypeSupported(mime: string): boolean {
   }
 }
 
-function videoCanPlayType(mime: string): boolean {
-  try {
-    if (typeof document === "undefined" || typeof document.createElement !== "function") {
-      return false;
-    }
-    const video = document.createElement("video");
-    if (!video || typeof video.canPlayType !== "function") return false;
-    return video.canPlayType(mime) !== "";
-  } catch {
-    return false;
-  }
-}
-
-function probeMseAudio(platform?: CapabilityPlatform): string[] {
+function probeMseAudio(): string[] {
   const audio: string[] = [];
   if (mseIsTypeSupported('audio/mp4; codecs="mp4a.40.2"')) audio.push("aac");
-  const tvCanPlayFallback = platform === "webos" || platform === "tizen";
-  if (
-    mseIsTypeSupported('audio/mp4; codecs="ac-3"') ||
-    (tvCanPlayFallback &&
-      (videoCanPlayType('audio/mp4; codecs="ac-3"') ||
-        videoCanPlayType('video/mp4; codecs="avc1.640028, ac-3"')))
-  ) {
-    audio.push("ac3");
-  }
-  if (
-    mseIsTypeSupported('audio/mp4; codecs="ec-3"') ||
-    (tvCanPlayFallback &&
-      (videoCanPlayType('audio/mp4; codecs="ec-3"') ||
-        videoCanPlayType('video/mp4; codecs="avc1.640028, ec-3"')))
-  ) {
-    audio.push("eac3");
-  }
-  if (
-    mseIsTypeSupported('audio/mp4; codecs="opus"') ||
-    mseIsTypeSupported('audio/webm; codecs="opus"')
-  ) {
-    audio.push("opus");
-  }
-  if (mseIsTypeSupported('audio/mp4; codecs="flac"')) {
-    audio.push("flac");
-  }
-  if (mseIsTypeSupported("audio/mpeg")) {
-    audio.push("mp3");
-  }
+  // webOS/Tizen route through MSE here. A `canPlayType` answer is an HLS/native
+  // hint, not an MSE decoder fact, so it must not promote AC-3/E-AC-3.
+  if (mseIsTypeSupported('audio/mp4; codecs="ac-3"')) audio.push("ac3");
+  if (mseIsTypeSupported('audio/mp4; codecs="ec-3"')) audio.push("eac3");
+  // Opus is only advertised with a WebM container; an MP4-only Opus decoder
+  // does not describe the gateway's WebM renditions.
+  if (mseIsTypeSupported('audio/webm; codecs="opus"')) audio.push("opus");
+  if (mseIsTypeSupported('audio/mp4; codecs="flac"')) audio.push("flac");
+  if (mseIsTypeSupported("audio/mpeg")) audio.push("mp3");
   if (!audio.includes("aac")) audio.unshift("aac");
   return audio;
 }
@@ -297,6 +280,19 @@ async function boundedDecodingInfo(
   }
 }
 
+function rokuAudioSupport(
+  value: unknown,
+): { supported: boolean; maxChannels?: 6 | 8 } {
+  if (value === true) return { supported: true };
+  if (!value || typeof value !== "object") return { supported: false };
+  const entry = value as { supported?: unknown; max_channels?: unknown; maxChannels?: unknown };
+  const channels = Number(entry.max_channels ?? entry.maxChannels);
+  return {
+    supported: entry.supported !== false,
+    ...(channels === 6 || channels === 8 ? { maxChannels: channels } : {}),
+  };
+}
+
 async function probeRoku(): Promise<PlaybackClientCapabilities> {
   const g = globalThis as PlatformGlobals;
   if (typeof g.__viptvProbeRokuCapabilities !== "function") {
@@ -306,8 +302,11 @@ async function probeRoku(): Promise<PlaybackClientCapabilities> {
     Promise.resolve().then(() => g.__viptvProbeRokuCapabilities!()),
     4000,
   );
+  // A timeout or failed BrightScript task is not evidence of the device's
+  // capabilities. Reject so the caller can retry after a cold AVR wake or an
+  // HDMI hot-plug instead of caching 1080p baseline forever.
   if (!raw || typeof raw !== "object") {
-    return cloneCapabilities(SAFE_BASELINE_CAPABILITIES);
+    throw new Error("Roku capability probe failed.");
   }
 
   const modeDims = parseRokuVideoMode(raw.videoMode ?? raw.videomode);
@@ -395,12 +394,33 @@ async function probeRoku(): Promise<PlaybackClientCapabilities> {
     });
   }
 
-  const audio: string[] = [];
-  if (raw.audio?.aac !== false) audio.push("aac");
-  if (raw.audio?.ac3 === true) audio.push("ac3");
-  if (raw.audio?.eac3 === true) audio.push("eac3");
+  // The server's direct/managed path always needs an H.264/AAC fallback, even
+  // when a probe reports only a newer codec or omits H.264 entirely.
+  if (!video.some((fact) => fact.codec === "h264")) {
+    video.unshift({
+      codec: "h264",
+      max_width: Math.min(modeDims.width, 1920),
+      max_height: Math.min(modeDims.height, 1080),
+      ten_bit: false,
+      hdr: [],
+    });
+  }
 
-  return finalizeCapabilities(["hls_fmp4", "hls_ts", "mp4", "mkv"], video, audio, modeDims);
+  const audio: string[] = ["aac"];
+  if (rokuAudioSupport(raw.audio?.ac3).supported) audio.push("ac3");
+  const eac3 = rokuAudioSupport(raw.audio?.eac3);
+  if (eac3.supported) audio.push("eac3");
+  const rawEac3Channels = Number(raw.audio?.eac3_channels);
+  const eac3MaxChannels: 6 | 8 | undefined =
+    eac3.maxChannels ??
+    (eac3.supported && (rawEac3Channels === 6 || rawEac3Channels === 8)
+      ? rawEac3Channels
+      : undefined);
+
+  return finalizeCapabilities(["hls_fmp4", "hls_ts", "mp4", "mkv"], video, audio, modeDims, {
+    preserveFacts: true,
+    ...(eac3MaxChannels ? { eac3MaxChannels } : {}),
+  });
 }
 
 async function queryWebOsDeviceInfo(): Promise<WebOsDeviceInfo | null> {
@@ -501,7 +521,7 @@ async function probeWebOs(): Promise<PlaybackClientCapabilities> {
     });
   }
 
-  return finalizeCapabilities(["hls_fmp4", "hls_ts", "mp4"], video, probeMseAudio("webos"), panel);
+  return finalizeCapabilities(["hls_fmp4", "hls_ts", "mp4"], video, probeMseAudio(), panel);
 }
 
 function safeWebapisFlag(getter: () => unknown): boolean {
@@ -581,7 +601,7 @@ async function probeTizen(): Promise<PlaybackClientCapabilities> {
       hdr: tenBit ? [...hdr] : [],
     });
   }
-  return finalizeCapabilities(["hls_fmp4", "hls_ts", "mp4"], video, probeMseAudio("tizen"), panel);
+  return finalizeCapabilities(["hls_fmp4", "hls_ts", "mp4"], video, probeMseAudio(), panel);
 }
 
 async function probeVizio(): Promise<PlaybackClientCapabilities> {
@@ -622,8 +642,8 @@ async function probeVizio(): Promise<PlaybackClientCapabilities> {
   if (hevc10Evidence) {
     video.push({
       codec: "hevc",
-      max_width: hevc10Evidence.maxWidth ?? 3840,
-      max_height: hevc10Evidence.maxHeight ?? 2160,
+      max_width: hevc10Evidence.maxWidth ?? 1920,
+      max_height: hevc10Evidence.maxHeight ?? 1080,
       ...(hevc10Evidence.maxLevel ? { max_level: hevc10Evidence.maxLevel } : {}),
       ten_bit: true,
       hdr: [],
@@ -631,8 +651,8 @@ async function probeVizio(): Promise<PlaybackClientCapabilities> {
   } else if (hevc8Evidence) {
     video.push({
       codec: "hevc",
-      max_width: hevc8Evidence.maxWidth ?? 3840,
-      max_height: hevc8Evidence.maxHeight ?? 2160,
+      max_width: hevc8Evidence.maxWidth ?? 1920,
+      max_height: hevc8Evidence.maxHeight ?? 1080,
       ...(hevc8Evidence.maxLevel ? { max_level: hevc8Evidence.maxLevel } : {}),
       ten_bit: false,
       hdr: [],
@@ -647,8 +667,11 @@ async function probeVizio(): Promise<PlaybackClientCapabilities> {
     if (hevc) {
       video.push({
         codec: "hevc",
-        max_width: 3840,
-        max_height: 2160,
+        // Without qualified model evidence, an MSE codec answer proves the
+        // decoder, not a 4K panel. Report the safe 1080p target instead of
+        // hardcoding 4K HEVC for every non-V655-G9 SmartCast model.
+        max_width: 1920,
+        max_height: 1080,
         ...(hevc.level ? { max_level: hevc.level } : {}),
         ten_bit: hevc.tenBit === true,
         // Chrome 85 cannot read panel HDR EDID; stay safe SDR in "auto" mode.
@@ -657,14 +680,18 @@ async function probeVizio(): Promise<PlaybackClientCapabilities> {
     }
   }
 
-  return finalizeCapabilities(["hls_fmp4", "hls_ts", "mp4"], video, probeMseAudio("vizio"));
+  return finalizeCapabilities(["hls_fmp4", "hls_ts", "mp4"], video, probeMseAudio());
 }
 
 function webPanelDimensions(): { width: number; height: number } {
-  const height = Math.round(
-    (typeof screen !== "undefined" ? screen.height || 1080 : 1080) *
-      (typeof devicePixelRatio === "number" && devicePixelRatio > 0 ? devicePixelRatio : 1),
-  );
+  const cssHeight = Math.round(typeof screen !== "undefined" ? screen.height || 1080 : 1080);
+  // devicePixelRatio reflects browser zoom on desktop, not panel resolution.
+  // A 1080p browser zoomed to 200% reports dpr 2 and must stay 1080p. Only a
+  // panel already above 1080p may use HiDPI scaling, and never beyond 2160.
+  const scale = cssHeight > 1080
+    ? Math.min(typeof devicePixelRatio === "number" && devicePixelRatio > 0 ? devicePixelRatio : 1, 1.5)
+    : 1;
+  const height = Math.min(2160, Math.round(cssHeight * scale));
   return height >= 1080 ? dimensionsForHeight(height) : { width: 1920, height: 1080 };
 }
 
@@ -676,16 +703,20 @@ function isWebDynamicRangeHigh(): boolean {
   }
 }
 
-async function probeWebHdr(contentType: string): Promise<HdrFormat[]> {
+async function probeWebHdr(
+  contentType: string,
+  target: { width: number; height: number },
+): Promise<HdrFormat[]> {
   if (!isWebDynamicRangeHigh()) return [];
+  const bitrate = target.height >= 2160 ? 20_000_000 : 15_000_000;
   const [pq, hlg] = await Promise.all([
     boundedDecodingInfo({
       type: "media-source",
       video: {
         contentType,
-        width: 1920,
-        height: 1080,
-        bitrate: 15_000_000,
+        width: target.width,
+        height: target.height,
+        bitrate,
         framerate: 30,
         transferFunction: "pq",
         colorGamut: "rec2020",
@@ -695,9 +726,9 @@ async function probeWebHdr(contentType: string): Promise<HdrFormat[]> {
       type: "media-source",
       video: {
         contentType,
-        width: 1920,
-        height: 1080,
-        bitrate: 15_000_000,
+        width: target.width,
+        height: target.height,
+        bitrate,
         framerate: 30,
         transferFunction: "hlg",
         colorGamut: "rec2020",
@@ -705,8 +736,9 @@ async function probeWebHdr(contentType: string): Promise<HdrFormat[]> {
     }),
   ]);
   const formats: HdrFormat[] = [];
-  if (pq?.supported === true) formats.push("hdr10");
-  if (hlg?.supported === true) formats.push("hlg");
+  // A software-only decode would look "supported" but not smooth.
+  if (pq?.supported === true && pq.smooth !== false) formats.push("hdr10");
+  if (hlg?.supported === true && hlg.smooth !== false) formats.push("hlg");
   return formats;
 }
 
@@ -725,7 +757,8 @@ async function probeWebCodecDimensions(
       framerate: 30,
     },
   });
-  if (info1080 !== null && !info1080.supported) return null;
+  // An explicit software-only decode is not a usable playback capability.
+  if (info1080 !== null && (!info1080.supported || info1080.smooth === false)) return null;
   if (allow4k && panel.height >= 2160) {
     const info4k = await boundedDecodingInfo({
       type: "media-source",
@@ -737,7 +770,9 @@ async function probeWebCodecDimensions(
         framerate: 30,
       },
     });
-    if (info4k === null || info4k.supported) {
+    // A timeout/missing API is not 4K evidence; only a smooth, supported probe
+    // promotes the panel. Everything else stays at the safe 1080p target.
+    if (info4k !== null && info4k.supported && info4k.smooth !== false) {
       return { width: 3840, height: 2160 };
     }
   }
@@ -768,18 +803,21 @@ async function probeWeb(): Promise<PlaybackClientCapabilities> {
     }
   }
 
+  // Prefer the hvc1 sample entry the gateway actually emits. A decoder that
+  // only understands hev1 would advertise a codec the served playlist cannot
+  // use, so hvc1 candidates stay ahead of their hev1 equivalents.
   const hevc = firstSupportedMime([
     { mime: 'video/mp4; codecs="hvc1.2.4.L153.B0"', level: 153, tenBit: true },
     { mime: 'video/mp4; codecs="hvc1.2.4.L150.B0"', level: 150, tenBit: true },
-    { mime: 'video/mp4; codecs="hev1.2.4.L150.B0"', level: 150, tenBit: true },
     { mime: 'video/mp4; codecs="hvc1.1.6.L150.B0"', level: 150, tenBit: false },
+    { mime: 'video/mp4; codecs="hev1.2.4.L150.B0"', level: 150, tenBit: true },
     { mime: 'video/mp4; codecs="hev1.1.6.L150.B0"', level: 150, tenBit: false },
   ]);
   if (hevc) {
     const dims = await probeWebCodecDimensions(hevc.mime, panel, true);
     if (dims) {
       const tenBit = hevc.tenBit === true;
-      const hdr = tenBit ? await probeWebHdr(hevc.mime) : [];
+      const hdr = tenBit ? await probeWebHdr(hevc.mime, dims) : [];
       video.push({
         codec: "hevc",
         max_width: dims.width,
@@ -801,7 +839,7 @@ async function probeWeb(): Promise<PlaybackClientCapabilities> {
     const dims = await probeWebCodecDimensions(vp9.mime, panel, true);
     if (dims) {
       const tenBit = vp9.tenBit === true;
-      const hdr = tenBit ? await probeWebHdr(vp9.mime) : [];
+      const hdr = tenBit ? await probeWebHdr(vp9.mime, dims) : [];
       video.push({
         codec: "vp9",
         max_width: dims.width,
@@ -820,7 +858,7 @@ async function probeWeb(): Promise<PlaybackClientCapabilities> {
     const dims = await probeWebCodecDimensions(av1.mime, panel, true);
     if (dims) {
       const tenBit = av1.tenBit === true;
-      const hdr = tenBit ? await probeWebHdr(av1.mime) : [];
+      const hdr = tenBit ? await probeWebHdr(av1.mime, dims) : [];
       video.push({
         codec: "av1",
         max_width: dims.width,
@@ -831,7 +869,7 @@ async function probeWeb(): Promise<PlaybackClientCapabilities> {
     }
   }
 
-  return finalizeCapabilities(["hls_fmp4", "hls_ts", "mp4"], video, probeMseAudio("web"), panel);
+  return finalizeCapabilities(["hls_fmp4", "hls_ts", "mp4"], video, probeMseAudio(), panel);
 }
 
 function runPlatformProbe(platform: CapabilityPlatform): Promise<PlaybackClientCapabilities> {
@@ -850,17 +888,26 @@ function runPlatformProbe(platform: CapabilityPlatform): Promise<PlaybackClientC
   }
 }
 
-/** Resolve memoized hardware/display playback capabilities for a platform and apply HDR override. */
+/** Resolve short-lived hardware/display playback capabilities and apply HDR override. */
 export async function probePlaybackCapabilities(
   platform: CapabilityPlatform,
   hdrMode: HdrPassthroughMode = "auto",
 ): Promise<PlaybackClientCapabilities> {
-  let pending = rawProbeCache.get(platform);
-  if (!pending) {
-    pending = runPlatformProbe(platform).catch(() => cloneCapabilities(SAFE_BASELINE_CAPABILITIES));
-    rawProbeCache.set(platform, pending);
+  const cached = rawProbeCache.get(platform);
+  let raw: PlaybackClientCapabilities;
+  if (cached && Date.now() - cached.at < PROBE_CACHE_TTL_MS) {
+    raw = cached.raw;
+  } else {
+    rawProbeCache.delete(platform);
+    try {
+      raw = await runPlatformProbe(platform);
+    } catch {
+      // A timeout or failed probe is not a capability result; do not cache it
+      // so a cold AVR wake, Private Listening toggle or HDMI hot-plug retries.
+      return applyHdrPassthroughMode(cloneCapabilities(SAFE_BASELINE_CAPABILITIES), hdrMode);
+    }
+    rawProbeCache.set(platform, { at: Date.now(), raw });
   }
-  const raw = await pending;
   return applyHdrPassthroughMode(raw, hdrMode);
 }
 
@@ -923,9 +970,11 @@ export function toRankingDeviceCapability(
   const maxBitrateMbps =
     platform === "vizio"
       ? 35
-      : platform === "roku" || platform === "webos" || platform === "tizen"
-        ? 65
-        : undefined;
+      : platform === "roku"
+        ? caps.max_height >= 2160 ? 65 : 25
+        : platform === "webos" || platform === "tizen"
+          ? 65
+          : undefined;
 
   return {
     max_height: caps.max_height,
@@ -962,9 +1011,27 @@ function normalizeSourceAudioCodec(raw: string): string {
   return value;
 }
 
+function sourcePlaybackHeight(
+  source: Pick<Source, "quality_height" | "presentation">,
+): number | undefined {
+  const explicit = Number(source.quality_height);
+  if (Number.isFinite(explicit) && explicit > 0) return explicit;
+  const quality = source.presentation?.quality;
+  if (typeof quality !== "string") return undefined;
+  const match = /(\d{3,4})[pi]/i.exec(quality);
+  if (match) {
+    const height = Number(match[1]);
+    if (Number.isFinite(height) && height > 0) return height;
+  }
+  if (/\b(?:4k|uhd)\b/i.test(quality)) return 2160;
+  if (/\b(?:1080|fhd)\b/i.test(quality)) return 1080;
+  if (/\b720\b/i.test(quality)) return 720;
+  return undefined;
+}
+
 export function canAttemptAutoDirectPlay(
   platform: CapabilityPlatform,
-  source: Pick<Source, "delivery" | "video_codec" | "audio_codecs" | "dynamic_range" | "presentation">,
+  source: Pick<Source, "delivery" | "video_codec" | "audio_codecs" | "dynamic_range" | "presentation" | "quality_height">,
   caps: PlaybackClientCapabilities,
   selection: { audio_track?: number; subtitle_track?: number; subtitles_off?: boolean } = {},
   hdrMode: HdrPassthroughMode = "auto",
@@ -987,11 +1054,16 @@ export function canAttemptAutoDirectPlay(
     if (!supportedVideo.has(videoCodec)) return false;
   }
 
+  const sourceHeight = sourcePlaybackHeight(source);
+  if (sourceHeight !== undefined && sourceHeight > caps.max_height) return false;
+
   const audioCodecs = source.audio_codecs ?? source.presentation?.audio_codecs ?? [];
   const normalizedAudio = audioCodecs.map(normalizeSourceAudioCodec).filter(Boolean);
   if (normalizedAudio.length > 0) {
     const supportedAudio = new Set(caps.audio_codecs.map((codec) => codec.toLowerCase()));
-    if (!normalizedAudio.some((codec) => supportedAudio.has(codec))) return false;
+    // Only the primary track plays by default. A supported commentary AC-3
+    // must not let a TrueHD/DTS main track through unchanged.
+    if (!supportedAudio.has(normalizedAudio[0]!)) return false;
   }
 
   const hdrTags = (source.dynamic_range ?? [])

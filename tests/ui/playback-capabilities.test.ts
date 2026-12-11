@@ -356,7 +356,7 @@ describe("Generic Web browser capability probe", () => {
     expect(caps).toEqual(SAFE_BASELINE_CAPABILITIES);
   });
 
-  it("probes opus, flac, and mp3 via MSE and falls back to video.canPlayType for ac-3/ec-3 on webOS", async () => {
+  it("uses MSE audio facts only on webOS and ignores native canPlayType AC-3 hints", async () => {
     vi.stubGlobal("webOS", {
       deviceInfo: (cb: (info: Record<string, unknown>) => void) => cb({ uhd: true }),
     });
@@ -364,7 +364,7 @@ describe("Generic Web browser capability probe", () => {
       [
         'video/mp4; codecs="avc1.640033"',
         'audio/mp4; codecs="mp4a.40.2"',
-        'audio/mp4; codecs="opus"',
+        'audio/webm; codecs="opus"',
         'audio/mp4; codecs="flac"',
         "audio/mpeg",
       ].includes(mime),
@@ -380,7 +380,23 @@ describe("Generic Web browser capability probe", () => {
     }) as typeof document.createElement);
 
     const caps = await probePlaybackCapabilities("webos", "auto");
-    expect(caps.audio_codecs).toEqual(["aac", "ac3", "eac3", "opus", "flac", "mp3"]);
+    // AC-3/E-AC-3 are absent from MSE: a native HLS hint must not promote them.
+    expect(caps.audio_codecs).toEqual(["aac", "opus", "flac", "mp3"]);
+  });
+
+  it("does not advertise Opus from an MP4-only decoder without WebM support", async () => {
+    vi.stubGlobal("webOS", {
+      deviceInfo: (cb: (info: Record<string, unknown>) => void) => cb({ uhd: true }),
+    });
+    stubMediaSource((mime) =>
+      [
+        'video/mp4; codecs="avc1.640033"',
+        'audio/mp4; codecs="mp4a.40.2"',
+        'audio/mp4; codecs="opus"',
+      ].includes(mime),
+    );
+    const caps = await probePlaybackCapabilities("webos", "auto");
+    expect(caps.audio_codecs).toEqual(["aac"]);
   });
 
   it("never invents Dolby Vision in On mode when hardware did not report it", () => {
@@ -478,5 +494,244 @@ describe("toRankingDeviceCapability and canAttemptAutoDirectPlay", () => {
     expect(canAttemptAutoDirectPlay("roku", { delivery: "direct", dynamic_range: ["HDR10"] }, roku4kHdr, {}, "off")).toBe(false);
     expect(canAttemptAutoDirectPlay("roku", { delivery: "direct", video_codec: "av1" }, roku4kHdr)).toBe(false);
     expect(canAttemptAutoDirectPlay("roku", { delivery: "direct", audio_codecs: ["dts"] }, roku4kHdr)).toBe(false);
+  });
+});
+
+describe("Roku probe freshness, fallbacks and scaling", () => {
+  const roku1080 = () => ({
+    videoMode: "1080p60",
+    display: { hdr10: false, lts: false, hlg: false, dolbyVision: false },
+    video: {
+      h264: { supported: true, max_level: 42, ten_bit: false, disphres: 1920, dispvres: 1080 },
+      hevc: { supported: true, max_level: 150, ten_bit: false, disphres: 1920, dispvres: 1080 },
+    },
+    audio: { aac: true, ac3: true, eac3: false },
+  });
+
+  it("re-probes after the 30-second TTL instead of caching hardware forever", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(0);
+    const probe = vi.fn(async () => roku1080());
+    vi.stubGlobal("__viptvProbeRokuCapabilities", probe);
+    await probePlaybackCapabilities("roku");
+    await probePlaybackCapabilities("roku");
+    expect(probe).toHaveBeenCalledTimes(1);
+    vi.setSystemTime(30_001);
+    await probePlaybackCapabilities("roku");
+    expect(probe).toHaveBeenCalledTimes(2);
+  });
+
+  it("never caches a timed-out or failed probe", async () => {
+    vi.useFakeTimers();
+    const probe = vi.fn()
+      .mockImplementationOnce(() => new Promise(() => {}))
+      .mockResolvedValueOnce(roku1080());
+    vi.stubGlobal("__viptvProbeRokuCapabilities", probe);
+    const timedOut = probePlaybackCapabilities("roku");
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(await timedOut).toEqual(SAFE_BASELINE_CAPABILITIES);
+    const recovered = await probePlaybackCapabilities("roku");
+    expect(probe).toHaveBeenCalledTimes(2);
+    expect(recovered.enhanced).toBe(true);
+    expect(recovered.max_height).toBe(1080);
+    expect(recovered.video_codecs).toEqual(["h264", "hevc"]);
+    expect(toRankingDeviceCapability(recovered, "roku").max_bitrate_mbps).toBe(25);
+  });
+
+  it("keeps a stereo 720p Roku at 720p instead of collapsing into the 1080p baseline", async () => {
+    vi.stubGlobal("__viptvProbeRokuCapabilities", vi.fn(async () => ({
+      videoMode: "720p",
+      video: { h264: { supported: true, max_level: 40, ten_bit: false } },
+      audio: { aac: true, ac3: false, eac3: false },
+    })));
+    const caps = await probePlaybackCapabilities("roku");
+    expect(caps.max_width).toBe(1280);
+    expect(caps.max_height).toBe(720);
+    expect(caps.enhanced).toBe(false);
+    expect(caps.video).toEqual([
+      { codec: "h264", max_width: 1280, max_height: 720, max_level: 40, ten_bit: false, hdr: [] },
+    ]);
+    expect(caps.audio_codecs).toEqual(["aac"]);
+    expect(toRankingDeviceCapability(caps, "roku").max_height).toBe(720);
+  });
+
+  it("guarantees H.264 and AAC in a Roku fallback even when the probe omits them", async () => {
+    vi.stubGlobal("__viptvProbeRokuCapabilities", vi.fn(async () => ({
+      videoMode: "2160p60",
+      video: { hevc: { supported: true, max_level: 153, ten_bit: true, disphres: 3840, dispvres: 2160 } },
+      audio: { aac: false, ac3: false, eac3: false },
+    })));
+    const caps = await probePlaybackCapabilities("roku");
+    expect(caps.video_codecs).toContain("h264");
+    expect(caps.video_codecs).toContain("hevc");
+    expect(caps.audio_codecs).toContain("aac");
+    expect(caps.video.find((fact) => fact.codec === "h264")).toMatchObject({
+      max_width: 1920,
+      max_height: 1080,
+      ten_bit: false,
+    });
+    expect(toRankingDeviceCapability(caps, "roku").max_bitrate_mbps).toBe(65);
+  });
+
+  it("propagates the probed E-AC-3 channel limit", async () => {
+    vi.stubGlobal("__viptvProbeRokuCapabilities", vi.fn(async () => ({
+      ...roku1080(),
+      audio: { aac: true, ac3: true, eac3: { supported: true, max_channels: 6 } },
+    })));
+    const six = await probePlaybackCapabilities("roku");
+    expect(six.audio_codecs).toEqual(["aac", "ac3", "eac3"]);
+    expect(six.eac3_max_channels).toBe(6);
+
+    resetPlaybackCapabilitiesCache();
+    vi.stubGlobal("__viptvProbeRokuCapabilities", vi.fn(async () => ({
+      ...roku1080(),
+      audio: { aac: true, ac3: true, eac3: { supported: true, max_channels: 8 } },
+    })));
+    expect((await probePlaybackCapabilities("roku")).eac3_max_channels).toBe(8);
+  });
+});
+
+describe("Web probe resolution and zoom guards", () => {
+  it("keeps a 1080p browser zoomed to 200% at 1080p instead of a false 4K panel", async () => {
+    stubScreen(1920, 1080, 2);
+    stubDynamicRange(false);
+    stubMediaSource((mime) => ['video/mp4; codecs="avc1.640033"', 'audio/mp4; codecs="mp4a.40.2"'].includes(mime));
+    Object.defineProperty(navigator, "mediaCapabilities", {
+      configurable: true,
+      value: { decodingInfo: vi.fn(async () => ({ supported: true, smooth: true })) },
+    });
+    const caps = await probePlaybackCapabilities("web");
+    expect(caps.max_height).toBe(1080);
+    expect(caps.max_width).toBe(1920);
+  });
+
+  it("does not promote a 4K panel when the 4K decode probe returns no answer", async () => {
+    stubScreen(3840, 2160);
+    stubDynamicRange(false);
+    stubMediaSource((mime) => ['video/mp4; codecs="avc1.640033"', 'audio/mp4; codecs="mp4a.40.2"'].includes(mime));
+    Object.defineProperty(navigator, "mediaCapabilities", {
+      configurable: true,
+      value: {
+        decodingInfo: vi.fn(async (config: MediaDecodingConfiguration) =>
+          config.video?.height === 2160 ? null : { supported: true, smooth: true }),
+      },
+    });
+    const caps = await probePlaybackCapabilities("web");
+    expect(caps.max_height).toBe(1080);
+  });
+
+  it("rejects software-only decodes that report smooth: false", async () => {
+    stubScreen(1920, 1080);
+    stubDynamicRange(false);
+    stubMediaSource((mime) => ['video/mp4; codecs="avc1.640033"', 'audio/mp4; codecs="mp4a.40.2"'].includes(mime));
+    Object.defineProperty(navigator, "mediaCapabilities", {
+      configurable: true,
+      value: { decodingInfo: vi.fn(async () => ({ supported: true, smooth: false })) },
+    });
+    const caps = await probePlaybackCapabilities("web");
+    expect(caps).toEqual(SAFE_BASELINE_CAPABILITIES);
+  });
+
+  it("probes HDR at the resolved target resolution, preferring hvc1", async () => {
+    stubScreen(3840, 2160);
+    stubDynamicRange(true);
+    stubMediaSource((mime) => [
+      'video/mp4; codecs="avc1.640033"',
+      'video/mp4; codecs="hvc1.2.4.L150.B0"',
+      'audio/mp4; codecs="mp4a.40.2"',
+    ].includes(mime));
+    const decodingInfo = vi.fn(async (_config: MediaDecodingConfiguration) => ({
+      supported: true,
+      smooth: true,
+    }));
+    Object.defineProperty(navigator, "mediaCapabilities", {
+      configurable: true,
+      value: { decodingInfo },
+    });
+    const caps = await probePlaybackCapabilities("web");
+    expect(caps.video.find((fact) => fact.codec === "hevc")?.hdr).toEqual(["hdr10", "hlg"]);
+    const pqConfigs = decodingInfo.mock.calls
+      .map(([config]) => config)
+      .filter((config) => config.video?.transferFunction === "pq");
+    expect(pqConfigs.length).toBeGreaterThan(0);
+    expect(pqConfigs.every((config) => config.video?.width === 3840 && config.video?.height === 2160)).toBe(true);
+  });
+});
+
+describe("Vizio model evidence", () => {
+  it("does not hardcode 4K HEVC on a SmartCast model without qualified evidence", async () => {
+    stubUserAgent("Mozilla/5.0 (X11; Linux armv7l) AppleWebKit/537.36 Chrome/85.0.4183.121 Safari/537.36 VIZIO SmartCast");
+    stubMediaSource((mime) => [
+      'video/mp4; codecs="avc1.64002a"',
+      'video/mp4; codecs="hvc1.1.6.L150.B0"',
+      'audio/mp4; codecs="mp4a.40.2"',
+    ].includes(mime));
+    const caps = await probePlaybackCapabilities("vizio");
+    expect(caps.video.find((fact) => fact.codec === "hevc")).toMatchObject({
+      max_width: 1920,
+      max_height: 1080,
+      ten_bit: false,
+    });
+    expect(caps.max_height).toBe(1080);
+  });
+});
+
+describe("client Direct Play guardrails", () => {
+  const caps1080 = {
+    containers: ["hls_fmp4", "hls_ts", "mp4"] as ("hls_fmp4" | "hls_ts" | "mp4")[],
+    video: [
+      { codec: "h264" as const, max_width: 1920, max_height: 1080, max_level: 42, ten_bit: false, hdr: [] },
+      { codec: "hevc" as const, max_width: 1920, max_height: 1080, max_level: 150, ten_bit: false, hdr: [] },
+    ],
+    video_codecs: ["h264", "hevc"],
+    audio_codecs: ["aac", "ac3"],
+    max_width: 1920,
+    max_height: 1080,
+    enhanced: true,
+  };
+
+  it("checks only the primary audio track, not commentary tracks", () => {
+    expect(canAttemptAutoDirectPlay(
+      "roku",
+      { delivery: "direct", video_codec: "h264", audio_codecs: ["truehd", "ac3"] },
+      caps1080,
+    )).toBe(false);
+    expect(canAttemptAutoDirectPlay(
+      "roku",
+      { delivery: "direct", video_codec: "h264", audio_codecs: ["ac3", "truehd"] },
+      caps1080,
+    )).toBe(true);
+  });
+
+  it("rejects a source that exceeds the known panel height", () => {
+    expect(canAttemptAutoDirectPlay("roku", { delivery: "direct", quality_height: 2160 }, caps1080)).toBe(false);
+    expect(canAttemptAutoDirectPlay(
+      "roku",
+      { delivery: "direct", presentation: { quality: "4K" } },
+      caps1080,
+    )).toBe(false);
+    expect(canAttemptAutoDirectPlay("roku", { delivery: "direct", quality_height: 1080 }, caps1080)).toBe(true);
+  });
+
+  it("reads sibling audio.eac3_channels emitted by WorkerTask.brs", async () => {
+    const g = globalThis as { __viptvProbeRokuCapabilities?: () => Promise<unknown> };
+    const previous = g.__viptvProbeRokuCapabilities;
+    resetPlaybackCapabilitiesCache();
+    g.__viptvProbeRokuCapabilities = async () => ({
+      videoMode: "2160p60",
+      display: { hdr10: true, hlg: false, dolbyVision: false },
+      video: {
+        h264: { supported: true, max_level: 51, ten_bit: false },
+        hevc: { supported: true, max_level: 153, ten_bit: true },
+      },
+      audio: { aac: true, ac3: true, eac3: true, eac3_channels: 8 },
+    });
+    try {
+      const caps = await probePlaybackCapabilities("roku", "auto");
+      expect(caps.eac3_max_channels).toBe(8);
+    } finally {
+      g.__viptvProbeRokuCapabilities = previous;
+      resetPlaybackCapabilitiesCache();
+    }
   });
 });

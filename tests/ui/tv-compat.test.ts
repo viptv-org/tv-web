@@ -1,10 +1,15 @@
 import { afterEach, expect, it } from 'vitest';
-import { installTvCompatibility } from '../../src/tv-solid/platform/tv-compat';
+import {
+  installGlobalThisCompatibility,
+  installTvCompatibility,
+} from '../../src/tv-solid/platform/tv-compat';
 const at = Object.getOwnPropertyDescriptor(Array.prototype, 'at')!;
+const flatMap = Object.getOwnPropertyDescriptor(Array.prototype, 'flatMap')!;
 const fromEntries = Object.getOwnPropertyDescriptor(Object, 'fromEntries')!;
 const allSettled = Object.getOwnPropertyDescriptor(Promise, 'allSettled')!;
 afterEach(() => {
   Object.defineProperty(Array.prototype, 'at', at);
+  Object.defineProperty(Array.prototype, 'flatMap', flatMap);
   Object.defineProperty(Object, 'fromEntries', fromEntries);
   Object.defineProperty(Promise, 'allSettled', allSettled);
 });
@@ -27,6 +32,31 @@ it('creates safe data properties for untrusted keys while retaining symbols and 
   expect(Reflect.get(value, key)).toBe(7);
   expect(value.name).toBe(2);
 });
+it('flattens mapped arrays exactly once while skipping holes and wrapping scalars', () => {
+  Object.defineProperty(Array.prototype, 'flatMap', { ...flatMap, value: undefined });
+  installTvCompatibility();
+  const source = [1, , 3];
+  const calls: [unknown, number][] = [];
+  expect(source.flatMap((value, index) => {
+    calls.push([value, index]);
+    return [value!, value! * 2];
+  })).toEqual([1, 2, 3, 6]);
+  expect(calls).toEqual([[1, 0], [3, 2]]);
+  expect([1, 2].flatMap(value => value * 3)).toEqual([3, 6]);
+  expect(() => (Array.prototype.flatMap as (...args: unknown[]) => unknown).call(null, () => [])).toThrow(TypeError);
+  expect(() => [].flatMap(null as never)).toThrow(TypeError);
+  expect(Object.keys(Array.prototype)).not.toContain('flatMap');
+});
+
+it('adds a missing globalThis alias for Chromium before version 71', () => {
+  const root: Record<string, unknown> = {};
+  installGlobalThisCompatibility(root);
+  expect(root.globalThis).toBe(root);
+  const existing: Record<string, unknown> = { globalThis: 'host' };
+  installGlobalThisCompatibility(existing);
+  expect(existing.globalThis).toBe('host');
+});
+
 it('preserves the host implementations when those APIs already exist', () => {
   installTvCompatibility();
   expect(Array.prototype.at).toBe(at.value);
