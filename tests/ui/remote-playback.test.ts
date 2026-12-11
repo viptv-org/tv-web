@@ -976,6 +976,46 @@ describe("1-shot safe-baseline automatic fallback", () => {
     expect(controller.deliveryBadge).toBe("Transmuxing");
   });
 
+  it("switches from gateway playback to explicit Direct Play via replaceSource(source, false, true) and forwards sniffed container", async () => {
+    const { controller, api, player } = enhancedSetup();
+    const remuxLease = {
+      ...lease("gw-start"),
+      delivery: {
+        kind: "gateway" as const,
+        url: "https://media.example/video.m3u8",
+        format: "hls",
+        mode: "remux" as const,
+        video_mode: "copy" as const,
+        audio_mode: "copy" as const,
+      },
+    };
+    const directMkvLease = {
+      ...lease("direct-replace"),
+      delivery: {
+        kind: "direct" as const,
+        url: "https://cdn.example/opaque-id",
+        format: "original",
+        container: "mkv",
+      },
+    };
+    api.admit.mockResolvedValueOnce(remuxLease).mockResolvedValueOnce(directMkvLease);
+
+    await controller.start(card, { id: "source-1" }, false, 0, {}, undefined, false, false, false, false, true);
+    expect(controller.deliveryBadge).toBe("Transmuxing");
+
+    await controller.replaceSource({ id: "source-2" }, false, true);
+    expect(api.admit).toHaveBeenCalledTimes(2);
+    expect(api.admit.mock.calls[1][6]).toBe(true);
+    expect(player.open).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        url: "https://cdn.example/opaque-id",
+        deliveryMode: "direct",
+        deliveryFormat: "mkv",
+      }),
+    );
+    expect(controller.deliveryBadge).toBe("Direct Play");
+  });
+
   it("escalates mid-playback HTTP 406 compatible_delivery_required to conversion=video at current position and preserves it across seeks", async () => {
     const { controller, player, api, emit, failure } = enhancedSetup();
     const copyLease = {

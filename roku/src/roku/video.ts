@@ -44,6 +44,7 @@ export type VideoEvent = {
   state: string;
   position: number;
   duration: number;
+  audioFormat?: string;
   bufferedRanges?: BufferedRange[];
   error?: string;
 };
@@ -54,6 +55,7 @@ export function subscribe(listener: (event: VideoEvent) => void): () => void {
     state: lastState,
     position: currentPosition,
     duration: currentDuration,
+    audioFormat: currentAudioFormat,
     bufferedRanges: downloads.ranges().map(range => ({ ...range, start: Math.max(currentPosition, range.start) })).filter(range => range.end > range.start),
   });
   return () => listeners.delete(listener);
@@ -63,6 +65,7 @@ function notify(error?: string) {
     state: lastState,
     position: currentPosition,
     duration: currentDuration,
+    audioFormat: currentAudioFormat,
     bufferedRanges: downloads.ranges().map(range => ({ ...range, start: Math.max(currentPosition, range.start) })).filter(range => range.end > range.start),
     error,
   };
@@ -81,6 +84,7 @@ let parent: any = null;
 let rootOverride: any = null;
 let currentPosition = 0;
 let currentDuration = 0;
+let currentAudioFormat = "";
 let lastState = "none";
 let activeSession = false;
 let backdrop: any = null;
@@ -183,6 +187,10 @@ export async function init(element?: any): Promise<void> {
     if (!captionsEnabled || !Array.isArray(tracks)) return;
     const name = tracks[0]?.TrackName ?? tracks[0]?.trackName;
     if (typeof name === "string" && name) setProp(video, "subtitleTrack", name);
+  }));
+  setProp(video, "onAudioFormat", safe((value: any) => {
+    currentAudioFormat = String(value ?? "").trim().toLowerCase();
+    notify();
   }));
 
   setProp(
@@ -305,6 +313,7 @@ export async function load(config: { streamUrl: string; streamFormat?: string; s
   lastSegment = null;
   currentPosition = 0;
   currentDuration = 0;
+  currentAudioFormat = "";
   lastState = "loading";
   state.playingState = false;
   notify();
@@ -367,6 +376,7 @@ export function seek(seconds: number): void {
 
 export async function destroy(): Promise<void> {
   downloads.clear();
+  currentAudioFormat = "";
   pauseOnStart = false;
   warmingPaused = false;
   if (video && originalCaptionMode !== undefined)
@@ -392,6 +402,7 @@ export async function destroy(): Promise<void> {
   lastSegment = null;
   currentPosition = 0;
   currentDuration = 0;
+  currentAudioFormat = "";
   lastState = "loading";
   state.playingState = false;
   notify();

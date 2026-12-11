@@ -67,7 +67,7 @@ describe("Roku hardware & live EDID probe", () => {
 
     const autoCaps = await probePlaybackCapabilities("roku", "auto");
     expect(autoCaps.enhanced).toBe(true);
-    expect(autoCaps.containers).toEqual(["hls_fmp4", "hls_ts", "mp4"]);
+    expect(autoCaps.containers).toEqual(["hls_fmp4", "hls_ts", "mp4", "mkv"]);
     expect(autoCaps.max_width).toBe(3840);
     expect(autoCaps.max_height).toBe(2160);
     expect(autoCaps.video_codecs).toEqual(["h264", "hevc", "vp9", "av1"]);

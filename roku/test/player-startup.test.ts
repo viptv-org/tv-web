@@ -67,3 +67,53 @@ it("passes streamFormat='mp4' and startAtSeconds directly on load for gateway ra
     startAtSeconds: 95,
   }));
 });
+
+it("passes streamFormat='mkv' when deliveryFormat='mkv' even for opaque direct CDN URLs", async () => {
+  const player = new RokuPlayer();
+  native.load.mockResolvedValueOnce(undefined);
+  await player.open({
+    url: "https://cdn.example/d/OPAQUE123/stream",
+    kind: "vod",
+    deliveryMode: "direct",
+    deliveryFormat: "mkv",
+  });
+  expect(native.load).toHaveBeenCalledWith(expect.objectContaining({
+    streamUrl: "https://cdn.example/d/OPAQUE123/stream",
+    streamFormat: "mkv",
+  }));
+});
+
+it("rejects silent direct play (audioFormat='none') so caller falls back to gateway while allowing decodable audio", async () => {
+  vi.useFakeTimers();
+  try {
+    const player = new RokuPlayer();
+    native.load.mockResolvedValueOnce(undefined);
+    await player.open({
+      url: "https://cdn.example/movie.mkv",
+      kind: "vod",
+      deliveryMode: "direct",
+      deliveryFormat: "mkv",
+    });
+    native.play.mockImplementationOnce(() =>
+      emit({ state: "playing", position: 0.5, duration: 6000, audioFormat: "none" }),
+    );
+    const silentAttempt = player.play();
+    const caught = silentAttempt.catch((e) => e);
+    await vi.advanceTimersByTimeAsync(1300);
+    expect((await caught).message).toContain("audio");
+
+    native.load.mockResolvedValueOnce(undefined);
+    await player.open({
+      url: "https://cdn.example/movie2.mkv",
+      kind: "vod",
+      deliveryMode: "direct",
+      deliveryFormat: "mkv",
+    });
+    native.play.mockImplementationOnce(() =>
+      emit({ state: "playing", position: 0.5, duration: 6000, audioFormat: "eac3" }),
+    );
+    await expect(player.play()).resolves.toBeUndefined();
+  } finally {
+    vi.useRealTimers();
+  }
+});

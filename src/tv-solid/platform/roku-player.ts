@@ -75,12 +75,15 @@ export class RokuPlayer implements Player {
   private timelineDuration: number | null = null;
   private seekTarget: number | null = null;
   private activeTransport: "hls" | "file" = "hls";
+  private activeDeliveryMode: "direct" | "managed" = "managed";
+  private latestAudioFormat = "";
   private openGeneration = 0;
   private opening = false;
   private openingFailure: Error | undefined;
 
   constructor() {
     this.detach = nativeVideo.subscribe((event) => {
+      this.latestAudioFormat = (event.audioFormat ?? "").toLowerCase();
       const state = mapState(event.state);
       const nativePosition = Number(event.position) || 0;
       const nativeDuration = Number(event.duration) || 0;
@@ -185,6 +188,8 @@ export class RokuPlayer implements Player {
     this.emit();
     const streamFormat = resolveRokuStreamFormat(request);
     this.activeTransport = streamFormat === "mp4" || streamFormat === "mkv" ? "file" : "hls";
+    this.activeDeliveryMode = request.deliveryMode === "direct" ? "direct" : "managed";
+    this.latestAudioFormat = "";
     const startAt = request.kind !== "live" && Number(request.startAtSeconds) > 0 ? Number(request.startAtSeconds) : 0;
     try {
       await nativeVideo.init();
@@ -208,18 +213,26 @@ export class RokuPlayer implements Player {
   }
 
   async play(): Promise<void> {
-    if (this.latest.state === "playing") return;
+    if (
+      this.latest.state === "playing" &&
+      !(this.activeDeliveryMode === "direct" && this.latestAudioFormat === "none")
+    ) {
+      return;
+    }
     const generation = this.openGeneration;
+    const directDelivery = this.activeDeliveryMode === "direct";
     this.opening = true;
     this.openingFailure = undefined;
     try {
       await new Promise<void>((resolve, reject) => {
         let settled = false;
+        let silentTimer: ReturnType<typeof setTimeout> | undefined;
         let detach = () => {};
         const finish = (error?: Error) => {
           if (settled) return;
           settled = true;
           clearTimeout(timer);
+          if (silentTimer !== undefined) clearTimeout(silentTimer);
           detach();
           if (error) reject(error); else resolve();
         };
@@ -227,7 +240,19 @@ export class RokuPlayer implements Player {
         detach = nativeVideo.subscribe(event => {
           if (generation !== this.openGeneration) finish(new DOMException("Playback replaced", "AbortError"));
           else if (event.state === "error") finish(new Error(event.error || "Roku could not decode this source."));
-          else if (event.state === "playing") finish();
+          else if (event.state === "playing") {
+            const afmt = (event.audioFormat ?? "").toLowerCase();
+            if (directDelivery && afmt === "none") {
+              if (silentTimer === undefined) {
+                silentTimer = setTimeout(
+                  () => finish(new Error("Roku could not decode this stream's audio.")),
+                  1200,
+                );
+              }
+            } else {
+              finish();
+            }
+          }
         });
         if (settled) detach();
         else nativeVideo.play();
