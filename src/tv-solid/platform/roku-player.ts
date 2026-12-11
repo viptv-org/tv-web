@@ -89,6 +89,7 @@ export class RokuPlayer implements Player {
   private opening = false;
   private openingFailure: Error | undefined;
   private audioConfirmed = false;
+  private awaitingAudioConfirmation = false;
   private seekTargetAt = 0;
   private seekBaselineNative: number | null = null;
 
@@ -103,7 +104,7 @@ export class RokuPlayer implements Player {
       // stream is opening, a silent/unknown audio format must not look like a
       // first frame: RemotePlayback would then lose its fallback window.
       const state =
-        this.opening &&
+        (this.opening || (this.awaitingAudioConfirmation && audioFormat === "none")) &&
         !this.audioConfirmed &&
         reportedState === "playing" &&
         audioMissing
@@ -187,6 +188,7 @@ export class RokuPlayer implements Player {
   /** Confirm real playback only once audio has been decoded or declared. */
   private markPlaying(): void {
     this.audioConfirmed = true;
+    this.awaitingAudioConfirmation = false;
     if (this.latest.state === "playing") return;
     this.latest = {
       ...this.latest,
@@ -233,6 +235,7 @@ export class RokuPlayer implements Player {
     this.seekTargetAt = 0;
     this.seekBaselineNative = null;
     this.audioConfirmed = false;
+    this.awaitingAudioConfirmation = true;
     this.latest = {
       ...this.latest,
       state: "opening",
@@ -374,6 +377,7 @@ export class RokuPlayer implements Player {
     this.opening = false;
     this.openingFailure = undefined;
     this.audioConfirmed = false;
+    this.awaitingAudioConfirmation = false;
     await nativeVideo.destroy();
     this.timelineOffset = 0;
     this.timelineDuration = null;

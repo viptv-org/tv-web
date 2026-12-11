@@ -180,6 +180,9 @@ function parseVideoMode(videoMode as String, displaySize as Dynamic) as Object
                 exit for
             end if
         end for
+        if height <= 0 and (Instr(1, text, "4k") > 0 or Instr(1, text, "uhd") > 0) then
+            height = 2160
+        end if
         if refresh = 0 then
             tail = Right(text, 2)
             if tail = "60" then
@@ -212,8 +215,8 @@ function parseVideoMode(videoMode as String, displaySize as Dynamic) as Object
     end if
     modeText = ""
     if height > 0 then
-        modeText = ToStr(height) + "p"
-        if refresh >= 50 then modeText = modeText + ToStr(refresh)
+        modeText = height.ToStr() + "p"
+        if refresh >= 50 then modeText = modeText + refresh.ToStr()
     end if
     return { text: modeText, width: width, height: height, refresh: refresh }
 end function
