@@ -524,6 +524,8 @@ export class RemotePlayback {
     // throttling never escalates to a server transcode.
     if (document.visibilityState === "visible")
       this.updateStallWatchdogs(this.player.snapshot);
+    else if (document.hidden)
+      this.clearStallWatchdogs();
     if (this.foregroundFlight || document.visibilityState !== "visible" || !this.lease || this.player.snapshot.state === "ended") return;
     const lease = this.lease, generation = this.generation, intent = this.intentGeneration,
       activity = this.activity, playing = this.player.snapshot.state === "playing";

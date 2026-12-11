@@ -721,7 +721,11 @@ export class VizioHtml5Adapter extends SessionPlayer {
     // Vizio/webOS/Tizen decode through a hardware overlay plane that reports
     // `{ totalVideoFrames: 0 }` even while its clock advances. Killing that
     // picture at the eight-second watchdog was a false negative.
-    return dimensionsPresent && this.frameProgressVerified && !this.media.paused;
+    // Keep PS4's unreliableFrameReporting bypass even before videoWidth settles.
+    return (
+      (dimensionsPresent && this.frameProgressVerified && !this.media.paused) ||
+      (this.options.unreliableFrameReporting === true && this.frameProgressVerified)
+    );
   }
   private watchFirstFrame(sessionId: number): void {
     if (!this.expectedVideo || this.pauseRequested || this.media.videoWidth === undefined || this.hasVideoFrame() || this.firstFrameTimer) return;

@@ -712,4 +712,26 @@ describe("client Direct Play guardrails", () => {
     )).toBe(false);
     expect(canAttemptAutoDirectPlay("roku", { delivery: "direct", quality_height: 1080 }, caps1080)).toBe(true);
   });
+
+  it("reads sibling audio.eac3_channels emitted by WorkerTask.brs", async () => {
+    const g = globalThis as { __viptvProbeRokuCapabilities?: () => Promise<unknown> };
+    const previous = g.__viptvProbeRokuCapabilities;
+    resetPlaybackCapabilitiesCache();
+    g.__viptvProbeRokuCapabilities = async () => ({
+      videoMode: "2160p60",
+      display: { hdr10: true, hlg: false, dolbyVision: false },
+      video: {
+        h264: { supported: true, max_level: 51, ten_bit: false },
+        hevc: { supported: true, max_level: 153, ten_bit: true },
+      },
+      audio: { aac: true, ac3: true, eac3: true, eac3_channels: 8 },
+    });
+    try {
+      const caps = await probePlaybackCapabilities("roku", "auto");
+      expect(caps.eac3_max_channels).toBe(8);
+    } finally {
+      g.__viptvProbeRokuCapabilities = previous;
+      resetPlaybackCapabilitiesCache();
+    }
+  });
 });

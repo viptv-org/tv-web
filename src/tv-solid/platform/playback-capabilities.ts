@@ -65,6 +65,7 @@ interface RokuProbeResult {
     aac?: boolean | { supported?: boolean };
     ac3?: boolean | { supported?: boolean };
     eac3?: boolean | { supported?: boolean; max_channels?: number; maxChannels?: number };
+    eac3_channels?: number;
   };
 }
 
@@ -409,10 +410,16 @@ async function probeRoku(): Promise<PlaybackClientCapabilities> {
   if (rokuAudioSupport(raw.audio?.ac3).supported) audio.push("ac3");
   const eac3 = rokuAudioSupport(raw.audio?.eac3);
   if (eac3.supported) audio.push("eac3");
+  const rawEac3Channels = Number(raw.audio?.eac3_channels);
+  const eac3MaxChannels: 6 | 8 | undefined =
+    eac3.maxChannels ??
+    (eac3.supported && (rawEac3Channels === 6 || rawEac3Channels === 8)
+      ? rawEac3Channels
+      : undefined);
 
   return finalizeCapabilities(["hls_fmp4", "hls_ts", "mp4", "mkv"], video, audio, modeDims, {
     preserveFacts: true,
-    ...(eac3.maxChannels ? { eac3MaxChannels: eac3.maxChannels } : {}),
+    ...(eac3MaxChannels ? { eac3MaxChannels } : {}),
   });
 }
 

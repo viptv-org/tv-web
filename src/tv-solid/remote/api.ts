@@ -1068,6 +1068,8 @@ export class RemoteTvApi {
             video: capabilities.video,
             video_codecs: capabilities.video_codecs,
             audio_codecs: capabilities.audio_codecs,
+            ...(capabilities.eac3_max_channels ? { eac3_channels: capabilities.eac3_max_channels } : {}),
+            ...(hdrMode !== "auto" ? { hdr_mode: hdrMode } : {}),
           }
         : capabilities
           ? {
@@ -1079,6 +1081,8 @@ export class RemoteTvApi {
               can_play_direct: true,
               video_codecs: capabilities.video_codecs,
               audio_codecs: capabilities.audio_codecs,
+              ...(capabilities.eac3_max_channels ? { eac3_channels: capabilities.eac3_max_channels } : {}),
+              ...(hdrMode !== "auto" ? { hdr_mode: hdrMode } : {}),
             }
           : {
               // No probe survived. Spoofing `platform: "web"` with every codec
@@ -1100,6 +1104,8 @@ export class RemoteTvApi {
             video: capabilities.video,
             video_codecs: capabilities.video_codecs,
             audio_codecs: capabilities.audio_codecs,
+            ...(capabilities.eac3_max_channels ? { eac3_channels: capabilities.eac3_max_channels } : {}),
+            ...(hdrMode !== "auto" ? { hdr_mode: hdrMode } : {}),
           }
         : {
             platform: this.platform,
