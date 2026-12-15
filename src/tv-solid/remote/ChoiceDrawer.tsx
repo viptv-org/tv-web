@@ -48,7 +48,7 @@ export function ChoiceDrawer(props: { dialog: Extract<Overlay, { kind: "choices"
           >
             <Label
               x={24}
-              centerY={44}
+              centerY={item.description ? 30 : 44}
               size={26}
               font="Onest600"
               maxwidth={item.value ? 400 : 644}
@@ -60,6 +60,22 @@ export function ChoiceDrawer(props: { dialog: Extract<Overlay, { kind: "choices"
                   : palette.text
               }
             />
+            <Show when={item.description}>
+              <Label
+                x={24}
+                centerY={62}
+                size={20}
+                font="Onest500"
+                maxwidth={item.value ? 400 : 644}
+                maxlines={1}
+                content={item.description!}
+                color={
+                  i() + Math.max(0, props.selected - 5) === props.selected
+                    ? "#5A5854"
+                    : palette.muted
+                }
+              />
+            </Show>
             <Show when={item.value?.startsWith("✓")}>
               <TvView
                 x={item.value === "✓" ? 644 : 552}
