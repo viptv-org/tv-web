@@ -29,8 +29,19 @@ def main():
     assert len(files) <= 4096 and sum(map(len, files.values())) < 64 * 1024 * 1024
     required = ['manifest', 'source/Main.brs', 'source/compiled/index.js',
                 'components/BaseAppScene.xml', 'components/WorkerTask.xml',
-                'fonts/remote_onest_400.ttf', 'assets/fallback.png']
+                'fonts/remote_onest_400.ttf', 'assets/fallback.png',
+                'assets/avatar-catalog/critters-1.png']
     assert all(name in files for name in required), 'required_roku_runtime_file_missing'
+    catalog = json.loads((ROOT / 'design-contract/assets/roku/roku/data/avatar-catalog.json').read_text())
+    for category in catalog['categories']:
+        entries = [
+            'assets/' + item['local'].removeprefix('pkg:/images/')
+            for item in category['items']
+        ] if 'items' in category else [
+            f"assets/avatar-catalog/{category['style']}-{i}.png"
+            for i in range(1, catalog['per_category'] + 1)
+        ]
+        assert all(name in files for name in entries), 'avatar_catalog_asset_missing'
     assert b'BaseAppScene' in files['source/Main.brs']
     compiled = files['source/compiled/index.js']
     assert BETA.encode() in compiled, 'beta_origin_missing'

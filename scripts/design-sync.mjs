@@ -70,6 +70,10 @@ if (command === "sync") {
     {
       prefix: "assets/roku/roku/images/",
       target: "public/assets/",
+      mirror: "roku/pkg/assets/",
+      mirrorFilter: (name) =>
+        (name.startsWith("avatar-catalog/") || name.startsWith("avatar-characters/")) &&
+        name.endsWith(".png"),
       // The launcher mark, the generated and character avatars
       // (avatarCatalog.ts) and the Lucide control icons (actionIcons.ts,
       // vectorIcons.ts). These directories are addressed dynamically, so they
@@ -146,16 +150,25 @@ if (command === "sync") {
     imports.push({ destination, bytes });
     files[destination] = { source, sha256: digest(bytes) };
     if (tree?.mirror) {
-      const nativeDestination = `${tree.mirror}${source.slice(tree.prefix.length)}`;
-      imports.push({ destination: nativeDestination, bytes });
-      files[nativeDestination] = { source, sha256: digest(bytes) };
+      const relative = source.slice(tree.prefix.length);
+      if (!tree.mirrorFilter || tree.mirrorFilter(relative)) {
+        const nativeDestination = `${tree.mirror}${relative}`;
+        imports.push({ destination: nativeDestination, bytes });
+        files[nativeDestination] = { source, sha256: digest(bytes) };
+      }
     }
   }
   // Resolve every source before changing the working tree. Retired artwork is
   // removed only when the preceding lock identifies it as design-managed.
   for (const path of Object.keys(previous)) {
     if (!safe(path)) throw Error(`Invalid preceding snapshot path: ${path}`);
-    if (path.startsWith("public/assets/") && !files[path])
+    if (
+      (path.startsWith("public/assets/") ||
+        path.startsWith("roku/pkg/assets/player/") ||
+        path.startsWith("roku/pkg/assets/avatar-catalog/") ||
+        path.startsWith("roku/pkg/assets/avatar-characters/")) &&
+      !files[path]
+    )
       rmSync(resolve(root, path), { force: true });
   }
   rmSync(resolve(root, "design-contract"), { recursive: true, force: true });
@@ -189,7 +202,11 @@ if (command === "sync") {
       !safe(path) ||
       !safe(entry.source) ||
       !(
-        path.startsWith("design-contract/") || path.startsWith("public/assets/") || path.startsWith("roku/pkg/assets/player/")
+        path.startsWith("design-contract/") ||
+        path.startsWith("public/assets/") ||
+        path.startsWith("roku/pkg/assets/player/") ||
+        path.startsWith("roku/pkg/assets/avatar-catalog/") ||
+        path.startsWith("roku/pkg/assets/avatar-characters/")
       )
     )
       throw Error(`Invalid snapshot path: ${path}`);
@@ -204,8 +221,9 @@ if (command === "sync") {
   for (const path of list("public/assets"))
     if (!lock.files[path])
       throw Error(`App artwork is not in the design pin: ${path}`);
-  for (const path of list("roku/pkg/assets/player"))
-    if (!lock.files[path]) throw Error(`Native app artwork is not in the design pin: ${path}`);
+  for (const dir of ["roku/pkg/assets/player", "roku/pkg/assets/avatar-catalog", "roku/pkg/assets/avatar-characters"])
+    for (const path of list(dir))
+      if (!lock.files[path]) throw Error(`Native app artwork is not in the design pin: ${path}`);
   if (command === "freshness") {
     if (!repo)
       throw Error("Usage: node scripts/design-sync.mjs freshness ../design");
