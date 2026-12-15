@@ -6,6 +6,7 @@ export function createPairingFlow(options: {
   begin: () => AbortSignal; retry: (work: () => Promise<void>) => void;
   issued: (value: Pairing) => void; deadline: (value: number) => void; qr: (value: string) => void; ready: () => void;
   complete: (value: Bootstrap) => void; fail: (error: unknown) => void;
+  link?: (value: Pairing) => string;
 }) {
   const {fail} = options;
   async function beginPairing() {
@@ -20,7 +21,7 @@ export function createPairingFlow(options: {
       // encoder is fetched by the screen that draws one, not by every boot.
       const { default: QRCode } = await import("qrcode");
       const codeImage = await QRCode.toDataURL(
-        value.verification_uri_complete ?? value.verification_uri,
+        options.link?.(value) ?? value.verification_uri_complete ?? value.verification_uri,
         { width: 300, margin: 2 },
       );
       if (signal.aborted) return;

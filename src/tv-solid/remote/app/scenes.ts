@@ -3,7 +3,7 @@ import { createEffect, createMemo, createSignal, onMount } from "solid-js";
 import { runtimeObserver } from "../../platform/runtime-observation";
 import { RemoteTvApi } from "../api";
 import { isCatalogScreen } from "../app-types";
-import { cardKey, type Card, type LivePage, type Source } from "../types";
+import { cardKey, type Bootstrap, type Card, type LivePage, type Source } from "../types";
 import { AutoplayCountdown } from "../autoplay-countdown";
 import { createCalendarScene } from "../calendar-scene";
 import { calendarDetailCard } from "../calendar-model";
@@ -74,6 +74,7 @@ export function createAppScenes(options: {
   exitApp: () => void;
   more: () => Promise<void>;
   adoptChannelWindow: (pages: LivePage[], searching?: boolean) => void;
+  profileSetup: (value: Bootstrap) => Promise<(() => void) | undefined>;
 }) {
   const {
     api, platform, tv, model, screenSaver, cancelHold, play, applyRevision, settingsTabIndex, loadSettings,
@@ -423,6 +424,7 @@ export function createAppScenes(options: {
       setHome, setLibrary, setSaved, setAccountEmail, setHeroAction, setPlaybackRevision, setSignedIn, signedIn,
       setCanManageAccount, setPairing, setPairingDeadline, setPairingFocused, qr: setQr,
       revisions, scheduleRevisions: () => shell.scheduleRevisions(), fail, retry: work => { retry = work; },
+      profileSetup: value => options.profileSetup(value),
     });
     const resetScope = session.resetScope, clearProfileView = session.clearProfileView,
       applyBootstrap = session.applyBootstrap, start = session.start, beginPairing = session.beginPairing,

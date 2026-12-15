@@ -1,7 +1,8 @@
 /** @jsxImportSource @solidtv/solid */
 import { createMemo, For, Show } from "solid-js";
 import { TvView } from "../runtime";
-import { avatar, icon, Label, outline, palette, topBarGradient } from "./visuals";
+import { icon, Label, outline, palette, topBarGradient } from "./visuals";
+import { profileAvatar as resolveAvatar } from "./setup/avatar-catalog";
 import { imagePixels, imageSource } from "./image-source";
 import { sdfTextMetrics } from "./text-measure";
 import type { NavigationItem } from "./navigation-model";
@@ -10,7 +11,7 @@ import type { Profile } from "./types";
 import type { Screen } from "./app-types";
 
 export function TopNavigation(props: { items: readonly NavigationItem[]; screen: Screen; selected?: number; profile?: Profile; fontReady: boolean }) {
-  const profileAvatar = createMemo(() => props.profile?.avatar_url ?? avatar(props.profile?.avatar_id));
+  const profileAvatar = createMemo(() => props.profile ? resolveAvatar(props.profile) : undefined);
   const layout = createMemo(() => {
     props.fontReady;
     let x = 300;

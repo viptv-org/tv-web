@@ -625,6 +625,9 @@ describe("calendar month switching, focus navigation, and opening episode detail
               openedDetails.push(card);
             },
             beginPairing: vi.fn(),
+            activateWelcome: vi.fn(),
+            activateSetup: vi.fn(),
+            activateAvatar: vi.fn(),
             finishSignIn: vi.fn(),
             manageProfile: vi.fn(),
             selectProfile: vi.fn(),

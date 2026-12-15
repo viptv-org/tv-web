@@ -2,6 +2,7 @@
 import type { TvState } from "../state";
 import type { AppModel } from "../app/model";
 import type { AppScenes } from "../app/scenes";
+import type { SetupScene } from "../setup/setup-scene";
 import { Show } from "solid-js";
 import { TvView } from "../../runtime";
 import { HeroArtwork } from "../CoherentHero";
@@ -16,6 +17,7 @@ import { HomeView } from "./home";
 import { LiveScreen } from "./live";
 import { PlayerChrome } from "./player";
 import { ProfilesView } from "./profiles";
+import { SetupScreen } from "../setup/SetupScreen";
 
 /** Everything the screen draws with.
  *
@@ -39,7 +41,7 @@ export function appView(input: {
   extras: Pick<AppView,
     "screenSaver" | "profileEditor" | "overlay" | "api" | "available" | "palette" | "key" |
     "edgeRequest" | "settingsTabs" | "settingsTab" | "settingsItems" | "overlayEntered" |
-    "overlayClosing" | "reportOverlaySettled" | "text" | "keyboard" | "searchMediaFocus" | "searchChannelFocus">;
+    "overlayClosing" | "reportOverlaySettled" | "text" | "keyboard" | "searchMediaFocus" | "searchChannelFocus" | "setup">;
 }): AppView {
   const { tv, model, scenes, extras } = input;
   return {
@@ -206,7 +208,7 @@ export interface AppView {
   focusedSource: any; sourceFilterFocus: any; sourceFacet: any; sourceSpread: any;
   sourceQualityValue: any; sourceProviderValue: any; failedSources: any;
   trackColumn: any; text: any; keyboard: any; episodeState: any; countdownState: any;
-  calibrationValue: any; notice: any; pending: any;
+  calibrationValue: any; notice: any; pending: any; setup: SetupScene;
 }
 
 export function RootScreen(props: { view: AppView }) {
@@ -230,7 +232,7 @@ export function RootScreen(props: { view: AppView }) {
     pickerCard, sources, visibleSources, sourcePage, sourceAddonCount, sourceMenu, sourceMenuOptions,
     sourceMenuChoice, picker, sourceProviderFilter, sourceActions, sourceActionChoice, focusedSource,
     sourceFilterFocus, sourceFacet, sourceSpread, sourceQualityValue, sourceProviderValue, failedSources,
-    trackColumn, text, keyboard, episodeState, countdownState, calibrationValue, notice, pending,
+    trackColumn, text, keyboard, episodeState, countdownState, calibrationValue, notice, pending, setup,
   } = props.view;
   return (
     <>
@@ -240,7 +242,7 @@ export function RootScreen(props: { view: AppView }) {
         color={["player", "home", "detail"].includes(screen()) ? "rgba(0,0,0,0)" : palette.bg}
       >
         <TvView w={1920} h={1080} show={!screenSaver()}>
-          <TvView w={1920} h={1080} show={!profileEditor() && overlay()?.kind !== "text"}>
+          <TvView w={1920} h={1080} show={!profileEditor() && overlay()?.kind !== "text" && overlay()?.kind !== "avatar"}>
             {/* The player is a native SceneGraph Video plane under the app's
                 native text/visual layers. Hide the page behind it so stale
                 artwork cannot cover the video. */}
@@ -249,15 +251,19 @@ export function RootScreen(props: { view: AppView }) {
                 logoBox={heroLogoBox()}
                 dim={screen() === "detail" && ["episodes", "seasons", "recommendations"].includes(zone())
                   ? typeof (globalThis as any).__SolidTVRokuRenderer !== "undefined" ? .35 : .5 : 0} />
-              <Show when={!["welcome", "pairing", "signed-in", "profiles", "player", "settings"].includes(screen()) &&
+              <Show when={!["welcome", "pairing", "signed-in", "profiles", "setup", "player", "settings"].includes(screen()) &&
                 screen() !== "detail"}>
                 <TopNavigation items={navs()} screen={screen()} selected={zone() === "nav" ? column() : undefined}
                   profile={management()?.profiles.find((profile: any) => profile.id === api.profile)} fontReady={fontsReady()} />
               </Show>
-              <EntryScreensView screen={screen()} entry={{ loading: loading(), focused: !loading() && !error() }}
+              <EntryScreensView screen={screen()} entry={{ loading: loading(), focused: !loading() && !error(),
+                create: setup.registration(), choice: setup.registration() && column() === 1 ? 1 : 0 }}
                 pairing={pairing()} pairingQr={qr()} pairingDeadline={pairingDeadline()}
                 pairingFocused={pairingFocused() && !loading() && !error()}
                 signedIn={signedIn()} onSignedIn={finishSignIn} />
+              <Show when={screen() === "setup"}>
+                <SetupScreen setup={setup} />
+              </Show>
               <ProfilesView screen={screen()} profiles={{ profiles: management()?.profiles ?? [],
                 create: available(management()?.capabilities.create), manage: canManageProfiles(),
                 index: column(), zone: zone(), loading: loading() }} />

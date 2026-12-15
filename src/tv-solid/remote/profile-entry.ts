@@ -32,6 +32,7 @@ export function createProfileEntry(options: {
     setPrograms: (value: Record<string, Program[]>) => void;
   };
   applyBootstrap: (value: never) => void;
+  addProfile: () => void;
 }) {
   /** The app's one text prompt: everything that needs a typed value opens it. */
   function edit(title: string, submit: (value: string) => Promise<void>, initial = "", secret = false) {
@@ -52,11 +53,7 @@ export function createProfileEntry(options: {
         await options.run(options.refreshProfiles);
         return;
       }
-      edit("Profile name", async name => {
-        await options.call("/api/profiles", "POST", { name });
-        await options.refreshProfiles();
-        options.closeOverlay();
-      });
+      options.addProfile();
       return;
     }
     if (profile.selection_requires_parent) {

@@ -56,6 +56,13 @@ export class RemoteError extends Error {
 export interface AccountIdentity {
   role?: string;
   manageAccount?: boolean;
+  profileSetupRequired?: boolean;
+  canCreateProfile?: boolean;
+}
+export interface NewAccount {
+  username: string;
+  display_name: string;
+  password: string;
 }
 export interface SessionStore {
   load(): Promise<Tokens | null>;
@@ -327,7 +334,7 @@ export class RemoteTvApi {
     }
     observe?.({phase:"http-json",at:performance.now(),request:observation});
     if (!response.ok) {
-      const code = String(value.error_code ?? value.error ?? "request_failed");
+      const code = String(value.error_code ?? value.code ?? value.error ?? "request_failed");
       throw new RemoteError(
         response.status,
         code,
@@ -504,6 +511,23 @@ export class RemoteTvApi {
     this.authEpoch++;
     await this.adopt(value);
   }
+  async registrationEnabled(signal?: AbortSignal): Promise<boolean> {
+    const value = await this.exchange<{ registration_enabled?: unknown }>("/api/auth/status", "GET", undefined, signal);
+    return value.registration_enabled !== false;
+  }
+  async register(account: NewAccount, signal?: AbortSignal): Promise<string> {
+    const value = await this.exchange<Record<string, unknown>>(
+      "/api/auth/device/register",
+      "POST",
+      { ...account, device_name: "VIPTV television", client_device_id: requestUuid() },
+      signal,
+    );
+    abort(signal);
+    this.epoch++;
+    this.authEpoch++;
+    await this.adopt(value);
+    return typeof value.recovery_code === "string" ? value.recovery_code : "";
+  }
   async bootstrap(signal?: AbortSignal) {
     const value = await this.call<Bootstrap>(
       "/api/bootstrap",
@@ -559,12 +583,21 @@ export class RemoteTvApi {
     const value = await this.call<{
       role?: unknown;
       capabilities?: { manage_account?: unknown };
+      profile_setup_required?: unknown;
+      can_create_profile?: unknown;
     }>("/api/auth/me");
     const flag = value.capabilities?.manage_account;
+    const known = (field: unknown) => (typeof field === "boolean" ? field : undefined);
     return {
       role: typeof value.role === "string" ? value.role : undefined,
-      manageAccount: typeof flag === "boolean" ? flag : undefined,
+      manageAccount: known(flag),
+      profileSetupRequired: known(value.profile_setup_required),
+      canCreateProfile: known(value.can_create_profile),
     };
+  }
+  freshIdentity(): Promise<AccountIdentity> {
+    this.identityFlight = undefined;
+    return this.accountIdentity();
   }
   scoped(suffix: string) {
     if (!this.profile) throw new Error("Choose a profile first.");

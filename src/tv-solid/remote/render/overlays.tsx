@@ -17,6 +17,7 @@ import { ChoiceDrawer } from "../ChoiceDrawer";
 import { ProfileEditorView } from "../ProfileEditorView";
 import { TracksDrawer } from "../TracksDrawer";
 import { TextEntryPanel } from "../TextEntryPanel";
+import { AvatarPicker } from "../setup/AvatarPicker";
 import { NextEpisodePanel } from "../NextEpisodePanel";
 import { CalibrationPanel } from "../CalibrationPanel";
 import { sourceEmptyCopy, sourceStatusCopy } from "../sourceStatus";
@@ -125,6 +126,9 @@ export function AppOverlays(props: {
               <ProfileEditorView profile={props.management?.profiles.find(profile => profile.id === value().profile!.id) ?? value().profile!}
                 items={value().items} selected={props.choice} />
             )}
+          </Show>
+          <Show when={modal().kind === "avatar" ? modal() as Extract<Overlay, { kind: "avatar" }> : undefined}>
+            {(value) => <AvatarPicker state={value().state} title={value().title} />}
           </Show>
           <Show when={modal().kind === "tracks"}>
             <TracksDrawer columns={(modal() as Extract<Overlay, { kind: "tracks" }>).columns}

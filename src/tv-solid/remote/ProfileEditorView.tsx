@@ -1,7 +1,8 @@
 /** @jsxImportSource @solidtv/solid */
 import { For, Show } from "solid-js";
 import { TvView } from "../runtime";
-import { avatar, Button, Label, palette } from "./visuals";
+import { Button, Label, palette } from "./visuals";
+import { profileAvatar, profileAvatarColor } from "./setup/avatar-catalog";
 import type { Profile } from "./types";
 import type { Item } from "./app-types";
 import { LAYOUT } from "./layout";
@@ -21,10 +22,10 @@ export function ProfileEditorView(props: { profile: Profile; items: readonly Ite
         y={220}
         w={280}
         h={280}
-        color={palette.surface}
+        color={profileAvatarColor(props.profile)}
       >
         <Show
-          when={avatar(props.profile.avatar_id)}
+          when={profileAvatar(props.profile)}
           fallback={
             <Label
               w={280}
@@ -39,7 +40,7 @@ export function ProfileEditorView(props: { profile: Profile; items: readonly Ite
           <TvView shape="avatar"
             w={280}
             h={280}
-            src={avatar(props.profile.avatar_id)}
+            src={profileAvatar(props.profile)}
             fit="cover"
           />
         </Show>

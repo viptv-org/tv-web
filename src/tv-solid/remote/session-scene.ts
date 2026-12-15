@@ -81,6 +81,7 @@ export function createSessionScene(options: {
   scheduleRevisions: () => void;
   fail: (error: unknown) => void;
   retry: (work: () => void) => void;
+  profileSetup?: (value: Bootstrap) => Promise<(() => void) | undefined>;
 }) {
   let authorityKnown = false;
   let startupFlight: Promise<void> | undefined;
@@ -174,6 +175,12 @@ export function createSessionScene(options: {
     }
   }
 
+  async function adopt(value: Bootstrap): Promise<void> {
+    const setup = await options.profileSetup?.(value).catch(() => undefined);
+    applyBootstrap(value);
+    setup?.();
+  }
+
   function start(): Promise<void> {
     if (startupFlight) return startupFlight;
     authorityKnown = false;
@@ -182,7 +189,7 @@ export function createSessionScene(options: {
       options.setError("");
       try {
         if (await options.api.restore())
-          applyBootstrap(await options.api.bootstrap(options.newScope() as never));
+          await adopt(await options.api.bootstrap(options.newScope() as never));
         else options.setLoading(false);
         authorityKnown = true;
       } catch (e) {
@@ -237,7 +244,7 @@ export function createSessionScene(options: {
     const authenticated = options.signedIn();
     if (!authenticated || options.screen() !== "signed-in") return;
     options.setSignedIn(undefined);
-    applyBootstrap(authenticated);
+    void adopt(authenticated).catch(options.fail);
   }
 
   return {

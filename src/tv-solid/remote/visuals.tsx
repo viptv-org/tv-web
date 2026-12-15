@@ -263,10 +263,6 @@ export function livePreviewScrim() {
   return liveScrim;
 }
 
-import vynxcAvatar from "../../../design-contract/viptv-design-system/reference/assets/5112cc304140378385555c10e98d120d.png";
-import zayneAvatar from "../../../design-contract/viptv-design-system/reference/assets/e12f8d0854be9217fda190bd7a21aebd.png";
-export const avatar = (id?: string | null) =>
-  id === "vynxc" ? vynxcAvatar : id === "zayne" ? zayneAvatar : undefined;
 /** The reference uses lighten blending for monochrome title artwork. Convert
  * the black matte to alpha in a bounded render texture, preserving its aspect. */
 type LogoPixels = { pixels: ImageData | HTMLCanvasElement; w: number; h: number };

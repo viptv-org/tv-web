@@ -7,6 +7,7 @@ export function createOverlayNavigation(options: {
   calibration: {value: Accessor<number>; set: Setter<number>; preview: (value: number) => void};
   keyboard: Setter<number>;
   sources: (dx: number, dy: number) => void;
+  avatar: (value: Extract<Overlay, { kind: "avatar" }>, dx: number, dy: number) => void;
 }) {
   const {index: choice, set: setChoice} = options.selection;
   const {index: trackColumn, set: setTrackColumn} = options.tracks;
@@ -50,6 +51,7 @@ export function createOverlayNavigation(options: {
       return;
     }
     if (value.kind === "sources") { navigateSources(dx, dy); return; }
+    if (value.kind === "avatar") { options.avatar(value, dx, dy); return; }
     if (value.kind === "calibration") {
       if (dx) {
         const next = Math.max(

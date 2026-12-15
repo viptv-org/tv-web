@@ -44,6 +44,9 @@ import { deviceTitleKey } from "../device-playback";
 import { applyScreenInset } from "../display";
 import { createProfileEntry } from "../profile-entry";
 import { createSettingsScene } from "../settings-scene";
+import { createSetupScene, setupPlan } from "../setup/setup-scene";
+import { activatePicker, movePicker } from "../setup/avatar-picker";
+import type { Bootstrap } from "../types";
 import type { TvState } from "../state";
 import type { Overlay } from "../app-types";
 import type { createOverlayController } from "../overlay-controller";
@@ -189,6 +192,7 @@ export function createScreenLayer(options: {
       startupAuthorityKnown: session.authorityKnown,
       applyScreenInset: value => applyScreenInset(value),
       resetScope: () => resetScope(), navIndex, hasProfile: () => !!api.profile,
+      setupBack: () => setup.back(),
     });
     const back = backScene.back, leavePlayer = backScene.leavePlayer;
     createEffect(() => {
@@ -226,6 +230,7 @@ export function createScreenLayer(options: {
         setPrograms: value => setPrograms(value),
       },
       applyBootstrap: value => applyBootstrap(value as never),
+      addProfile: () => setup.beginProfile("add"),
     });
     const edit = profileEntry.edit, selectProfile = profileEntry.selectProfile;
     const settings = createSettingsScene({
@@ -238,6 +243,44 @@ export function createScreenLayer(options: {
       navigation: { zone, column, setZone, setColumn },
       manageProfile: index => settings.manageProfile(index),
     });
+    const setup = createSetupScene({
+      api, call: (path, method, body) => call(path, method, body, scopeSignal()), prompt: edit,
+      closePrompt: () => closeOverlay(), run: work => run(work), fail: error => fail(error),
+      setRetry: work => { setRetry(() => void work()); },
+      enter: () => {
+        const signal = resetScope();
+        setScreen("setup"); setZone("setup"); setColumn(0);
+        return signal;
+      },
+      leave: to => {
+        resetScope();
+        setScreen(to); setZone(to);
+        setColumn(to === "profiles" ? Math.max(0, (management()?.profiles.length ?? 1) - 1) : 0);
+        if (to === "welcome") void setup.refreshRegistration();
+      },
+      signedIn: value => applyBootstrap(value as never),
+      refreshProfiles: async () => { await refreshProfiles(); return management(); },
+      copy: platform === "web" && typeof navigator !== "undefined" && navigator.clipboard
+        ? value => navigator.clipboard.writeText(value) : undefined,
+    });
+    createEffect(() => {
+      if (screen() === "welcome" && !loading()) void setup.refreshRegistration();
+    });
+    async function profileSetup(value: Bootstrap) {
+      const plan = setupPlan(await api.freshIdentity(), value.profile_management, String(value.identity.profile_id ?? ""));
+      if (!plan) return undefined;
+      const suggested = value.identity.account?.name || value.identity.account?.username || "";
+      return () => setup.beginProfile("required", plan.profile, suggested);
+    }
+    function activateWelcome() {
+      if (setup.registration() && column() === 1) setup.beginCreate();
+      else void beginPairing();
+    }
+    async function activateAvatar(value: Extract<Overlay, { kind: "avatar" }>) {
+      const result = activatePicker(value.state);
+      overlays.update({ ...value, state: result.state });
+      if (result.kind === "picked") await run(async () => { await value.pick(result.state); });
+    }
     const settingsTabs = settings.tabs;
     const settingsTab = settings.tab;
     const settingsItems = settings.items;
@@ -299,6 +342,7 @@ export function createScreenLayer(options: {
       filters: {focused: sourceFilterFocus, focus: setSourceFilterFocus, facet: setSourceFacet},
       rows: {index: choice, set: setChoice, count: () => visibleSources().length}});
     const navigateOverlay = createOverlayNavigation({selection: {index: choice, set: setChoice}, tracks: {index: trackColumn, set: setTrackColumn},
+      avatar: (value, dx, dy) => { overlays.update({ ...value, state: movePicker(value.state, dx, dy) }); },
       calibration: {value: calibrationValue, set: setCalibrationValue, preview: applyScreenInset}, keyboard: setKey, sources: navigateSources});
     const navigateSearch = createSearchNavigation({focus: navigationFocus, keyboard: {index: key, set: setKey}, navIndex: () => navIndex("search"),
       media: {count: () => page().cards.length, available: () => searchResults().rows.length > 0, moveRow: moveSearchRow, error: () => searchError() || activeSearchRow()?.message || (activeSearchRow()?.state === "Failed" ? "This search provider could not respond. Try again." : ""), needsRetry: searchNeedsRetry,
@@ -326,6 +370,8 @@ export function createScreenLayer(options: {
       libraryControlCount, navigateOverlay: (modal, dx, dy) => navigateOverlay(modal, dx, dy),
       playerNavigation: { move: (dx, dy) => playerNavigation.move(dx, dy) },
       navigateProfiles: (dx, dy) => navigateProfiles(dx, dy),
+      navigateSetup: (dx, dy) => setup.move(dx, dy),
+      welcomeChoices: () => setup.registration() ? 2 : 1,
       navigateSettings: (dx, dy) => navigateSettings(dx, dy),
       navigateDetail: (dx, dy) => navigateDetail(dx, dy),
       navigateCalendar: (dx, dy) => navigateCalendar(dx, dy),
@@ -365,6 +411,8 @@ export function createScreenLayer(options: {
       closeOverlay: () => closeOverlay(), openOverlay: value => openOverlay(value),
       navigate: target => navigate(target), openDetail: card => openDetail(card),
       beginPairing: () => beginPairing(), finishSignIn: () => finishSignIn(),
+      activateWelcome: () => activateWelcome(), activateSetup: () => setup.activate(),
+      activateAvatar: value => activateAvatar(value),
       manageProfile: index => manageProfile(index), selectProfile: index => selectProfile(index),
       chooseSeason: () => chooseSeason(), advanceEpisode: () => advanceEpisode(),
       dismissNext: () => dismissNext(), activateSources: () => activateSources(),
@@ -449,9 +497,10 @@ export function createScreenLayer(options: {
           active: activeSegment, skipEnabled: skipEnabled}, fail});
       const input = createKeyboardInput({screen, overlay, zone, cancelCountdown: () => countdown.cancel(), hideControls,
         handleIdleInput: () => handleIdleInput(),
-        pair: beginPairing, stop: leavePlayer, text: setText, query: search, search: updateSearch, fail,
+        pair: async () => { activateWelcome(); }, stop: leavePlayer, text: setText, query: search, search: updateSearch, fail,
         media: mediaKeys});
       onCleanup(installWindowInputs({keyboard: input, screen, overlay, loading, error, pair: beginPairing, stop: leavePlayer,
+        create: () => { if (setup.registration()) setup.beginCreate(); },
         handleIdleInput: () => handleIdleInput(),
         textInput,
         next: {advance: advanceEpisode, dismiss: dismissNext}, cancelHold: () => {heldSelect.cancel(); playerNavigation.cancel();}, cancelCountdown: () => countdown.cancel(),
@@ -486,7 +535,7 @@ export function createScreenLayer(options: {
     navigateCalendar, navigateContent, navigateDetail, navigateHero, navigateHomeRows, navigateLive, navigateOverlay, navigateProfiles, navigateSearch,
     navigateSettings, navigateSources, navigationFocus, playIntent, playerNavigation, profileEntry, refreshProfiles, settings, settingsAbort, sourcePlay,
     settingsItems, settingsTab, settingsTabs, showCardMenu, showLiveMenu, textEntry, textInput,
-    toggleSaved,
+    toggleSaved, setup, profileSetup,
   };
 }
 

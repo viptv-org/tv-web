@@ -261,7 +261,7 @@ export function createSettingsScene(options: {
   const management = createProfileManagement({
     current: options.management, request: options.call, refresh: () => refreshProfiles(),
     dialogs: { open: options.dialogs.open, close: options.dialogs.close, dismiss: options.dialogs.dismiss },
-    prompt: options.prompt,
+    prompt: options.prompt, adopt: value => { options.setManagement(value); },
   });
   const navigate = createSettingsNavigation({
     focus: options.navigation, tab, tabCount: tabs.length, items,

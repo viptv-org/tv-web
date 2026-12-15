@@ -1,7 +1,8 @@
 /** @jsxImportSource @solidtv/solid */
 import { createSignal, onCleanup, onMount, Show } from "solid-js";
 import { TvView } from "../runtime";
-import { avatar, Label, palette } from "./visuals";
+import { Label, palette } from "./visuals";
+import { profileAvatar, profileAvatarColor } from "./setup/avatar-catalog";
 import type { Bootstrap } from "./types";
 
 /** Tv3SignedIn: a presentation-only acknowledgement of the accepted bootstrap. */
@@ -36,13 +37,13 @@ export function SignedIn(props: {
         alpha={entered() ? 1 : 0}
         transition={motion()}
       >
-        <TvView shape="avatar" x={876} w={168} h={168} color="#0E0E10">
-          <Show when={avatar(profile()?.avatar_id)}>
+        <TvView shape="avatar" x={876} w={168} h={168} color={profileAvatarColor(profile())}>
+          <Show when={profile() ? profileAvatar(profile()) : undefined}>
             {(src) => (
               <TvView shape="avatar" w={168} h={168} src={src()} fit="cover" />
             )}
           </Show>
-          <Show when={!avatar(profile()?.avatar_id)}>
+          <Show when={!profile() || !profileAvatar(profile())}>
             <Label
               w={168}
               centerY={84}

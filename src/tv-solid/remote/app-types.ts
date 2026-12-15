@@ -1,10 +1,12 @@
 import type { Profile } from "./types";
+import type { PickerState } from "./setup/avatar-picker";
 
 export type FixedScreen =
   | "welcome"
   | "pairing"
   | "signed-in"
   | "profiles"
+  | "setup"
   | "home"
   | "calendar"
   | "search"
@@ -20,6 +22,7 @@ const FIXED_SCREENS = new Set<string>([
   "pairing",
   "signed-in",
   "profiles",
+  "setup",
   "home",
   "calendar",
   "search",
@@ -91,6 +94,7 @@ export type Overlay =
       submit: (value: string) => Promise<void>;
     }
   | { kind: "sources"; title: string }
+  | { kind: "avatar"; title: string; state: PickerState; pick: (state: PickerState) => void | Promise<void> }
   | { kind: "next"; title: string; items: Item[] }
   | {
       kind: "tracks";
