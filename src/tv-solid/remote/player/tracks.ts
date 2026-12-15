@@ -3,7 +3,7 @@ import type { RemotePlayback } from "../playback";
 import type { Overlay } from "../app-types";
 import type { Preferences } from "../types";
 import type { ScopedRequest } from "../feature-ports";
-import { trackLabel } from "../track-label";
+import { audioTrackLabel, subtitleTrackLabel } from "../track-label";
 import { formatSubtitleOffset } from "./provider-subtitles";
 
 interface CaptionOverride {leaseId: string; appearance: {font_scale: number; text_color: string; background_color: string}}
@@ -36,9 +36,9 @@ export function createTrackPicker(options: {
               (track) =>
                 track.selectable === true && track.supported !== false,
             )
-            .map((track) => ({
+            .map((track, index) => ({
               id: `audio-${track.input_index}`,
-              label: trackLabel(track, "Audio"),
+              label: audioTrackLabel(track, index + 1),
               value: track.selected ? "✓" : "",
               run: async () => {
                 await player.selectTrack("audio", track.input_index);
@@ -118,9 +118,9 @@ export function createTrackPicker(options: {
                 (track) =>
                   track.selectable === true && track.supported !== false,
               )
-              .map((track) => ({
+              .map((track, index) => ({
                 id: `text-${track.input_index}`,
-                label: trackLabel(track, "Subtitle"),
+                label: subtitleTrackLabel(track, index + 1),
                 value: track.selected ? "✓" : "",
                 run: async () => {
                   await player.selectTrack("text", track.input_index);
