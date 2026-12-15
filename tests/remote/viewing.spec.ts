@@ -38,10 +38,10 @@ test("a rejected add-on mutation retains confirmed state and retries the same in
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await expect(screen(page)).toHaveAttribute("data-tv-ready", "true");
-  await page.keyboard.press("ArrowDown");
-  await expect(screen(page)).toHaveAttribute("data-tv-ready", "true");
-  await page.keyboard.press("ArrowDown");
-  await expect(screen(page)).toHaveAttribute("data-tv-ready", "true");
+  for (let i = SETTINGS_TABS.indexOf("Playback"); i < SETTINGS_TABS.indexOf("Add-ons"); i++) {
+    await page.keyboard.press("ArrowDown");
+    await expect(screen(page)).toHaveAttribute("data-tv-ready", "true");
+  }
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
