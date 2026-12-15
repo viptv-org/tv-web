@@ -10,13 +10,14 @@ import { createIntegrationSettings } from "./settings/integrations";
 import { createParentSettings } from "./settings/parental";
 import { createProfileManagement } from "./profile-management";
 import { createSettingsNavigation } from "./navigation/settings";
+import { SETTINGS_TABS } from "./settings/groups";
 import { offersHouseholdWrite } from "./refusals";
 import type { Item } from "./app-types";
 import type { Management, Preferences } from "./types";
 import type { DevicePlayback } from "./device-playback";
 import type { Screen } from "./app-types";
 
-/** The Settings screen's state and its nine boards.
+/** The Settings screen's state and its boards.
  *
  * The screen is a list of rows that each know how to run themselves, built per
  * tab from the server's own inventory. Keeping it here means the app shell only
@@ -52,18 +53,7 @@ export function createSettingsScene(options: {
   navigation: { zone: Accessor<string>; column: Accessor<number>; setZone: Setter<string>; setColumn: Setter<number> };
   manageProfile: (index: number) => void;
 }) {
-  /** The boards' canonical order; sign-out lives under Account. */
-  const tabs = [
-    "Account",
-    "Profiles",
-    "Playback",
-    "Subtitles & audio",
-    "Add-ons",
-    "Source integrations",
-    "Display",
-    "Parental controls",
-    "About",
-  ];
+  const tabs = SETTINGS_TABS;
   /** The existing Settings section by name, so a copy change moves no code. */
   const tabIndex = (label: string) => Math.max(0, tabs.indexOf(label));
   const [tab, setTab] = createSignal(0);
@@ -264,7 +254,7 @@ export function createSettingsScene(options: {
       run: () => options.manageProfile(index),
     }));
     tabCache.set(tabIndex("Profiles"), profileRows);
-    if (options.screen() === "settings" && (tab() === 0 || tab() === 1))
+    if (options.screen() === "settings" && tab() === tabIndex("Profiles"))
       setItems(profileRows);
   }
 

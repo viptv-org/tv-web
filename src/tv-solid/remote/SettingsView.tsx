@@ -1,8 +1,10 @@
 /** @jsxImportSource @solidtv/solid */
-import { For, Show } from "solid-js";
+import { createMemo, For, Show } from "solid-js";
 import { TvView } from "../runtime";
 import { icon, Label, navIcon, outline, palette } from "./visuals";
 import { LAYOUT } from "./layout";
+import { SETTINGS_RAIL, settingsRailLayout } from "./settings/groups";
+import { tokens } from "../../theme/viptv-tokens.generated";
 
 interface SettingsRowPresentation {
   label: string;
@@ -23,6 +25,7 @@ type SettingsViewProps = {
 };
 
 export function SettingsView(props: SettingsViewProps) {
+  const rail = createMemo(() => settingsRailLayout(props.tabs));
   return <>
     <TvView shape="drawerLeft" w={560} h={1080} color={palette.surface} />
     <Label
@@ -32,13 +35,26 @@ export function SettingsView(props: SettingsViewProps) {
       font="Onest700"
       content="Settings"
     />
+    <For each={rail().labels}>
+      {(group) => (
+        <Label
+          x={96}
+          y={group.y}
+          size={18}
+          font="Onest700"
+          letterspacing={1.44}
+          content={group.text}
+          color={tokens["color.text.tertiary"]}
+        />
+      )}
+    </For>
     <For each={props.tabs}>
       {(tab, i) => (
         <TvView shape="row"
           x={72}
-          y={196 + i() * 80}
+          y={rail().rows[i()]}
           w={440}
-          h={72}
+          h={SETTINGS_RAIL.rowHeight}
           color={
             props.tab === i() && props.zone === "settings-nav"
               ? palette.text
@@ -49,7 +65,7 @@ export function SettingsView(props: SettingsViewProps) {
         >
           <TvView
             x={24}
-            centerY={36}
+            centerY={SETTINGS_RAIL.rowHeight / 2}
             w={28}
             h={28}
             src={navIcon(
@@ -60,7 +76,7 @@ export function SettingsView(props: SettingsViewProps) {
           />
           <Label
             x={70}
-            centerY={38}
+            centerY={SETTINGS_RAIL.rowHeight / 2 + 2}
             size={26}
             font={props.tab === i() ? "Onest700" : "Onest500"}
             content={tab}
