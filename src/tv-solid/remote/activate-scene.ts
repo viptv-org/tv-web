@@ -74,6 +74,9 @@ export function createActivateScene(options: {
   openDetail: NavigationScene["openDetail"];
   beginPairing: () => Promise<void>;
   finishSignIn: () => void;
+  activateWelcome: () => void;
+  activateSetup: () => Promise<void>;
+  activateAvatar: (value: Extract<Overlay, { kind: "avatar" }>) => Promise<void>;
   manageProfile: (index: number) => void;
   selectProfile: (index: number) => Promise<void>;
   chooseSeason: () => void;
@@ -135,6 +138,7 @@ export function createActivateScene(options: {
         if (target && options.nativeTextPort()?.ownsInput()) options.nativeTextEditing()?.open(target);
         else options.keyboardActivate(true);
       } else if (modal.kind === "sources") await options.activateSources();
+      else if (modal.kind === "avatar") await options.activateAvatar(modal);
       else await options.run(async () => { await modal.items[options.choice()]?.run(); });
       return;
     }
@@ -149,10 +153,12 @@ export function createActivateScene(options: {
         return;
       }
     }
-    if (options.screen() === "welcome" || options.screen() === "pairing") {
+    if (options.screen() === "welcome") { options.activateWelcome(); return; }
+    if (options.screen() === "pairing") {
       await options.beginPairing();
       return;
     }
+    if (options.screen() === "setup") { await options.activateSetup(); return; }
     if (options.screen() === "signed-in") { options.finishSignIn(); return; }
     if (options.screen() === "profiles") {
       if (options.zone() === "profile-manage") {

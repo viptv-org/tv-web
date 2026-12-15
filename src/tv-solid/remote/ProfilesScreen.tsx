@@ -1,7 +1,8 @@
 /** @jsxImportSource @solidtv/solid */
 import { createMemo, createSignal, Index, onCleanup, onMount, Show } from "solid-js";
 import { KeyedFor, TvView } from "../runtime";
-import { avatar, icon, Label, outline, palette } from "./visuals";
+import { icon, Label, outline, palette } from "./visuals";
+import { profileAvatar, profileAvatarColor } from "./setup/avatar-catalog";
 import { imageSource } from "./image-source";
 import { reducedMotion } from "./motion";
 import { sdfTextMetrics } from "./text-measure";
@@ -63,7 +64,7 @@ function railEdgeScrim(left: boolean) {
 
 type Item = Pick<
   Profile,
-  "id" | "name" | "avatar_id" | "avatar_url" | "locked"
+  "id" | "name" | "avatar_id" | "avatar_style" | "avatar_choice" | "locked"
 >;
 function ProfileTile(props: {
   profile: Item;
@@ -112,17 +113,11 @@ function ProfileTile(props: {
         color={
           props.profile.id === "add"
             ? "rgba(255,255,255,.08)"
-            : props.profile.avatar_id === "initial-pink"
-              ? "#C24E6B"
-              : props.profile.avatar_id === "initial-blue"
-                ? "#3E6B8A"
-                : "#0E0E10"
+            : profileAvatarColor(props.profile)
         }
       >
         <Show
-          when={
-            props.profile.avatar_url ?? avatar(props.profile.avatar_id)
-          }
+          when={props.profile.id === "add" ? undefined : profileAvatar(props.profile)}
           fallback={
             <Show
               when={props.profile.id !== "add"}
@@ -260,6 +255,9 @@ export function ProfilesScreen(props: {
         letterspacing={-1.12}
         content="Who’s watching?"
       />
+      <Show when={!props.create && !props.loading}>
+        <Label y={306} w={1920} align="center" size={28} color={palette.muted} content="Ask the account owner to add profiles." />
+      </Show>
       <Show when={!items().length}>
         <Label
           y={460}
@@ -267,7 +265,7 @@ export function ProfilesScreen(props: {
           align="center"
           size={28}
           color={palette.muted}
-            content={props.loading ? "Loading profiles…" : "No profiles available"}
+            content={props.loading ? "Loading profiles…" : ""}
         />
         <TvView shape="button" show={!props.loading}
           x={810}

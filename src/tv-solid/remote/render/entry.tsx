@@ -25,7 +25,7 @@ export function EntryScreensView(props: {
 }) {
   return <>
     <Show when={props.screen === "welcome"}>
-      <EntryScreen loading={props.entry.loading} focused={props.entry.focused} />
+      <EntryScreen loading={props.entry.loading} focused={props.entry.focused} create={props.entry.create} choice={props.entry.choice} />
     </Show>
     <Show when={props.screen === "pairing"}>
       <PairingScreen

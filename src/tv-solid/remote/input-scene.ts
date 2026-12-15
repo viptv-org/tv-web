@@ -37,6 +37,8 @@ export function createMoveScene(options: {
   navigateOverlay: (overlay: Overlay, dx: number, dy: number) => void;
   playerNavigation: { move: (dx: number, dy: number) => void };
   navigateProfiles: (dx: number, dy: number) => void;
+  navigateSetup: (dx: number, dy: number) => void;
+  welcomeChoices: () => number;
   navigateSettings: (dx: number, dy: number) => void;
   navigateDetail: (dx: number, dy: number) => boolean;
   navigateCalendar: (dx: number, dy: number) => void;
@@ -65,6 +67,11 @@ export function createMoveScene(options: {
     options.restartHeroCycling();
     if (options.loading() && options.screen() === "welcome") return;
     if (options.overlay()) { options.navigateOverlay(options.overlay()!, dx, dy); return; }
+    if (options.screen() === "welcome") {
+      options.setColumn(i => Math.max(0, Math.min(options.welcomeChoices() - 1, Math.min(i, options.welcomeChoices() - 1) + (dy || dx))));
+      return;
+    }
+    if (options.screen() === "setup") { options.navigateSetup(dx, dy); return; }
     if (options.screen() === "player") { options.playerNavigation.move(dx, dy); return; }
     if (options.screen() === "profiles") { options.navigateProfiles(dx, dy); return; }
     if (options.zone() === "nav") {

@@ -1,5 +1,5 @@
 /** @jsxImportSource @solidtv/solid */
-import { Show, type JSX } from "solid-js";
+import { createMemo, Show, type JSX } from "solid-js";
 import { TvView } from "../../runtime";
 import { Label } from "../visuals";
 import { OverlayViewport } from "../OverlayViewport";
@@ -17,6 +17,7 @@ import { ChoiceDrawer } from "../ChoiceDrawer";
 import { ProfileEditorView } from "../ProfileEditorView";
 import { TracksDrawer } from "../TracksDrawer";
 import { TextEntryPanel } from "../TextEntryPanel";
+import { AvatarPicker } from "../setup/AvatarPicker";
 import { NextEpisodePanel } from "../NextEpisodePanel";
 import { CalibrationPanel } from "../CalibrationPanel";
 import { sourceEmptyCopy, sourceStatusCopy } from "../sourceStatus";
@@ -83,6 +84,9 @@ export function AppOverlays(props: {
   paletteBg: string;
 }) {
   const editor = () => props.profileEditor;
+  const textPrompt = () => props.overlay?.kind === "text" ? props.overlay as Extract<Overlay, { kind: "text" }> : undefined;
+  const avatarPrompt = createMemo<Extract<Overlay, { kind: "avatar" }> | undefined>((last) =>
+    props.overlay?.kind === "avatar" ? props.overlay as Extract<Overlay, { kind: "avatar" }> : last);
   return <>
     <Show when={!props.openingSource ? props.overlay : undefined}>
       {(modal) => (
@@ -126,13 +130,16 @@ export function AppOverlays(props: {
                 items={value().items} selected={props.choice} />
             )}
           </Show>
+          <Show when={modal().kind === "avatar"}>
+            <AvatarPicker state={avatarPrompt()!.state} title={avatarPrompt()!.title} />
+          </Show>
           <Show when={modal().kind === "tracks"}>
             <TracksDrawer columns={(modal() as Extract<Overlay, { kind: "tracks" }>).columns}
               column={props.trackColumn} selected={props.choice} />
           </Show>
           <Show when={modal().kind === "text"}>
-            <TextEntryPanel title={modal().title} numeric={!!(modal() as Extract<Overlay, { kind: "text" }>).numeric}
-              secret={!!(modal() as Extract<Overlay, { kind: "text" }>).secret} text={props.text}>
+            <TextEntryPanel title={textPrompt()?.title ?? ""} numeric={!!textPrompt()?.numeric}
+              secret={!!textPrompt()?.secret} text={props.text}>
               {props.keyboard(true)}
             </TextEntryPanel>
           </Show>

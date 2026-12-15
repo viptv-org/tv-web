@@ -54,7 +54,8 @@ A profile whose **Default source** is **Best match** presses Play and gets the
 source it would most likely have chosen itself: playable on this device, in the
 audio it asked for, from a good release, without waiting for the slowest
 provider. On **Always ask** ordinary Play opens the picker and nothing starts,
-except for a title with a [remembered source](#remembered-source) and for the
+except for a title with a [remembered source](#remembered-source) or a
+downloaded copy (rule 6 under [Start](#start)) and for the
 [controlled next episode](next-episode-autoplay.md#how-the-next-episode-starts).
 In both modes ranking orders the list, groups it under **Best matches** and
 **All sources**, and marks the first Best matches row **Best match** (see
@@ -117,11 +118,16 @@ episode](next-episode-autoplay.md#how-the-next-episode-starts).
    remembered-source start keeps its own rule.
    The owner asked for it on the Fire TV, 2026-12-05: "I feel like it takes a
    long time to still checking sources and it doesn't actually auto play".
-6. When the provider ceiling ends discovery, the picker keeps the rows that
+6. **Downloaded copy** (proposed, [app#1492](https://github.com/viptv-org/app/issues/1492)).
+   A completed download of the title is an instant best match on both
+   **Default source** values: the picker shows it pinned and it starts after
+   the 1.5 s grace, ahead of any streamed row and of a remembered source.
+   Rules and Back are [SRC-DRAWER Back from the player](source-drawer.md#back-from-the-player).
+7. When the provider ceiling ends discovery, the picker keeps the rows that
    arrived and nothing starts.
-7. With no row passing the hard filters there is no target and nothing starts.
-8. On **Always ask** nothing starts on its own, except a title with a
-   [remembered source](#remembered-source). The [next
+8. With no row passing the hard filters there is no target and nothing starts.
+9. On **Always ask** nothing starts on its own, except a title with a
+   [remembered source](#remembered-source) or a downloaded copy. The [next
    episode](next-episode-autoplay.md#how-the-next-episode-starts) opens the
    picker there too.
 

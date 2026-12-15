@@ -3,6 +3,7 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  Index,
   onCleanup,
   onMount,
   Show,
@@ -87,7 +88,7 @@ function Brand(props: { splash: boolean }) {
     </TvView>
   );
 }
-export function EntryScreen(props: { loading: boolean; focused: boolean }) {
+export function EntryScreen(props: { loading: boolean; focused: boolean; create?: boolean; choice?: number }) {
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const [brand, setBrand] = createSignal<ElementNode>();
   const [bar, setBar] = createSignal<ElementNode>();
@@ -131,24 +132,19 @@ export function EntryScreen(props: { loading: boolean; focused: boolean }) {
             lineheight={1.45}
             content="Your shows, channels and progress. All in one place."
           />
-          <TvView x={680} y={484} w={560} h={272} src={buttonShadow(360, 72, 36)} />
-          <TvView shape="pill"
-            x={780}
-            y={584}
-            w={360}
-            h={72}
-            color={props.focused ? palette.text : "rgba(255,255,255,.16)"}
-          >
-            <Label
-              w={360}
-              centerY={36}
-              align="center"
-              size={26}
-              font="Onest700"
-              content="Sign in"
-              color={props.focused ? "#111113" : palette.text}
-            />
-          </TvView>
+          <TvView x={680} y={484 + (props.choice ?? 0) * 92} w={560} h={272} src={buttonShadow(360, 72, 36)} />
+          <Index each={props.create ? ["Sign in", "Create account"] : ["Sign in"]}>
+            {(label, i) => {
+              const focused = () => props.focused && (props.choice ?? 0) === i;
+              return (
+                <TvView shape="pill" x={780} y={584 + i * 92} w={360} h={72}
+                  color={focused() ? palette.text : "rgba(255,255,255,.16)"}>
+                  <Label w={360} centerY={36} align="center" size={26} font="Onest700" content={label()}
+                    color={focused() ? "#111113" : palette.text} />
+                </TvView>
+              );
+            }}
+          </Index>
         </>
       }
     >

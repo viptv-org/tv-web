@@ -1,3 +1,32 @@
+# Account setup and avatar catalog (#223)
+
+SETUP-001 on browser, webOS, Tizen and Vizio hosts. Welcome offers **Create
+account** when `GET /api/auth/status` reports `registration_enabled`. **Use
+your phone** shows a QR code for the server's register page that carries this
+TV's pairing code; the TV signs in when the phone finishes. **Use the remote**
+posts the form to `/api/auth/device/register`, keeps the form on
+`username_taken`, then shows the recovery code once. The profile steps (Name
+your profile, Choose an avatar) run whenever `/auth/me` reports
+`profile_setup_required`, with zero profiles or an incomplete one, and for Add
+profile. The avatar picker shows all 624 catalog avatars, 18 per page, with
+the spec's D-pad rules. Edit profile's Change avatar opens the same picker.
+Rail, Who's watching, Edit profile and signed-in draw catalog choices from the
+packaged images and never draw a letter for them. Members who cannot add
+profiles see "Ask the account owner to add profiles."
+
+Browser evidence: `account-setup` unit tests (picker D-pad walk, partial
+pages, pager, form rules, zero-profile plan, register to profile flow, taken
+username, skip); `avatar-catalog` build test (generated module matches the
+design catalog, every image exists, the TV package collects all 624);
+Playwright `account-setup` at 1920x1080 and 1280x720 against the fixture
+backend (remote create flow through Home, phone path, zero-profile sign-in,
+member copy, catalog avatars on Who's watching); `entry` spec. A production
+build's `tv-assets.json` lists all 624 catalog images. The backend contract is
+faked; the phone register page address, pointer and touch on the picker, and
+physical TV input are unverified.
+
+---
+
 # Up Next three-second countdown (#210)
 
 PLAY-NEXT-AUTOPLAY-001: the end panel counts 3, 2, 1 and has no footnote. The

@@ -102,6 +102,7 @@ export interface Profile {
   avatar_url?: string | null;
   avatar_style?: string | null;
   avatar_choice?: number | null;
+  setup_complete?: boolean;
   locked: boolean;
   can_delete: boolean;
   selection_requires_parent: boolean;

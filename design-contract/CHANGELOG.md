@@ -1,5 +1,29 @@
 # Design changes
 
+## 2026-12-15 — Proposed: Account and profile setup on every device
+
+[SETUP-001](specs/behavior/account-setup.md) gives every device one guided flow:
+**Create account** → **Save your recovery code** → **Name your profile** →
+**Choose an avatar** → Home. The two profile steps also run for **Add a
+profile**, for local first run, and whenever `/auth/me` says
+`profile_setup_required`. TV creates accounts with the phone (QR) or the remote.
+The avatar picker gains one title, a counted header, D-pad, arrow-key and Tab
+rules, a fit rule for short screens, one deterministic default avatar and no
+third-party images. Copy in [copy.md](viptv-design-system/copy.md) §Account
+setup. Refs [app#1490](https://github.com/viptv-org/app/issues/1490).
+
+## 2026-12-15 — Next episode in picture-in-picture
+
+[PLAY-NEXT-AUTOPLAY-001 § Picture-in-picture](specs/behavior/next-episode-autoplay.md#picture-in-picture): the Android picture-in-picture window follows the full-screen autoplay rules without drawing the panel. With **Autoplay next episode** on, the next episode starts after the same 3-second countdown and keeps playing in the window; with it off nothing plays; at the still-watching cap nothing plays and the prompt shows on expanding. Pausing, including from the window, cancels the countdown. The window adds a **Next episode** action when the device allows another action ([copy.md](viptv-design-system/copy.md)). Refs [app#1491](https://github.com/viptv-org/app/issues/1491).
+
+## 2026-12-15 — Household PIN step on Account & security
+
+[ACCT-SEC-001](specs/behavior/account-and-profile-settings.md#page) and [copy.md](viptv-design-system/copy.md): a `parent_required` refusal on **Account & security** opens the household PIN step titled **Change your display name**, **Change your username** or **Make a new recovery code**, over "Enter the household PIN to change this account.", and retries the write. Refs [app#1450](https://github.com/viptv-org/app/issues/1450).
+
+## 2026-12-15 — Two-factor copy for the remaining failures
+
+[ACCT-SEC-001](specs/behavior/account-and-profile-settings.md#two-factor-setup) and [copy.md § Two-factor code and passkeys](viptv-design-system/copy.md#two-factor-code-and-passkeys-acct-sec-001-proposed): setup answering `409 totp_already_enabled` returns to the page with **"Two-factor authentication is already on."**; any other setup or verify failure reads **"Could not set up two-factor authentication. Try again."**; a sign-in code step that fails for another reason reads **"Could not check your code. Try again."** and keeps the step. Refs [app#1451](https://github.com/viptv-org/app/issues/1451).
+
 ## 2026-12-15 — Light countdown ring
 
 [PLAY-NEXT-AUTOPLAY-001 § Countdown](specs/behavior/next-episode-autoplay.md#countdown): the countdown ring takes the label colour of the primary action. It stays dark ink while that action has focus, and draws in `color.text.primary` from the new `assets/player/countdown/ring-light-*` frames and atlas while focus sits on **Keep watching credits**. Refs [tv-web#217](https://github.com/viptv-org/tv-web/issues/217).

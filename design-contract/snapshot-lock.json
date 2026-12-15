@@ -1,7 +1,7 @@
 {
   "version": 1,
   "repository": "viptv-org/design",
-  "commit": "3c8803a1c6cd8387abb3eedb76be99a23d06ee8b",
+  "commit": "28b1809a5416dde505291a4c2cecd5d9cc451b41",
   "files": {
     "design-contract/.github/pull_request_template.md": {
       "source": ".github/pull_request_template.md",
@@ -13,7 +13,7 @@
     },
     "design-contract/CHANGELOG.md": {
       "source": "CHANGELOG.md",
-      "sha256": "cba2332887780875e820396b8e1d8cb16724e56ac92b01edbb9757747f5aad93"
+      "sha256": "d8698f8f2c00967cbf9813a6702fe1795de8752558241a7ebfde963d7c6b2672"
     },
     "design-contract/CONTEXT.md": {
       "source": "CONTEXT.md",
@@ -165,7 +165,11 @@
     },
     "design-contract/specs/behavior/account-and-profile-settings.md": {
       "source": "specs/behavior/account-and-profile-settings.md",
-      "sha256": "39125912d0f82280a997d70806b3f10714652899dd353ae81046ae457777028e"
+      "sha256": "b4c90dbc64e34089132a44ecccb5ac3bd5f6bd4752a6e37ec9e9a3b929e4b022"
+    },
+    "design-contract/specs/behavior/account-setup.md": {
+      "source": "specs/behavior/account-setup.md",
+      "sha256": "ab5e159dbf4a52540938e1b5555c537f60c5c72b41badbd7a73fa7273c6ec360"
     },
     "design-contract/specs/behavior/android-tv-media-rows.md": {
       "source": "specs/behavior/android-tv-media-rows.md",
@@ -225,7 +229,7 @@
     },
     "design-contract/specs/behavior/next-episode-autoplay.md": {
       "source": "specs/behavior/next-episode-autoplay.md",
-      "sha256": "e976fc1d30419c206a7abbb6412b0f4af144887878ada8c10cb19023a23fa0d5"
+      "sha256": "8ef07c32684152025b3294d8274632bdc05d4b2be7623daf61832a2d52860abe"
     },
     "design-contract/specs/behavior/offline.md": {
       "source": "specs/behavior/offline.md",
@@ -253,11 +257,11 @@
     },
     "design-contract/specs/behavior/source-best-match.md": {
       "source": "specs/behavior/source-best-match.md",
-      "sha256": "f72d389a8663125a855021dda483a8ebdec568499fb2d2346ebd3f15115f2e52"
+      "sha256": "e720f3d2fd36860876f2018a77fac1ac9d431447c7d7afb8a515c42990c47672"
     },
     "design-contract/specs/behavior/source-drawer.md": {
       "source": "specs/behavior/source-drawer.md",
-      "sha256": "542238cc5e694525daf58ea64c9927f653ed5cab859ccd29317fff4e37480b07"
+      "sha256": "3c820602823db4cd518e36fc0e6b71992b371c6137da31c392a415809b610d5d"
     },
     "design-contract/specs/behavior/startup-recovery.md": {
       "source": "specs/behavior/startup-recovery.md",
@@ -293,7 +297,7 @@
     },
     "design-contract/specs/behavior/tv-my-list-posters.md": {
       "source": "specs/behavior/tv-my-list-posters.md",
-      "sha256": "f7423e409e93f7ca18f4cbd725b359d3b0e8ef697fd24af111f27fdbe6f6c6ab"
+      "sha256": "9d2cdf171cfa4eed7ce5326f8e320e9b74e4f407ce54f4c980d54224564a9832"
     },
     "design-contract/specs/behavior/tv-ui-trial.md": {
       "source": "specs/behavior/tv-ui-trial.md",
@@ -313,11 +317,11 @@
     },
     "design-contract/viptv-design-system/components.md": {
       "source": "viptv-design-system/components.md",
-      "sha256": "e360674ed17afed470f6bc22b6cb9ebe913109a11a2849113390b82d5d287e13"
+      "sha256": "1f821ef0a1846bb6fde3543bce8da0ca2e07879d75de0b795ef2d066cbaca6c3"
     },
     "design-contract/viptv-design-system/copy.md": {
       "source": "viptv-design-system/copy.md",
-      "sha256": "7f3e3d78dd50670714e414e9c2bdb7a33c2b001e0920f50867c5e279f9666ede"
+      "sha256": "11222a5e3a4f0a7dcaa459e5ac1b09ff2b1d090e45246e53716fd2d569facda5"
     },
     "design-contract/viptv-design-system/decisions.md": {
       "source": "viptv-design-system/decisions.md",

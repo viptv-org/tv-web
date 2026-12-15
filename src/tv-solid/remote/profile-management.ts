@@ -1,6 +1,8 @@
 import type { Accessor } from "solid-js";
 import { segment } from "./api";
 import type { Management } from "./types";
+import { profileAvatarChoice } from "./setup/avatar-catalog";
+import { openPicker } from "./setup/avatar-picker";
 import type { DialogActions, ScopedRequest, TextPrompt } from "./feature-ports";
 
 /** Profile edits only; switching retains the root playback/scope transaction. */
@@ -10,6 +12,7 @@ export function createProfileManagement(options: {
   refresh: () => Promise<void>;
   dialogs: DialogActions;
   prompt: TextPrompt;
+  adopt: (value: Management) => void;
 }) {
   const {current: management, request: call, refresh: refreshProfiles, prompt: edit} = options;
   const {open: openOverlay, close: closeOverlay, dismiss: dismissOverlay} = options.dialogs;
@@ -70,26 +73,32 @@ export function createProfileManagement(options: {
                 run: () =>
                   openOverlay(
                     {
-                      kind: "choices",
+                      kind: "avatar",
                       title: "Choose an avatar",
-                      items: (management()?.avatar_ids ?? []).map((id) => ({
-                        id,
-                        label:
-                          id === "initial-pink"
-                            ? "Pink initial"
-                            : id === "initial-blue"
-                              ? "Blue initial"
-                              : id,
-                        run: async () => {
-                          await call(
-                            `/api/profiles/${segment(current.id)}`,
-                            "PATCH",
-                            { avatar_id: id },
-                          );
-                          await refreshProfiles();
-                          dismissOverlay();
-                        },
-                      })),
+                      state: openPicker(profileAvatarChoice(current), ["previous", "next"]),
+                      pick: async (state) => {
+                        const avatar = state.selected ?? state.marked;
+                        const before = management();
+                        if (before)
+                          options.adopt({
+                            ...before,
+                            profiles: before.profiles.map((profile) =>
+                              profile.id === current.id
+                                ? { ...profile, avatar_style: avatar.style, avatar_choice: avatar.choice, avatar_id: null }
+                                : profile),
+                          });
+                        dismissOverlay();
+                        try {
+                          await call(`/api/profiles/${segment(current.id)}`, "PATCH", {
+                            avatar_style: avatar.style,
+                            avatar_choice: avatar.choice,
+                          });
+                        } catch (error) {
+                          if (before) options.adopt(before);
+                          throw error;
+                        }
+                        await refreshProfiles();
+                      },
                     },
                     true,
                   ),

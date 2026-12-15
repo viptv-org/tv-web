@@ -100,6 +100,7 @@ export function createRemoteTvApp(
       resetSettings: () => layer.settings.reset(),
       more: () => more(), adoptChannelWindow: (pages, searching) => adoptChannelWindow(pages, searching),
       cancelPlay: () => layer.cancelPlay(), exitApp: () => exitTizen(),
+      profileSetup: value => layer.profileSetup(value as never),
     });
     const {
       applyBootstrap, browseQuery, channels, countdown, catalogPager, detailPager, interruptHero, invalidateHistory,
@@ -238,7 +239,7 @@ export function createRemoteTvApp(
         extras: {
           searchMediaFocus, searchChannelFocus, screenSaver, profileEditor, overlay, api, available, palette,
           key, edgeRequest, settingsTabs, settingsTab, settingsItems, overlayEntered, overlayClosing,
-          reportOverlaySettled, text, keyboard,
+          reportOverlaySettled, text, keyboard, setup: layer.setup,
         },
       })} />,
     });

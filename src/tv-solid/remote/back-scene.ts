@@ -75,6 +75,7 @@ export function createBackScene(options: {
   resetScope: () => AbortSignal;
   navIndex: (id: string) => number;
   hasProfile: () => boolean;
+  setupBack: () => boolean;
 }) {
   /** Leaving the player puts the viewer back on the page that asked for it. */
   async function leavePlayer(): Promise<void> {
@@ -191,6 +192,10 @@ export function createBackScene(options: {
         return;
       }
       await leavePlayer();
+      return;
+    }
+    if (options.screen() === "setup") {
+      if (!options.setupBack() && (options.platform === "webos" || options.platform === "tizen")) options.confirmExit();
       return;
     }
     if (options.screen() === "pairing") {

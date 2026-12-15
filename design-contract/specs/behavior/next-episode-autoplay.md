@@ -298,13 +298,40 @@ Only an explicit choice cancels the countdown for this end:
 - the TV's play/pause key, the media keys and any other key that is not
   navigation;
 - any pointer or touch press over the panel;
-- seeking away after the media ended (it is no longer ended).
+- seeking away after the media ended (it is no longer ended);
+- pausing playback, including the picture-in-picture window's pause action
+  and the app leaving the screen.
 
 Moving focus does not cancel: the D-pad and arrow keys, Select and Enter
 (which activate the focused action instead), Tab, hover and the initial focus
 placement. A dismissed panel stays
 closed until the media ends again. Seeking back and reaching the end again
 opens a new panel, with a new countdown if the setting is on.
+
+## Picture-in-picture
+
+The owner, 2026-12-15 ([app#1491](https://github.com/viptv-org/app/issues/1491)):
+"also when picturing picture it does not automatically go to the next episode
+i feel like it should".
+
+The Android picture-in-picture window follows the full-screen rules. The panel
+opens at the credits or the end as above, but the window shows only the video:
+no panel, ring or prompt is drawn in it.
+
+- With **Autoplay next episode** on, the same 3-second countdown runs and the
+  next episode starts through the same path as the primary action. It keeps
+  playing in the window. The opening screen and, on **Always ask**, the
+  Sources picker show when the viewer expands the window.
+- With the setting off, nothing plays. Expanding the window shows the panel,
+  with no countdown.
+- The [still-watching check](#are-you-still-watching) runs as in full screen.
+  At the cap nothing plays; expanding the window shows the prompt.
+- Expanding the window during a countdown shows the panel with the time that
+  is left; it does not restart the countdown.
+- While a next episode is known, the window offers a **Next episode** action
+  when the device allows one more action than the ones it already shows
+  (Back 10 seconds, Play or Pause, Forward 10 seconds). It is the Next control:
+  the next episode starts at once and counts as input.
 
 ## Are you still watching?
 
@@ -403,6 +430,7 @@ plays on its own"), is retired.
 | Phone/desktop primary, counting | `Next episode in [N]` |
 | Phone/desktop primary, not counting | `Next episode` |
 | Phone/desktop secondary | `Watch credits` |
+| Picture-in-picture action | `Next episode` |
 | Setting | `Autoplay next episode` |
 | Setting description | `Plays the next episode after a 3-second countdown. Applies to this device.` |
 | Phone settings group | `Next episode` |
@@ -520,6 +548,12 @@ reduced motion the visible number is the only progress.
     three minutes. After 30 s the rows that arrived are ranked; an instant
     1080p row on a 1080p profile that does not fully meet every preference is
     prepared, and Next hands off to it with no picker.
+18. **PLAY-NEXT-AUTOPLAY-18:** on an Android phone, a series episode reaches
+    its credits or end in the picture-in-picture window. With the setting on,
+    the next episode starts after 3 s and plays in the window; with it off,
+    nothing plays and expanding shows the panel; at the still-watching cap,
+    nothing plays and expanding shows the prompt. Full screen behaves as in
+    PLAY-NEXT-AUTOPLAY-01 to 17.
 
 ## Unknowns
 

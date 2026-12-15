@@ -330,7 +330,7 @@ profile switcher at the top of the shell changes which one.
 | Row | Value | Note | Opens |
 |---|---|---|---|
 | Name | `[name]` | — | Text entry (dialog on TV and desktop, sheet on phone) |
-| Avatar | — (thumbnail at left) | — | The avatar picker: worlds as chips, a grid page at a time (15 on phone, 18 on tablet, desktop and TV), Previous / Next, **"[468] avatars. Pick a world, then pick your character."** |
+| Avatar | — (thumbnail at left) | — | The avatar picker: worlds as chips, a grid page at a time (15 on phone, 18 on tablet, desktop and TV), Previous / Next, **"[N] avatars. Pick a world, then pick your character."**, N counted from the catalog. Input, fit and default: [SETUP-001](account-setup.md#avatar-picker) |
 | Kids profile | On / Off | **"Limits titles, search and Live for this profile."** | A toggle. Turning it on asks for the household PIN when none is set for the session |
 | Maturity limit | **All ratings** or the chosen rating | **"Titles above this rating are hidden for this profile"** | Choice list: `G` `PG` `PG-13` `R` `NC-17` for movies and `TV-Y` `TV-Y7` `TV-G` `TV-PG` `TV-14` `TV-MA` for series, as `Tv3SetParental` draws them |
 | Approved titles | `[N]` | **"Only these titles show in the kids library"** | The approved-titles page (`/parent/search` plus the profile's approvals). Shown only while Kids profile is on |
@@ -752,7 +752,10 @@ eyebrow role used for Settings group labels on that layout):
   Username without chevrons. Absent, never disabled.
 - Every write on this page is an own-account write under [Roles](#roles),
   gated by `manage_own_account`. A refused `parent_required` opens the
-  household PIN step (Settings › Household PIN step) and retries.
+  household PIN step (Settings › Household PIN step) titled for the write
+  (**Change your display name**, **Change your username**, **Make a new
+  recovery code**) over **"Enter the household PIN to change this account."**,
+  and retries.
 - A successful change returns to this page, scrolled to the changed row, and
   shows the confirmation as the §9 notice toast.
 
@@ -892,6 +895,10 @@ which returns `secret_base32` and `otpauth_uri`.
   verify answers `410 totp_setup_expired`: **"This setup expired. Start
   again."** with **Start again**, which requests a new secret (a step-up
   window still open is reused).
+- `409 totp_already_enabled` (turned on from another device): back to the page
+  with notice **"Two-factor authentication is already on."**; the row reads **On**.
+- Any other failure of setup or verify: **"Could not set up two-factor
+  authentication. Try again."**; the QR code stays while the setup has not expired.
 - Success: back to the page with notice **"Two-factor authentication is on."**
   The row reads **On**. No session is signed out.
 - **Cancel** and Back leave without turning anything on; the pending secret
@@ -1035,6 +1042,8 @@ minutes). No session, cookie or token is issued before the code is accepted.
 - Expired challenge (`410 challenge_expired`): back to the password panel with
   **"This sign-in timed out. Enter your password again."**
 - Rate limited: **"Too many attempts. Wait a minute and try again."**
+- Any other failure (network, server error): **"Could not check your code. Try
+  again."**; the step and the code stay.
 - A code is accepted for its 30-second step ±1 step and only once: a code
   whose step is not after the account's last accepted step is refused as
   wrong.

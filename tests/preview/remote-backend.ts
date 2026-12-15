@@ -150,6 +150,11 @@ async function installRendererCompat(page: Page): Promise<void> {
 }
 
 export async function installRemoteBackend(page:Page,origin:string,options:{
+    registration?: boolean;
+    setupRequired?: boolean;
+    noProfiles?: boolean;
+    canCreateProfile?: boolean;
+    catalogAvatars?: boolean;
     episodeFlow?: boolean;
     sourceAudioLanguages?: string[];
     sourcePresentation?: {source_id: string | null; provider_name: string | null};
@@ -221,6 +226,11 @@ export async function installRemoteBackend(page:Page,origin:string,options:{
  const discoveryWaiters:(()=>void)[]=[];
  const notifyDiscovery=()=>{const w=discoveryWaiters.splice(0);for(const fn of w)fn();};
  const management={profiles:[{id:'1',name:'vynxc',avatar_id:'vynxc',locked:false,selection_requires_parent:false,can_delete:false},{id:'2',name:'Zayne',avatar_id:'zayne',locked:false,selection_requires_parent:false,can_delete:true}],avatar_ids:['vynxc','zayne','initial-pink','initial-blue'],capabilities:Object.fromEntries(['create','rename','delete','avatar'].map(key=>[key,{availability:'Available'}])),parent:{pin_configured:true,unlocked:true,restricted:false}};
+ if(options.noProfiles){management.profiles=[];profile=null;}
+ if(options.canCreateProfile===false)management.capabilities.create={availability:'Unavailable'};
+ if(options.catalogAvatars)profile=null;
+ if(options.catalogAvatars)management.profiles=[{...management.profiles[0],avatar_style:'clay',avatar_choice:7},{...management.profiles[1],avatar_style:'disney',avatar_choice:3}] as never;
+ let setupRequired=options.setupRequired ?? false;
  const preferences:Preferences={revision:0,controls:[
   {id:"next_episode_button",group:"playback",label:"Next episode button",description:"Shows during the credits",choices:[{label:"On",value:true},{label:"Off",value:false}]},
   {id:"skip_intros",group:"playback",label:"Skip intros and recaps",description:"Skips them when the show marks where they are",choices:[{label:"On",value:true},{label:"Off",value:false}]},
@@ -301,6 +311,25 @@ export async function installRemoteBackend(page:Page,origin:string,options:{
       profile=options.pairingProfile===false?null:'1';
       return send({access_token:'fixture-access',refresh_token:'fixture-refresh',expires_in:1800,account_id:1,session_id:'fixture-session',profile_id:profile});
     }
+  if(path==='/api/auth/status'&&options.registration!==undefined)return send({registration_enabled:options.registration});
+  if(path==='/api/auth/me'&&(options.setupRequired!==undefined||options.registration!==undefined||options.canCreateProfile!==undefined))return send({role:'owner',profile_setup_required:setupRequired,can_create_profile:options.canCreateProfile ?? true});
+  if(path==='/api/auth/device/register'){
+   if(body.username==='taken')return send({code:'username_taken'},409);
+   management.profiles=[];setupRequired=true;profile=null;
+   return send({access_token:'fixture-access',refresh_token:'fixture-refresh',expires_in:1800,account_id:2,session_id:'fixture-session',recovery_code:'K7QF-2M9D-XP4R-8BNH',profiles:[],profile_id:null});
+  }
+  if(path==='/api/profiles'&&request.method()==='POST'){
+   const created={id:String(management.profiles.length+3),name:body.name,avatar_style:body.avatar_style,avatar_choice:body.avatar_choice,setup_complete:true,locked:false,selection_requires_parent:false,can_delete:true};
+   (management.profiles as unknown[]).push(created);setupRequired=false;
+   return send(created);
+  }
+  const profileWrite=path.match(/^\/api\/profiles\/([^/]+)$/);
+  if(profileWrite&&request.method()==='PATCH'){
+   const target=management.profiles.find(entry=>entry.id===profileWrite[1]);
+   if(target)Object.assign(target,body,{setup_complete:true});
+   setupRequired=false;
+   return send(target ?? {});
+  }
   if(path==='/api/profiles')return send(management);
   if(path.endsWith('/revisions'))return send({library:revision,...(options.episodeFlow ? {configuration:configurationRevision} : {})});
   if(path.endsWith('/home'))return send(home);
