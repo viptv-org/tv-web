@@ -859,7 +859,7 @@ function iconSource(svg: string, width: number, height: number): { uri: string; 
       setProp(visual, "height", record.fitHeight ?? height);
       if (p.logo)
         setProp(visual, "translation", [record.fitX ?? 0, record.fitY ?? 0]);
-      setProp(visual, "blendColor", rokuColor(icon?.color ?? "#FFFFFF"));
+      setProp(visual, "blendColor", rokuColor(icon?.color ?? p.tint ?? "#FFFFFF"));
     } else if (kind === "rect") {
       let borderWidth = 0;
       let borderColor = "0xFFFFFFFF";

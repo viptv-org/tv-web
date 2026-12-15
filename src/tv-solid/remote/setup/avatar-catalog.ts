@@ -37,11 +37,14 @@ export function profileAvatarChoice(profile: AvatarProfile | undefined): AvatarC
   return isCatalogAvatar(value) ? value : undefined;
 }
 
+const assetUri = (value: string | { uri?: string }): string | undefined =>
+  typeof value === "string" ? value : typeof value?.uri === "string" ? value.uri : undefined;
+
 export function profileAvatar(profile: AvatarProfile | undefined): string | undefined {
   const choice = profileAvatarChoice(profile);
   if (choice) return avatarSource(choice);
-  if (profile?.avatar_id === "vynxc") return vynxcAvatar;
-  if (profile?.avatar_id === "zayne") return zayneAvatar;
+  if (profile?.avatar_id === "vynxc") return assetUri(vynxcAvatar);
+  if (profile?.avatar_id === "zayne") return assetUri(zayneAvatar);
   if (profile?.avatar_id === "initial-pink" || profile?.avatar_id === "initial-blue") return undefined;
   return avatarSource(DEFAULT_AVATAR);
 }

@@ -50,7 +50,7 @@ const plugin = {
       if (args.path === 'hls.js') {
         return {
           contents:
-            'function Hls() {} Hls.isSupported = function () { return false; }; Hls.Events = {}; Hls.prototype.on = function () {}; Hls.prototype.off = function () {}; Hls.prototype.destroy = function () {}; Hls.prototype.loadSource = function () {}; Hls.prototype.attachMedia = function () {}; Hls.prototype.startLoad = function () {}; Hls.prototype.stopLoad = function () {}; Hls.prototype.recoverMediaError = function () {}; function FetchLoader() {}; export { FetchLoader }; export default Hls;',
+            'function Hls() {} Hls.isSupported = function () { return false; }; Hls.Events = {}; Hls.prototype.on = function () {}; Hls.prototype.off = function () {}; Hls.prototype.destroy = function () {}; Hls.prototype.loadSource = function () {}; Hls.prototype.attachMedia = function () {}; Hls.prototype.startLoad = function () {}; Hls.prototype.stopLoad = function () {}; Hls.prototype.recoverMediaError = function () {}; function FetchLoader() {} function XhrLoader() {} export { FetchLoader, XhrLoader }; export default Hls;',
           loader: 'js',
         };
       }
