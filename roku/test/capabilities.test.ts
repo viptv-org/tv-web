@@ -60,10 +60,19 @@ it('uses verified Roku BrightScript strings in WorkerTask.brs and avoids unsuppo
   expect(brs).toContain('"HLG"');
   expect(brs).toContain('"DolbyVision"');
   expect(brs).toContain('di.GetVideoMode()');
+  expect(brs).toContain('normalizeVideoMode(videoMode)');
+  expect(brs).toContain('readDecodeDims(res, hevc)');
+  expect(brs).toContain('event.GetResponseHeaders()');
   expect(brs).toContain('Codec: "mpeg4 avc", Profile: "high", Level: "5.1"');
+  expect(brs).toContain('Codec: "mpeg4 avc", Profile: "high", Level: "4.0"');
+  expect(brs).toContain('Codec: "mpeg4 avc", Profile: "main", Level: "3.1"');
   expect(brs).toContain('Codec: "hevc", Profile: "main 10", Level: "5.1"');
   expect(brs).toContain('Codec: "hevc", Profile: "main 10", Level: "5.0"');
   expect(brs).toContain('Codec: "hevc", Profile: "main", Level: "5.0"');
+  expect(brs).toContain('Codec: "hevc", Profile: "main 10", Level: "4.1"');
+  expect(brs).toContain('Codec: "hevc", Profile: "main", Level: "4.1"');
+  expect(brs).toContain('Codec: "hevc", Profile: "main 10", Level: "4.0"');
+  expect(brs).toContain('Codec: "hevc", Profile: "main", Level: "4.0"');
   expect(brs).toContain('Codec: "vp9", Profile: "profile 2"');
   expect(brs).toContain('Codec: "vp9", Profile: "profile 0"');
   expect(brs).toContain('Codec: "av1", Profile: "main"');
@@ -76,4 +85,5 @@ it('uses verified Roku BrightScript strings in WorkerTask.brs and avoids unsuppo
   expect(brs).not.toContain('ColorSpace');
   expect(brs).not.toContain('GetUIResolution');
   expect(brs).not.toContain('GetDisplaySize');
+  expect(brs).not.toContain('eac3_channels');
 });

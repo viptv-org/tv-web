@@ -90,7 +90,9 @@ sub runWorker()
             if type(event) = "roUrlEvent" then
                 status = event.GetResponseCode()
                 text = event.GetString()
-                response = { ok: true, error: "", result: { status: status, body: text, headers: {} } }
+                headersOut = event.GetResponseHeaders()
+                if headersOut = invalid then headersOut = {}
+                response = { ok: true, error: "", result: { status: status, body: text, headers: headersOut } }
             else
                 response = { ok: false, error: "The HTTP request timed out.", result: invalid }
             end if
@@ -150,6 +152,42 @@ function readBoolProp(obj as Dynamic, key as String) as Boolean
     return obj[key] = true
 end function
 
+function normalizeVideoMode(videoMode as String) as String
+    text = LCase(Trim(videoMode))
+    if text = "" then return ""
+    height = 0
+    refresh = 0
+    parts = text.Split("x")
+    if parts.Count() >= 2 then
+        height = Int(Val(parts[1]))
+        if parts.Count() >= 3 then refresh = Int(Val(parts[2]))
+    else
+        for each candidate in ["2160", "1440", "1080", "720", "576", "480"]
+            if Instr(1, text, candidate) > 0 then
+                height = Int(Val(candidate))
+                exit for
+            end if
+        end for
+        if height <= 0 and (Instr(1, text, "4k") > 0 or Instr(1, text, "uhd") > 0) then
+            height = 2160
+        end if
+        if refresh = 0 then
+            tail = Right(text, 2)
+            if tail = "60" then
+                refresh = 60
+            else if tail = "30" then
+                refresh = 30
+            else if tail = "24" then
+                refresh = 24
+            end if
+        end if
+    end if
+    if height <= 0 then return ""
+    modeText = height.ToStr() + "p"
+    if refresh >= 50 then modeText = modeText + refresh.ToStr()
+    return modeText
+end function
+
 function deviceCapabilitiesOperation() as Object
     di = CreateObject("roDeviceInfo")
     if di = invalid then
@@ -163,27 +201,40 @@ function deviceCapabilitiesOperation() as Object
 
     videoMode = di.GetVideoMode()
     if videoMode = invalid then videoMode = ""
+    normalizedVideoMode = normalizeVideoMode(videoMode)
 
     h264 = { supported: false, max_level: 0, ten_bit: false }
     res = di.CanDecodeVideo({ Codec: "mpeg4 avc", Profile: "high", Level: "5.1" })
     if canDecodeOk(res) then
         h264.supported = true
         h264.max_level = 51
-        readDecodeDims(res, h264)
     else
         res = di.CanDecodeVideo({ Codec: "mpeg4 avc", Profile: "high", Level: "4.2" })
         if canDecodeOk(res) then
             h264.supported = true
             h264.max_level = 42
-            readDecodeDims(res, h264)
         else
             res = di.CanDecodeVideo({ Codec: "mpeg4 avc", Profile: "high", Level: "4.1" })
             if canDecodeOk(res) then
                 h264.supported = true
                 h264.max_level = 41
-                readDecodeDims(res, h264)
+            else
+                res = di.CanDecodeVideo({ Codec: "mpeg4 avc", Profile: "high", Level: "4.0" })
+                if canDecodeOk(res) then
+                    h264.supported = true
+                    h264.max_level = 40
+                else
+                    res = di.CanDecodeVideo({ Codec: "mpeg4 avc", Profile: "main", Level: "3.1" })
+                    if canDecodeOk(res) then
+                        h264.supported = true
+                        h264.max_level = 31
+                    end if
+                end if
             end if
         end if
+    end if
+    if h264.supported then
+        readDecodeDims(res, h264)
     end if
 
     hevc = { supported: false, max_level: 0, ten_bit: false }
@@ -192,23 +243,51 @@ function deviceCapabilitiesOperation() as Object
         hevc.supported = true
         hevc.ten_bit = true
         hevc.max_level = 153
-        readDecodeDims(res, hevc)
     else
         res = di.CanDecodeVideo({ Codec: "hevc", Profile: "main 10", Level: "5.0" })
         if canDecodeOk(res) then
             hevc.supported = true
             hevc.ten_bit = true
             hevc.max_level = 150
-            readDecodeDims(res, hevc)
         else
             res = di.CanDecodeVideo({ Codec: "hevc", Profile: "main", Level: "5.0" })
             if canDecodeOk(res) then
                 hevc.supported = true
                 hevc.ten_bit = false
                 hevc.max_level = 150
-                readDecodeDims(res, hevc)
+            else
+                res = di.CanDecodeVideo({ Codec: "hevc", Profile: "main 10", Level: "4.1" })
+                if canDecodeOk(res) then
+                    hevc.supported = true
+                    hevc.ten_bit = true
+                    hevc.max_level = 123
+                else
+                    res = di.CanDecodeVideo({ Codec: "hevc", Profile: "main", Level: "4.1" })
+                    if canDecodeOk(res) then
+                        hevc.supported = true
+                        hevc.ten_bit = false
+                        hevc.max_level = 123
+                    else
+                        res = di.CanDecodeVideo({ Codec: "hevc", Profile: "main 10", Level: "4.0" })
+                        if canDecodeOk(res) then
+                            hevc.supported = true
+                            hevc.ten_bit = true
+                            hevc.max_level = 120
+                        else
+                            res = di.CanDecodeVideo({ Codec: "hevc", Profile: "main", Level: "4.0" })
+                            if canDecodeOk(res) then
+                                hevc.supported = true
+                                hevc.ten_bit = false
+                                hevc.max_level = 120
+                            end if
+                        end if
+                    end if
+                end if
             end if
         end if
+    end if
+    if hevc.supported then
+        readDecodeDims(res, hevc)
     end if
 
     vp9 = { supported: false, ten_bit: false }
@@ -216,14 +295,15 @@ function deviceCapabilitiesOperation() as Object
     if canDecodeOk(res) then
         vp9.supported = true
         vp9.ten_bit = true
-        readDecodeDims(res, vp9)
     else
         res = di.CanDecodeVideo({ Codec: "vp9", Profile: "profile 0" })
         if canDecodeOk(res) then
             vp9.supported = true
             vp9.ten_bit = false
-            readDecodeDims(res, vp9)
         end if
+    end if
+    if vp9.supported then
+        readDecodeDims(res, vp9)
     end if
 
     av1 = { supported: false, ten_bit: false }
@@ -231,6 +311,8 @@ function deviceCapabilitiesOperation() as Object
     if canDecodeOk(res) then
         av1.supported = true
         av1.ten_bit = true
+    end if
+    if av1.supported then
         readDecodeDims(res, av1)
     end if
 
@@ -245,7 +327,7 @@ function deviceCapabilitiesOperation() as Object
         ok: true,
         error: "",
         result: {
-            "videoMode": videoMode,
+            "videoMode": normalizedVideoMode,
             display: {
                 hdr10: hdr10,
                 hlg: hlg,

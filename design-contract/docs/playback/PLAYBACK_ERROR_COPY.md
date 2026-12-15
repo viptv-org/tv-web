@@ -3,7 +3,7 @@
 Gateway registration and gateway reachability are different failures. Do not
 infer missing authorization from a transport failure or a plain HTTP 502.
 
-- `gateway_required`: "This device needs an authorized playback gateway. Configure one for this account or ask the account owner."
+- `gateway_required`: "This device needs an authorized playback gateway. Configure one for this account or ask the server owner to share one."
 - `gateway_unavailable`: "The playback gateway could not be reached. Try again shortly or choose another source."
 - `provider_connection_limit`: "This IPTV provider has reached its connection limit. Stop another stream or choose another provider."
 

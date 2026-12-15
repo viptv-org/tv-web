@@ -12,7 +12,7 @@ clients; TV and desktop remain without import UI.
 
 Account settings contains an "Import from Stremio" card beneath account/profile
 settings. It names the currently selected destination profile. Members can use
-it for their own profile; paired-device sessions cannot. Initially, restricted
+it for their own profile, from any session. Initially, restricted
 profiles cannot import, including after parent unlock. The user can switch to an
 unrestricted profile using existing profile management. No implicit destination.
 

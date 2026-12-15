@@ -7,6 +7,7 @@ import { lookupSelector } from "./api";
 import { calendarMonthKey } from "./calendar-model";
 import type { CalendarSnapshot, Card, Catalog, Controls, Detail, Home, Management, Page, TitleAction } from "./types";
 import { isCatalogScreen, type Screen } from "./app-types";
+import { SETTINGS_TABS } from "./settings/groups";
 
 
 export interface HistoryEntry {
@@ -208,7 +209,7 @@ export function createNavigationScene(options: {
       options.setColumn(0);
       options.setRow(0);
       try {
-        await options.loadSettings(2, signal);
+        await options.loadSettings(SETTINGS_TABS.indexOf("Playback"), signal);
       } catch (e) {
         options.fail(e);
       }

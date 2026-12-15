@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { installRemoteBackend } from "../preview/remote-backend";
+import { SETTINGS_TABS } from "../../src/tv-solid/remote/settings/groups";
 
 test("this-TV sign-out sends JSON and clears its grant only after server acknowledgement", async ({ page, baseURL }) => {
   const fixture = await installRemoteBackend(page, baseURL!, { session: false });
@@ -34,10 +35,10 @@ test("this-TV sign-out sends JSON and clears its grant only after server acknowl
   await page.keyboard.press("Enter");
   await expect(state).toHaveAttribute("data-tv-screen", "settings");
   await expect(state).toHaveAttribute("data-tv-ready", "true");
-  await page.keyboard.press("ArrowUp");
-  await expect(state).toHaveAttribute("data-tv-ready", "true");
-  await page.keyboard.press("ArrowUp");
-  await expect(state).toHaveAttribute("data-tv-ready", "true");
+  for (let i = SETTINGS_TABS.indexOf("Playback"); i < SETTINGS_TABS.indexOf("Account"); i++) {
+    await page.keyboard.press("ArrowDown");
+    await expect(state).toHaveAttribute("data-tv-ready", "true");
+  }
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");

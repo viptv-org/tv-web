@@ -48,8 +48,14 @@ function resolveRokuStreamFormat(request: OpenPlayerRequest): string {
   if (/\.mkv(?:[?#]|$)/i.test(request.url)) return "mkv";
   if (/\.mpd(?:[?#]|$)/i.test(request.url)) return "dash";
   if (/\.m3u8(?:[?#]|$)/i.test(request.url)) return "hls";
+  if (request.kind === "live") return "hls";
   return request.deliveryMode === "direct" ? "mp4" : "hls";
 }
+
+const SILENT_AUDIO_FORMATS = new Set(["", "none", "unknown"]);
+const SILENT_AUDIO_GRACE_MS = 1500;
+const SEEK_TARGET_TIMEOUT_MS = 3000;
+const SEEK_LANDING_TOLERANCE_SECONDS = 2.5;
 
 export class RokuPlayer implements Player {
   readonly capabilities: PlayerCapabilities = {
@@ -80,25 +86,53 @@ export class RokuPlayer implements Player {
   private openGeneration = 0;
   private opening = false;
   private openingFailure: Error | undefined;
+  private audioConfirmed = false;
+  private awaitingAudioConfirmation = false;
+  private seekTargetAt = 0;
+  private seekBaselineNative: number | null = null;
 
   constructor() {
     this.detach = nativeVideo.subscribe((event) => {
-      this.latestAudioFormat = (event.audioFormat ?? "").toLowerCase();
-      const state = mapState(event.state);
+      const audioFormat = (event.audioFormat ?? "").toLowerCase();
+      this.latestAudioFormat = audioFormat;
+      const audioMissing = SILENT_AUDIO_FORMATS.has(audioFormat);
+      if (!audioMissing) this.audioConfirmed = true;
+      const reportedState = mapState(event.state);
+      const state =
+        reportedState === "playing" &&
+        audioMissing &&
+        !this.audioConfirmed &&
+        (this.opening || this.awaitingAudioConfirmation)
+          ? "buffering"
+          : reportedState;
       const nativePosition = Number(event.position) || 0;
       const nativeDuration = Number(event.duration) || 0;
       let positionSeconds = this.timelineOffset + nativePosition;
       const durationSeconds =
         this.timelineDuration ??
         (nativeDuration > 0 ? this.timelineOffset + nativeDuration : null);
-      // A native seek clears the decoder before the new position is reported.
-      // Hold the requested title time until the host acknowledges it.
+      // A native seek clears the decoder before the new position is reported;
+      // hold the requested title time until the host acknowledges it.
       if (this.seekTarget !== null) {
-        if (
+        if (state === "playing" && this.seekBaselineNative === null) {
+          this.seekBaselineNative = nativePosition;
+        }
+        const landed =
           (state === "playing" || state === "paused") &&
-          Math.abs(positionSeconds - this.seekTarget) <= 2.5
-        ) {
+          Math.abs(positionSeconds - this.seekTarget) <=
+            SEEK_LANDING_TOLERANCE_SECONDS;
+        const expired =
+          (state === "playing" || state === "paused") &&
+          this.seekTargetAt > 0 &&
+          Date.now() - this.seekTargetAt > SEEK_TARGET_TIMEOUT_MS;
+        const advanced =
+          state === "playing" &&
+          this.seekBaselineNative !== null &&
+          nativePosition > this.seekBaselineNative + 0.25;
+        if (landed || expired || advanced) {
           this.seekTarget = null;
+          this.seekTargetAt = 0;
+          this.seekBaselineNative = null;
         } else {
           positionSeconds = this.seekTarget;
         }
@@ -107,6 +141,8 @@ export class RokuPlayer implements Player {
       // known VOD end is authoritative for the UI and completion observation.
       if (state === "ended" && this.latest.kind === "vod" && durationSeconds !== null && Number.isFinite(durationSeconds)) {
         this.seekTarget = null;
+        this.seekTargetAt = 0;
+        this.seekBaselineNative = null;
         positionSeconds = durationSeconds;
       }
       const bufferedRanges = (event.bufferedRanges ?? []).map(range => ({
@@ -144,6 +180,23 @@ export class RokuPlayer implements Player {
     });
   }
 
+  private markPlaying(): void {
+    this.audioConfirmed = true;
+    this.awaitingAudioConfirmation = false;
+    if (this.latest.state === "playing") return;
+    this.latest = {
+      ...this.latest,
+      state: "playing",
+      diagnostics: {
+        engine: "native-html",
+        transport: this.activeTransport,
+        networkTransport: "native-http",
+        firstFrameMs: 0,
+      },
+    };
+    this.emit();
+  }
+
   private emit() {
     this.listeners.forEach((listener) => {
       try {
@@ -173,6 +226,10 @@ export class RokuPlayer implements Player {
         ? Number(request.timelineDurationSeconds)
         : null;
     this.seekTarget = null;
+    this.seekTargetAt = 0;
+    this.seekBaselineNative = null;
+    this.audioConfirmed = false;
+    this.awaitingAudioConfirmation = true;
     this.latest = {
       ...this.latest,
       state: "opening",
@@ -197,6 +254,7 @@ export class RokuPlayer implements Player {
         streamUrl: request.url,
         streamFormat,
         ...(startAt > 0 ? { startAtSeconds: startAt } : {}),
+        live: request.kind === "live",
         paused: request.paused,
         captionsEnabled: request.preferredSubtitleLanguage !== undefined && request.textTrackId !== null,
       });
@@ -207,7 +265,7 @@ export class RokuPlayer implements Player {
       if (generation === this.openGeneration) this.opening = false;
     }
     if (request.paused) {
-      if (startAt > 0) nativeVideo.seek(startAt);
+      // PlayStart is on the ContentNode; seeking here double-seeks the decoder.
       nativeVideo.pause();
     }
   }
@@ -238,21 +296,40 @@ export class RokuPlayer implements Player {
         };
         const timer = setTimeout(() => finish(new Error("Roku playback did not start.")), 15000);
         detach = nativeVideo.subscribe(event => {
-          if (generation !== this.openGeneration) finish(new DOMException("Playback replaced", "AbortError"));
-          else if (event.state === "error") finish(new Error(event.error || "Roku could not decode this source."));
-          else if (event.state === "playing") {
-            const afmt = (event.audioFormat ?? "").toLowerCase();
-            if (directDelivery && afmt === "none") {
-              if (silentTimer === undefined) {
-                silentTimer = setTimeout(
-                  () => finish(new Error("Roku could not decode this stream's audio.")),
-                  1200,
-                );
-              }
-            } else {
+          if (generation !== this.openGeneration) {
+            finish(new DOMException("Playback replaced", "AbortError"));
+            return;
+          }
+          if (event.state === "error") {
+            finish(new Error(event.error || "Roku could not decode this source."));
+            return;
+          }
+          if (!directDelivery) {
+            if (event.state === "playing") {
+              this.markPlaying();
               finish();
             }
+            return;
           }
+          const audioFormat = (event.audioFormat ?? "").toLowerCase();
+          if (!SILENT_AUDIO_FORMATS.has(audioFormat)) {
+            if (event.state === "playing" || this.latest.state === "playing") {
+              this.markPlaying();
+              finish();
+            }
+            return;
+          }
+          if (event.state !== "playing" || silentTimer !== undefined) return;
+          silentTimer = setTimeout(() => {
+            const latestFormat = (this.latestAudioFormat ?? "").toLowerCase();
+            if (!SILENT_AUDIO_FORMATS.has(latestFormat)) {
+              this.markPlaying();
+              finish();
+              return;
+            }
+            // Stay buffering so RemotePlayback can still fall back to the gateway.
+            finish(new Error("Roku could not decode this stream's audio."));
+          }, SILENT_AUDIO_GRACE_MS);
         });
         if (settled) detach();
         else nativeVideo.play();
@@ -269,6 +346,8 @@ export class RokuPlayer implements Player {
   async seek(positionSeconds: number): Promise<void> {
     const target = Math.max(0, Number(positionSeconds) || 0);
     this.seekTarget = target;
+    this.seekTargetAt = Date.now();
+    this.seekBaselineNative = null;
     this.latest = {
       ...this.latest,
       time: {
@@ -284,10 +363,14 @@ export class RokuPlayer implements Player {
     this.openGeneration++;
     this.opening = false;
     this.openingFailure = undefined;
+    this.audioConfirmed = false;
+    this.awaitingAudioConfirmation = false;
     await nativeVideo.destroy();
     this.timelineOffset = 0;
     this.timelineDuration = null;
     this.seekTarget = null;
+    this.seekTargetAt = 0;
+    this.seekBaselineNative = null;
     this.latest = { ...this.latest, state: "stopped", error: null };
     this.emit();
   }
@@ -304,7 +387,10 @@ export class RokuPlayer implements Player {
   }
 
   async selectTextTrack(id: string | null): Promise<void> {
-    if (id === null) return;
+    if (id === null) {
+      await nativeVideo.selectTextTrack(null);
+      return;
+    }
     throw new Error("Native SceneGraph Video selects subtitles from the stream.");
   }
 }
