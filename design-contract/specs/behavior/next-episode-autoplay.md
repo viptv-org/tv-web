@@ -259,7 +259,12 @@ Each opened panel gets one countdown:
    arc starts at 12 o'clock with round caps. The glyph shrinks while the ring
    shows. On TV the ring is 40 with a 3 stroke and the glyph shrinks from 24
    to 18. On phone the ring is 26 with a 2.5 stroke and the glyph shrinks from
-   18 to 12. With the setting off the ring is never drawn, so the panel keeps
+   18 to 12. The ring follows the label colour of the primary action: dark
+   ink (`assets/player/countdown/ring-*`) while it has focus and its fill is
+   light, and `color.text.primary` (`ring-light-*`) while focus sits on
+   another action and its fill is dark glass. Both sets are 101 frames
+   (0–100 % remaining) plus a 10×11 atlas from
+   `assets/player/generate.py`. With the setting off the ring is never drawn, so the panel keeps
    its earlier layout. When a countdown stops, the ring goes and the glyph
    returns to full size.
 4. **Reduced motion:** the number still counts down, but no ring is drawn and
@@ -509,7 +514,7 @@ reduced motion the visible number is the only progress.
     at the next end; on TV Continue watching has focus.
 16. **PLAY-NEXT-AUTOPLAY-16:** on TV and phone, a series episode with a credits
     segment reaches the credits with the setting on. The panel opens over the
-    playing credits, the primary action counts 10 down to 1 and at 0 the next
+    playing credits, the primary action counts 3 down to 1 and at 0 the next
     episode starts. On TV the panel shows no footnote.
 17. **PLAY-NEXT-AUTOPLAY-17:** one provider never answers during the last
     three minutes. After 30 s the rows that arrived are ranked; an instant

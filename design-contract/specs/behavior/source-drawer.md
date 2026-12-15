@@ -208,11 +208,35 @@ TV adds `Opening stream…`. Source revision: app `9ddb5a0` (the merge of
 [app#452](https://github.com/viptv-org/app/pull/452)),
 `features/sources/TvSourcesScreen.kt`.
 
+## Download mode and downloaded sources
+
+Status: **proposed**, shipped at app `d217c817`
+([app#1196](https://github.com/viptv-org/app/pull/1196)). The source picker also
+serves downloads ([DOWNLOADS-001](downloads.md#download-mode-source-list));
+geometry, focus and dismissal are unchanged.
+
+- Opened with **Choose source…**, **Change source** or the series follow-up
+  ([downloads.md](downloads.md#choosing-a-source)), it is titled **Choose a
+  source to download** and has no per-row menu. Picking an allowed row downloads
+  the title (or replaces its source) and closes the picker.
+- In both play and download mode a completed download is pinned first under the
+  **DOWNLOADED** header, keeping **Best match** when it had it, with the
+  **Downloaded** badge beside the provider and `On this device · [size]`
+  (`On this device` without a known size). The rest of the list keeps **Best
+  matches** and **All sources**. In play mode the downloaded row stays selectable
+  and plays the local copy. A row downloading that title shows a progress ring and
+  `[42]%`, named **Downloading [42]%**.
+- In download mode downloaded and downloading rows are disabled. Blocked rows are
+  dimmed, disabled and carry their reason: `Torrent sources can't be saved to this
+  device.` for a torrent, or `Needs the server to convert it, so it can't be saved
+  to this device.` for HLS, M3U8, DASH or MPD delivery.
+
 ## Copy
 
 Strings live in [copy.md](../../viptv-design-system/copy.md): the TV status
-line above, the retired hint, and the row marker **Playing** for the source
-the player or the TV is playing.
+line above, the retired hint, the row marker **Playing** for the source
+the player or the TV is playing, and the download-mode strings
+([Downloads](../../viptv-design-system/copy.md#downloads)).
 
 ## Accessibility
 

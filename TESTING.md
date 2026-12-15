@@ -5,13 +5,15 @@ D-pad, Enter and Tab keep the countdown running. Back, play/pause, media keys,
 any other key, a pointer or touch press, Keep watching credits and a seek
 after the end cancel it. The Settings description reads `Plays the next
 episode after a 3-second countdown. Applies to this device.` The ring keeps
-its 101 authored frames, which now drain over 3 s.
+its 101 authored frames, which drain over 3 s. It is dark ink while the
+primary action has focus and the light `ring-light` set while focus is on
+Keep watching credits, on browser hosts (atlas) and Roku (frames).
 
 Browser evidence: `autoplay-countdown` and `countdown-navigation-keys` unit
 tests; Playwright `episode-autoplay` (countdown without footnote, Right keeps
 it, Back dismisses without playing; play/pause cancels and leaves the manual
 panel; D-pad moves then autoplay; autoplay off) and `playback-settings`.
-Device key handling is unverified.
+Device key handling and the light ring on a Roku device are unverified.
 
 ---
 
