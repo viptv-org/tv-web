@@ -67,7 +67,8 @@ change, opening the source picker from it removed the dialog. Now:
   slotted in under it. Closing the drawer opens them
   (the existing return to Details).
 - **Play:** choosing a source starts playback as before. Back from the player
-  returns to the drawer over the same Details dialog.
+  returns to the drawer over the same Details dialog
+  ([Back from the player](#back-from-the-player)).
 
 The desktop app keeps its own Details page under the drawer and is unchanged
 apart from the width. Phone, tablet and TV are unchanged apart from the hint.
@@ -231,6 +232,42 @@ geometry, focus and dismissal are unchanged.
   device.` for a torrent, or `Needs the server to convert it, so it can't be saved
   to this device.` for HLS, M3U8, DASH or MPD delivery.
 
+## Back from the player
+
+Status: **proposed**, owner report 2026-12-15
+([app#1492](https://github.com/viptv-org/app/issues/1492)). Applies to phone,
+tablet, desktop, web and TV, and to every way VOD playback starts: Continue
+Watching, Details **Play**, an episode pick, a downloaded copy, a remembered
+source, a best-match start, the next episode and **Play here** after Cast.
+
+Back from the player walks, in order:
+
+1. **The source picker** for the playing episode or movie, when it was shown
+   for this start, even only for the [best-match grace](source-best-match.md#start).
+   It shows the rows it had, with the downloaded copy pinned, and starts
+   nothing on its own.
+2. **That title's Details** with its episode list (season of the playing
+   episode), so another episode can be picked without playing this one. When
+   the picker was never shown, Back from the player lands here first. Details
+   load while the player plays; if they have not arrived, this step is
+   skipped.
+3. **The page playback started from** (Home, Continue Watching, Library,
+   Search, Downloads…).
+
+Each Back responds in the frame it is pressed. The in-player picker
+([In the player](#in-the-player)) is closed by Back first and is not a step of
+this path. An episode switch inside the player (Episodes, Next, the next
+episode countdown) keeps steps 2 and 3 and drops step 1. Live channels skip
+step 2.
+
+A completed download of the title is an instant best match: Play, Resume or an
+episode pick opens the picker with the downloaded row pinned, and the copy
+starts by itself after the 1.5 s grace, in **Best match** and **Always ask**
+alike. Back, a pick or a drag during the grace cancels the start. **Choose
+source**, download mode and a start with no connection skip the picker (the
+last plays the copy at once). Starting it from the Downloads page, or
+switching to it inside the player, plays it at once.
+
 ## Copy
 
 Strings live in [copy.md](../../viptv-design-system/copy.md): the TV status
@@ -335,6 +372,17 @@ No board shows the drawer over the web Details dialog.
     the expanded controller; a pick, including one made before the first
     frame or after **This source can't play on [device].**, plays on the TV
     and never in the local player.
+19. **SRC-DRAWER-19 (download from Home):** phone 390×844, desktop 1440×900,
+    web and TV 1920×1080. An episode is downloaded; tap it in Continue
+    Watching. The picker shows with the downloaded row pinned, and the copy
+    plays by itself after about 1.5 s. Back shows the picker; Back shows the
+    episode's Details with its episode list; Back shows Home.
+20. **SRC-DRAWER-20 (no picker shown):** with **Best match**, Continue
+    Watching a streamed episode: Back from the player shows its Details, then
+    Home. The same holds for the next episode and for **Play here** after
+    Cast.
+21. **SRC-DRAWER-21 (grace cancelled):** in SRC-DRAWER-19, Back during the
+    grace closes the picker onto Details and nothing plays.
 
 ## Unknowns
 

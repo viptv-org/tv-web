@@ -80,8 +80,8 @@ to the card now at the same index, or the new last card when the removed card
 was last; an emptied list shows the existing empty state (`Your list is empty.`
 / `Add titles with the + button.`) with focus on the My List segment.
 
-**States.** Loading, error (`Try again`) and paging behave as today: TV shows
-no skeletons, pages remain 40 items and the next page loads as focus nears the
+**States.** Loading shows poster skeletons in the grid's own shape; error (`Try again`)
+and paging behave as today: pages remain 40 items and the next page loads as focus nears the
 end of the loaded items.
 
 ## Home My List shelf
