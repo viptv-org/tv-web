@@ -3,7 +3,7 @@ import type { Item } from "../app-types";
 import { ACCOUNT_SESSION_REQUIRED, ACCOUNT_SESSION_REQUIRED_ROW } from "../refusals";
 import type { HouseholdSettings } from "./ports";
 
-export const ADDON_ORDER_FAILED = "Couldn’t save the add-on order. Try again.";
+export const ADDON_ORDER_FAILED = "Couldn’t save the add-on order.";
 
 type Addon = { id: number; name: string };
 type Activation = { connection_id: string; enabled: boolean };
