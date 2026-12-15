@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { installRemoteBackend } from "../preview/remote-backend";
+import { SETTINGS_TABS } from "../../src/tv-solid/remote/settings/groups";
 
 const state = (page: Page) => page.locator("html");
 async function openDisplay(page: Page) {
@@ -12,7 +13,7 @@ async function openDisplay(page: Page) {
   await page.keyboard.press("Enter"); await page.keyboard.press("ArrowDown"); await page.keyboard.press("Enter");
   await expect(state(page)).toHaveAttribute("data-tv-screen", "settings");
   await expect(state(page)).toHaveAttribute("data-tv-ready", "true");
-  for (let i = 2; i < 6; i++) {
+  for (let i = SETTINGS_TABS.indexOf("Playback"); i < SETTINGS_TABS.indexOf("Display"); i++) {
     await page.keyboard.press("ArrowDown");
     await expect(state(page)).toHaveAttribute("data-tv-ready", "true");
   }

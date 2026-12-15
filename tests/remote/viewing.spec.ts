@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { installRemoteBackend } from "../preview/remote-backend";
 import { openNavigation } from "./navigation-helpers";
+import { SETTINGS_TABS } from "../../src/tv-solid/remote/settings/groups";
 const screen = (page: Page) => page.locator("html");
 const MEDIA_PROGRESS_TIMEOUT_MS = 20_000;
 const mediaTime = (page: Page) =>
@@ -37,10 +38,10 @@ test("a rejected add-on mutation retains confirmed state and retries the same in
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await expect(screen(page)).toHaveAttribute("data-tv-ready", "true");
-  await page.keyboard.press("ArrowDown");
-  await expect(screen(page)).toHaveAttribute("data-tv-ready", "true");
-  await page.keyboard.press("ArrowDown");
-  await expect(screen(page)).toHaveAttribute("data-tv-ready", "true");
+  for (let i = SETTINGS_TABS.indexOf("Playback"); i < SETTINGS_TABS.indexOf("Add-ons"); i++) {
+    await page.keyboard.press("ArrowDown");
+    await expect(screen(page)).toHaveAttribute("data-tv-ready", "true");
+  }
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
@@ -693,8 +694,8 @@ test("long add-on lists stay visible and profile activation uses a server intent
   await page.keyboard.press("Enter");
   await expect(screen(page)).toHaveAttribute("data-tv-screen", "settings");
   await expect(screen(page)).toHaveAttribute("data-tv-ready", "true");
-  await page.keyboard.press("ArrowDown");
-  await page.keyboard.press("ArrowDown");
+  for (let i = SETTINGS_TABS.indexOf("Playback"); i < SETTINGS_TABS.indexOf("Add-ons"); i++)
+    await page.keyboard.press("ArrowDown");
   await expect(screen(page)).toHaveAttribute("data-tv-ready", "true");
   await page.keyboard.press("ArrowRight");
   for (let i = 0; i < 8; i++) await page.keyboard.press("ArrowDown");

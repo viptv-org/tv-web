@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { installRemoteBackend } from "../preview/remote-backend";
+import { SETTINGS_GROUPS, SETTINGS_RAIL, SETTINGS_TABS, settingsRailLayout } from "../../src/tv-solid/remote/settings/groups";
 
 test("profile menu reaches Settings before any sources have been loaded", async ({ page, baseURL }) => {
   await installRemoteBackend(page, baseURL!);
@@ -69,22 +70,20 @@ async function openProfileMenu(page: Page) {
   for (let i = index; i < current; i++) await page.keyboard.press("ArrowLeft");
   await page.keyboard.press("Enter");
 }
-/** Open Settings and enter the given tab's content (Playback loads first;
- * nav movement tracks the loaded tab, so tab N is N-2 ArrowDowns away). */
-async function openSettingsTab(page: Page, tab: number) {
+async function openSettingsTab(page: Page, label: string) {
   await openProfileMenu(page);
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await expect(screen(page)).toHaveAttribute("data-tv-screen", "settings");
   await expect(screen(page)).toHaveAttribute("data-tv-ready", "true");
-  for (let i = 2; i < tab; i++) {
+  for (let i = SETTINGS_TABS.indexOf("Playback"); i < SETTINGS_TABS.indexOf(label); i++) {
     await page.keyboard.press("ArrowDown");
     await expect(screen(page)).toHaveAttribute("data-tv-ready", "true");
   }
   await page.keyboard.press("ArrowRight");
 }
 
-test("settings nav shows the boards' nine sections with icons in order", async ({
+test("settings nav shows the five groups with their headings and icons in order", async ({
   page,
   baseURL,
 }) => {
@@ -93,60 +92,37 @@ test("settings nav shows the boards' nine sections with icons in order", async (
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await expect(screen(page)).toHaveAttribute("data-tv-screen", "settings");
+  const headings = SETTINGS_GROUPS.map((group) => group.label.toUpperCase());
   let labels: { text?: string; y: number }[] = [];
+  let groups: { text?: string; y: number }[] = [];
   await expect
     .poll(async () => {
-      labels = (await nodes(page)).filter(
-        (n) =>
-          n.text &&
-          n.x === 142 &&
-          [
-            "Account",
-            "Profiles",
-            "Playback",
-            "Subtitles & audio",
-            "Add-ons",
-            "Source integrations",
-            "Display",
-            "Parental controls",
-            "About",
-          ].includes(n.text),
-      );
-      return labels.length;
+      const all = await nodes(page);
+      labels = all.filter((n) => n.text && n.x === 142 && SETTINGS_TABS.includes(n.text));
+      groups = all.filter((n) => n.text && n.x === 96 && headings.includes(n.text));
+      return [labels.length, groups.length];
     })
-    .toBe(9);
-  expect(labels.map((n) => n.text)).toEqual([
-    "Account",
-    "Profiles",
-    "Playback",
-    "Subtitles & audio",
-    "Add-ons",
-    "Source integrations",
-    "Display",
-    "Parental controls",
-    "About",
-  ]);
-  const ys = labels.map((n) => n.y);
-  for (let i = 1; i < ys.length; i++) expect(ys[i] - ys[i - 1]).toBe(80);
-  expect(ys[0]).toBeGreaterThanOrEqual(196);
-  expect(ys[0]).toBeLessThan(232);
-  // Each row carries its board icon (28px) 24px in from the row at x=72,
-  // vertically centred within the 72px row (row top + 22).
-  let iconCount = 0;
+    .toEqual([SETTINGS_TABS.length, headings.length]);
+  expect(labels.map((n) => n.text)).toEqual([...SETTINGS_TABS]);
+  expect(groups.map((n) => n.text)).toEqual(headings);
+  const rail = settingsRailLayout(SETTINGS_TABS);
+  let first = 0;
+  SETTINGS_GROUPS.forEach((group, index) => {
+    expect(groups[index].y).toBeLessThan(labels[first].y);
+    if (first > 0) expect(groups[index].y).toBeGreaterThan(labels[first - 1].y);
+    first += group.tabs.length;
+  });
+  expect(labels.at(-1)!.y).toBeLessThan(1040);
+  let icons: number[] = [];
   await expect
     .poll(async () => {
-      iconCount = (await nodes(page)).filter(
-        (n) =>
-          n.w === 28 &&
-          n.h === 28 &&
-          n.x === 96 &&
-          !n.text &&
-          n.y >= 218 &&
-          n.y <= 196 + 8 * 80 + 22,
-      ).length;
-      return iconCount;
+      icons = (await nodes(page))
+        .filter((n) => n.w === 28 && n.h === 28 && n.x === 96 && !n.text)
+        .map((n) => n.y);
+      return icons.length;
     })
-    .toBe(9);
+    .toBe(SETTINGS_TABS.length);
+  expect(icons).toEqual(rail.rows.map((y) => y + (SETTINGS_RAIL.rowHeight - 28) / 2));
 });
 
 test("display tab renders the board rows and adjusts the accent inline", async ({
@@ -154,7 +130,7 @@ test("display tab renders the board rows and adjusts the accent inline", async (
   baseURL,
 }) => {
   const fixture = await boot(page, baseURL!);
-  await openSettingsTab(page, 6);
+  await openSettingsTab(page, "Display");
   await expect(screen(page)).toHaveAttribute(
     "data-tv-focus",
     /^settings-content:0:/,
@@ -213,7 +189,7 @@ test("the ratings toggle writes the server preference on OK", async ({
   baseURL,
 }) => {
   const fixture = await boot(page, baseURL!);
-  await openSettingsTab(page, 6);
+  await openSettingsTab(page, "Display");
   await page.keyboard.press("ArrowDown");
   await expect(screen(page)).toHaveAttribute(
     "data-tv-focus",
@@ -238,7 +214,7 @@ test("choice controls use the server inventory and fit-to-screen calibrates live
   baseURL,
 }) => {
   const fixture = await boot(page, baseURL!);
-  await openSettingsTab(page, 6);
+  await openSettingsTab(page, "Display");
   // Text size row: the choice overlay offers the producer's three choices.
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
@@ -344,7 +320,7 @@ test("the screen saver dims to slow art after the server-set idle minutes", asyn
 }) => {
   await page.clock.install();
   const fixture = await boot(page, baseURL!);
-  await openSettingsTab(page, 6);
+  await openSettingsTab(page, "Display");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
@@ -386,7 +362,7 @@ test("a confirmed pick that lands after Back does not take focus back into the r
   baseURL,
 }) => {
   const fixture = await boot(page, baseURL!, { holdPreference: true });
-  await openSettingsTab(page, 6);
+  await openSettingsTab(page, "Display");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
