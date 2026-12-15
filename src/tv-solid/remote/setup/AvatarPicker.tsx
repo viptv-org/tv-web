@@ -22,7 +22,9 @@ const PAGER_H = 64;
 const LABELS: Record<PagerAction, string> = { previous: "Previous", next: "Next", skip: "Skip", done: "Done" };
 
 let fades: [ImageData, ImageData] | undefined;
+const isRokuHost = () => typeof (globalThis as { __SolidTVRokuRenderer?: unknown }).__SolidTVRokuRenderer !== "undefined";
 function chipFade(left: boolean) {
+  if (isRokuHost()) return "pkg:/assets/gradient-alpha-h.png";
   if (!fades) {
     const make = (fromLeft: boolean) => {
       const image = new ImageData(96, CHIP_H);
@@ -106,10 +108,10 @@ export function AvatarPicker(props: { state: PickerState; title?: string }) {
           </Index>
         </TvView>
         <Show when={chips().fadeLeft}>
-          <TvView w={96} h={CHIP_H} src={chipFade(true)} />
+          <TvView w={96} h={CHIP_H} src={chipFade(true)} tint={palette.bg} rotation={isRokuHost() ? Math.PI : 0} />
         </Show>
         <Show when={chips().fadeRight}>
-          <TvView x={CHIP_VIEW - 96} w={96} h={CHIP_H} src={chipFade(false)} />
+          <TvView x={CHIP_VIEW - 96} w={96} h={CHIP_H} src={chipFade(false)} tint={palette.bg} />
         </Show>
       </TvView>
       <For each={cells()}>

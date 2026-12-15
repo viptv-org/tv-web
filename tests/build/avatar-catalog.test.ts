@@ -28,6 +28,14 @@ describe('avatar catalog', () => {
     expect(images.filter(path => !isPublicFile(path))).toEqual([]);
   });
 
+  it('bundles every catalog image in the Roku package matching public', () => {
+    const mismatched = images.filter((path) => {
+      const rokuFile = join(repo, 'roku/pkg', path);
+      return !existsSync(rokuFile) || !readFileSync(join(repo, 'public', path)).equals(readFileSync(rokuFile));
+    });
+    expect(mismatched).toEqual([]);
+  });
+
   it('ships every catalog image in the TV package', () => {
     const source = readFileSync(join(repo, 'src/tv-solid/remote/setup/avatar-catalog.generated.ts'), 'utf8');
     const tv = '/repo/src/tv-solid/main.ts';

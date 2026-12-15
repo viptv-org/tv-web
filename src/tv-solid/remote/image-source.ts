@@ -61,7 +61,7 @@ export function imagePixels(logical: number): number {
  * bytes the browser already has. */
 function versioned(url: string, version: number) {
   if (!url || typeof url !== "string") return "";
-  if (!version || url.startsWith("data:") || url.startsWith("blob:")) return url;
+  if (!version || url.startsWith("data:") || url.startsWith("blob:") || url.startsWith("pkg:/")) return url;
   return `${url}${url.includes("#") ? "&" : "#"}_v=${version}`;
 }
 
@@ -90,6 +90,7 @@ export function imageSource(
   blur?: number,
 ): string {
   if (!url) return "";
+  if (url.startsWith("pkg:/")) return url;
   const version = imageEpoch();
   const originKey = typeof location !== "undefined" ? location.href : "";
   const cacheKey = `${version}|${originKey}|${url}|${width ?? ""}|${height ?? ""}|${fit}|${blur ?? ""}`;

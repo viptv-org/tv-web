@@ -581,6 +581,7 @@ function visualNode(
         centeredLogo: props.centeredLogo === true,
         focusRing: props.focusRing === true,
         paintBand: props.nativePaintBand,
+        tint: props.tint,
         decodeWidth: props.decodeWidth,
         decodeHeight: props.decodeHeight,
         onLoad: props.onLoad,

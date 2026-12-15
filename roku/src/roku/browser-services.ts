@@ -15,33 +15,44 @@ import { postRokuTask } from "./worker-task";
 type Listener = (event: any) => void;
 
 class SimpleTarget {
-  private listeners = new Map<string, Set<Listener>>();
+  private capture = new Map<string, Set<Listener>>();
+  private bubble = new Map<string, Set<Listener>>();
 
-  addEventListener(type: string, fn: Listener) {
-    let set = this.listeners.get(type);
+  private bucket(options?: boolean | { capture?: boolean }) {
+    return (typeof options === 'boolean' ? options : !!options?.capture) ? this.capture : this.bubble;
+  }
+
+  addEventListener(type: string, fn: Listener, options?: boolean | { capture?: boolean }) {
+    const map = this.bucket(options);
+    let set = map.get(type);
     if (set === undefined) {
       set = new Set();
-      this.listeners.set(type, set);
+      map.set(type, set);
     }
     set.add(fn);
   }
 
-  removeEventListener(type: string, fn: Listener) {
-    const set = this.listeners.get(type);
+  removeEventListener(type: string, fn: Listener, options?: boolean | { capture?: boolean }) {
+    const set = this.bucket(options).get(type);
     if (set !== undefined) set.delete(fn);
   }
 
   dispatchEvent(event: any): boolean {
     event.target = event.target || this;
-    const set = this.listeners.get(event.type);
-    if (set !== undefined) {
+    const run = (set: Set<Listener> | undefined) => {
+      if (set === undefined) return;
       for (const fn of Array.from(set)) {
+        if (event.immediatePropagationStopped) break;
         try {
           fn(event);
         } catch (error) {
           console.error('ROKU_EVENT listener failed: ' + String((error as any)?.stack || error));
         }
       }
+    };
+    run(this.capture.get(event.type));
+    if (!event.propagationStopped && !event.immediatePropagationStopped) {
+      run(this.bubble.get(event.type));
     }
     return !event.defaultPrevented;
   }
@@ -100,6 +111,8 @@ export class RokEvent {
   bubbles = false;
   cancelable = true;
   defaultPrevented = false;
+  propagationStopped = false;
+  immediatePropagationStopped = false;
   target: any = null;
   currentTarget: any = null;
   constructor(type: string, init?: any) {
@@ -109,8 +122,13 @@ export class RokEvent {
   preventDefault() {
     this.defaultPrevented = true;
   }
-  stopPropagation() {}
-  stopImmediatePropagation() {}
+  stopPropagation() {
+    this.propagationStopped = true;
+  }
+  stopImmediatePropagation() {
+    this.propagationStopped = true;
+    this.immediatePropagationStopped = true;
+  }
 }
 
 class RokKeyboardEvent extends RokEvent {
@@ -556,8 +574,10 @@ export function installBrowserServices(): void {
   // Forward key events dispatched on `window` to the document target too:
   // the focus manager listens on document, but some host code dispatches on
   // window. No listener is installed on this target by the demo itself.
-  g.addEventListener = (type: string, fn: Listener) => document.addEventListener(type, fn);
-  g.removeEventListener = (type: string, fn: Listener) => document.removeEventListener(type, fn);
+  g.addEventListener = (type: string, fn: Listener, options?: boolean | { capture?: boolean }) =>
+    document.addEventListener(type, fn, options);
+  g.removeEventListener = (type: string, fn: Listener, options?: boolean | { capture?: boolean }) =>
+    document.removeEventListener(type, fn, options);
   g.dispatchEvent = (event: any) => document.dispatchEvent(event);
 
   const storage = new Map<string, string>();
