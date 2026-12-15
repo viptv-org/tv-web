@@ -49,7 +49,6 @@ export function createMoveScene(options: {
   function move(dx: number, dy: number): void {
     options.rememberContentFocus();
     options.rememberDetailFocus();
-    options.countdown.cancel();
     options.paging.channelPending.set(undefined);
     if (options.screen() === "pairing") { options.setPairingFocused(true); return; }
     if (options.screen() === "signed-in") {
@@ -166,8 +165,8 @@ export function createKeyboardScene(options: {
 
 /** The screen's raw key bindings.
  *
- * Every direction cancels the autoplay countdown and lets the idle saver eat the
- * press first, so no key can dismiss the saver *and* move underneath it. Enter is
+ * Every direction lets the idle saver eat the press first, so no key can
+ * dismiss the saver *and* move underneath it. Enter is
  * the only handler with a second rule: a key *repeat* must not re-arm the 700 ms
  * hold timer, which is why the repeat check sits after the saver and before the
  * hold.
@@ -188,22 +187,18 @@ export function createRootInput(options: {
 }) {
   return {
     left() {
-      options.countdown.cancel();
       if (options.handleIdleInput()) return;
       return options.move(-1, 0);
     },
     right() {
-      options.countdown.cancel();
       if (options.handleIdleInput()) return;
       return options.move(1, 0);
     },
     up() {
-      options.countdown.cancel();
       if (options.handleIdleInput()) return;
       options.move(0, -1);
     },
     down() {
-      options.countdown.cancel();
       if (options.handleIdleInput()) return;
       options.move(0, 1);
     },
@@ -221,7 +216,6 @@ export function createRootInput(options: {
     },
     enter(event?: KeyboardEvent) {
       options.playerNavigation.cancel();
-      options.countdown.cancel();
       if (options.revealEndedControls()) return undefined;
       if (options.handleIdleInput()) return;
       // A held Enter auto-repeats; only the first keydown arms the hold timer, so

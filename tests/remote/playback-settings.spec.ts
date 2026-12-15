@@ -33,7 +33,7 @@ test('Playback exposes distinct Next, device autoplay, skip, remembered choice a
   const shown = await texts(page);
   expect(shown.indexOf('Next episode button')).toBeLessThan(shown.indexOf('Autoplay next episode'));
   expect(shown.indexOf('Autoplay next episode')).toBeLessThan(shown.indexOf('Skip intros and recaps'));
-  expect(shown).toContain('Plays the next episode after a 10-second countdown. Applies to this device.');
+  expect(shown).toContain('Plays the next episode after a 3-second countdown. Applies to this device.');
   await page.screenshot({ path: testInfo.outputPath('playback-settings.png') });
   await press(page, 'ArrowDown', 'Enter');
   await expect(state(page)).toHaveAttribute('data-tv-ready', 'true');
