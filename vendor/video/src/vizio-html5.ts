@@ -91,11 +91,7 @@ export function isAutoplayBlocked(cause: unknown): boolean {
   return cause instanceof DOMException && cause.name === 'NotAllowedError';
 }
 
-/**
- * MSE/HLS segments are fetched by hls.js, so the media element needs CORS only
- * for native playlists, same-origin gateway deliveries, or a text-track
- * rendition. A third-party direct MP4 without text tracks plays without it.
- */
+/** CORS is needed only for same-origin, gateway, or text-track deliveries. */
 export function shouldRequestAnonymousCors(url: URL, request: OpenPlayerRequest): boolean {
   if (typeof location === 'undefined') return false;
   const sameOrigin = url.origin === location.origin;
@@ -265,9 +261,6 @@ export class VizioHtml5Adapter extends SessionPlayer {
             if (!this.isCurrent(sessionId)) return resolve();
             if (readyAttempt !== attempt) return;
             if (isAutoplayBlocked(cause)) {
-              // A blocked autoplay is not a decode failure. Escalating a direct
-              // or gateway source would transcode healthy media for a policy
-              // refusal, so stay paused and let the viewer press Play.
               this.pauseRequested = true;
               this.pendingOpen = null;
               this.update(sessionId, {
@@ -331,12 +324,6 @@ export class VizioHtml5Adapter extends SessionPlayer {
         const url = checkedMediaDelivery(request.url);
         const buffers = hlsBufferLimits(isLowMemoryTvBrowser());
         const hls = new Hls({
-          // Tuned for low-CPU Smart TVs (e.g. Vizio SmartCast Chrome 85 ARMv7):
-          // offload transmuxing to a worker, avoid low-latency progressive chunk
-          // thrashing and prefetch the next fragment. Vizio/webOS/Tizen keep a
-          // 20 s forward / 15 s back buffer (~15-30 MB); desktop browsers can
-          // hold 45 s forward / 30 s back. Bounded timeouts and fast retries stay
-          // common to both.
           enableWorker: true,
           lowLatencyMode: false,
           startFragPrefetch: true,
@@ -352,7 +339,6 @@ export class VizioHtml5Adapter extends SessionPlayer {
           levelLoadingRetryDelay: 500,
           fragLoadingTimeOut: 20000,
           fragLoadingRetryDelay: 500,
-          // Chromium before 66 lacks the streamed fetch body FetchLoader needs.
           loader: selectHlsLoader(),
           fetchSetup: (context, init) => sessionMediaRequest(url.href, context.url, init),
         });
@@ -672,10 +658,6 @@ export class VizioHtml5Adapter extends SessionPlayer {
       const at = performance.now(), start = this.frameProgressStart;
       const elapsed = start ? (at - start.at) / 1000 : 0;
       const delta = start ? position - start.position : 0;
-      // A clock jump alone is not playback. Require elapsed wall time and a
-      // plausible forward clock; explicit seeks reset this window separately.
-      // This runs on every platform: the hls.js media-error recovery below is
-      // otherwise unreachable on Chrome/Smart TV because only PS4 set it.
       if (!start || delta < 0 || delta > Math.max(2, elapsed * 4))
         this.frameProgressStart = { position, at };
       else if (elapsed >= 0.5 && delta >= 0.5)
@@ -718,10 +700,7 @@ export class VizioHtml5Adapter extends SessionPlayer {
     if (this.presentedFrame !== undefined) return true;
     const dimensionsPresent = (this.media.videoWidth ?? 0) > 0 && (this.media.readyState ?? 0) >= 2;
     if (dimensionsPresent && (frames === undefined || frames > 0)) return true;
-    // Vizio/webOS/Tizen decode through a hardware overlay plane that reports
-    // `{ totalVideoFrames: 0 }` even while its clock advances. Killing that
-    // picture at the eight-second watchdog was a false negative.
-    // Keep PS4's unreliableFrameReporting bypass even before videoWidth settles.
+    // Hardware overlay planes can report zero decoded frames while the clock advances.
     return (
       (dimensionsPresent && this.frameProgressVerified && !this.media.paused) ||
       (this.options.unreliableFrameReporting === true && this.frameProgressVerified)

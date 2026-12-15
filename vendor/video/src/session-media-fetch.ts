@@ -23,9 +23,9 @@ export function checkedMediaDelivery(value: string): URL {
   return url;
 }
 
-/** Gateway deliveries are same-origin `/media/` trees; direct media is not. */
+/** Gateway deliveries live under a `/media/` path; direct media does not. */
 export function isGatewayMediaDelivery(delivery: URL): boolean {
-  return delivery.pathname.startsWith('/media/');
+  return /(?:^|\/)media\//.test(delivery.pathname);
 }
 
 /** One delivery-origin/directory fence for files, manifests, segments and keys. */
@@ -44,14 +44,10 @@ export function sessionMediaRequest(url: string, input: RequestInfo | URL, init?
   // bearer, cookies, an upstream credential, or a referring page URL.
   const supplied = new Headers(init?.headers ?? inherited?.headers);
   const headers = new Headers();
-  // Caption blocks are addressed by an upstream byte position; the gateway
-  // maps that header to the requested subtitle window.
   for (const name of ['range', 'if-range', 'accept', 'x-viptv-subtitle-position']) {
     const value = supplied.get(name);
     if (value !== null) headers.set(name, value);
   }
-  // A gateway delivery must never leave its fenced tree. A direct third-party
-  // URL may safely follow the CDN's standard redirects (CORS still applies).
   const redirect: RequestRedirect = isGatewayMediaDelivery(delivery) ? 'error' : 'follow';
   return new Request(target.href, { method, headers, signal: init?.signal ?? inherited?.signal,
     credentials: 'omit', redirect, mode: 'cors', referrerPolicy: 'no-referrer' });
