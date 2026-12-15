@@ -172,11 +172,11 @@ export function createSetupScene(options: {
     options.prompt(
       FIELD_TITLES[field],
       async (value) => {
+        options.closePrompt();
         batch(() => {
           setForm((current) => ({ ...current, [field]: value }));
           if (field === "username") setTaken(false);
         });
-        options.closePrompt();
       },
       form()[field],
       field === "password" || field === "confirm",
@@ -185,11 +185,11 @@ export function createSetupScene(options: {
 
   function editName() {
     options.prompt("Name", async (value) => {
+      options.closePrompt();
       batch(() => {
         setName(value);
         setNameShown(true);
       });
-      options.closePrompt();
     }, name());
   }
 

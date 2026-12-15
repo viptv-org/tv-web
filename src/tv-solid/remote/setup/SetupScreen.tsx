@@ -40,7 +40,7 @@ function Field(props: { x: number; y: number; label: string; value: string; plac
           content={props.value || props.placeholder || ""} />
       </TvView>
       <Show when={props.error || props.hint}>
-        <Label x={32} y={96} size={22} color={props.error ? DANGER : palette.muted} content={props.error || props.hint} />
+        <Label x={32} y={96} size={22} maxwidth={ROW_W - 64} maxlines={1} color={props.error ? DANGER : palette.muted} content={props.error || props.hint} />
       </Show>
     </TvView>
   );
@@ -79,7 +79,7 @@ function PhoneStep(props: { setup: SetupScene }) {
       <Label x={540} y={300} size={26} color={palette.muted} content="Go to" />
       <Label x={540} y={344} size={44} font="Onest700" maxwidth={1200} maxlines={2} content={address() || "Your server"} />
       <Label x={540} y={468} size={26} color={palette.muted} content="Enter this code" />
-      <Label x={540} y={512} size={72} font="Onest700Tabular" letterspacing={5.76} content={pairing()?.user_code ?? "Waiting…"} />
+      <Label x={540} y={512} size={72} font="Onest700Tabular" letterspacing={5.76} maxwidth={1280} maxlines={1} content={pairing()?.user_code ?? "Waiting…"} />
       <Show when={pairing()}>
         <Label x={540} y={612} size={22} color="#8F8D89"
           content={`Code expires in ${Math.floor(remaining() / 60)}:${String(remaining() % 60).padStart(2, "0")}`} />

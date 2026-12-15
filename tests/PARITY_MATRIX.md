@@ -1,3 +1,12 @@
+# Account setup and avatar catalog
+
+| State | Browser evidence | Device limit |
+| --- | --- | --- |
+| Create account (phone, remote, taken username, recovery) | Playwright `account-setup` at 1920x1080 and 1280x720 against the fixture register contract | Real backend and phone register page unverified |
+| Profile steps (zero profiles, incomplete profile, Add profile) | Unit `account-setup`; Playwright zero-profile sign-in | Browser only |
+| Avatar picker (624 avatars, D-pad rules) | Unit D-pad walk; Playwright walk through chips, grid and pager | Pointer/touch not implemented; physical remotes unverified |
+| Catalog avatars in packages | Build test collects all 624 images; production `tv-assets.json` checked | Signed Tizen/webOS packages not installed |
+
 # TV UI polish — motion, hero band, skip offer, layout grid
 
 | State | Browser evidence | Device limit |

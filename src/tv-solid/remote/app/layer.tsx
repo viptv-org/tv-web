@@ -1,5 +1,5 @@
 /** @jsxImportSource @solidtv/solid */
-import { createEffect, onCleanup, type Accessor, type Setter } from "solid-js";
+import { createEffect, on, onCleanup, type Accessor, type Setter } from "solid-js";
 import { RemoteTvApi } from "../api";
 import { KeyboardView } from "../KeyboardView";
 import { createBackScene } from "../back-scene";
@@ -263,6 +263,7 @@ export function createScreenLayer(options: {
       copy: platform === "web" && typeof navigator !== "undefined" && navigator.clipboard
         ? value => navigator.clipboard.writeText(value) : undefined,
     });
+    createEffect(on(() => screen() === "welcome", (welcome) => { if (welcome) setColumn(0); }));
     createEffect(() => {
       if (screen() === "welcome" && !loading()) void setup.refreshRegistration();
     });

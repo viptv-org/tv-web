@@ -118,7 +118,7 @@ test('an empty profile list offers retry without inventing an Add action',async(
   await expect(state(page)).toHaveAttribute('data-tv-screen','signed-in');
   await page.keyboard.press('Enter');
   await expect(state(page)).toHaveAttribute('data-tv-screen','profiles');
-  await expect.poll(async()=> (await nodes(page)).some(n=>n.text==='No profiles available')).toBe(true);
+  await expect.poll(async()=> (await nodes(page)).some(n=>n.text==='Ask the account owner to add profiles.')).toBe(true);
   await page.keyboard.press('Enter');
   await expect.poll(()=>fixture.requests.filter(r=>r.path==='/api/profiles'&&r.method==='GET').length).toBe(1);
   await expect(state(page)).toHaveAttribute('data-tv-overlay','');

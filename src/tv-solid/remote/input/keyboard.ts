@@ -33,6 +33,7 @@ export function createKeyboardInput(options: {
       (event.key === "Enter" || event.keyCode === 13)
     ) {
       event.preventDefault();
+      event.stopPropagation();
       void beginPairing();
       return;
     }
