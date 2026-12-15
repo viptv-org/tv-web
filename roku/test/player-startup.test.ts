@@ -186,7 +186,7 @@ it("holds silent playback until a real audio codec arrives", async () => {
   }
 });
 
-it("rejects managed silent audio but accepts firmware that never reports audioFormat", async () => {
+it("plays managed streams reporting none or no audioFormat without a startup delay", async () => {
   vi.useFakeTimers();
   try {
     const explicitNone = new RokuPlayer();
@@ -199,9 +199,10 @@ it("rejects managed silent audio but accepts firmware that never reports audioFo
     native.play.mockImplementationOnce(() =>
       emit({ state: "playing", position: 0, duration: 600, audioFormat: "none" }),
     );
-    const failure = explicitNone.play().catch((error) => error);
-    await vi.advanceTimersByTimeAsync(1500);
-    expect((await failure).message).toContain("audio");
+    await expect(explicitNone.play()).resolves.toBeUndefined();
+    expect(explicitNone.snapshot.state).toBe("playing");
+    expect(explicitNone.snapshot.diagnostics.firstFrameMs).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
 
     const omitted = new RokuPlayer();
     native.load.mockResolvedValueOnce(undefined);
@@ -213,14 +214,25 @@ it("rejects managed silent audio but accepts firmware that never reports audioFo
     native.play.mockImplementationOnce(() =>
       emit({ state: "playing", position: 0, duration: 600, audioFormat: "" }),
     );
-    const playing = omitted.play();
-    await vi.advanceTimersByTimeAsync(1500);
-    await expect(playing).resolves.toBeUndefined();
+    await expect(omitted.play()).resolves.toBeUndefined();
     expect(omitted.snapshot.state).toBe("playing");
     expect(omitted.snapshot.diagnostics.firstFrameMs).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
   } finally {
     vi.useRealTimers();
   }
+});
+
+it("does not issue a second play command during initial open and play", async () => {
+  const player = new RokuPlayer();
+  native.load.mockResolvedValueOnce(undefined);
+  await player.open({ url: "https://media.example/index.m3u8", kind: "vod" });
+  expect(native.play).not.toHaveBeenCalled();
+  native.play.mockImplementationOnce(() =>
+    emit({ state: "playing", position: 0, duration: 60, audioFormat: "aac" }),
+  );
+  await player.play();
+  expect(native.play).toHaveBeenCalledTimes(1);
 });
 
 it("releases a seek latch after the deadline and when time advances monotonically", async () => {
@@ -235,19 +247,21 @@ it("releases a seek latch after the deadline and when time advances monotonicall
       timelineDurationSeconds: 600,
     });
     await expiredPlayer.seek(100);
-    emit({ state: "playing", position: 96, duration: 600 });
+    emit({ state: "playing", position: 96, duration: 600, audioFormat: "aac" });
     expect(expiredPlayer.snapshot.time.positionSeconds).toBe(100);
     vi.setSystemTime(1_003_100);
-    emit({ state: "playing", position: 96.5, duration: 600 });
+    emit({ state: "buffering", position: 90, duration: 600, audioFormat: "aac" });
+    expect(expiredPlayer.snapshot.time.positionSeconds).toBe(100);
+    emit({ state: "playing", position: 96.5, duration: 600, audioFormat: "aac" });
     expect(expiredPlayer.snapshot.time.positionSeconds).toBe(96.5);
 
     const advancingPlayer = new RokuPlayer();
     native.load.mockResolvedValueOnce(undefined);
     await advancingPlayer.open({ url: "https://media.example/live.m3u8", kind: "vod" });
     await advancingPlayer.seek(100);
-    emit({ state: "playing", position: 94, duration: 600 });
+    emit({ state: "playing", position: 94, duration: 600, audioFormat: "aac" });
     expect(advancingPlayer.snapshot.time.positionSeconds).toBe(100);
-    emit({ state: "playing", position: 95, duration: 600 });
+    emit({ state: "playing", position: 95, duration: 600, audioFormat: "aac" });
     expect(advancingPlayer.snapshot.time.positionSeconds).toBe(95);
   } finally {
     vi.useRealTimers();

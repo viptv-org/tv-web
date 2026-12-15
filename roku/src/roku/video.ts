@@ -35,7 +35,6 @@ const WIDTH = 1920;
 const HEIGHT = 1080;
 /** How long load() waits for the node to acknowledge a new content URL. */
 const ACCEPT_TIMEOUT_MS = 3000;
-/** Roku's `GetCaptionsMode()` values, matched case-insensitively. */
 const CAPTION_MODES = ["off", "on", "instant replay", "when mute", "text"];
 
 export const state = {
@@ -80,6 +79,8 @@ let video: any = null;
 let content: any = null;
 let captionsEnabled = false;
 let originalCaptionMode: string | undefined;
+let captionModeChecked = false;
+let captionModeModified = false;
 let pauseOnStart = false;
 let warmingPaused = false;
 let parent: any = null;
@@ -158,11 +159,6 @@ function captionTrackName(track: any): string {
   return typeof name === "string" ? name : "";
 }
 
-/**
- * Roku can expose both a WebVTT sidecar and embedded CEA-608 tracks. Prefer
- * the WebVTT track so styling and language selection stay consistent; fall
- * back to the first track when the firmware does not label the type.
- */
 function preferCaptionTrack(tracks: any[]): any {
   const isWebVtt = (track: any) => {
     const kind = [track?.TrackType, track?.trackType, track?.Description, track?.description, captionTrackName(track)]
@@ -270,8 +266,6 @@ export async function init(element?: any): Promise<void> {
     "onErrorInfo",
     safe((value: any) => {
       if (!value || typeof value !== "object") return;
-      // Roku surfaces recoverable retry warnings through the same callback.
-      // They are not decoder failures and must not stop healthy playback.
       if (value.ignored === true) return;
       const status = value.httpstatus ?? value.httpStatus ?? value.status ?? value.statusCode;
       const detail = value.dbgmsg ?? value.errorMsg ?? value.message ?? "";
@@ -305,6 +299,29 @@ export async function init(element?: any): Promise<void> {
   attach(target);
 }
 
+async function captureOriginalCaptionMode(owner: any): Promise<string | undefined> {
+  if (originalCaptionMode !== undefined) return originalCaptionMode;
+  if (captionModeChecked) return undefined;
+  let mode = "";
+  try {
+    mode = String(await postRokuTask<string>({ op: "caption-mode" }, { timeoutMs: 2500, parent: appRoot() }).result ?? "");
+  } catch (error) {
+    if (video !== owner) throw new DOMException("Playback replaced", "AbortError");
+    captionModeChecked = true;
+    console.warn(LOG + " caption mode read failed: " + String(error));
+    return undefined;
+  }
+  if (video !== owner || !activeSession) throw new DOMException("Playback replaced", "AbortError");
+  captionModeChecked = true;
+  const trimmed = mode.trim();
+  if (CAPTION_MODES.includes(trimmed.toLowerCase())) {
+    originalCaptionMode = trimmed;
+    return trimmed;
+  }
+  if (mode) console.warn(LOG + " unrecognized caption mode: " + mode);
+  return undefined;
+}
+
 export async function load(config: { streamUrl: string; streamFormat?: string; startAtSeconds?: number; captionsEnabled?: boolean; paused?: boolean; live?: boolean }): Promise<void> {
   const streamUrl = config && config.streamUrl;
   if (!streamUrl) {
@@ -318,19 +335,9 @@ export async function load(config: { streamUrl: string; streamFormat?: string; s
 
   ensureAttached();
   const owner = video;
-  if (config.captionsEnabled && originalCaptionMode === undefined) {
-    // A caption-mode read is best-effort: a timeout or an unrecognized mode
-    // must not abort an otherwise playable stream.
-    let mode = "";
-    try {
-      mode = String(await postRokuTask<string>({ op: "caption-mode" }, { timeoutMs: 2500, parent: appRoot() }).result ?? "");
-    } catch (error) {
-      if (video !== owner) throw new DOMException("Playback replaced", "AbortError");
-      console.warn(LOG + " caption mode read failed: " + String(error));
-    }
+  if (config.captionsEnabled) {
+    await captureOriginalCaptionMode(owner);
     if (video !== owner || !activeSession) throw new DOMException("Playback replaced", "AbortError");
-    if (CAPTION_MODES.includes(mode.trim().toLowerCase())) originalCaptionMode = mode.trim();
-    else if (mode) console.warn(LOG + " unrecognized caption mode: " + mode);
   }
   // Stop the previous stream first, otherwise the node keeps the old manifest.
   setProp(video, "control", "stop");
@@ -350,17 +357,19 @@ export async function load(config: { streamUrl: string; streamFormat?: string; s
   });
   captionsEnabled = config.captionsEnabled === true;
   setProp(video, "suppressCaptions", !captionsEnabled);
-  if (captionsEnabled) setProp(video, "globalCaptionMode", "On");
-  else if (originalCaptionMode !== undefined) {
-    setProp(video, "globalCaptionMode", originalCaptionMode);
+  if (captionsEnabled && originalCaptionMode !== undefined) {
+    setProp(video, "globalCaptionMode", "On");
+    captionModeModified = true;
+  } else if (!captionsEnabled && captionModeModified) {
+    if (originalCaptionMode !== undefined) setProp(video, "globalCaptionMode", originalCaptionMode);
     originalCaptionMode = undefined;
+    captionModeChecked = false;
+    captionModeModified = false;
   }
   pauseOnStart = config.paused === true;
   warmingPaused = pauseOnStart;
   setProp(video, "autoplayAfterSeek", !pauseOnStart);
   setProp(video, "mute", pauseOnStart);
-  // A reused ContentNode keeps the previous stream's flags unless they are
-  // cleared explicitly, which otherwise leaks PlayStart/live into VOD.
   setProp(content, "url", streamUrl);
   setProp(content, "streamFormat", config.streamFormat || "");
   setProp(content, "live", config.live === true);
@@ -371,9 +380,9 @@ export async function load(config: { streamUrl: string; streamFormat?: string; s
       ? Math.floor(config.startAtSeconds)
       : 0,
   );
-  // Start with an explicit `play`; `prebuffer` followed by `resume` stalls the
-  // decoder on Roku OS 11-14. A paused replacement still warms muted then pauses.
-  setProp(video, "control", "play");
+  // Prebuffer immediately instead of waiting three seconds before the first
+  // play command. A paused replacement must initialize the decoder first.
+  setProp(video, "control", pauseOnStart ? "play" : "prebuffer");
   const timer: any = setTimeout(accept, warmingPaused ? 15000 : ACCEPT_TIMEOUT_MS);
   await accepted;
   if (typeof clearTimeout === "function") clearTimeout(timer);
@@ -388,7 +397,8 @@ export function play(): void {
     return;
   }
   ensureAttached();
-  setProp(video, "control", "play");
+  // Roku restarts from PlayStart on "play"; paused nodes need "resume".
+  setProp(video, "control", lastState === "paused" ? "resume" : "play");
   state.playingState = true;
 }
 
@@ -408,24 +418,33 @@ export function seek(seconds: number): void {
   setProp(video, "seek", target);
 }
 
-/**
- * Enable a specific native caption track, or disable native captions entirely.
- * Turning captions off must clear the Roku selection; leaving it set paints the
- * native track over the app's own subtitles.
- */
-export function selectTextTrack(name: string | null): void {
+export async function selectTextTrack(name: string | null): Promise<void> {
   if (!video) return;
+  const owner = video;
+  let original: string | undefined;
+  try {
+    original = await captureOriginalCaptionMode(owner);
+  } catch {
+    return;
+  }
+  if (video !== owner || !activeSession) return;
   if (name) {
     captionsEnabled = true;
     setProp(video, "suppressCaptions", false);
-    setProp(video, "globalCaptionMode", "On");
+    if (original !== undefined) {
+      setProp(video, "globalCaptionMode", "On");
+      captionModeModified = true;
+    }
     setProp(video, "subtitleTrack", name);
     return;
   }
   captionsEnabled = false;
   setProp(video, "subtitleTrack", "");
   setProp(video, "suppressCaptions", true);
-  setProp(video, "globalCaptionMode", "Off");
+  if (original !== undefined) {
+    setProp(video, "globalCaptionMode", "Off");
+    captionModeModified = true;
+  }
 }
 
 export async function destroy(): Promise<void> {
@@ -433,9 +452,11 @@ export async function destroy(): Promise<void> {
   currentAudioFormat = "";
   pauseOnStart = false;
   warmingPaused = false;
-  if (video && originalCaptionMode !== undefined)
+  if (video && captionModeModified && originalCaptionMode !== undefined)
     setProp(video, "globalCaptionMode", originalCaptionMode);
   originalCaptionMode = undefined;
+  captionModeChecked = false;
+  captionModeModified = false;
   if (video) {
     // Clearing `control` starts a transaction, so the removal below is flushed.
     setProp(video, "control", "stop");

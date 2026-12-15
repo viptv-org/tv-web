@@ -90,8 +90,6 @@ sub runWorker()
             if type(event) = "roUrlEvent" then
                 status = event.GetResponseCode()
                 text = event.GetString()
-                ' api.ts needs the Date header for clock-skew synchronisation, so
-                ' never drop the real response headers.
                 headersOut = event.GetResponseHeaders()
                 if headersOut = invalid then headersOut = {}
                 response = { ok: true, error: "", result: { status: status, body: text, headers: headersOut } }
@@ -142,17 +140,10 @@ function canDecodeOk(res as Dynamic) as Boolean
     return res.result = true
 end function
 
-' The display geometry comes from roDeviceInfo.GetDisplaySize(); the decoder
-' probe result does not carry disphres/dispvres. Keep those keys for the TS
-' capability consumer, but source the values from the device display.
-function readDisplayDims(target as Object, displaySize as Dynamic) as Void
-    if displaySize = invalid then return
-    w = 0
-    h = 0
-    if displaySize.w <> invalid then w = Int(displaySize.w)
-    if displaySize.h <> invalid then h = Int(displaySize.h)
-    if w > 0 then target.disphres = w
-    if h > 0 then target.dispvres = h
+function readDecodeDims(res as Dynamic, target as Object) as Void
+    if res = invalid then return
+    if res.DoesExist("disphres") and res.disphres <> invalid then target.disphres = res.disphres
+    if res.DoesExist("dispvres") and res.dispvres <> invalid then target.dispvres = res.dispvres
 end function
 
 function readBoolProp(obj as Dynamic, key as String) as Boolean
@@ -161,16 +152,13 @@ function readBoolProp(obj as Dynamic, key as String) as Boolean
     return obj[key] = true
 end function
 
-' Normalise GetVideoMode() to a "<height>p[<refresh>]" string the TS side can
-' parse. Roku reports either "1920x1080x60", "1080p60", or a marketing name.
-function parseVideoMode(videoMode as String, displaySize as Dynamic) as Object
+function normalizeVideoMode(videoMode as String) as String
     text = LCase(Trim(videoMode))
-    width = 0
+    if text = "" then return ""
     height = 0
     refresh = 0
     parts = text.Split("x")
     if parts.Count() >= 2 then
-        width = Int(Val(parts[0]))
         height = Int(Val(parts[1]))
         if parts.Count() >= 3 then refresh = Int(Val(parts[2]))
     else
@@ -194,31 +182,10 @@ function parseVideoMode(videoMode as String, displaySize as Dynamic) as Object
             end if
         end if
     end if
-    if height <= 0 and displaySize <> invalid then
-        if displaySize.h <> invalid then height = Int(displaySize.h)
-        if displaySize.w <> invalid then width = Int(displaySize.w)
-    end if
-    if width <= 0 then
-        if height >= 2160 then
-            width = 3840
-        else if height >= 1440 then
-            width = 2560
-        else if height >= 1080 then
-            width = 1920
-        else if height >= 720 then
-            width = 1280
-        else if height >= 576 then
-            width = 1024
-        else
-            width = 720
-        end if
-    end if
-    modeText = ""
-    if height > 0 then
-        modeText = height.ToStr() + "p"
-        if refresh >= 50 then modeText = modeText + refresh.ToStr()
-    end if
-    return { text: modeText, width: width, height: height, refresh: refresh }
+    if height <= 0 then return ""
+    modeText = height.ToStr() + "p"
+    if refresh >= 50 then modeText = modeText + refresh.ToStr()
+    return modeText
 end function
 
 function deviceCapabilitiesOperation() as Object
@@ -232,10 +199,9 @@ function deviceCapabilitiesOperation() as Object
     hlg = readBoolProp(displayProps, "HLG")
     dolbyVision = readBoolProp(displayProps, "DolbyVision")
 
-    displaySize = di.GetDisplaySize()
     videoMode = di.GetVideoMode()
     if videoMode = invalid then videoMode = ""
-    modeInfo = parseVideoMode(videoMode, displaySize)
+    normalizedVideoMode = normalizeVideoMode(videoMode)
 
     h264 = { supported: false, max_level: 0, ten_bit: false }
     res = di.CanDecodeVideo({ Codec: "mpeg4 avc", Profile: "high", Level: "5.1" })
@@ -268,7 +234,7 @@ function deviceCapabilitiesOperation() as Object
         end if
     end if
     if h264.supported then
-        readDisplayDims(h264, displaySize)
+        readDecodeDims(res, h264)
     end if
 
     hevc = { supported: false, max_level: 0, ten_bit: false }
@@ -321,7 +287,7 @@ function deviceCapabilitiesOperation() as Object
         end if
     end if
     if hevc.supported then
-        readDisplayDims(hevc, displaySize)
+        readDecodeDims(res, hevc)
     end if
 
     vp9 = { supported: false, ten_bit: false }
@@ -337,7 +303,7 @@ function deviceCapabilitiesOperation() as Object
         end if
     end if
     if vp9.supported then
-        readDisplayDims(vp9, displaySize)
+        readDecodeDims(res, vp9)
     end if
 
     av1 = { supported: false, ten_bit: false }
@@ -347,33 +313,25 @@ function deviceCapabilitiesOperation() as Object
         av1.ten_bit = true
     end if
     if av1.supported then
-        readDisplayDims(av1, displaySize)
+        readDecodeDims(res, av1)
     end if
 
     aacOk = canDecodeOk(di.CanDecodeAudio({ Codec: "aac", ChCnt: 2 }))
     ac3Ok = canDecodeOk(di.CanDecodeAudio({ Codec: "ac3", ChCnt: 6 }))
-    eac3Ok = false
-    eac3Channels = 0
-    if canDecodeOk(di.CanDecodeAudio({ Codec: "eac3", ChCnt: 8 })) then
-        eac3Ok = true
-        eac3Channels = 8
-    else if canDecodeOk(di.CanDecodeAudio({ Codec: "eac3", ChCnt: 6 })) then
-        eac3Ok = true
-        eac3Channels = 6
+    eac3Ok = canDecodeOk(di.CanDecodeAudio({ Codec: "eac3", ChCnt: 8 }))
+    if not eac3Ok then
+        eac3Ok = canDecodeOk(di.CanDecodeAudio({ Codec: "eac3", ChCnt: 6 }))
     end if
 
     return {
         ok: true,
         error: "",
         result: {
-            "videoMode": modeInfo.text,
+            "videoMode": normalizedVideoMode,
             display: {
                 hdr10: hdr10,
                 hlg: hlg,
-                "dolbyVision": dolbyVision,
-                width: modeInfo.width,
-                height: modeInfo.height,
-                refreshRate: modeInfo.refresh
+                "dolbyVision": dolbyVision
             },
             video: {
                 h264: h264,
@@ -384,8 +342,7 @@ function deviceCapabilitiesOperation() as Object
             audio: {
                 aac: aacOk,
                 ac3: ac3Ok,
-                eac3: eac3Ok,
-                eac3_channels: eac3Channels
+                eac3: eac3Ok
             }
         }
     }

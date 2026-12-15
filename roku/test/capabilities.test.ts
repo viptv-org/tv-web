@@ -60,7 +60,8 @@ it('uses verified Roku BrightScript strings in WorkerTask.brs and avoids unsuppo
   expect(brs).toContain('"HLG"');
   expect(brs).toContain('"DolbyVision"');
   expect(brs).toContain('di.GetVideoMode()');
-  expect(brs).toContain('di.GetDisplaySize()');
+  expect(brs).toContain('normalizeVideoMode(videoMode)');
+  expect(brs).toContain('readDecodeDims(res, hevc)');
   expect(brs).toContain('event.GetResponseHeaders()');
   expect(brs).toContain('Codec: "mpeg4 avc", Profile: "high", Level: "5.1"');
   expect(brs).toContain('Codec: "mpeg4 avc", Profile: "high", Level: "4.0"');
@@ -79,9 +80,10 @@ it('uses verified Roku BrightScript strings in WorkerTask.brs and avoids unsuppo
   expect(brs).toContain('Codec: "ac3", ChCnt: 6');
   expect(brs).toContain('Codec: "eac3", ChCnt: 8');
   expect(brs).toContain('Codec: "eac3", ChCnt: 6');
-  expect(brs).toContain('eac3_channels');
   expect(brs).not.toContain('main10');
   expect(brs).not.toContain('"ddp"');
   expect(brs).not.toContain('ColorSpace');
   expect(brs).not.toContain('GetUIResolution');
+  expect(brs).not.toContain('GetDisplaySize');
+  expect(brs).not.toContain('eac3_channels');
 });

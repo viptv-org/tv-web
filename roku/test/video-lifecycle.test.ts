@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 const host = vi.hoisted(() => ({
   videos: [] as any[],
+  controls: [] as string[],
   captionMode: "Off" as string,
   captionError: null as unknown,
 }));
@@ -8,7 +9,7 @@ vi.mock("@roku-sdk/solid", () => ({
   createElement: (type: string) => { const node: any = { t: type, r: {}, props: {} }; if (type === "video") host.videos.push(node); return node; },
   insertNode: vi.fn(),
   setProp: (node: any, key: string, value: any) => { node.props[key] = value; if (key === "url" && value) host.videos[host.videos.length - 1]?.props.onState?.("buffering");
-    if (node.t === "video" && key === "control" && (value === "play" || value === "pause")) node.props.onState?.(value === "play" ? "playing" : "paused"); },
+    if (node.t === "video" && key === "control") { host.controls.push(value); if (value === "play" || value === "pause") node.props.onState?.(value === "play" ? "playing" : "paused"); } },
   tmTransaction: { removeNode: vi.fn() },
 }));
 vi.mock("../src/roku/worker-task", () => ({
@@ -21,6 +22,7 @@ vi.mock("../src/roku/worker-task", () => ({
 }));
 import * as video from "../src/roku/video";
 beforeEach(() => {
+  host.controls = [];
   host.captionMode = "Off";
   host.captionError = null;
 });
@@ -81,15 +83,68 @@ it("applies streamFormat and PlayStart on ContentNode for gateway MP4 playback",
   delete (globalThis as any).__viptvVideoLayer;
 });
 
-it("starts with play instead of a prebuffer/resume stall", async () => {
+it("prebuffers on load and starts with a single play when playback begins", async () => {
   (globalThis as any).__viptvVideoLayer = { r: {}, t: "group" };
   await video.init();
   await video.load({ streamUrl: "https://media.example/index.m3u8" });
-  const node = host.videos[host.videos.length - 1];
-  expect(node.props.control).toBe("play");
+  expect(host.controls).toEqual(["stop", "prebuffer"]);
   video.play();
-  expect(node.props.control).toBe("play");
+  expect(host.controls).toEqual(["stop", "prebuffer", "play"]);
   await video.destroy();
+  delete (globalThis as any).__viptvVideoLayer;
+});
+
+it("sends resume instead of play when restarting a paused stream", async () => {
+  (globalThis as any).__viptvVideoLayer = { r: {}, t: "group" };
+  await video.init();
+  await video.load({ streamUrl: "https://media.example/index.m3u8", paused: true });
+  host.controls = [];
+  video.pause();
+  video.play();
+  expect(host.controls).toEqual(["pause", "resume"]);
+  await video.destroy();
+  delete (globalThis as any).__viptvVideoLayer;
+});
+
+it("restores the original caption mode after selecting a text track", async () => {
+  host.captionMode = "When mute";
+  (globalThis as any).__viptvVideoLayer = { r: {}, t: "group" };
+  await video.init();
+  const node = host.videos[host.videos.length - 1];
+  await video.selectTextTrack("English.vtt");
+  expect(node.props.globalCaptionMode).toBe("On");
+  expect(node.props.subtitleTrack).toBe("English.vtt");
+  await video.destroy();
+  expect(node.props.globalCaptionMode).toBe("When mute");
+  delete (globalThis as any).__viptvVideoLayer;
+});
+
+it("restores the original caption mode when native captions are disabled first", async () => {
+  host.captionMode = "When mute";
+  (globalThis as any).__viptvVideoLayer = { r: {}, t: "group" };
+  await video.init();
+  const node = host.videos[host.videos.length - 1];
+  await video.selectTextTrack(null);
+  expect(node.props.globalCaptionMode).toBe("Off");
+  await video.destroy();
+  expect(node.props.globalCaptionMode).toBe("When mute");
+  delete (globalThis as any).__viptvVideoLayer;
+});
+
+it("does not overwrite the Roku caption setting when reading it fails", async () => {
+  host.captionError = new Error("caption task timed out");
+  (globalThis as any).__viptvVideoLayer = { r: {}, t: "group" };
+  await video.init();
+  const node = host.videos[host.videos.length - 1];
+  node.props.globalCaptionMode = "When mute";
+  await expect(
+    video.load({ streamUrl: "https://media.example/index.m3u8", captionsEnabled: true }),
+  ).resolves.toBeUndefined();
+  expect(node.props.globalCaptionMode).toBe("When mute");
+  await video.selectTextTrack(null);
+  expect(node.props.globalCaptionMode).toBe("When mute");
+  await video.destroy();
+  expect(node.props.globalCaptionMode).toBe("When mute");
   delete (globalThis as any).__viptvVideoLayer;
 });
 
@@ -152,7 +207,7 @@ it("disables native captions when the text track is cleared", async () => {
   await video.load({ streamUrl: "https://media.example/index.m3u8", captionsEnabled: true });
   const node = host.videos[host.videos.length - 1];
   expect(node.props.globalCaptionMode).toBe("On");
-  video.selectTextTrack(null);
+  await video.selectTextTrack(null);
   expect(node.props.globalCaptionMode).toBe("Off");
   expect(node.props.suppressCaptions).toBe(true);
   expect(node.props.subtitleTrack).toBe("");

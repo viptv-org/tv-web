@@ -14,9 +14,6 @@ export interface RokuDeviceCapabilities {
     hdr10: boolean;
     hlg: boolean;
     dolbyVision: boolean;
-    width?: number;
-    height?: number;
-    refreshRate?: number;
   };
   video: {
     h264: RokuVideoCodecProbe;
@@ -28,7 +25,6 @@ export interface RokuDeviceCapabilities {
     aac: boolean;
     ac3: boolean;
     eac3: boolean;
-    eac3_channels?: number;
   };
 }
 
