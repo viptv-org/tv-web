@@ -10,7 +10,7 @@ function setup(mayWrite: boolean, reads: Record<string, unknown>) {
   const signals: (AbortSignal | undefined)[] = [];
   const prompt: {submit?: (text: string) => Promise<void>} = {};
   const order: string[] = [];
-  const options: HouseholdSettings = {
+  const options: HouseholdSettings & {present: () => void} = {
     request: async <T>(path: string, method = "GET", body?: unknown, signal?: AbortSignal): Promise<T> => {
       if (method === "GET") {signals.push(signal);return reads[path] as T;}
       writes.push({path, method, body});order.push(method);return {} as T;
@@ -18,7 +18,7 @@ function setup(mayWrite: boolean, reads: Record<string, unknown>) {
     path: path => `/profile${path}`, mayWrite: async () => mayWrite,
     dialogs: {open: value => {overlay = value;}, close: () => {order.push("close");}, dismiss: vi.fn()},
     prompt: (_title, submit) => {prompt.submit = submit;}, notify: vi.fn(),
-    reload: async () => {order.push("reload");},
+    reload: async () => {order.push("reload");}, present: vi.fn(),
   };
   return {options, writes, signals, prompt, order, items: () => {
     if (overlay?.kind !== "choices" && overlay?.kind !== "confirm") throw new Error("Expected item dialog");
