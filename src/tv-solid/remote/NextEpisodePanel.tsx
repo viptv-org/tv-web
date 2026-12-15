@@ -90,8 +90,6 @@ export function NextEpisodePanel(props: {
             <TvView x={17} y={184} w={40} h={40} src={`${import.meta.env.BASE_URL}assets/player/countdown/ring-${String(Math.round(props.countdown.progress * 100)).padStart(3, "0")}.png`} />
           </Show>
         </Show>
-        <Label x={812} centerY={204} w={388} size={20} color={palette.muted} maxlines={2}
-          content={props.countdown.running ? "Starts automatically. Press any button to cancel." : "Nothing plays on its own."} />
       </TvView>
     </TvView>
   </>;
