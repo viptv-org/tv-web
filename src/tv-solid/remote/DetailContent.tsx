@@ -8,7 +8,7 @@ import { seasonLabel } from "./seasons";
 import { Button, icon, Label, palette } from "./visuals";
 import { cardKey, type Card, type Detail } from "./types";
 import { sdfTextMetrics } from "./text-measure";
-import { BRANDING_MOTION, compactDetail, detailBodyOffset, detailEpisodeLayout, detailListTop, detailLogoBox } from "./hero-layout";
+import { BRANDING_MOTION, compactDetail, detailBodyLayout, detailBodyOffset, detailEpisodeLayout, detailHasMetadata, detailListTop, detailLogoBox } from "./hero-layout";
 import { arrive, reducedMotion } from "./motion";
 import { LAYOUT } from "./layout";
 
@@ -32,6 +32,11 @@ export function DetailContent(props: DetailContentProps) {
     Math.ceil(sdfTextMetrics(`${26 * textScale()}px Onest700`).measureText(props.actionLabel).width) + 96)));
   const compact = () => compactDetail(props.zone);
   const logoBox = () => detailLogoBox(props.hasEpisodes, compact());
+  const body = createMemo(() => detailBodyLayout({
+    hasEpisodes: props.hasEpisodes,
+    hasMetadata: detailHasMetadata(props.detail?.item),
+    description: props.detail?.item.description,
+  }));
   const motion = reducedMotion() ? undefined : BRANDING_MOTION;
   return <>
     {/* No placeholder geometry: the screen holds on the page ground until the
@@ -52,23 +57,27 @@ export function DetailContent(props: DetailContentProps) {
             y={detailBodyOffset(props.hasEpisodes, compact())}
             transition={motion}
           >
-            <Metadata
-              card={value().item}
-              y={props.hasEpisodes ? 410 : 432}
-              detail
-            />
-            <Label
-              y={props.hasEpisodes ? 460 : 482}
-              size={26}
-              lineheight={1.45}
-              maxwidth={800}
-              maxlines={3}
-              color={palette.body}
-              content={value().item.description ?? ""}
-            />
+            <Show when={body().metadataY !== undefined}>
+              <Metadata
+                card={value().item}
+                y={body().metadataY!}
+                detail
+              />
+            </Show>
+            <Show when={body().descriptionY !== undefined}>
+              <Label
+                y={body().descriptionY!}
+                size={26}
+                lineheight={1.45}
+                maxwidth={800}
+                maxlines={3}
+                color={palette.body}
+                content={value().item.description ?? ""}
+              />
+            </Show>
             <Button
               x={0}
-              y={props.hasEpisodes ? 648 : 668}
+              y={body().actionY}
               w={actionWidth()}
               icon="play"
               label={props.actionLabel}
@@ -77,14 +86,14 @@ export function DetailContent(props: DetailContentProps) {
             <Show when={props.progress > 0}>
               <TvView
                 x={0}
-                y={(props.hasEpisodes ? 648 : 668) + 80}
+                y={body().progressY}
                 w={actionWidth()}
                 h={4}
                 color="rgba(244,242,238,.2)"
               />
               <TvView
                 x={0}
-                y={(props.hasEpisodes ? 648 : 668) + 80}
+                y={body().progressY}
                 w={
                   actionWidth() *
                   Math.max(
@@ -101,7 +110,7 @@ export function DetailContent(props: DetailContentProps) {
             </Show>
             <Button
               x={actionWidth() + 20}
-              y={props.hasEpisodes ? 648 : 668}
+              y={body().actionY}
               icon={props.saved ? "check" : "plus"}
               focused={props.zone === "hero" && props.heroAction === 1}
             />
@@ -116,15 +125,11 @@ export function DetailContent(props: DetailContentProps) {
             clipping={true}
             atlasGroup="detail-cards"
           >
-            <Show when={!value().seasons.length}>
+            <Show when={!value().seasons.length && (props.hasEpisodes || value().recommendations.length > 0)}>
               <Label
                 size={30}
                 font="Onest600"
-                content={
-                  props.hasEpisodes
-                    ? "Episodes"
-                    : "More Like This"
-                }
+                content={props.hasEpisodes ? "Episodes" : "More Like This"}
               />
             </Show>
             <Show when={value().seasons.length}>

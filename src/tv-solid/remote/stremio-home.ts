@@ -27,5 +27,5 @@ export function stremioHome(value: Home | undefined): Home | undefined {
 
 /** Simkl-only catalogs are hidden while the integration is off. */
 export function stremioCatalogs(catalogs: readonly Catalog[]): readonly Catalog[] {
-  return STREMIO_ONLY ? catalogs.filter(catalog => catalog.addon_id != null) : catalogs;
+  return STREMIO_ONLY ? catalogs.filter(catalog => catalog.addon_id != null || catalog.connection_id?.startsWith("iptv:")) : catalogs;
 }

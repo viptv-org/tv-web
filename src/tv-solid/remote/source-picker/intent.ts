@@ -5,6 +5,7 @@ import type { SourceReuseContext } from "../device-playback";
 import { sourcePageReady, sourceStartIds, type PreparedEpisode } from "../episode-preparation";
 import type { SourceHealth } from "../source-health";
 import { startAutomaticSources } from "./automatic-start";
+import { isDirectPlay } from "../direct-play";
 
 export function createSourceIntent(options: {
   api: Pick<RemoteTvApi, "titleAction" | "sources" | "preferredSourceDiscoverySupported">;
@@ -35,10 +36,11 @@ export function createSourceIntent(options: {
   ) {
     const {id: intent, epoch, operation} = options.begin(card, restart, channel, replaceCurrent, position);
     let ownedOperation = operation;
-    const initialMemory = channel || forcePicker ? {} : await options.memory(card);
+    let direct = isDirectPlay(card);
+    const initialMemory = channel || forcePicker || direct ? {} : await options.memory(card);
     const remembered = !!(initialMemory.title || initialMemory.across);
     if (intent !== options.owner.intent() || operation.signal.aborted || epoch !== options.owner.epoch()) return;
-    let hidden = !forcePicker && (Boolean(channel) || automaticNext || remembered);
+    let hidden = !forcePicker && (Boolean(channel) || automaticNext || remembered || direct);
     let presentationOpened = false;
     const applyPresentation = () => {
       if (presentationOpened) return;
@@ -67,13 +69,14 @@ export function createSourceIntent(options: {
       if (intent !== options.owner.intent() || epoch !== options.owner.epoch() || operation.signal.aborted) return;
       if (resolved) {
         options.resolve(resolved);
-        if (!forcePicker && resolved.source_selection === "best") {
+        direct = direct || isDirectPlay(card, resolved);
+        if (!forcePicker && (resolved.source_selection === "best" || direct)) {
           hidden = true;
         }
       }
       applyPresentation();
       let finalPage = prepared?.page;
-      const memory = channel || forcePicker ? {} : await options.memory(resolved?.card ?? card);
+      const memory = channel || forcePicker || direct ? {} : await options.memory(resolved?.card ?? card);
       let preferredWaitElapsed = false;
       let firstMatch!: (rows: Source[]) => void;
       let notifyNonTorrent: (() => void) | undefined;
@@ -100,7 +103,7 @@ export function createSourceIntent(options: {
             notifyNonTorrent = undefined;
             done();
           }
-          if (!forcePicker && (memoryMatch || automaticNext || resolved?.source_selection === "best") && sourcePageReady(page, memoryMatch, !preferredWaitElapsed)) firstMatch(value);
+          if (!forcePicker && (memoryMatch || automaticNext || resolved?.source_selection === "best" || direct) && sourcePageReady(page, memoryMatch, !preferredWaitElapsed)) firstMatch(value);
           if (page.action) {
             resolved = page.action;
             options.resolve(page.action);
@@ -116,7 +119,7 @@ export function createSourceIntent(options: {
       let ranked = await Promise.race([discovery, firstReady]).finally(() => clearTimeout(matchTimer));
       if (intent !== options.owner.intent() || epoch !== options.owner.epoch() || operation.signal.aborted) return;
       const hasMemory = !!(memory.title || memory.across);
-      const automatic = !forcePicker && !options.manual() && (Boolean(channel) || automaticNext || hasMemory || resolved?.source_selection === "best");
+      const automatic = !forcePicker && (direct || (!options.manual() && (Boolean(channel) || automaticNext || hasMemory || resolved?.source_selection === "best")));
       if (
         automatic &&
         !discoveryDone &&

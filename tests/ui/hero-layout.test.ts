@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detailBodyOffset, detailLogoBox, heroArtworkLayout, heroBackdropDecode, homeLogoBox, logoScale, shouldRetainRetiringHeroFrame } from '../../src/tv-solid/remote/hero-layout';
+import { detailBodyLayout, detailBodyOffset, detailDescriptionLines, detailHasMetadata, detailLogoBox, heroArtworkImages, heroArtworkLayout, heroBackdropDecode, homeLogoBox, logoScale, shouldRetainRetiringHeroFrame } from '../../src/tv-solid/remote/hero-layout';
 import { imageSource } from '../../src/tv-solid/remote/image-source';
 
 describe('branding clearance throughout shared motion', () => {
@@ -80,5 +80,61 @@ describe('branding clearance throughout shared motion', () => {
     expect(heroBackdropDecode(1920, 622, 60, false)).toEqual({ width: 480, height: 156, blur: 15 });
     expect(heroBackdropDecode(1280, 601, 0, false)).toEqual({ width: 1280, height: 601, blur: 0 });
     expect(heroBackdropDecode(1920, 901, 0, true)).toEqual({ width: 1920, height: 901, blur: 0 });
+  });
+});
+
+
+describe('detail sparse metadata reflow and artwork fallbacks', () => {
+  const base = {
+    identity: { kind: 'movie', id: 'iptv:10:movie:1', ids: [] },
+    provider_id: 'iptv:10',
+    title: 'Sparse title',
+    badges: [],
+  };
+  it('reflows Play directly under the logo when metadata and description are absent', () => {
+    const sparse = detailBodyLayout({ hasEpisodes: false, hasMetadata: false, description: null });
+    expect(sparse).toMatchObject({ descriptionLines: 0, actionY: 432, progressY: 512 });
+    expect(sparse.metadataY).toBeUndefined();
+    expect(sparse.descriptionY).toBeUndefined();
+    expect(sparse.actionY - (220 + 190)).toBeLessThan(40);
+    expect(668 - sparse.actionY).toBeGreaterThan(190);
+  });
+  it('places each present field in order and only leaves a compact gap before Play', () => {
+    const metadataOnly = detailBodyLayout({ hasEpisodes: false, hasMetadata: true, description: '   ' });
+    expect(metadataOnly).toMatchObject({ metadataY: 432, actionY: 482, descriptionLines: 0 });
+    expect(metadataOnly.descriptionY).toBeUndefined();
+    expect(metadataOnly.actionY - (432 + 30)).toBeLessThanOrEqual(24);
+    const descriptionOnly = detailBodyLayout({ hasEpisodes: false, hasMetadata: false, description: 'Short synopsis' });
+    expect(descriptionOnly.metadataY).toBeUndefined();
+    expect(descriptionOnly.descriptionY).toBe(432);
+    expect(descriptionOnly.actionY).toBeGreaterThan(descriptionOnly.descriptionY!);
+    expect(descriptionOnly.actionY - descriptionOnly.descriptionY!).toBeLessThan(120);
+    const rich = detailBodyLayout({
+      hasEpisodes: false,
+      hasMetadata: true,
+      description: 'A long synopsis '.repeat(60),
+    });
+    expect(rich).toMatchObject({ metadataY: 432, descriptionY: 482, descriptionLines: 3 });
+    expect(rich.actionY).toBeGreaterThan(rich.descriptionY! + 100);
+    expect(rich.actionY).toBeLessThan(700);
+  });
+  it('caps wrapped description measurement at three lines and recognizes metadata fields', () => {
+    expect(detailDescriptionLines(undefined)).toBe(0);
+    expect(detailDescriptionLines('Short one line')).toBe(1);
+    expect(detailDescriptionLines('word '.repeat(200))).toBe(3);
+    expect(detailHasMetadata({ ...base, view: { saved: false } })).toBe(false);
+    expect(detailHasMetadata({ ...base, view: { saved: false, metadata_parts: ['2026'] } })).toBe(true);
+    expect(detailHasMetadata({ ...base, view: { saved: false, hero_badges: [{ label: '4K', role: 'capability' }] } })).toBe(true);
+  });
+  it('uses full-bleed landscape artwork in Details but never stretches a poster-only card', () => {
+    const landscape = { ...base, landscape: 'https://art.example/backdrop.jpg', poster: 'https://art.example/poster.jpg' };
+    expect(heroArtworkImages(landscape, 'detail')).toEqual({ background: 'https://art.example/backdrop.jpg' });
+    const posterOnly = { ...base, poster: 'https://art.example/poster.jpg' };
+    expect(heroArtworkImages(posterOnly, 'detail')).toEqual({ poster: 'https://art.example/poster.jpg' });
+    expect(heroArtworkImages(base, 'detail')).toEqual({});
+    expect(heroArtworkImages(posterOnly, 'portrait')).toEqual({
+      background: 'https://art.example/poster.jpg',
+      poster: 'https://art.example/poster.jpg',
+    });
   });
 });

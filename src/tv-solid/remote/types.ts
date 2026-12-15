@@ -26,6 +26,7 @@ export interface Card {
   identity: Identity;
   parent_identity?: Identity | null;
   metadata_origin?: Record<string, unknown> | null;
+  direct_play?: boolean;
   provider_id: string;
   title: string;
   subtitle?: string | null;
@@ -233,7 +234,7 @@ export interface Catalog {
   name: string;
   title?: string;
   type: string;
-  addon_id?: number;
+  addon_id?: number | null;
   connection_id?: string;
   controls: Control[];
   connection_name?: string;
@@ -351,6 +352,7 @@ export interface TitleAction {
   resume: boolean;
   resume_position_millis?: number | null;
   source_selection: "best" | "ask";
+  direct_play?: boolean;
   progress?: number | null;
   remaining_label?: string | null;
 }

@@ -38,6 +38,7 @@ import type {
 import { validateChannelPage } from "./channelWindow";
 import { refusalMessage } from "./refusals";
 import { configureImageDelivery } from "./image-source";
+import { isIptvProvider } from "./direct-play";
 export class RemoteError extends Error {
   constructor(
     readonly status: number,
@@ -196,6 +197,7 @@ export function lookupSelector(card: Card): Card {
     title: card.title,
     badges: [],
     metadata_origin: card.metadata_origin,
+    ...(card.direct_play ? { direct_play: true } : {}),
   };
 }
 export function originFields(card: Card): Record<string, unknown> {
@@ -205,6 +207,8 @@ export function originFields(card: Card): Record<string, unknown> {
   else if (/^addon:[1-9][0-9]*$/.test(card.provider_id)) {
     fields.metadata_provider_id = "stremio";
     fields.metadata_addon_id = Number(card.provider_id.slice(6));
+  } else if (isIptvProvider(card.provider_id)) {
+    fields.metadata_provider_id = "iptv";
   }
   if (card.metadata_origin) {
     fields.metadata_origin = card.metadata_origin;
@@ -812,6 +816,8 @@ export class RemoteTvApi {
     const started = await this.call<{
       id?: string;
       streams?: Source[];
+      done?: boolean;
+      direct_play?: boolean;
       action?: TitleAction;
     }>(
       channel
@@ -854,6 +860,22 @@ export class RemoteTvApi {
       };
       publish(result.streams, result, ids, height);
       return result.streams;
+    }
+    if (started.direct_play === true) {
+      const streams = Array.isArray(started.streams) ? started.streams : [];
+      const ids = streams.map((source) => source.id);
+      const height = quality();
+      const page: SourcePage = {
+        streams,
+        best_match_id: ids[0] ?? null,
+        best_match_ids: ids,
+        best_match_fully_matches: true,
+        automatic_source_ids: ids,
+        quality_filters: [],
+        total: ids.length,
+      };
+      publish(page.streams, page, ids, height);
+      return page.streams;
     }
     if (!started.id)
       throw new RemoteError(

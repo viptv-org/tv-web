@@ -1,4 +1,6 @@
 import { heroStage, type HeroStageMode } from "./hero-stage";
+import { sdfTextMetrics } from "./text-measure";
+import type { Card } from "./types";
 
 export type HeroMode = 'hero' | 'landscape' | 'portrait' | 'detail';
 export interface HeroLogoBox { x: number; y: number; width: number; height: number; rasterHeight?: number }
@@ -36,6 +38,89 @@ export function detailBodyOffset(episodes: boolean, compact: boolean): number {
 }
 export function detailListTop(episodes: boolean, seasons: boolean, compact: boolean): number {
   return compact ? episodes ? seasons ? 154 : 184 : 680 : seasons ? 816 : 836;
+}
+export const detailDescriptionWidth = 800;
+export const detailDescriptionMaxLines = 3;
+const DETAIL_METADATA_HEIGHT = 30;
+const DETAIL_METADATA_GAP = 20;
+const DETAIL_DESCRIPTION_SIZE = 26;
+const DETAIL_DESCRIPTION_LINEHEIGHT = 1.45;
+const DETAIL_ACTION_GAP = 48;
+export function detailHasMetadata(card: Card | undefined): boolean {
+  return Boolean(card?.view?.metadata_parts?.length || card?.view?.hero_badges?.length);
+}
+function measureDetailText(text: string): number {
+  try {
+    return sdfTextMetrics("26px Onest400").measureText(text).width;
+  } catch {
+    return text.length * 13;
+  }
+}
+export function detailDescriptionLines(description: string | null | undefined): number {
+  const text = description?.trim();
+  if (!text) return 0;
+  let lines = 0;
+  for (const paragraph of text.split(/\r?\n/)) {
+    if (!paragraph.trim()) {
+      lines++;
+      if (lines >= detailDescriptionMaxLines) return detailDescriptionMaxLines;
+      continue;
+    }
+    let current = "";
+    for (const word of paragraph.trim().split(/\s+/)) {
+      const candidate = current ? `${current} ${word}` : word;
+      if (!current || measureDetailText(candidate) <= detailDescriptionWidth) {
+        current = candidate;
+      } else {
+        lines++;
+        if (lines >= detailDescriptionMaxLines) return detailDescriptionMaxLines;
+        current = word;
+      }
+    }
+    if (current) lines++;
+    if (lines >= detailDescriptionMaxLines) return detailDescriptionMaxLines;
+  }
+  return Math.min(detailDescriptionMaxLines, lines);
+}
+export interface DetailBodyLayout {
+  metadataY?: number;
+  descriptionY?: number;
+  actionY: number;
+  progressY: number;
+  descriptionLines: number;
+}
+export function detailBodyLayout(input: {
+  hasEpisodes: boolean;
+  hasMetadata: boolean;
+  description?: string | null;
+}): DetailBodyLayout {
+  let cursor = input.hasEpisodes ? 410 : 432;
+  const metadataY = input.hasMetadata ? Math.round(cursor) : undefined;
+  if (input.hasMetadata) cursor += DETAIL_METADATA_HEIGHT + DETAIL_METADATA_GAP;
+  const descriptionLines = detailDescriptionLines(input.description);
+  const descriptionY = descriptionLines > 0 ? Math.round(cursor) : undefined;
+  if (descriptionLines > 0) {
+    cursor += descriptionLines * DETAIL_DESCRIPTION_SIZE * DETAIL_DESCRIPTION_LINEHEIGHT + DETAIL_ACTION_GAP;
+  }
+  const actionY = Math.round(cursor);
+  return { metadataY, descriptionY, actionY, progressY: actionY + 80, descriptionLines };
+}
+export function heroArtworkImages(card: Card | undefined, kind: HeroMode): { background?: string; poster?: string } {
+  if (!card) return {};
+  if (kind === "detail") {
+    const background = card.landscape ?? undefined;
+    return { ...(background ? { background } : {}), ...(!background && card.poster ? { poster: card.poster } : {}) };
+  }
+  if (kind === "portrait") {
+    return {
+      ...(card.landscape || card.poster ? { background: card.landscape ?? card.poster ?? undefined } : {}),
+      ...(card.poster ? { poster: card.poster } : {}),
+    };
+  }
+  const background = kind === "landscape"
+    ? card.view?.preview?.background ?? card.landscape ?? card.poster
+    : card.landscape ?? card.poster;
+  return background ? { background } : {};
 }
 export const detailEpisodeLayout = (() => {
   const columns = 4, gap = 24, left = 96, right = 1824;
