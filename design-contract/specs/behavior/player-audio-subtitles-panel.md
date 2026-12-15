@@ -29,17 +29,31 @@ the popover is focusable and keyboard focus stays inside on web.
   **Close track selection**). The panel's pane is titled **Audio and
   subtitles**.
 - **Audio:** when zero or one audio track is known the column collapses to one
-  quiet line, **Default audio**. With two or more tracks it lists them by name,
-  one line each; the selected one carries the check.
+  quiet line, **Default audio**. With two or more tracks it lists one row per
+  track; the selected one carries the check. A row's primary line is the
+  track's name, or its language in full words when the file names none
+  (**Japanese**), or **Audio track [n]** with neither. The secondary line is
+  the language when a name is shown, then the channel layout — **Mono**,
+  **Stereo**, **5.1**, **7.1**, otherwise **[n] channels** — joined with
+  ** · ** (**Commentary** / **English · Stereo**). The language never appears
+  twice and never as a raw code. TV's single-line rows join both lines with
+  ** · **.
 - **Subtitles:** **Off** as the first row, followed by one row per language.
   Provider sources that offer the same language are grouped into that single
   row: the primary line is the language in full words, the secondary line names
-  the source or sources. A subtitle with no source part (for example an
-  embedded **English (SDH)**) is its own row with no secondary line.
+  the source or sources. Every embedded track is its own row: a track the file
+  names shows that name as the primary line and its language in full words as
+  the secondary line (**Signs & Songs** / **English**, **Full Subtitles** /
+  **English**); an unnamed track shows its language alone, and a track with
+  neither shows **Subtitle [n]**.
+- The column shows **No subtitle tracks available** only when the player
+  reports no subtitle track at all; a file whose text tracks are all off still
+  lists them under **Off**.
 - **Inline settings:** the compact settings below the two columns edit the
   profile's subtitle preferences and apply immediately (see
   [apply](#apply)). They are **Show subtitles** (mode), **Language**,
-  **Size** and **Background**.
+  **Size** and **Background**, in one row under both columns on D and stacked
+  on P.
 - **Footer:** the **Subtitles & audio settings** link stays and opens the full
   page, unchanged.
 
@@ -82,8 +96,10 @@ owns (`subtitle_mode`, `preferred_subtitle_language`, `subtitle_font_scale`,
   and no live path in any renderer, so the inline Background stays **None** /
   **Box**. The TV Settings page's **Shadow** option is unchanged and still
   writes a box colour.
-- A **subtitle timing offset** is not offered: no renderer reports support for
-  a live ±0.5 s cue delay. It is a future setting, not a gap to paper over.
+- Baseline paths without live cue correction do not offer subtitle timing.
+  The capability-gated provider-caption prototype is specified separately in
+  [PLAY-SUBTITLE-SYNC-001](subtitle-synchronization.md); it does not imply support
+  in every renderer or delivery.
 
 ### Apply
 
@@ -105,12 +121,16 @@ and 1280 × 800.
 
 | Layout | Panel |
 |---|---|
-| D (desktop app, web) | Bottom-right popover above the transport bar: end inset 150, bottom inset 76, width up to 680, height up to 460. It stays inside the player at 1280 and 1440 wide. |
+| D (desktop app, web) | Bottom-right popover above the transport bar: end inset 150, bottom inset 76, width up to 680, height up to 520. It stays inside the player at 1280 and 1440 wide, and every inline setting is visible without scrolling. |
 | P | Full-height end sheet, 0.82 × window wide, single-column stack (Audio, Subtitles, inline settings) |
 | T | Bottom focus panel, existing geometry (1920 × 1080, 540 × scale tall): Audio, Subtitles and Subtitle size columns, unchanged |
 
-On D the two track columns sit side by side above the inline settings; on P they
-stack vertically so the grouped two-line rows have room on a 390-wide screen.
+On D the two track columns sit side by side above the inline settings, which
+share one row under them; on P they stack vertically so the grouped two-line
+rows have room on a 390-wide screen.
+
+The transport bar the popover sits above skips **−10** and **+10** seconds on
+every platform (`components.md` §10).
 
 ## Platforms
 
@@ -135,8 +155,9 @@ All strings live in [copy.md](../../viptv-design-system/copy.md#player-audio--su
 ## Acceptance
 
 1. **PLAY-TRACKS-01:** at 1440 × 900 and 1280 × 800 the panel is fully inside
-   the player; no subtitle label wraps or clips (long names ellipsize), and
-   every subtitle row has the same height with the check in the same column.
+   the player; no subtitle label wraps or clips (long names ellipsize), every
+   subtitle row has the same height with the check in the same column, and all
+   four inline settings are fully drawn below the two columns.
 2. **PLAY-TRACKS-02:** two provider sources of English show as one **English**
    row whose secondary line names both sources; an **English (SDH)** embedded
    track stays its own row.
@@ -155,6 +176,14 @@ All strings live in [copy.md](../../viptv-design-system/copy.md#player-audio--su
 8. **PLAY-TRACKS-08:** the **Subtitles & audio settings** link still opens the
    full page, and returning from it reopens the player without losing the
    changes the panel already saved.
+9. **PLAY-TRACKS-09:** a dual-audio anime file with English **Signs & Songs**
+   (forced, default) and **Full Subtitles** tracks lists two rows, **Signs &
+   Songs** and **Full Subtitles**, each with **English** as its secondary
+   line, on Android (Media3) and desktop (mpv).
+10. **PLAY-TRACKS-10:** a file with Japanese and English stereo tracks named
+   **Japanese** and **English** lists **Japanese** / **Stereo** and
+   **English** / **Stereo**; an unnamed 5.1 Japanese track reads **Japanese** /
+   **5.1**, on Android (Media3), desktop (mpv), web and iOS.
 
 ## Unknowns
 

@@ -2,6 +2,27 @@
 
 These are the exact strings used on the screens. Text in `[brackets]` is a placeholder or proposed value, not final copy. Sentence case everywhere except eyebrows (uppercase) and product names.
 
+## TV presentation and experimental subtitle timing
+
+Proposed scope and availability are defined by
+[TV-PRESENTATION-114](../docs/platforms/TV_PRESENTATION_REFINEMENT.md) and
+[PLAY-SUBTITLE-SYNC-001](../specs/behavior/subtitle-synchronization.md).
+
+- Normal detail loading uses skeletons without a visible Loading label. Source
+  preparation uses the title/clearlogo and progress, with **Press Back to cancel**
+  under the status line until the first frame (TV only; see the player opening screen).
+  Actual failures retain the existing error/retry copy.
+- TV-web Home/Details reserve a supplied logo's slot while its pixels load;
+  the ordinary title fallback appears only when that logo is absent or fails.
+  [TV-PRESENTATION-133](../docs/platforms/TV_PRESENTATION_REFINEMENT.md#tv-presentation-133--coherent-branding-and-preview-composition)
+  changes no visible strings or skeleton/shimmer copy.
+- **Find provider subtitles**, **Off**, **Subtitle timing ([signed delay] s)**.
+- Timing states: **Original timing**, **Checking automatic timing**, **Automatic
+  timing (prototype)**, **Automatic timing unavailable**, **Manual timing**.
+- Actions: **Earlier by 0.5 s**, **Later by 0.5 s**, **Reset automatic timing**.
+- Qualified native experimental paths: **Automatic timing (experimental)** with
+  **Off** and **On**. The feature is not advertised as available on unsupported paths.
+
 ## Names
 
 - **My List** is the saved-titles list, everywhere (the nav tab, page title, menu item and toasts). Do not use "Library" or "Watchlist".
@@ -11,6 +32,7 @@ These are the exact strings used on the screens. Text in `[brackets]` is a place
 - Android TV native input: **"Results"**, **"Done"**, **"Unlock"**, **"Cancel"**. The device owns IME action labels; the app shows no custom keyboard or jump-to-results hint.
 - Android TV episode jump (AND-EPISODE-JUMP-001): chip **"Episode #"**; dialog **"Jump to episode"**; field **"Episode number"**; actions **"Go"**, **"Cancel"**; invalid input **"Episode not found in this season."**
 - Android completed episode (AND-EPISODE-WATCHED-001): visible and accessible badge **"Watched"**.
+- Episode filler labels ([EPISODE-FILLER-001](../specs/behavior/episode-filler-labels.md)): tag **"Filler"** or **"Mixed"** on the episode still; spoken **"Filler episode"** or **"Mixed canon and filler episode"**. Settings › About credit: **"Filler data: AnimeFillerList."**
 
 Continue Watching card, caught up (a series the profile has finished as far as it is released):
 
@@ -30,23 +52,29 @@ Title detail Starring line:
 
 - The detail hero reads **`Starring [names]`** — up to three top-billed cast names, comma-separated, in billing order — on one muted line under the description. A title with no cast names shows no Starring line.
 
-Responsive player picture mode (WEB-PLAYER-FIT-001): visible toggle **"Fit"** / **"Fill"**; accessible actions **"Fill video"** / **"Fit video"**.
+Responsive player picture mode (WEB-PLAYER-FIT-001): visible toggle **"Fit"** / **"Fill"**, the word alone with no icon; accessible actions **"Fill video"** / **"Fit video"**.
 
 Player Audio & subtitles panel ([PLAY-TRACKS-001](../specs/behavior/player-audio-subtitles-panel.md)):
 
 - Panel title **Audio & subtitles**; accessible pane name **Audio and subtitles**; the × is **Close track selection**.
-- Audio column heading **Audio**, collapsed to **Default audio** with zero or one track.
-- Subtitles column heading **Subtitles**; the first row is **Off**; the empty note is **No subtitle tracks available**. A subtitle row's primary line is the language name (**English**, **Croatian**) and its secondary line the source (**OpenSubtitles v3**); several sources of one language join with ** · **.
-- Inline settings rows share the Settings page copy: **Show subtitles** (**Always** · **When audio isn’t [language]** · **Never**), **Language** (**Default** when none), **Size** (**Small** · **Medium** · **Large**), **Background** (**None** · **Box**).
+- Audio column heading **Audio**, collapsed to **Default audio** with zero or one track. An audio row's primary line is the track's name or language (**Japanese**), else **Audio track [n]**; its secondary line is the language when a name is shown and the channel layout (**Mono** · **Stereo** · **5.1** · **7.1** · **[n] channels**), e.g. **Commentary** / **English · Stereo**.
+- Subtitles column heading **Subtitles**; the first row is **Off**; the empty note is **No subtitle tracks available**. A subtitle row's primary line is the language name (**English**, **Croatian**) and its secondary line the source (**OpenSubtitles v3**); several sources of one language join with ** · **. An embedded track the file names shows that name as its primary line and the language as its secondary line (**Signs & Songs** / **English**); one with no name or language reads **Subtitle [n]**.
+- Inline settings rows share the Settings page copy: **Show subtitles** (**Always** · **When audio isn’t [language]** with the note **Signs & songs on dubs** under it in the choice dialog · **Never**), **Language** (**Default** when none), **Size** (**Small** · **Medium** · **Large**), **Background** (**None** · **Box**).
 - The footer link stays **Subtitles & audio settings**.
 
 Next-episode end panel (PLAY-NEXT-AUTOPLAY-001):
 - TV: eyebrow **"Next episode"**; primary **"Next episode in [N]"** while counting, otherwise **"Play next episode"**; secondary **"Keep watching credits"**; caption **"[Series] · Credits"**.
-- TV footnote: **"Starts automatically. Press any button to cancel."** while counting; **"Nothing plays on its own."** with the setting off or after a cancel.
+- No footnote on TV or phone: the countdown shows on the primary action only.
 - Phone, desktop and web: eyebrow **"Up next"**; primary **"Next episode in [N]"** while counting, otherwise **"Next episode"**; secondary **"Watch credits"**. No footnote.
-- Settings › Playback: **"Autoplay next episode"**, described as **"Plays the next episode after a 10-second countdown. Applies to this device."** The phone group heading is **"Next episode"**. The `Next episode button` row reads **"Shows during the credits"**, without "Nothing ever plays on its own".
+- Still watching: **"Are you still watching [Series]?"** (**"Are you still watching?"** without a series name), the next episode as **"Up next · S[s] E[e] · [Episode title]"**, actions **"Continue watching"** and **"Back to the show"**.
+- Settings › Playback: **"Ask if I’m still watching"**, described as **"Stops autoplay after this many episodes or 90 minutes without input."**, values **"Off"**, **"After 2 episodes"**, **"After 3 episodes"** (default), **"After 5 episodes"**.
+- Settings › Playback: **"Autoplay next episode"**, described as **"Plays the next episode after a 3-second countdown. Applies to this device."** The phone group heading is **"Next episode"**. The `Next episode button` row reads **"Shows during the credits"**, without "Nothing ever plays on its own". **"Skip intros and recaps automatically"**, described as **"Skips them when you play into them. Seek into one to watch it."**, and **"Skip credits and outros automatically"**, described as **"Jumps to any scene after them. At the end of an episode, Up next takes over."**
 
 Source groups (proposed, SRC-BEST-MATCH-001): source list group headers **"Best matches"** and **"All sources"**, displayed uppercase as group labels and announced as headings. The row marker stays **"Best match"**.
+
+Source row (proposed, SRC-ROW-TEXT-001): the row shows the add-on's own text as returned, so it has no copy of its own. The tag chips read **"Dubbed"**, **"Multi audio"**, **"HDR"**, **"Dolby Vision"**, **"Remux"**, **"3D"** and **"CAM"**, in that order, each only on a whole-word match in the add-on text. The size reads the add-on's own size text (**"6.68 GB"**). The strings **"Audio not listed"**, **"Subs not listed"**, **"Audio [languages]"**, **"Subs [languages]"**, **"Season pack"** and **"10-bit"** are retired: no source row shows them.
+
+Source row menu (proposed, SRC-ROW-MENU-001): **"Play this source"**, **"Source details"**, **"Configure [add-on]"**, **"Hide this add-on's sources"**, **"Cancel"**. **Configure** names the add-on the source came from (**"Configure Torrentio"**); a source whose add-on reports no name reads **"Configure this add-on"**. Hiding leaves **"No matching sources. Choose another provider or quality."** where the hidden rows were.
 
 Source picker status (proposed, [SRC-DRAWER-001](../specs/behavior/source-drawer.md#no-best-match-hint)): no layout shows a hint about how Play picks a source. **"Play always starts the best match. Change … in Settings › Playback."** is retired on phone, tablet, desktop/web and TV. The TV status line under the list reads **"Finding sources"** while nothing has arrived, **"Still checking sources"** once sources have arrived but discovery is still in flight, and **"Opening stream…"** (or the current opening stage) while a stream opens. It is hidden otherwise.
 
@@ -54,7 +82,9 @@ Phone title source-summary row (AND-043): accessible name **"Choose source"**. W
 
 Pull-to-refresh (proposed, [REFRESH-PULL-001](../specs/behavior/pull-to-refresh.md#copy)): no copy. The indicator has no label, and no toast or error reports the result. An expired session shows the existing **"Session expired. Sign in again."** on sign-in.
 
-App update screens (proposed, [AND-APP-UPDATE-001](../specs/behavior/app-updates.md#updating-screen)): choosing **Install** covers the app with the Updating screen. Title **"Updating VIPTV to [versionName]…"**; while the APK is written into Android's installer session the body reads **"Writing the update. Android asks you to confirm before it installs."** and the progress reads **"[N]%"**; while Android's confirmation is up the body reads **"Confirm the update in the dialog Android is showing."** and the bar is indeterminate. The line under it reads **"VIPTV restarts by itself when the update is installed."**, or **"VIPTV closes when the update is installed. Open it again to finish."** where the app cannot reopen itself. The permission step is the same screen: **"Allow updates"**, **"Allow VIPTV to install apps in the screen that opens, then come back to finish the update."**, **"The update continues by itself when you come back."**, **"Open settings"** · **"Later"** (Fire TV without that screen: the settings path and **"Try again"** · **"Later"**). An install Android rejects comes back on the prompt as **"Couldn't update VIPTV"**, **"Android didn't install the update."**, **"Try again"** · **"Later"**. After the relaunch **"Updated to [versionName]"** sits at the bottom for six seconds.
+App update prompt (proposed, [AND-APP-UPDATE-001](../specs/behavior/app-updates.md#update-prompt)): a check never downloads. It offers **"Update available"** · **"VIPTV [versionName] is available. The download is [size]."** with **"Update"** · **"Later"**. **Update** turns it into **"Downloading update"** with **"[done] of [size]"** and **"[N]%"** and **"Hide"** · **"Cancel"**; a failed download reads **"Couldn't download the update"** with **"Couldn't download the update. Check your connection and try again."** or **"The download was damaged. Try again to download it again."** and **"Try again"** · **"Later"**. About reads **"VIPTV [versionName] is available · [size]"** with **"Download update"**, and **"Cancel download"** while it downloads.
+
+App update screens (proposed, [AND-APP-UPDATE-001](../specs/behavior/app-updates.md#updating-screen)): choosing **Install** covers the app with the Updating screen. Title **"Updating VIPTV to [versionName]…"**; while the APK is written into Android's installer session the body reads **"Writing the update. Android asks you to confirm before it installs."** and the progress reads **"[N]%"**; while Android's confirmation is up the body reads **"Confirm the update in the dialog Android is showing."** and the bar is indeterminate. The line under it reads **"VIPTV restarts by itself when the update is installed."** on Android 9 and older, or **"VIPTV closes when the update is installed. Open it again from the notification or your apps."** where Android 10 and newer block the reopen (the system notification **"VIPTV updated"** · **"Tap to open VIPTV [versionName]."** brings it back), and **"VIPTV closes when the update is installed. Open it again from your apps."** on TV, whose notification panel does not list it. Holding "Display over other apps" lets it reopen like Android 9. The permission step is the same screen: **"Allow updates"**, **"Allow VIPTV to install apps in the screen that opens, then come back to finish the update."**, **"The update continues by itself when you come back."**, **"Open settings"** · **"Later"** (Fire TV without that screen: the settings path and **"Try again"** · **"Later"**). Once, on Android TV 10 and newer without "Display over other apps", the next step reads **"Let VIPTV reopen after updates"**, **"In the screen that opens, find VIPTV and turn it on, then come back. VIPTV then opens by itself after each update."**, **"The update continues when you come back."**, **"Open settings"** · **"Skip"**. An install Android rejects comes back on the prompt as **"Couldn't update VIPTV"**, **"Android didn't install the update."**, **"Try again"** · **"Later"**. After the relaunch **"Updated to [versionName]"** sits at the bottom for six seconds.
 
 Server-required update (proposed, [AND-APP-UPDATE-001](../specs/behavior/app-updates.md)): a `client_update_required` answer raises a notice titled **"Update required"** reading **"Update VIPTV to use this server's current catalog and playback APIs."** with **"Update"** · **"Not now"**; **Update** opens the in-app updater on Android and reloads the page on the web, and desktop, which has no in-app delivery path, shows **"Not now"** alone.
 
@@ -64,20 +94,39 @@ Filter bar and chip lists (FILTER-CHIP-001, `components.md` §2): a chip reads *
 
 | Where | Copy |
 |---|---|
-| My List | Your list is empty. Add titles with the + button. |
+| My List | Your list is empty. Add titles with the + button. · **Browse Home** |
+| My List, no matches | No matching titles. Try changing or clearing the filters. · **Clear filters** |
+| My List, results still arriving | **Loading matching titles…** · Results update as metadata becomes available. |
+| My List, first read failed | **Couldn’t load My List** · the message the request read · **Try again** |
+| History | Nothing watched yet. (TV: **Nothing watched yet** · Titles you play show up here. · **Browse Home**) |
+| History, first read failed | **Couldn’t load history** · the message the request read · **Try again** |
 | Continue Watching | Nothing in progress. Titles you start watching appear here. |
-| Discover, no catalogs | No catalogs are available. Add or enable a catalog addon in Settings. |
+| Continue Watching, first read failed | **Couldn’t load Continue Watching** · the message the request read, otherwise **Check the connection and try again.** · **Try again** |
+| Home, no catalogs | **No catalogs are available.** · Add or enable a catalog add-on in Settings. · **Open settings** |
+| Home, catalogs with no titles | **No titles yet** · Your catalogs answered with nothing for this profile. · **Try again** |
+| Home, first read failed | **Couldn’t load Home** · the message the request read · **Try again** |
+| Home, an action failed | never a page state: the failure stays on the control that acted, as §9 rule 5 of [components.md](components.md#9-feedback) says |
+| Calendar, nothing scheduled | Nothing is scheduled in these dates. · **Manage integrations** |
+| Calendar, no source | The calendar needs series in My List. · **Manage integrations** |
+| Calendar, empty day | None of your shows air this day. (All shows: No releases for this day.) |
+| Calendar, first read failed | **Couldn’t load the calendar** · the message the request read · **Try again** |
+| Discover, no catalogs | No catalogs are available. Add or enable a catalog add-on in Settings. |
 | Discover, required filter | Choose the required filters to browse this catalog. |
-| Discover, no titles | No titles yet |
+| Discover, no titles | No titles yet, and no action: nothing is filtered |
+| Discover, a filter leaves nothing | **Nothing matches these filters** · [Catalog] has no [noun] matching “[filter]”. · **Remove “[filter]”** |
+| Discover, several filters leave nothing | **Nothing matches these filters** · [Catalog] has no [noun] with all [n] filters. Removing the newest one usually helps. · **Remove “[newest filter]”** · **Clear all filters** |
+| Discover, first read failed | **Couldn’t load [catalog]** · the message the request read, otherwise **Check the connection and try again.** · **Try again** |
 | Search, no results | No matching titles |
 | Search, no query | **Recent** · **Clear** · **Trending searches** |
 | Search, provider failed | **This search provider could not respond. Try again.** · **Try again** |
+| Any request, timed out on a reachable server (OFFLINE-001) | **Your server took too long to answer. Try again.** |
 | Search, some results unavailable | **Some search results are unavailable. Try again.** · **Try again** |
 | Live, no source (LIVE-EMPTY-001) | Eyebrow **LIVE TV** · **Live TV isn't set up yet.** · **Add an IPTV connection with Xtream or M3U, or install a live add-on. Channels, the guide and favourites appear here.** · **Set up live TV** · **Add-ons** |
-| Live, no source, member (LIVE-EMPTY-001) | **Only the household owner can set up live TV.** |
-| Live, no source, paired TV (LIVE-EMPTY-001) | **Manage live TV from a signed-in phone, computer or the web dashboard.** |
+| Live, no source, locked kids profile (LIVE-EMPTY-001, proposed) | **Switch to an adult profile to set up live TV.** |
+| Live, no source, member on a server without `manage_integrations` (LIVE-EMPTY-001) | **Only the household owner can set up live TV.** |
 | Live, no channels (LIVE-EMPTY-001) | **No channels came back.** · the server's own human reason when it sent one, otherwise **This source is set up, but it isn't sending channels.** · **Try again** · **Source integrations** |
 | Live, first request failed (LIVE-EMPTY-001) | **Could not load Live TV.** · the message the request read, otherwise **Something went wrong. Try again.** · **Try again** · **Source integrations** |
+| Live, first request timed out on a reachable server (LIVE-EMPTY-001, OFFLINE-001) | **Could not load Live TV.** · **Your server is taking longer than usual to load Live TV. Try again.** · **Try again** · **Source integrations** |
 | Live, empty category | No channels here yet. Choose another category. (TV / desktop: "…another filter.") |
 | Live search, phone | No channels match your search. |
 | Live search, desktop / TV | No channels match your search. |
@@ -99,11 +148,14 @@ three app strings that were never in this file: **"No channels are available for
 this profile."**, the **"Manage add-ons"** button and the **"All channels"**
 button in that state. The filtered Live line and its **"All channels"** button
 stay for a filtered page. Live with no channels never says "No channels" while
-the request is still open, and its loading form has no copy at all. The app
-ships **Only the household owner can set up live TV.** as the member line and
-shows a member no setup actions; the owner gate also hides the no-channels
-**Source integrations** secondary
-([viptv-org/app#492](https://github.com/viptv-org/app/pull/492)). A first Live
+the request is still open, and its loading form has no copy at all. Every
+account session with `manage_integrations`, member or owner, gets **Set up live
+TV**, **Add-ons** and the no-channels **Source integrations** secondary; only a
+locked kids profile reads its who line, and the member line is kept for servers
+that omit the capability (proposed,
+[design#287](https://github.com/viptv-org/design/issues/287)). The app still
+ships the owner-only gate of
+[viptv-org/app#492](https://github.com/viptv-org/app/pull/492). A first Live
 request that fails with no page is a failure, not an empty answer: it reads
 **Could not load Live TV.** and the message the request read, never **No
 channels came back.**
@@ -116,9 +168,98 @@ nothing has to be retyped
 ([viptv-org/app#821](https://github.com/viptv-org/app/pull/822)). A failure line
 repeats once per failed provider and never replaces the results that loaded.
 
+## Home
+
+Desktop and web draw the hero's eyebrow: **Featured**, and **Featured · [N] of
+[M]** while the carousel carries more than one slide. Phone, tablet and TV draw
+no eyebrow. The Continue Watching hover preview replaces the eyebrow with the
+shelf's own heading — **Continue watching** when the snapshot sends none — and
+plays the hovered title.
+
+- **Hero actions:** **Play**, **More info** (tablet, desktop, web and TV), and the
+  save control. On phone it reads **My List**, and **Saving…** while the write
+  runs. Tablet, desktop, web and TV draw it icon-only: an accessible
+  **Add to My List**, or **Remove from My List** once the title is saved. The
+  spinner a write swaps in carries no name.
+- **Shelf headings:** a row's heading is the title its provider sent. A row that
+  ends in a **See all** card keeps a **See all** link at the end of its heading on
+  phone, tablet, desktop and web. The card reads the arrow, **See all**, the row's
+  title and a caption — **“[N] titles in progress”** on Continue Watching or
+  **“[N] titles saved”** on My List, **“Everything in progress”** while a later
+  page is still unsent. Its accessible name is **See all [row]**, with **, [N]
+  titles** appended when the row knows the count. A shelf's arrows are named
+  **Next items** and **Previous items** and are drawn on tablet, desktop and web.
+- **Card preview** (the pointer's hover on desktop and web): its three circles are
+  named **Resume** or **Play** (Resume when the title has a position),
+  **Add to My List** or **Remove from My List**, and **More info**; a save in
+  flight reads **Saving…** in place of the save name.
+- **Card menu** (⋯, right-click, long-press, TV hold OK), in order: **Resume
+  previous episode** for a Continue Watching episode that has a position,
+  otherwise **Resume** (a title with a position) or **Play**; **Choose source**;
+  **Mark watched** or **Mark unwatched**; **Watch from the beginning**;
+  **Add to My List** or **In My List**, with **Saving…** while the write runs;
+  **Remove from Continue Watching** or **Remove from My List** (danger, above a
+  divider); **More info**; **Cancel**. Choose source, Mark watched and Watch from
+  the beginning appear only on a movie or a single episode; Remove from Continue
+  Watching appears only where the menu was opened from that shelf.
+- **Rows that fail or come back empty are not drawn:** no heading, no gap, no
+  retry ([viptv-org/app#14](https://github.com/viptv-org/app/issues/14)). A row
+  whose request is still open keeps its skeleton, and a skeleton that resolves
+  empty or failed disappears without moving the row above it. The freshness lane
+  and the next Home rebuild retry a failed row, and it appears once it loads.
+  When every row is empty or failed, Home draws the page state block from Empty
+  states above.
+
 ## Live
 
 Live preview (LIVE-PREVIEW-001): the preview frames the programme the guide picked by the clock, not by the selection. Phone draws the **LIVE** badge, the progress bar and **"[N] min left"** only while it is on air; before it starts the line reads **"Starts at [time] · [N] min"**, where [N] is the programme's own length, and after it ends **"Ended"**. A programme that is not on air carries no LIVE badge and no bar. TV and the desktop preview keep their **"start – end"** line and append **" · [N] min left"** while it is on air, **" · [N] min"** before it starts and **" · Ended"** after it ends.
+
+- **Preview:** the channel line reads **"[number] · [channel]"** (**101 · BBC One HD**), then the programme's title, then the description on TV and the desktop; phone stops after the status line. Tablet, desktop and the browser draw **Watch** (play icon) as the primary beside it and **Full guide** (grid icon) when the channel has a guide that day; the guide replaces the preview and a **Show preview** text button brings it back. Phone has no actions: tapping the card starts the channel.
+- **Favourite:** one control, one wording. **Favourite channel** saves it, **Remove favourite channel** removes it, and **Saving…** replaces the label while the write is in flight. A failed save puts the label back and draws the existing inline failure with **Retry** beside it. The phone channel rows' star carries the same two labels as its accessible name, and the filter chip is **Favourites**.
+- **TV preview:** the same star action under the programme, with the server's own line above it and **Retry** (rotate icon) on the button itself once the save has failed; the artwork tile beside it is one focus stop reading **OK to watch** (play icon) over the picture.
+- **Channel rows** (phone, tablet, desktop): the programme on now, then **"[start]–[end]"** beside the progress bar, then **"Next: [programme] [time]"** when the guide knows what follows. The row's thumbnail carries the channel number under its artwork.
+- **Live guide and surfing ([LIVE-TV-001](../specs/behavior/live-native-tv.md)):** a channel, or a gap in a row, without a programme reads **Live · [detail]** (**Live · Sports**) after a red dot; an empty event slot reads **Nothing scheduled**; the grid ruler starts with **Today**; the guide preview reads **Playing · [number] [channel]**; the TV panel's guide line reads **No programme guide for this channel** when the channel has none; the TV banner adds **Next [time]   [programme]** when the guide knows it and **Last [number] [channel]** after a channel change, and reads **Can't play this channel** for a channel with no playable source; number entry shows the digits with dashes left (**377–**) and **No channel [n]** for a number with no channel; the phone grid has **Jump to now**.
+- **Favourites with nothing to show:** **No favourite channels from [source].**, **No favourite channels from this source.** when the server named no source, or **Loading favourite channels…** while the first read is still open, with the **All channels** action.
+- **Channel search:** the field's placeholder and its accessible name are **Search channels**; the server matches channel names only. **Clear search** empties it and asks for the whole directory again, keeping the chosen source and group. A term that matches nothing draws **No channels match your search.** (the §Empty states row) with **Clear search** as its action, and the chip row stays on the page.
+
+## Calendar
+
+- **Chip row:** **Type: All** (default), **Type: TV**, **Type: Anime** or **Type: Movies**; **Shows: Your shows** (default) or **Shows: All**; the week actions **Previous week**, **This week** and **Next week**; and the week's range, its first and last day, each the month, day and year in the device's locale, joined by **–** (**Nov 6, 2026 – Nov 12, 2026**; French **6 nov. 2026 – 12 nov. 2026**). One row filters first on tablet, desktop, web and TV; phone puts the week actions and the range on the row above and **Clear** with the filters. **Previous week** and **Next week** are absent at the 52-week ends.
+- **Day strip:** phone cells read the weekday's short form (**Mon**) over the day's number (**13**), with a dot under a day that has releases; wider layouts read **Today**, **Tomorrow** or the weekday's full name (**Friday**), shortened to the short form when the name does not fit its column. The phone's group heading repeats the day: **Today** beside **Nov 6, 2026**.
+- **Release row:** the time (**8:00 PM**, or the 24-hour form on a 24-hour device), the title, then **"S[season] E[episode] · [episode title]"** (**S4 E3 · Negotiating with Tigers**), and the badge **Your show** when the release comes from the profile's own list (My List or Continue Watching).
+- **Airing status:** the row's last fact, drawn as the pill on phone and as the word at the row's end on tablet, desktop, web and TV. A release that has aired reads **Out now**. One that has not reads its distance from the shared calendar clock — **in 45m** under an hour, **in 6h 40m** under a day, **in 3d 2h** beyond it: the two largest non-zero units, seconds never shown, and anything under a minute reading **in 1m**. An all-day release counts from the start of its day. The word follows the clock, so a row that reaches its air time changes from the countdown to **Out now** while it is on screen.
+- **Row action:** once the release has aired, **Find S3 E3** for an episode or **Find sources** for a movie; before it airs the row has no action.
+- **TV preview:** the title, **Your show**, the description, and one action — **View details** (info icon) when there is nothing to play, otherwise the row's own action label with the play icon — and, when the release did not come from the profile's own list, **Data from Simkl** under it.
+- **Fallback:** when nothing from the viewer's list airs in the visible week, **Nothing from your list this week — showing all releases.** sits above the list, which then shows every public release.
+
+## My List
+
+- The **History** row above the grid reads **History** over **Everything you've played**, with a chevron, and opens [History](#history).
+
+## History
+
+The page My List's **History** row opens, on phone, tablet, desktop, web and TV.
+
+- The title is **History** on every layout, with the header action **Clear** on phone and **Clear history** on tablet, desktop, web and TV; TV adds **Everything watched on this profile, newest first.** under it. The action is disabled while the list is empty or a read is in flight.
+- Clearing: **Clear history?** — "This removes viewing history for this profile." — **Clear** / **Cancel**.
+- Day headings: **Today**, **Yesterday**, the weekday's name (**Tuesday**), **Last week** for the 7–13 days before, then the date with its month, day and year in the device's locale (**Dec 13, 2025**; French **13 déc. 2025**).
+- Row caption: the title, then **[descriptor] · [state]**, where the descriptor is **S1 · E2** for an episode and the kind (**Movie**, **Series**) for a title, and the state is **Watched**, **In progress**, **Unwatched** or **Watched · Rewatch in progress**. A completion-only import whose watch date is unknown adds **Imported — date unknown**, and TV ends the row with **[N]% watched** while the title is part way through.
+- Row actions: the ⋯ is **History actions** and holds **View details**, **Mark watched** / **Mark unwatched** and **Resume at…**. TV puts the last two on the bar under the list, beside the focused row's title in quotes. **Resume at…** opens **Resume at (seconds)** with the field of the same name, **Up to [N] seconds.** and **Save position** / **Cancel**.
+- Local mode shows **Progress corrections need a server.** under the header and offers no correction on a row or the TV bar. The empty and failed reads are in [Empty states](#empty-states).
+
+## Details
+
+A title's page (`components.md` §6). Phone and tablet switch sections with the tabs **Episodes**, **More like this** and **Details**; desktop and web stack **Episodes** and **More like this**; TV shelves them under the hero.
+
+- Hero actions: **Play**, or **Resume** while the profile is part way through, with the episode named: **Resume S1 E3**, **Play S1 E3**. The restart beside it is **Play from the beginning** (the title menu's same action is **Watch from the beginning**). A part way episode's progress line reads **14m left**, or **Almost done** under 1 minute. The play trigger's accessible name while it starts is **Starting playback**.
+- **Shared TV override (TV-RESUME-135):** use **Resume at 24:18** or **Resume at 1:24:18** from the authoritative saved position. Omit remaining-time text from Continue Watching captions and Details; retain typed episode coordinates and progress bars. No saved position uses **Play** (with the existing episode context). A legacy server without an exact clock may retain **Resume**, never an estimated timestamp. See [TV-RESUME-135](../docs/platforms/TV_PRESENTATION_REFINEMENT.md#tv-resume-135--authoritative-saved-time). Other clients retain their recorded adoption status.
+- Above the actions, the same line on every layout: the kind (**Series**) on phone, tablet and desktop, the year, the runtime (**44m**, **1h 40m**), genres joined **Drama / Mystery**, the rating **★ 8.0**, then presentation badges (**4K**, **HDR**) and a certification such as **TV-MA**. The Starring line under the description has its own entry above.
+- Episode list: a row's caption is `[number]. [title]`, the phone row adds its runtime (**44m**, **1h 4m**) and **14m left** for the episode being continued, and the episode being played from this page reads **Now playing**. Air dates and upcoming rows are in the [Details episode selector](#names) entry above. The season picker reads **Season 1**, **Specials** for season 0 and **Other episodes** for unnumbered episodes; a season's count is **6 episodes** or **1 episode**. TV's chip reads **Season 1**, or **Episodes** when the title has one season, and its jump chip **Episode #**.
+- Details tab facts: the label column reads **Season** / **Seasons**, **Episode** / **Episodes**, **Votes** and **Also known as**.
+- Source row under Play: **Auto** while the best source has no quality, then `[provider] · [N sources]` (**1 source** in the singular); a settled search with no rows reads **No sources found** and a failed one **Sources unavailable**. Its accessible name is **Choose source**. TV's source button is **Best match**.
+- My List: **My List** under the phone control, **Add to My List** / **Remove from My List** as the control's accessible name and the tablet and web label, **Saving…** while the write runs, and on failure the line **Could not save this change. Try again.** with **Retry**.
+- Failures and cover: **This title couldn’t load** with **The provider didn’t return this title’s details.**, **Try again** and **Go back**; **Loading title details** while it reads. TV's dialog is **Title options**, and **No trailer is available for this title.** is its body. The web dialog's close action is **Close details (Esc)** and its pane name **Title details**; TV's season selector closes with **Close seasons** and the picker **Choose season**.
+- Signed out: **Sign in**, **Sign in to watch**, and **Already using VIPTV on a TV? Sign in here with the same account.**
 
 ## Toasts, notices and loading
 
@@ -128,12 +269,15 @@ Live preview (LIVE-PREVIEW-001): the preview frames the programme the guide pick
 - Could not save your profile. Please try again. (error, Dismiss)
 - [VIPTV could not start.] (startup error, Try again)
 - The stream could not seek there. (player notice)
+- Closed after 30 minutes paused / Closed after 30 minutes without activity (Home notice after an idle player closes: the first when it was paused, the second when it was buffering, before its first frame or on a failure; [PLAY-IDLE-CLOSE-001](../specs/behavior/idle-player-close.md))
+- Error-slate notice ([SRC-ERROR-SLATE-001](../specs/behavior/error-slate-detect.md)): **This source might not be working.** Then **[Add-on] handed back this video. Its settings may need a new key.** (no provider name: **This source's settings may need a new key.**) with **Configure source** and **Choose another source**.
 - Preparing playback…
+- Player opening screen (proposed, [SRC-BEST-MATCH-001](../specs/behavior/source-best-match.md) and [components §9](components.md#9-feedback)): the muted title art fills left to right with real startup progress before the first frame and the status line under it names the stage. It reuses the existing lines — **Finding sources**, **Still checking sources**, **Opening [provider] [quality]…** — and never shows a percentage or a byte counter. On TV (app TV layout and tv-web), which has no visible close control, the line **Press Back to cancel** sits under the status line until the first frame; phone, desktop and web keep their visible close control and show no such line.
 - Loading more titles… / Loading more channels… / Loading more channels… [120] of [860]
 - Paging footer: a finished list reads **"You’ve reached the end."**; a later page that fails reads **"Couldn’t load more"** with a **Retry** button.
 - Still checking [2] addons
 - Partial add-on failure (ADDON-FAILURE-001): a Browse/Discover page that loaded shows this above the grid and a Details page near the metadata, only when some results loaded — **`[Add-on] didn't respond`** (two add-ons: **`[Add-on] and [Add-on] didn't respond`**; more: **`[Add-on] and [N] more didn't respond`**) with the action **Manage add-ons** opening Settings › Add-ons. It never replaces or hides the results that loaded.
-- Can't reach the backend. The backend is down or unreachable. Retrying in [n] seconds; this clears itself once the backend answers.
+- Offline ([OFFLINE-001](../specs/behavior/offline.md)): **You're offline. Downloads still play.** (no network) · **Can't reach your server. Downloads still play.** (network up, server down); on layouts without Downloads the banner reads **You're offline.** / **Can't reach your server.** · page state **You're offline** / **Can't reach your server** with "This page needs your server. Your downloads still play." · **Retry** (pending **Checking…**) · **Downloads**.
 - Pending labels (on the acted element, never a toast; §1 button state): **Saving…** · **Removing…** · **Installing…** · **Connecting…** · **Checking…** · **Signing in…** · the play-trigger **Starting playback** (accessible name). The failure line that follows a revert is the existing inline error with **Retry**, not a toast.
 
 ## Errors
@@ -154,7 +298,7 @@ Live preview (LIVE-PREVIEW-001): the preview frames the programme the guide pick
 - VIPTV receiver did not serve its app bundle. The TV was not launched.
 - Could not check the VIPTV receiver. Check your connection and try again.
 - The TV accepted the launch request. Check its screen to confirm VIPTV opened.
-- This code expired. (TV pairing, with "Try again")
+- This code expired. (sign-in code; TV pairing offers **Try again**, phone and desktop **New code**)
 
 ## Native playback failure reasons (SRC-TORRENT-NATIVE-001)
 
@@ -195,49 +339,180 @@ Native failure messages append a blank line and `Diagnostic: <observed reason>`
 using only the validated closed code in the table. This is visible in the existing
 recovery dialog and can be quoted when reporting a failure.
 
+## Player
+
+Controls and states on every platform (`components.md` §10). Phone, tablet and web show the picture mode toggle **Fit** / **Fill** (see the [picture mode](#names) entry above), and the track panel's strings are in the [Audio & subtitles](#names) entry above.
+
+- Transport: **Play** / **Pause**, **Forward 10 seconds**, **Back 10 seconds**, **Mute or unmute**, **Volume**, **Enter fullscreen** / **Exit fullscreen**, **Hide controls** / **Show controls**, **Lock** / **Unlock controls**, **Close playback**, **Episodes** with **Close episodes**, the track panel button **Audio & subtitles**, and **Streams**, which opens the source picker over the player. In that picker the row being played reads **Playing** ([SRC-DRAWER-001](../specs/behavior/source-drawer.md#in-the-player)).
+- Timeline: the position and duration labels read `[12:48]` / `[52:10]`, TV adds **Ends at 8:42**, the slider's accessible label is **Playback position**, TV's timeline description begins **Position.**, and TV's frame preview is **Seek preview**.
+- Skip prompts: **Skip intro**, **Skip recap**, **Skip credits**. After an automatic skip: **Skipped intro**, **Skipped recap**, **Skipped credits** with **Undo** ([auto-skip-segments.md](../specs/behavior/auto-skip-segments.md)). At the end of an episode the panel is **Up next** with **Watch credits** or **Keep watching credits** and **Play next episode**, and with autoplay on the action counts down **Next episode in [N]** from 3 (its own contract and timing are in [next-episode-autoplay.md](../specs/behavior/next-episode-autoplay.md)). Neither panel has a footnote.
+- Loading and failure: **Starting playback** while an output opens; **This source stopped working** with the failure line and **Try [next source]** / **Choose another source** / **Back** are in the [Errors](#errors) list above; **This source might not be working.** with **Next source** or **Choose another source** on the fallback notice; **This device can’t decode this stream.** when the device cannot decode the stream, and TV's **This TV can’t decode this stream. Choose another source — the 4K Dolby Vision releases are not supported by this device’s decoder.** The player's title line reads the playable's title, or **Playback** when it has none.
+- Tracks: a subtitle failure reads **Couldn't load subtitles.** and an audio failure **Couldn't switch audio.**, each on the row that failed. The track panel's own strings — **Audio & subtitles**, **Audio**, **Default audio**, **Subtitles**, **Off**, **No subtitle tracks available**, **Show subtitles**, **Language**, **Size**, **Background** with **Small** / **Medium** / **Large** / **None** / **Box** — are recorded in the [Audio & subtitles](#names) entry above; TV's picker offers **Extra large** as a fourth subtitle size.
+
 ## Dialogs
 
 | Dialog | Title | Actions |
 |---|---|---|
 | Sign out | Sign out of VIPTV on this phone? (tablet, desktop and web: "Sign out of VIPTV on this device?"; TV: "Sign out of this TV?") | "Your profiles and progress stay on your account." · Sign out (danger) · Cancel |
 | Change connection, local mode | Change connection? | "Your local library and progress stay on this device. You'll choose a server or local mode next." (TV: "Your local library and progress stay on this TV. You'll choose a server or local mode next.") · Change connection (danger) · Cancel |
-| Sign out of all devices | Sign out of all devices? | "Every device, including this browser, will need to sign in again. Your profiles, lists and history stay on your account." · Cancel · Sign out of all devices (danger) |
+| Sign out of all devices | Sign out of all devices? | "Every device, including this one, will need to sign in again. Your profiles, lists and history stay on your account." · Cancel · Sign out of all devices (danger) |
+| Sign out all other devices (proposed) | Sign out all other devices? | "Every device except this one will need to sign in again. Your profiles, lists and history stay on your account." · Cancel · Sign out other devices (danger) |
+| Rename device (proposed) | Rename device | **Device name** · "Only shown in your account's device list." · Cancel · Save |
+| Device panel (TV, proposed) | [device name] | Both metadata lines · Rename · Sign out (danger, other devices only) · Cancel |
 | Sign out a device | Sign out [device name]? | "This device will need to sign in again. Your profiles, lists and history stay on your account." · Cancel · Sign out (danger) |
+| Change username | Change your username? | "You'll sign in as @[new username] from now on. Devices already signed in stay signed in." · Cancel · Change username |
+| New recovery code | Make a new recovery code? | "Your current recovery code stops working as soon as the new one is made. The new code is shown only once." · Cancel · Make new code |
+| Turn off 2FA | Turn off two-factor authentication? | "Signing in with your password will no longer ask for a code." · Cancel · Turn off (danger) |
+| Remove passkey | Remove [name]? | "You won't be able to sign in with this passkey any more. Remove it from your password manager or device too." · Cancel · Remove (danger) |
+| Passkey-only on | Turn on passkey-only sign-in? | "Your password will be deleted and password sign-in will stop on every device. If you lose all of your passkeys, only your recovery code can get you back in." · **I have my recovery code saved** (required) · **Make a new recovery code** · Cancel · Turn on |
 | Delete account | Delete account | "This deletes [name]'s account, its profiles, their history, My List, add-ons and paired devices. It cannot be undone." · Cancel · Delete account (danger) |
 | Delete profile | Delete profile | "Delete [name]? This permanently removes this profile's watch history, favorites and preferences." Cancel · Delete profile (danger) |
+| Remove from My List | Remove from My List? | "“{title}” leaves this list. Watched history is preserved." · Cancel · Remove (danger) · then the §9 toast with **Undo** |
+| Remove from Continue Watching | Remove from Continue Watching? | "“{title}” leaves this list. Watched history is preserved." · Cancel · Remove (danger) · then the §9 toast with **Undo** |
 | Remove addon | Remove [Addon]? | "Its catalogs leave this device." (local mode) · Cancel · Remove (danger) |
-| Manage addon | Manage [Addon] | Enable / Disable · Remove addon (danger) · Cancel |
+| Manage addon (TV) | Manage [Addon] | Enable / Disable · Reconfigure (only when the add-on is configurable) · Remove add-on (danger) · Cancel |
+| Reconfigure add-on (TV, configurable add-ons only) | Reconfigure [Addon] | "Scan this code with a phone or computer camera to change [Addon]'s settings." · the configure address in text · "This code expires in 5 minutes." · New code · Close. A link the server refuses reads "Couldn't get the configure link." with the server's own line when it sent one, · Try again · Close |
 | Parent PIN | Enter parent PIN (TV sign-out: "Enter parent PIN to sign out") | "Enter the parent PIN to continue." (TV: "Use your remote or a connected keyboard.") · Done · Cancel |
 | Watch on TV (Android phone and tablet, proposed) | Watch on TV | "Connect to a Vizio SmartCast TV on the same network." |
 | Watch on TV, browser (proposed, not implemented) | Watch on TV | "TV pairing is available in a VIPTV desktop app with SmartCast support…" · Close |
-| App update (Android) | Update ready · Update required · Couldn't update VIPTV | See the [app updates contract](../specs/behavior/app-updates.md) for descriptions · Install · Later · Try again |
-| Updating screen (Android, proposed) | Updating VIPTV to [version]… · Allow updates | A full-screen cover rather than a dialog; copy, states and failure flow in [app-updates.md](../specs/behavior/app-updates.md#updating-screen) · Open settings · Try again · Later |
+| App update (Android) | Update available · Downloading update · Update ready · Update required · Couldn't download the update · Couldn't update VIPTV | See the [app updates contract](../specs/behavior/app-updates.md) for descriptions · Update · Hide · Cancel · Install · Later · Try again |
+| Updating screen (Android, proposed) | Updating VIPTV to [version]… · Allow updates · Let VIPTV reopen after updates | A full-screen cover rather than a dialog; copy, states and failure flow in [app-updates.md](../specs/behavior/app-updates.md#updating-screen) · Open settings · Try again · Skip · Later |
 
-## Sign-in
+## Sign-in and entry
 
-- Sign in to VIPTV. Your shows, channels and progress. All in one place.
-- Create an account or recover access
-- Use another device · Reconnect
-- Use without an account: "Your addons and playback stay on this device. No account, profiles, or sync." (local builds only)
-- TV: "Visit this address, then enter the code shown below." [viptv.syek.tech/device] [AB12CD34EF]
-- Desktop: Continue in browser. "Sign in securely in your browser. This window will connect automatically."
+The entry surfaces: Connect and the sign-in choice, the password panels, TV pairing, device pairing, the device-approval page, the profile picker and the startup screen. A **bold** string is a control that is drawn or an accessible name; a quoted string is body copy or a status line.
+
+### Connect and the sign-in choice
+
+- Browser (`ConnectScreen`): heading **Welcome back**, "Sign in to your VIPTV server.", the fields **Username** and **Password** with **Show password** / **Hide password**, **Sign in** (**Signing in…** while it runs), **Create account**, **Use recovery code** and, on local builds, **Use this device without an account**.
+- A connection that cannot offer the method the viewer chose says so on that method's own screen with **Use a password instead**: browser "Browser sign-in is not available on this connection yet.", another device "Device approval is not available on this connection yet.". Desktop without pairing reads "Device sign-in requires a server connection." with **All sign-in options**.
+- Phone and tablet (`MobileSignIn`), desktop and web (`DesktopSignIn`): heading **Sign in to VIPTV** over "Pick whichever is easiest. They all reach the same account.", then **Continue in browser** · "Approve this sign-in through your server", **Use a password**, **Use another device** · "Scan a code and approve this sign-in", **Create account** · "Open your server’s web sign-in page", and on local builds **Use without an account** · "Everything stays on this device". **All sign-in options** returns from a step.
+- Password panels: heading **Sign in with a password** (TV: eyebrow **Use a password** over **Sign in with your password**) with the fields **Username** and **Password**, **Show password** / **Hide password**, **Sign in** (**Signing in…** while it runs), **Forgot password?** (inactive with "Enter your server address first." while no address is set), **Use another server** (desktop: **Hide server address** while the field is open), and on TV "Typing with a remote is slow. Scanning a code with your phone is quicker.".
+- TV welcome (`TvWelcome`): the wordmark over "Your shows, channels and progress. All in one place.", **Sign in** and, on local builds, **Use without an account**; local builds read "Your addons and playback stay on this device. No account, profiles, or sync." under the actions.
+- TV choice (`TvSignInChoice`): heading **Sign in to VIPTV**, **Use your phone** · "Scan a QR code — quickest", **Use a browser** · "Go to a web address and type a code", **Use a password**, local builds **Use without an account** · "Everything stays on this TV", and beside the artwork "All of these reach the same VIPTV account. You can add more ways to sign in later from your phone or computer.".
+
+### Create account and recovery
+
+The browser's sign-up and recovery forms state each field's rule as a hint under the field while the value follows it, and replace that hint with an inline error line (components.md §4) once it breaks:
+
+- **Create account** (`BrowserAccountForm`): heading **Create your account**, "Create an account on this server. You’ll receive a recovery code to keep somewhere safe.", the fields **Username**, **Display name**, **Password** and **Confirm password**, **Create account**, and **Back to sign in**.
+- **Recover account**: heading **Recover your account**, "Use the recovery code you saved when creating your account. This changes your password and signs out existing devices." and, with [ACCT-SEC-001](../specs/behavior/account-and-profile-settings.md#recovery-after-lost-methods), "This also turns off two-factor authentication and removes your passkeys.", the fields **Username**, **Recovery code**, **New password** and **Confirm password**, **Recover account**, and **Back to sign in**.
+- **Username**: hint "Letters, numbers, or . _ - @. Up to 80 characters."; errors "Use letters, numbers, or . _ - @ only." and "Use at most 80 characters.".
+- **Display name**: hint "Up to 80 characters."; error "Use at most 80 characters.".
+- **Password** (sign-up) and **New password** (recovery): hint "At least 12 characters."; errors "Use at least 12 characters." and "Use at most 256 characters.".
+- **Recovery code**: hint "The code you saved when creating your account."; error "Use at most 256 characters.".
+- **Confirm password**: "Passwords do not match." while the two differ, with no hint of its own.
+- While a rule is broken the submit action stays disabled and the field that broke it carries the danger border and its error line, the same shape as the change-password form's "At least 12 characters.".
+
+### Two-factor code and passkeys ([ACCT-SEC-001](../specs/behavior/account-and-profile-settings.md#sign-in-with-two-factor-authentication), proposed)
+
+- Code step on every password panel: **Enter your code** · "Open your authenticator app and enter the 6-digit code for VIPTV." · **Authentication code** · **Verify** (**Verifying…**) · **Use recovery code** · **Back to sign in** · "That code is not correct. Try again." · "Too many incorrect codes. Sign in again." · "This sign-in timed out. Enter your password again." · "Too many attempts. Wait a minute and try again." · TV, in place of **Use recovery code**: "Lost your authenticator? Recover your account on your phone or computer."
+- Web passkey sign-in: **or** · **Sign in with a passkey** (**Waiting for passkey…**) · "This passkey isn't registered on this server." · "Could not sign in with that passkey. Try again."
+- Passkey-only account, password refused: web "This account signs in with a passkey." · phone, tablet and desktop apps "This account signs in with a passkey. Use Continue in browser or Use another device." · TV "This account signs in with a passkey. Sign in with your phone instead."
+
+### TV pairing
+
+The TV pairs by QR code or by a browser, both halves on one screen:
+
+- **Scan with your phone** · "Point your camera at the code. You’ll finish on your phone and this TV signs in by itself." over the QR code; with no code yet, "Request a sign-in code, then scan it with your phone." over the empty code tile.
+- **Use any browser** with the numbered steps **1 Go to** [viptv.syek.tech/device] and **2 Enter this code** [AB12CD34EF], "Code expires in [m:ss]" beside **New code**. **Use another server** replaces the server. Before a code arrives the empty code tile reads **Sign-in code**, the browser address **Your server** (**Creating a code…** while it is requested) and the code slot **No code** (**Waiting…** while it is requested).
+- The status line under the board reads "Creating your sign-in code…" while a code is requested, "Request a sign-in code to continue." with none, and "Waiting for you to sign in…" while the code waits. An expired code reads "This code expired." and the action becomes **Try again**.
+
+### Device pairing (phone, desktop and web)
+
+- **Use another device** over "Scan this code with another device, or go to [address] and enter the code. Sign in there and approve this device.", the QR code, **Code** [AB12CD34EF] with "Expires in [m:ss]", and **New code** · **Use another server**. The status reads "Creating a sign-in code…" or "Waiting for approval…". Before a code arrives the QR tile reads **No code**, the code reads **—** (**Creating…** while it is requested), and the address falls back to "your server’s device sign-in page" (**your server** beside the browser action).
+- Browser variant (**Continue in browser**): heading **Finish signing in in your browser**; with no code, "Create a sign-in link, then approve this device in your browser." and **Create a new code**; with a code, "We opened [address]. This window connects by itself when you’re done." or, when it did not open, "Approve this device at [address]. This window connects by itself when you’re done.", beside **Open browser again** and **Copy link**. A browser that cannot open reads "Could not open your browser. Copy the link to continue.". **All sign-in options** returns.
+
+### Device approval page (/device)
+
+- **Checking your session...** while the account session restores.
+- Code step: **Enter the code on your TV** · "You'll find it on your TV under Sign in.", the **Device code** field and **Continue** (enabled at eight digits), then **Enter a different code**. A signed-in phone reads "Signed in as [username] - " with **Not you?**, and **Scan the code on your TV** opens its camera where the device has one.
+- Confirm step: **Sign in to this TV?** · "Only continue if the code matches the one on your TV." over the device's name and its code in groups of four, with **Waiting for approval** or **Approved** beside it, then **Sign in the TV** · **Deny**.
+- Done: **Device signed in** · "It can now pick its profile." · **Add another device**. Denied: **Denied** · "That device will not be signed in." · **Add another device**.
+- A page without a session reads **Sign in to continue** · "Approve the TV with your VIPTV account." with **Username**, **Password** and **Sign in**; an unreachable server reads "Could not reach your server. Try again.".
+
+### Startup screen
+
+- The wordmark over the startup progress and **Getting VIPTV ready…**, with **Change connection**; the screen's accessible name is **Starting VIPTV**. Every layout that shares the entry screen draws it while the saved session restores ([STARTUP-RECOVERY-001](../specs/behavior/startup-recovery.md)).
 - Startup recovery ([STARTUP-RECOVERY-001](../specs/behavior/startup-recovery.md)): when the saved session can't reach the server, the entry screen shows the reason — **"Could not reach your server. Check the connection and try again."** for a transport failure, the server's own message on a 5xx — and **"Try again"** under it. An expired session reads the existing **"Session expired. Sign in again."** and offers no action.
-- Profiles: Who's watching? · Manage profiles · Add a profile · Edit profile · "A space for their favorites, shows, and discoveries." · Find your favorite · "[468] avatars. Pick a world, then pick your character."
 
+### Server address
+
+- The dialog is titled **Server address** with the field **HTTPS server address** and **Connect** (phone and desktop: **Continue**). Every server-address field shares one error, drawn inline under the field (components.md §4): **"Enter an HTTPS server address, without a page path."** It covers a non-HTTPS address, a page path, a query or fragment, and embedded credentials.
+
+### Profile picker
+
+- **Who's watching?** · **Manage profiles** · **Done** while managing · **Add a profile** (the dialog is titled **Add a profile** with the **Name** field and **Add** / **Cancel**) · the per-profile action **Edit profile**.
+- Offline (the server can't be reached and downloads still play), the picker reads **Who's watching?** with "Switching profiles needs a connection." under it. It lists the open profile, or the last one opened on a cold start, at full strength; every other profile is dimmed, and **Manage profiles** and **Add a profile** are hidden. Choosing the open profile opens Downloads; choosing a dimmed one brightens the connection line for a moment and stays on the picker; Back returns to the previous screen, or Downloads.
+- A PIN-protected profile draws the lock glyph; its accessible name is **Locked**. "A space for their favorites, shows, and discoveries." · **Find your favorite** · "[468] avatars. Pick a world, then pick your character."
+
+
+## Downloads
+
+[DOWNLOADS-001](../specs/behavior/downloads.md), on platforms with downloads (Android first; never web, iOS or TV).
+
+- Title actions: **Download** (movie) · **Download season** · **Download next 3** / **Download next 5** / **Download next 10** · **Download series**. Episode row control accessible names: **Download [S1 E3]**, **Downloading [42]%**, **Downloaded**.
+- Row menus: **Pause** / **Resume** · **Cancel download** · **Play** · **Delete download** · **Keep** / **Don't keep** · failed rows **Try again** and **Remove**.
+- State lines: **Queued** · **Finding a source** · `[42]% · [1.1] of [2.6] GB` · `Paused · [42]%` · **Waiting for Wi‑Fi** · **Waiting for a connection** · **Storage limit reached** · `[1080p] · [2.4] GB` · `[1080p] · [2.4] GB · Kept` · `Watched · deletes in [23 h]` · `Watched · kept` · **Couldn't download**.
+- Failure texts: "No downloadable source found." · "The source stopped working." · "Not enough space on this device." · "Something went wrong."
+- Profile menu: **Watching as** · [profile name] · **Downloads** (where the platform has downloads) · **Switch profile** · **Settings**; the avatar's accessible name is **Profile menu**.
+- Downloads page: title and Profile menu row **Downloads**; storage `[12.4] GB of [50] GB used · [31] GB free on this device` (no limit: `[12.4] GB used · [31] GB free on this device`); **Delete watched**, then the toast **Deleted [N] watched downloads**; group **Delete**.
+- Storage limit: **Storage limit reached** · "Raise the limit or delete downloads to continue." · **Raise limit** · **Manage**. Eviction notice **Removed [N] old downloads to make space** (one: **Removed 1 old download to make space**).
+- Empty: **No downloads yet** · "Download episodes from a title's page to watch them without a connection." · **Browse**.
+- Offline banner: "You're offline. Downloads still play." · **Downloads**.
+- Settings › Downloads (This device): **Download on Wi‑Fi only** ("Waits for Wi‑Fi before downloading.") · **Download quality** ("Highest quality to download.": **Best**, **1080p**, **720p**, **480p**) · **Storage limit** ("Old downloads are deleted to stay under it.": **10 GB**, **25 GB**, **50 GB**, **100 GB**, **No limit**) · **Delete watched downloads** (**Right after watching**, **After 1 hour**, **After 1 day**, **After 1 week**, **Never**) · **Smart downloads** ("Keeps the next episodes of a series you're watching downloaded.": **Off**, **1**, **3**, **5**) · footer `[12.4] GB used by downloads · [31] GB free`.
 
 ## Settings
 
-[ACCT-SPLIT-001](../specs/behavior/account-and-profile-settings.md) groups Settings into **Profile**, **Playback**, **This device** and **Account**, in that order, on every platform.
+[ACCT-SPLIT-001](../specs/behavior/account-and-profile-settings.md) groups Settings into **Profile**, **Playback**, **Account**, **This device** and **About & Help**, in that order, on every platform; a group with no rows on a platform has no label.
 
-- Rows — Profile: **Profile** · **Linked services** · **Parental controls** · **Import from Stremio**. Playback: **Playback** · **Subtitles & audio**. This device: **Display** (TV) · **About** · **Help**. Account: **Account** · **Password** · **Household PIN** · **Devices & sessions** · **Add a device** · **Add-ons** · **Source integrations** · **Sign out** · **Delete account**.
-- The profile card above the groups reads the profile's name with **Switch profile**. On TV the rail entry is **Switch profile**, beside a separate **Profile** entry that opens the page below.
+- Rows — Profile: **Profile** · **Linked services** · **Parental controls** · **Import from Stremio**. Playback: **Playback** · **Subtitles & audio**. Account: **Account & security** · **Household PIN** · **Devices & sessions** · **Add a device** · **Add-ons** · **Source integrations** · **VOD matches** · **Playback gateways** · **Sign out** · **Delete account**. This device: **Display** (TV) · **Downloads** (where the platform has downloads) · **Watch on TV** (Android phone and tablet). About & Help: **About** · **Help**.
+- The profile card above the groups reads the profile's name with **Switch profile**. On TV the Settings list entry is **Switch profile**, beside a separate **Profile** entry that opens the page below.
 - Profile page: **Name** · **Avatar** · **Kids profile** ("Limits titles, search and Live for this profile.") · **Maturity limit** ("Titles above this rating are hidden for this profile"; values **All ratings**, `G` `PG` `PG-13` `R` `NC-17`, `TV-Y` `TV-Y7` `TV-G` `TV-PG` `TV-14` `TV-MA`) · **Approved titles** ("Only these titles show in the kids library") · **Profile lock** ("Ask for a PIN before this profile opens") · **Language** ("Default audio and subtitles for this profile") · **Delete profile**.
-- Account page: **Name**, **Username** `@[username]`, **Role** **Owner** / **Member**. There is no email row.
+- Profile page dialogs: **Name** (one field, **Save** / **Cancel**) · **Choose an avatar** (**Cancel**) · **Maturity limit** — "Titles above this rating are hidden for this profile", **Movies up to** and **Series up to** the rating labels, **All ratings**, **Allow titles with no rating**, "Unrated titles and titles whose ratings disagree stay hidden unless you allow them.", **Save** / **Cancel**. · **Set profile PIN** / **Change profile PIN** — "Ask for a PIN before this profile opens.", **Current PIN**, **New PIN** (a locked profile reads **New PIN (blank removes the lock)**), **Save PIN**, **Remove PIN**, **Cancel**. · **Delete [name]?** — "This permanently removes this profile's watch history, favorites and preferences.", **Delete profile** (danger) / **Cancel**. A write in flight keeps its dialog and draws the pending label on the acted control (**Saving…**, **Deleting…**).
+- Household PIN step (Profile page, Manage profiles, Switch profile): the action titles **Turn on Kids profile** · **Turn off Kids profile** · **Change the maturity limit** · **Change this profile's name** · **Change this profile's avatar** · **Delete this profile** · **Add a profile** · **Switch profile**, over "Enter the household PIN to change this profile." (switching: "Enter the household PIN to switch profiles."), the **Household PIN** field, **Continue** / **Cancel**, and "Incorrect PIN. Try again." A refusal keeps its own line: `parent_required` "Enter the household PIN to change this profile.", `owner_required` "Only the server owner can do this.", `stremio_restricted_profile` "Switch to an unrestricted profile to import.", and a refusal without a known code "This request could not be completed. Try again.", never a line that blames the profile.
+- Manage profiles: **Edit profile** · **Change avatar** · **Name** · **Audio & subtitles** · **Maturity rating** · **Delete profile** (**Delete [name]?** with the Profile page's body) · local builds "A local PIN keeps profiles separate in the app. The device owner can access local files." · a preference this connection cannot change reads "This connection does not provide this profile preference yet."
+- Parental controls: "The household PIN is required to leave a restricted profile or manage settings from it. Each profile has its own age limit." · a locked household reads "Enter the parent PIN to manage this household." with **Unlock parental controls** · **Profile restrictions** with one row per profile — **Kids profile · movies [rating] · series [rating]**, **Kids profile · movies [rating] · other titles up to age [age]** (and the series form), **Kids profile · up to age [age]**, **Kids profile · limits unavailable**, **Kids restrictions off**; **Leave PIN set** / **No leave PIN** / "Leave PIN status unavailable" — then **Edit restrictions**, **Change leave PIN** / **Set leave PIN**, **Approved and blocked titles**, **Household PIN in Account** · **Restrictions for [name]**: **Kids restrictions**, **Maximum age** ("Used for any kind without its own rating limit."), **Movies up to** / **Series up to**, **Allow titles with no rating**, **Save restrictions** / **Cancel** · "Set a parent PIN before enabling kids restrictions." · **Change parent PIN** / **Set parent PIN** / **Remove parent PIN?** — "The household PIN will be removed. Kids restrictions must be off for every profile.", **Current PIN**, **New PIN**, **Confirm new PIN**, "Use 4 to 8 digits. Keep your parent PIN private.", "PINs do not match.", "Use 4 to 8 digits.", "Turn off kids restrictions on all profiles before removing the PIN." · leave PIN: "Ask for this PIN before leaving [name]'s profile.", **Change [name]'s leave PIN** / **Set [name]'s leave PIN**, **Remove PIN**, "The current PIN for this profile was not accepted. Check it and try again."
+- Approved and blocked titles: **Approved titles** · **Blocked titles** ("Blocked titles stay hidden for [name], even when they are approved.") · the search field and "No matching titles.", "These results are unavailable. Try searching again.", "No searchable integrations are available for this profile." · **Load more approvals** / **Load more blocked titles** · **Approve this title?** ("Allow [title] for [name]? The server checks the title before saving.") · **Remove this approval?** ("Remove [title] from [name]'s approved titles? The profile's age restrictions will apply again.") · **Unblock this title?** ("Show [title] to [name] again? This profile's age restrictions still apply.") · **Block this title?** ("Hide [title] from [name]? A block outranks an approval.") · empty "No titles have been approved for [name]." / "No titles are blocked for [name]." · "Title approved for [name].", "Approval removed. The profile's age restrictions apply again.", "[title] is blocked for [name].", "Adult titles cannot be approved."
+- Add-ons: a configurable add-on's row carries **Reconfigure** next to **Remove** and **Reconfigure** opens its configure page in the browser; a server that will not hand out the link leaves "Couldn't get the configure link." on the page with **Try again**. The TV row's hold-OK panel is **Manage [Addon]**.
+- Settings notes and refusals: **Watching as** · the profile card's account row reads "Connected to a server" or "Using this device locally" · TV sign-out "Your profiles and progress stay on your account." · "The primary profile cannot be deleted." · "Profile limit reached." A page that fails to load keeps the rows it has, one error line and a retry.
+- Account & security ([ACCT-SEC-001](../specs/behavior/account-and-profile-settings.md#account--security-acct-sec-001), proposed): row note "[display name] · @[username]". Page title **Account & security** · "Your name, username and the ways you sign in. Nothing here changes your profiles." · groups **Identity**, **Sign-in**, **Two-factor authentication**, **Recovery**. There is no email row.
+  - Identity: **Display name** · **Username** `@[username]` ("You sign in with this.") · **Role** **Owner** / **Member**.
+  - Sign-in: **Password** **On** / **Off** (Off: "Passkey-only sign-in is on.") · **Passkeys** `[N]` / **None** ("Sign in with your face, fingerprint or screen lock.") · **Passkey-only sign-in** (off: "Turn off password sign-in. You'll sign in with a passkey, or your recovery code if you lose them."; on: "Only passkeys and your recovery code can sign in."; disabled: "Add a passkey first." / "Make a recovery code first." / "Confirm with a passkey on the web to change this.").
+  - Two-factor authentication: **Authenticator app** **On** / **Off** (off: "Ask for a code from an app after your password."; on: "Codes from your authenticator app.").
+  - Recovery: **Recovery code** **Saved** / **Not set** ("Made [date]. Resets your password if you can't sign in." or, undated, "Resets your password if you can't sign in.").
+  - Display name editor: **Display name** · "Up to 80 characters." · **Save** / **Cancel** · "Enter a display name." · "Use at most 80 characters." · "Display name saved." · "Could not save your display name. Try again."
+  - Username editor: **Username** · "Letters, numbers, or . _ - @. Up to 80 characters." · **Save** / **Cancel** · "Enter a username." · "Use letters, numbers, or . _ - @ only." · "Use at most 80 characters." · "That username is taken." · "You've changed your username recently. Try again tomorrow." · "Username changed to @[username]." · "Could not change your username. Try again."
+  - Step-up: **Confirm it's you** · "Enter your password to continue." (passkey-only: "Use one of your passkeys to continue.") · **Password** · **Authentication code** · **Continue** (**Checking…**) · **Use a passkey instead** / **Use a passkey** · **Cancel** · "That password is not correct." · "That code is not correct. Try again." · "Too many attempts. Wait a minute and try again." · "That passkey didn't work. Try again or use another." · "Could not confirm it's you. Try again."
+  - Recovery code: **Save your recovery code** · "This is the only time it's shown. With it you can reset your password if you can't sign in. Keep it somewhere safe, not only on this device." · **Copy code** (**Copied**) · **Save as file** · **I saved this code** · **Done** · "Tick “I saved this code” first. It won't be shown again." · "New recovery code saved. Your old code no longer works." · "Could not make a new recovery code. Your current code still works."
+  - Authenticator setup: **Set up an authenticator app** · **1 Add VIPTV to your app** · "Scan this code with an authenticator app such as Google Authenticator, Microsoft Authenticator, 1Password or Aegis." · **Open in authenticator app** · **Can't scan it? Enter this key** · **Copy key** · **2 Enter the code it shows** · **Authentication code** · **Turn on** (**Checking…**) · **Cancel** · "That code is not correct. Check the time on your device and try again." · "This setup expired. Start again." · **Start again** · "Two-factor authentication is on." · "Two-factor authentication is off." · "Could not turn off two-factor authentication. Try again." · QR accessible name "QR code for your authenticator app".
+  - Passkeys page: **Passkeys** · "A passkey signs you in with your face, fingerprint or screen lock instead of a password. You can add one on each device you use." · "Added [date] · Last used [date]" / "Added [date] · Never used" (+ " · Synced") · **Rename** · **Remove** · **Add a passkey** · "Add passkeys from VIPTV in a browser." · "No passkeys yet." · "You have 20 passkeys, the most an account can have. Remove one to add another." · "Could not load your passkeys." · **Retry** · "Passkey added." · "This device already has a passkey for your account." · "Could not add the passkey. Try again." · "Passkey removed." · "Turn off passkey-only sign-in to remove your last passkey."
+  - **Name this passkey** (**Name**, default "[Browser] on [OS]" or "Passkey") · **Save** / **Skip** · **Rename passkey** (**Name**) · **Save** / **Cancel** · "Enter a name." · "Use at most 64 characters." · "Could not rename the passkey. Try again."
+  - Passkey-only: "Passkey-only sign-in is on." · **Turn password sign-in back on** · "Choose a new password. You'll be able to sign in with it or with a passkey." · **New password** ("At least 12 characters.") · **Confirm new password** · **Turn on password sign-in** · **Cancel** · "Password sign-in is on."
+  - TV: **Display name** · **Username** · **Role** · **Password** · **Two-factor authentication** · **Passkeys** · **Recovery code**, then "Change these from VIPTV on your phone or computer, or in a browser."
 - Household PIN: "Use a 4–8 digit PIN to protect leaving kids profiles. Turn off kids mode on all profiles before removing the PIN." A blocked removal reads "Turn off kids restrictions on all profiles before removing the PIN."
-- Devices: "Everywhere [name]'s account is signed in. Signing a device out doesn't delete anything from the account." · a row reads **Now** or **Signed in [when]**, and **This device** for the one in use · empty "No other devices are signed in." · **Sign out of all devices**.
-- Change password: **Current password** · **New password** · **Confirm new password** · **Change password** · **Cancel** · "Password changed. Other devices stay signed in." · "That password is not correct." · "Passwords do not match." · "Too many attempts. Wait a minute and try again." · "Could not change your password. Try again."
+- Devices & sessions (proposed, [ACCT-SPLIT-001 § Devices and sessions](../specs/behavior/account-and-profile-settings.md#devices-and-sessions)): title **Devices & sessions** · "Everywhere [name]'s account is signed in. Signing a device out doesn't delete anything from the account." · group labels **This device** and **Other devices** · a row reads its name over **[Platform] · VIPTV [version] · [profile]** and **[Activity] · Signed in [Dec 14, 3:42 PM]** · activity **Active now**, **Active [N] min ago**, **Active [N]h ago**, **Active yesterday**, **Active [Dec 14]** · platforms **Web**, **Android**, **Android TV**, **iOS**, **Windows**, **macOS**, **Linux**, **TV browser**, **webOS**, **Tizen**, **Roku**, **VIPTV app** · default names **[Browser] on [OS]** (**Chrome on Linux**, **Safari on iPhone**), **Web browser**, **Android phone**, **Fire TV**, **Android TV**, **iPhone**, **iPad**, **Windows computer**, **Mac**, **Linux computer**, **[Platform] TV**, **VIPTV app** · actions **Rename**, **Sign out**, **More** (phone), **Sign out all other devices**, **Sign out of all devices** (not on TV) · pending **Saving…**, **Signing out…** · empty "No other devices are signed in." · **Retry** · **Refresh**.
+- Rename device: **Rename device** · **Device name** · "Only shown in your account's device list." · **Save** / **Cancel** · "Use 1 to 80 characters." · "This device is no longer signed in." · "Could not rename the device. Try again." Sign-out failure: "Could not sign out [device name]. Try again."
+- Change password (opened from **Account & security › Password**): **Current password** · **New password** · **Confirm new password** · **Change password** · **Cancel** · "Password changed. Other devices stay signed in." · "Use at most 256 characters." · "That password is not correct." · "Passwords do not match." · "Too many attempts. Wait a minute and try again." · "Could not change your password. Try again."
+- Delete account on a passkey-only account: **Confirm with a passkey** replaces the password field; without WebAuthn "Delete this account from VIPTV in a browser.".
 - Delete account: type the username to confirm ("Type [username] to confirm"), the account password, plus the household PIN when one is set. "The username or password is not correct." · "The parent PIN is not correct." · "Other accounts still need an owner. Have them delete their accounts first." · "Could not delete your account. Nothing was changed. Try again." Success signs out with "Your account was deleted."
-- A TV cannot manage the account: those rows are disabled with "Manage this from a signed-in phone, computer or the web dashboard.", and **Devices & sessions** opens read-only with that line in place of its sign-out actions.
+- The TV does not implement household PIN or account deletion, so those rows are absent there; **Account & security** opens read-only; **Devices & sessions** renames devices and signs out other devices, without **Sign out of all devices**.
+- Own-account writes ([ACCT-SPLIT-001 Roles](../specs/behavior/account-and-profile-settings.md#roles), proposed): members and the server owner change their own Household PIN, devices, add-ons, source integrations, matches and gateways alike. On a kids profile the household PIN has not unlocked, those pages read "Unlock parental controls or switch to an adult profile to change this." `owner_required` means server administration and reads "Only the server owner can do this." The owner lines below stay only for a member on a server that omits `manage_own_account` / `manage_integrations`.
+- Settings › Account › Source integrations: unifies IPTV/Xtream accounts (multi-account status/expiry/streams, adult/XXX filtering, sync/check, Live TV categories & lineup), M3U playlists and VIPTV Sources on one page (no standalone **Xtream connections** row). The legacy read-only line is "Only the account owner can change connections."; a failed request shows its own error instead, never both.
+- VOD matches: a profile restriction reads "VOD matches aren’t available for this profile. Unlock parental controls or switch to an adult profile."; the legacy rejected save reads "Only the account owner can change matches."
+- Playback gateways: access lines **Yours** · **Yours · Shared with all server accounts** · **Shared with all server accounts** · **Shared with your account**. Server owner only (proposed): the switch **Share with all server accounts** ("Every account on this server can play through this gateway. They can't see its key or change it.") · **Stop sharing [gateway name]?** ("Accounts without their own access lose this gateway at their next playback.") · **Stop sharing** / **Cancel** · "Could not change sharing. Try again." · "Only the server owner can share a gateway with all accounts." · Access, while shared: "Every account on this server can already use this gateway. Accounts granted here keep access if you stop sharing."
+
+## Casting — proposed ([PLAY-CAST-001](../specs/behavior/cast-to-tv.md))
+
+- Cast button accessible names: **Cast** · **Connecting to [device]** · **Casting to [device]**. iOS: the system **AirPlay** name.
+- Picker: the system's own words (**Cast to**, **Stop casting**).
+- Mini controller and expanded controller: **Casting to [device]** (AirPlay: **Playing on [device]**) · **Preparing on TV** · **Channel up** · **Channel down** · **Stop** · **Channels** · **Play here** · **Audio & subtitles** · **Streams** · **Volume** · **Mute or unmute**. The Live row of the channel playing on the TV: **On TV**.
+- Disconnected: **Disconnected from [device]** · **Play here** · **Reconnect**. Another sender: **[Device] is playing from another device** (toast).
+- Profile mismatch: **[Device] is playing for [profile]** · **Take over** · **Leave**.
+- Failures: **[Channel] didn't start on [device].** · **Try again** · **Next channel**. **This source can't play on [device].** · **Choose another source** · **Play here**.
+- Track panel while casting: **Not available while casting** under an image subtitle track.
+- Receiver (TV): **Ready to cast from [device]** · **[Profile] · Cast from [device]**.
+- VIPTV to VIPTV (later): picker group **VIPTV apps** · **[TV] can't use [profile]** · TV notification **[Profile] wants to play [title]** with **Open**.
 
 ## Watch on TV (phone remote) — proposed for Android phone and tablet
 
@@ -253,10 +528,10 @@ starts from until it ships (`components.md` §11). A TV signs in with
 - Permission off: "VIPTV can't look for TVs" / "Local network access is off for VIPTV. Turn it on in your phone's settings, then come back here." · **Open phone settings** (Manual IP entry does not bypass a network permission denial).
 - IP entry: "Enter your TV's IP address" / "Find it on the TV under Settings › Network." · **Connect** · **Cancel**.
 - PIN: "Enter the PIN on your TV" / "[TV name] is showing a 4-digit PIN." · "Pairs as soon as all 4 digits are in." · **New PIN** · **Cancel**.
-- Connected: "Connected to [TV name]" / "You can control it from this phone now." · Remote button: "Shows at the top of Discover, Live and My List." · **Open the remote** · **Done**.
-- One-time tip: "Your TV remote" / "It stays up here on Discover, Live and My List. Turn it off in Settings › Watch on TV." · **Got it**.
+- Connected: "Connected to [TV name]" / "You can control it from this phone now." · Remote button: "Shows at the top of Home, Live and My List." · **Open the remote** · **Done**.
+- One-time tip: "Your TV remote" / "It stays up here on Home, Live and My List. Turn it off in Settings › Watch on TV." · **Got it**.
 - Remote: "Connected · [IP]" · "Not reachable" · **Open VIPTV on TV** · Buttons / Swipe · "Swipe to move · Tap for OK" · Back · Play · Pause · Volume. Offline: "Can't reach [TV name]" / "Turn the TV on and check it's on the same Wi‑Fi as this phone." · **Try again** · **Pair again**.
-- Settings: Remote button ("At the top of Discover, Live and My List") · Vibrate on press · Keep screen on ("While the remote is open") · Change TV ("Pair a different Vizio TV") · Forget this TV ("Turns off Watch on TV").
+- Settings: Remote button ("At the top of Home, Live and My List") · Vibrate on press · Keep screen on ("While the remote is open") · Change TV ("Pair a different Vizio TV") · Forget this TV ("Turns off Watch on TV").
 - Forget: "Forget [TV name]?" / "The remote button goes away. You can set up a TV again at any time." · **Forget TV** (danger) · **Cancel**.
 
 ## Copy decisions (2026-10-19)
@@ -265,9 +540,16 @@ starts from until it ships (`components.md` §11). A TV signs in with
   source yet. You can still watch this channel." It never claims a per-channel
   failure and never renders above the category chips.
 - Empty and failure are separate messages on every list: "Nothing matches these
-  filters" (with Clear all) versus "Couldn’t load this catalog" (with Try again).
-- A row that fails shows a titled card — "Couldn’t load this row" plus the
-  provider's message plus "Try again" — never the provider text alone in a button.
+  filters" (with the newest filter's Remove and Clear all) versus "Couldn’t load
+  this catalog" (with Try again). A page with no filter set never blames
+  filters: it reads "No titles yet" and offers no clear action. A filtered or
+  failed catalog offers **Choose another catalog** as a second action when the
+  page has more than one catalog.
+- A row that fails is not drawn: no heading, no gap and no retry. The freshness
+  lane and the next Home rebuild retry it, and it appears once it loads; a page
+  whose rows all fail draws the page state block instead. No page draws a
+  "Couldn’t load this row" card
+  ([viptv-org/app#14](https://github.com/viptv-org/app/issues/14)).
 - "Could not load" strings are never used for a title page; it is "This title
   couldn’t load" with a Go back action.
 - Server-originated messages are mapped to human copy before display; a raw

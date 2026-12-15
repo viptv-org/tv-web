@@ -1,5 +1,19 @@
 # Decisions
 
+## TV-web coherent branding and preview composition (TV-PRESENTATION-133)
+
+The 2026-11-12 owner correction in
+[tv-web #133](https://github.com/viptv-org/tv-web/issues/133) supersedes sharp
+backgrounds for non-Continue poster previews. Those previews restore proxy blur
+8 and their separate sharp poster. Single-image artwork grows by 4/3 inside its
+existing clipped right viewport and black copy mask. Home and movie/series
+Details share coherent branding motion; known pending logos reserve their slot
+without a title flash. Existing skeleton/shimmer and input meanings are preserved.
+Geometry, decode bounds, failure states and acceptance are specified in
+[the scoped amendment](../docs/platforms/TV_PRESENTATION_REFINEMENT.md#tv-presentation-133--coherent-branding-and-preview-composition).
+This is approved direction pending implementation qualification, not a physical
+TV or unrelated-client adoption claim.
+
 ## Live empty state (LIVE-EMPTY-001)
 
 From the 2026-10-30 owner report
@@ -36,13 +50,15 @@ Settled here:
   first request still in flight is the loading form.
 - **Who can act follows the server.** An owner account session and local mode get
   **Set up live TV** and **Add-ons**; a member reads "Only the household owner
-  can set up live TV."; a paired TV reads "Manage live TV from a signed-in phone,
-  computer or the web dashboard." because a device session cannot write a source
-  at all. Backend `f30b2f5` (owner-only household writes,
+  can set up live TV."; a paired device follows its account's role. Backend `f30b2f5` (owner-only household writes,
   [backend#149](https://github.com/viptv-org/backend/pull/149)) is the rule
   behind the three forms; backend#168 relaxed it and
   [backend#205](https://github.com/viptv-org/backend/pull/205) restored it, also
-  reporting `capabilities.manage_account` only for the owner.
+  reporting `capabilities.manage_account` only for the owner. Proposed
+  ([design#287](https://github.com/viptv-org/design/issues/287)): every
+  account sets up its own Live TV through `capabilities.manage_integrations`;
+  only a locked kids profile reads "Switch to an adult profile to set up live
+  TV.", and the member line stays for servers that omit the capability.
 - **No free live add-ons action.** No add-on directory, catalogue or
   recommendation list exists in the app, the web dashboard or the server, so the
   issue's third next step is not drawn as an action; the body names the two
@@ -75,7 +91,7 @@ their pinned episode presentation until they explicitly adopt this addition.
 
 ## Settled with the product owner
 
-1. **Up Next:** at the end of a series episode, a panel over the last frame whose primary action counts down 10 s ("Next episode in [N]", with a ring that empties) and then plays the next episode. Any viewer action cancels it, and Settings › Playback › **Autoplay next episode** (on by default, per device) turns it off. It does not take over the whole screen. Owner decision 2026-10-27, replacing the earlier "Starts in [8]" card with Play now / Cancel; see [PLAY-NEXT-AUTOPLAY-001](../specs/behavior/next-episode-autoplay.md).
+1. **Up Next:** at the end of a series episode, a panel over the last frame whose primary action counts down 3 s ("Next episode in [N]", with a ring that empties) and then plays the next episode. Any viewer action cancels it, and Settings › Playback › **Autoplay next episode** (on by default, per device) turns it off. It does not take over the whole screen. Owner decision 2026-10-27, replacing the earlier "Starts in [8]" card with Play now / Cancel; see [PLAY-NEXT-AUTOPLAY-001](../specs/behavior/next-episode-autoplay.md).
 2. **TV subtitles and audio:** one scrolling list in the right panel. The list opens focused on the current track.
 3. **TV pairing code expiry:** a persistent expired state (the code struck through, "This code expired.", Try again focused, QR dimmed), plus a web page where the code is typed ("Link your TV").
 4. **Protected profiles:** a lock badge only. The PIN is asked for when the profile is opened.
@@ -88,7 +104,8 @@ their pinned episode presentation until they explicitly adopt this addition.
 11. **TV focus:** focused tiles, profiles, rows and controls keep their size. Use the white ring or off-white fill without scale.
 12. **TV reliability corrections:** [TV-034](../docs/platforms/TV_POLISH.md) defines carousel bounds, stable rail geometry, profile activation, season navigation, live-only controls and progressive startup. These owner-requested corrections supersede conflicting static reference hints and spacing.
 13. **Native Android:** [AND-035](../docs/platforms/ANDROID_DESIGN.md) adopts the current phone and 1920×1080 TV design, replacing the historical Android Roku reconstruction while retaining native Compose, Media3 and shared core behavior.
-14. **Settings split into four groups:** Profile, Playback, This device and Account, in that order, on every platform ([ACCT-SPLIT-001](../specs/behavior/account-and-profile-settings.md)). Profile owns name, avatar, kids flag, maturity limit, approved titles, profile lock, language, Simkl and delete profile. Playback owns the two preference pages, per profile. This device owns Display, About and Help. Account owns identity, password, household PIN, devices and sessions, Add a device, add-ons, source integrations, sign out and delete account. The Account group is visible to everyone signed in; the rows a TV cannot use are disabled with their reason, and its devices list opens read-only. There is no email row, Simkl is profile-scoped because it tracks one person's viewing, and the phone, tablet, desktop and web boards' flat lists and the web sidebar titled **Account** are superseded on row order only, not geometry. Owner decision 2026-10-30 ([design#40](https://github.com/viptv-org/design/issues/40)).
+14. **Settings split into groups:** Profile, Playback, Account, This device and About & Help, in that order, on every platform, tv-web included ([ACCT-SPLIT-001](../specs/behavior/account-and-profile-settings.md)). A group with no rows on a platform is left out with its label, so web, desktop and iOS show no This device group. Profile owns name, avatar, kids flag, maturity limit, approved titles, profile lock, language, Simkl and delete profile. Playback owns the two preference pages, per profile. Account owns identity, password, household PIN, devices and sessions, Add a device, add-ons, source integrations, VOD matches and playback gateways, and ends with Sign out and Delete account. This device owns Display, Downloads and Watch on TV. About & Help owns About and Help and is always last, so nothing that changes a setting sits below it and nothing is pinned under it. The Account group is visible to everyone signed in; the rows a TV cannot use are disabled with their reason, and its devices list opens read-only. There is no email row, Simkl is profile-scoped because it tracks one person's viewing, and the phone, tablet, desktop and web boards' flat lists and the web sidebar titled **Account** are superseded on row order only, not geometry. Owner decision 2026-10-30 ([design#40](https://github.com/viptv-org/design/issues/40)); order revised by [design#291](https://github.com/viptv-org/design/issues/291).
+15. **Startup progress, start timing and provider affinity:** the player's opening screen draws the title's art muted to about 25 % and fills it left to right from real signals only, before the first frame only (after it, buffering is the ring over the last frame and seeking is never blocked; owner, [app#1151](https://github.com/viptv-org/app/issues/1151)) (discovery and ranking, the source opening, buffering), holding still where a stage has no measurable value, with the status line under the art and no percentage or byte counter. A target that fully meets every preference waits 1.5 s for a better row; with no full match the best eligible row starts 5 s after the first eligible row or at the end of discovery, whichever is first, so discovery is never waited out for its slowest provider. The profile remembers the provider of its last start that reached a presented frame and that provider breaks ranking ties after the quality, audio and HDR keys and before release type, below series memory. Racing two starts stays proposed until [app#955](https://github.com/viptv-org/app/issues/955) measures it. Owner decision 2026-11-06 ([design#142](https://github.com/viptv-org/design/issues/142)); see [SRC-BEST-MATCH-001](../specs/behavior/source-best-match.md#start) and [components.md §9](components.md#9-feedback).
 
 ## Design decisions made during the redesign
 
@@ -103,7 +120,7 @@ their pinned episode presentation until they explicitly adopt this addition.
 
 ## Open items (values to confirm in the app)
 
-- `[Bracketed]` values are placeholders: times, counts, file names, track names, IP addresses, the device URL. The Up Next countdown is settled at 10 s ([PLAY-NEXT-AUTOPLAY-001](../specs/behavior/next-episode-autoplay.md)); `[N]` there is the live number.
+- `[Bracketed]` values are placeholders: times, counts, file names, track names, IP addresses, the device URL. The Up Next countdown is settled at 3 s ([PLAY-NEXT-AUTOPLAY-001](../specs/behavior/next-episode-autoplay.md)); `[N]` there is the live number.
 - Whether the parent PIN length is fixed or 4–8 digits (drawn with 6 boxes, error copy says 4–8).
 - The phone PIN helper copy ("Enter the parent PIN to continue.") replaces the TV-only "Use your remote or a connected keyboard." on phone and desktop.
 
@@ -137,7 +154,7 @@ cancels abandoned TV challenges, and uses a 20 px glyph in the same borderless
 change the launch button's appearance. See the Android contract for acceptance.
 
 - **Opt-in, in Settings.** Most people never use it, so it is off by default and adds nothing to the app until a TV is paired.
-- **The button goes in the Discover, Live and My List headers**, next to the avatar (Home keeps its headerless hero). The bottom nav and search stay identical for everyone. Remotes are opened occasionally, and the controls themselves sit in the thumb zone of the sheet, so reaching up for the button once is fine. A one-time tip shows where it went.
+- **The button goes in the Home, Live and My List headers**, next to the avatar. Home is the discover surface on phone and tablet, which have no Discover page. The bottom nav and search stay identical for everyone. Remotes are opened occasionally, and the controls themselves sit in the thumb zone of the sheet, so reaching up for the button once is fine. A one-time tip shows where it went.
 - **The remote is a sheet, not a page**, so the app stays underneath and closing it returns you where you were.
 - **Two modes:** big buttons (the default) and a swipe touchpad. The last-used mode is remembered.
 - **Honest setup:** the intro says nothing is mirrored before discovery. Android SDK 36 has no runtime LAN prompt; denied access gets recovery, never a fake permission prompt.
@@ -237,7 +254,9 @@ long-press menus; missing art fills the 2:3 frame.
 
 The 2026-10-11 owner request lets installed Android builds update themselves
 from the server they are signed in to: a quiet check on launch and on each
-return to the app at most once an hour, a quiet download verified against the
+return to the app once 10 minutes have passed since the last check (hourly
+while the app stays open, other automatic checks at most once an hour), a quiet
+download verified against the
 feed, a prompt per version, and Check for updates inside About VIPTV. Nothing
 checks, prompts or installs in the player, and a download pauses while it is
 open. There is one channel and no backend version contract; the feed's notes
@@ -247,6 +266,24 @@ required: it returns on every return to the app, and **Later** still lets the
 viewer keep using it. GitHub Releases is the planned future source (owner
 decision 2026-10-27).
 See the [app updates contract](../specs/behavior/app-updates.md).
+
+The 2026-12-03 owner request ([app#1245](https://github.com/viptv-org/app/issues/1245)):
+"Instead it shouldbe like hey a download is avaliable then once they accept it,
+then it would download. Rn it seems like its dowonloading in the background
+which isnt good if they are on a limited connection". A check now fetches only
+the feed and the prompt asks first, with the download size; **Update** starts
+the download with progress on the prompt and in About, and a finished accepted
+download goes straight to the install. The same request, "also it does not re
+open after the install": Android 10 and newer block an app from reopening
+itself after an update, so VIPTV posts a **VIPTV updated** notification that
+opens it; Android 9 and older still reopen it directly.
+
+A Google TV never surfaces that notification, but a build holding "Display
+over other apps" reopens by itself there ([app#1249](https://github.com/viptv-org/app/issues/1249)).
+So the first install on Android TV 10 and newer asks once, on the Updating
+screen, with **Open settings** · **Skip**: skippable because the update must
+not depend on it, remembered because a permission prompt on every update is
+noise. Phones keep the notification and get no step.
 
 ## Updating screen while Android installs (AND-APP-UPDATE-001)
 
@@ -277,16 +314,19 @@ switch, until the viewer picks subtitles. See the
 ## Next-episode autoplay (PLAY-NEXT-AUTOPLAY-001)
 
 The 2026-10-27 owner decision ([app#65](https://github.com/viptv-org/app/issues/65))
-gives the end-of-episode panel a 10-second countdown on its primary action.
-At 0 the next episode plays through the same path as the button. Any key,
-pointer press, seek, Back or the secondary action cancels it for that end.
+gives the end-of-episode panel a 3-second countdown on its primary action.
+At 0 the next episode plays through the same path as the button. A pointer press,
+play/pause, a seek after the end, Back or the secondary action cancels it for
+that end; moving focus does not.
 Finales, movies and live channels never count down. With reduced motion only
 the number counts, with no ring. Settings › Playback gains **Autoplay next
 episode**, on by default. It is stored per device because the profile
 preference API has no field for it.
 
-"Nothing plays on its own" is now the TV footnote only when the setting is off
-or after a cancel. The boards that promise nothing autoplays (`Tv3PlayerNext`,
+The TV panel has no footnote: "Nothing plays on its own" and "Press any button
+to cancel" were removed after the owner called the line "some like random AI
+slot" (2026-12-05). The countdown starts when the panel opens at the credits,
+and moving focus no longer cancels it. The boards that promise nothing autoplays (`Tv3PlayerNext`,
 `Tv3Motion` Play next and the Playback settings boards) are superseded until
 the canvas re-exports them; the
 [next-episode autoplay contract](../specs/behavior/next-episode-autoplay.md#superseded)

@@ -37,6 +37,11 @@ backend `04bcbfc` ([backend#205](https://github.com/viptv-org/backend/pull/205))
 on `edge`, restoring the owner gate backend#149 added and backend#168 relaxed; it
 reports `capabilities.manage_account` only for the owner.
 
+The action rule in [No source](#no-source-live-empty-001a) is **proposed**
+([design#287](https://github.com/viptv-org/design/issues/287), app#1440): every
+account sets up its own Live TV. [Parity](#parity) describes the shipped
+owner-only baseline.
+
 ## Intent
 
 The Live page is two different stories and it tells neither: with no live
@@ -89,32 +94,32 @@ Actions, by who is looking:
 
 | Viewer | Action block |
 |---|---|
-| Owner account session | Primary **Set up live TV**, secondary **Add-ons** |
-| Member account session | No action; the who line **Only the household owner can set up live TV.** |
-| Paired TV (a device session) | No action; the who line **Manage live TV from a signed-in phone, computer or the web dashboard.** |
+| Account session with `manage_integrations` true, `owner` or `member`, password or paired | Primary **Set up live TV**, secondary **Add-ons** |
+| Account session with `manage_integrations` false (a kids profile the household PIN has not unlocked) | No action; the who line **Switch to an adult profile to set up live TV.** |
+| Older server that omits `manage_integrations` | The owner (`role == "owner" && manage_account`) gets both actions; a member gets the who line **Only the household owner can set up live TV.** |
 | Local mode (no account) | Primary plus secondary; the device owns its own sources |
 
 The who line occupies the action block's place, so the copy never moves between
-the two forms. The facts come from the account identity the app already reads
-(`/api/auth/me`): `account.role` is `owner`, `member` or `device`, and
-`capabilities.manage_account` says whether this session may change household
-settings at all — false for a paired TV and for a member account session, true
-only for the owner's account session (backend `04bcbfc` reports it only for
-`role == "owner"`; [app#300](https://github.com/viptv-org/app/issues/300) puts
-that capability on the app's state; this state reads the same two fields and
-depends on neither landing first). Local mode is the app's own local build. The
-identity is requested when this state first appears. Until it answers, the text
-block draws without an action block or who line and reserves their height; the
-primary takes focus the frame it appears. No other loading state is drawn for
-this.
+the forms. The facts come from the account identity the app already reads
+(`/api/auth/me`): `capabilities.manage_integrations`
+([ACCOUNT-INTEGRATIONS-01](integration-permissions.md)), and, only when it is
+absent, `account.role` with `capabilities.manage_account`. A missing field never
+promotes a member and an explicit false wins. Local mode is the app's own local
+build. The identity is requested when this state first appears. Until it
+answers, the text block draws without an action block or who line and reserves
+their height; the primary takes focus the frame it appears. No other loading
+state is drawn for this.
 
-**Set up live TV** opens Settings › Source integrations (Xtream and M3U live
-there). **Add-ons** opens Settings › Add-ons. Both are the existing destinations;
-nothing new is routed. A paired TV never reaches either from here, because the
-server answers `403 account_session_required` to a source write, and the empty
-state says so before the tap instead of after it. A member's write answers
-`403 owner_required` ("Only the account owner can change household settings.");
-the who line says so before the tap instead of after it.
+**Set up live TV** opens **Settings › Account › Source integrations** — the
+unified account page where multi-account IPTV/Xtream connections, M3U playlists,
+VIPTV Sources and Live TV category/lineup management live (there is no separate
+Xtream connections page; see
+[ACCT-SPLIT-001](account-and-profile-settings.md#source-integrations)).
+**Add-ons** opens **Settings › Account › Add-ons**. Both are the existing
+destinations; nothing new is routed. A write from a locked kids profile answers
+`403 parent_required`; the who line says so before the tap instead of after it.
+The **Source integrations** secondary in the no-channels and failed forms below
+follows the same rule ("whenever the viewer may change sources").
 
 ## Sources, no channels (LIVE-EMPTY-001B)
 
@@ -135,20 +140,20 @@ run. The page ground is `bg` and the page keeps its normal inset.
 - **Answered with no channels:** headline, the server's own human reason when it
   sent one (the app's `ServerMessages` filter still decides that), and
   **Try again** as the primary when the failure is retryable. **Source
-  integrations** is the secondary whenever the viewer may change sources, and
-  absent otherwise. No reason and no failure → the neutral body line in
-  `copy.md`.
+  integrations** (opening **Settings › Account › Source integrations**) is the
+  secondary whenever the viewer may change sources, and absent otherwise. No
+  reason and no failure → the neutral body line in `copy.md`.
 - **Failed before any page:** with no page and no request open nothing has
   proved a source is configured, so the block never claims one is set up. It
   keeps this section's block and metrics and reads **Could not load Live TV.**,
   then the message the request read (the app's own error text, its generic
-  message otherwise), **Try again**, and **Source integrations** whenever the
-  viewer may change sources. There is no Source chip, no skeleton and no
-  artwork.
+  message otherwise), **Try again**, and **Source integrations** (opening
+  **Settings › Account › Source integrations**) whenever the viewer may change
+  sources. There is no Source chip, no skeleton and no artwork.
 - **Empty after a filter** stays today's line, not this state.
 
 Retry re-requests the same query with the same filters and shows the loading
-form again. Back from Source integrations returns here.
+form again. Back from **Account › Source integrations** returns here.
 
 ## Artwork
 
@@ -193,8 +198,9 @@ appears in either crop.
   left to right: 92 % at the left edge, 60 % at 45 %, 18 % at the right. Tall,
   top to bottom: 0 % at the top, 35 % at 40 %, 90 % at the bottom. Phone band,
   top to bottom: 0 %, 30 % at 45 %, 86 % at 80 %, 100 % at the bottom, so the
-  band ends exactly on `bg` at its bottom edge. Those are the shipped stops; a
-  page does not substitute its own.
+  band ends exactly on `bg` at its bottom edge. Those are the shipped stops,
+  named in [components.md §14](../../viptv-design-system/components.md#14-text-over-artwork)
+  and read from `Scrim` (`theme/Scrims.kt`); a page does not substitute its own.
 - **Placement:** the page area only — under the TV navigation, the phone header,
   the desktop rail and the browser title bar, which keep their own grounds.
   Cover, anchored centre: at 1920 × 948 the wide crop loses 66 px at the top and
@@ -286,9 +292,9 @@ today.
   action. The artwork, eyebrow, headline, body and who line are not focus stops.
   A held OK presses the focused action once; it does not repeat, and there is no
   hold action anywhere in this state.
-- **T return:** Back from Settings › Source integrations or Add-ons returns to
-  Live on the primary, re-requesting the page. If the request now has channels,
-  today's Live page shows instead.
+- **T return:** Back from **Settings › Account › Source integrations** or
+  **Settings › Account › Add-ons** returns to Live on the primary, re-requesting
+  the page. If the request now has channels, today's Live page shows instead.
 - **W:** no autofocus. Tab reaches the primary, then the secondary; Enter and
   Space activate. A pointer press keeps the existing 0.97 scale and hover steps.
 - **P and tablet:** taps. The primary is 54 tall, above the bottom bar; the
@@ -330,7 +336,8 @@ button in the no-source state.
    is no filter chip, no preview and no channel list anywhere on the page. The
    navigation's Live tab is focused; Down lands on **Set up live TV**.
 2. **LIVE-EMPTY-02:** from LIVE-EMPTY-01, OK on the primary opens Settings on
-    its **Source integrations** page; Back returns to Live with the primary
+    its unified **Account › Source integrations** page (where multi-account
+    Xtream and M3U connections live); Back returns to Live with the primary
     focused and a re-requested page.
 3. **LIVE-EMPTY-03:** the same profile on a phone at 390 × 844. The tall crop
     is a full-bleed band under the header, scrimmed into `bg` at its bottom
@@ -341,15 +348,20 @@ button in the no-source state.
     browser at 1280 × 800, on a tablet at 1280 × 800 and with the desktop window
     narrowed to 600 wide. The first three use the wide crop; the 600-wide
     window uses the tall one. No layout shows a chip.
-5. **LIVE-EMPTY-05 (member):** signed in as a member, the page shows the
-    headline, body and **Only the household owner can set up live TV.** and no
-    button; Tab (or Down on TV) finds nothing in the block, and the page has no
-    focus stop beyond the navigation.
-6. **LIVE-EMPTY-06 (paired TV):** a TV paired to an owner account shows
-    **Manage live TV from a signed-in phone, computer or the web dashboard.**
-    and no button. The same account on the phone still shows both actions.
+5. **LIVE-EMPTY-05 (member):** signed in as a member on a server that reports
+    `manage_integrations`, the page shows both actions exactly as the owner's
+    does, and **Set up live TV** opens a Source integrations page with write
+    actions. On a kids profile the household PIN has not unlocked, the page
+    shows the headline, body and **Switch to an adult profile to set up live
+    TV.** and no button; Tab (or Down on TV) finds nothing in the block, and the
+    page has no focus stop beyond the navigation. On a server that omits
+    `manage_integrations`, a member reads **Only the household owner can set up
+    live TV.** with no button.
+6. **LIVE-EMPTY-06 (paired TV):** a TV paired to an owner account shows both
+    actions, exactly as the owner's phone does.
 7. **LIVE-EMPTY-07 (local mode):** a local build shows both actions and they
-    reach Settings › Source integrations and Settings › Add-ons.
+    reach **Settings › Account › Source integrations** and
+    **Settings › Account › Add-ons**.
 8. **LIVE-EMPTY-08 (no channels, loading):** one connection configured, the
     request open. The Source chip is present when a second connection exists and
     absent with one; no "No channels" copy is visible; six skeleton rows and the
@@ -379,7 +391,9 @@ button in the no-source state.
 ## Parity
 
 One row per state, in the fields [DESIGN_SYNC](../../docs/process/DESIGN_SYNC.md)
-requires. No reference screen draws these states, so the visual column holds the
+requires. The member and owner forms below are the shipped baseline, gated on
+`role == "owner"`; the `manage_integrations` rule in
+[No source](#no-source-live-empty-001a) has no implementation yet (app#1440). No reference screen draws these states, so the visual column holds the
 app's own rendered measurements, not a board comparison.
 
 | Field | No source (LIVE-EMPTY-001A) | Still loading (LIVE-EMPTY-001B) | Answered with no channels (LIVE-EMPTY-001B) | Failed first request (LIVE-EMPTY-001B) |
@@ -469,12 +483,7 @@ failed first request. app#349's own change is
   the app, the web dashboard or the server. The body names the two routes that
   exist; a free-add-on directory needs its own design and its own route.
 - How quickly the account identity answers is an app decision. This contract only
-  says the action block waits for it and holds its height. `account.role` picks
-  the owner/member/device form, and `capabilities.manage_account` — owner-only
-  since backend `04bcbfc` — confirms the owner before the setup actions draw.
-- A paired TV cannot write sources at all, so its line names other devices
-  rather than an action. Whether that line should become a QR code or a deep
-  link to the dashboard is open, and no origin string is added to copy.
+  says the action block waits for it and holds its height.
 - The wide artwork's top and bottom 66 px are cropped at 1920 × 948. A future
   page area of a different shape (an ultra-wide window) changes the crop, not
   the composition, but it has not been looked at on a 2560 × 1080 window.
