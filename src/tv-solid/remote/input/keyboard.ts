@@ -4,7 +4,7 @@ import type { Overlay, Screen } from "../app-types";
 const NAVIGATION_KEYS = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Left", "Right", "Up", "Down", "Enter", "Tab"]);
 const NAVIGATION_KEY_CODES = new Set([9, 13, 37, 38, 39, 40]);
 
-export function isNavigationKey(event: Pick<KeyboardEvent, "key" | "keyCode">): boolean {
+function isNavigationKey(event: Pick<KeyboardEvent, "key" | "keyCode">): boolean {
   return NAVIGATION_KEYS.has(event.key) || NAVIGATION_KEY_CODES.has(event.keyCode);
 }
 

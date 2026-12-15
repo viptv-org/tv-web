@@ -222,7 +222,7 @@ export async function installRemoteBackend(page:Page,origin:string,options:{
  const notifyDiscovery=()=>{const w=discoveryWaiters.splice(0);for(const fn of w)fn();};
  const management={profiles:[{id:'1',name:'vynxc',avatar_id:'vynxc',locked:false,selection_requires_parent:false,can_delete:false},{id:'2',name:'Zayne',avatar_id:'zayne',locked:false,selection_requires_parent:false,can_delete:true}],avatar_ids:['vynxc','zayne','initial-pink','initial-blue'],capabilities:Object.fromEntries(['create','rename','delete','avatar'].map(key=>[key,{availability:'Available'}])),parent:{pin_configured:true,unlocked:true,restricted:false}};
  const preferences:Preferences={revision:0,controls:[
-  {id:"next_episode_button",group:"playback",label:"Next episode button",description:"Shows during the credits. Nothing ever plays on its own.",choices:[{label:"On",value:true},{label:"Off",value:false}]},
+  {id:"next_episode_button",group:"playback",label:"Next episode button",description:"Shows during the credits",choices:[{label:"On",value:true},{label:"Off",value:false}]},
   {id:"skip_intros",group:"playback",label:"Skip intros and recaps",description:"Skips them when the show marks where they are",choices:[{label:"On",value:true},{label:"Off",value:false}]},
   {id:"source_selection",group:"playback",label:"Default source",description:"How Play chooses between sources",choices:[{label:"Best match",value:"best"},{label:"Ask every time",value:"ask"}]},
   {id:"max_quality_height",group:"playback",label:"Preferred quality",description:"Best match aims for this, then falls back",choices:[{label:"Auto",value:null},{label:"4K",value:2160},{label:"1080p",value:1080},{label:"720p",value:720},{label:"480p",value:480}]},

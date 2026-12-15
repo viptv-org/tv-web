@@ -166,10 +166,9 @@ export function createKeyboardScene(options: {
 /** The screen's raw key bindings.
  *
  * Every direction lets the idle saver eat the press first, so no key can
- * dismiss the saver *and* move underneath it. Enter is
- * the only handler with a second rule: a key *repeat* must not re-arm the 700 ms
- * hold timer, which is why the repeat check sits after the saver and before the
- * hold.
+ * dismiss the saver *and* move underneath it. Enter is the only handler with a
+ * second rule: a key *repeat* must not re-arm the 700 ms hold timer, which is
+ * why the repeat check sits after the saver and before the hold.
  */
 export function createRootInput(options: {
   countdown: { cancel: () => void };
