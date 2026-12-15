@@ -53,7 +53,7 @@ viptv-design-system/
 | | Phone | Desktop (Tauri) / Web | TV |
 |---|---|---|---|
 | Frame | 390 × 844 | 1440 × 900 (web 1280 × 800, ultra-wide 2560 × 1080) | 1920 × 1080, safe area 96 × 54 |
-| Navigation | Floating 64 px glass nav, 28 px above the edge, with a separate search button | 40 px custom title bar (back, forward, search, window controls) + 84 px rail | 144 px icon rail that expands to a 520 px labelled menu |
+| Navigation | Floating 64 px glass nav, 28 px above the edge, with a separate search button | 40 px custom title bar (back, forward, search, window controls) + 84 px rail | Top bar: wordmark, Search, Home, Movies, Series, Anime, Live, Calendar, My List, and the avatar (Switch profile, Settings) |
 | Overlays | Bottom sheets over a 0.62 scrim, actions stacked full width | Centred 460 dialog, right 460 drawer (source drawer up to 720, SRC-DRAWER-001), anchored popovers | Right 820 panel over a 0.6 scrim; full-screen text entry |
 | Focus | None. The pressed state replaces hover | `:focus-visible` = 2 px off-white ring with a 2 px ground gap | Off-white fill or white ring, without scaling |
 | Buttons | 54 tall (58 on detail) | 48 tall | 72 tall (52 small) |

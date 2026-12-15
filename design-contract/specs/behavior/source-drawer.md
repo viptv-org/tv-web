@@ -1,4 +1,4 @@
-# SRC-DRAWER-001 — Source drawer width, stacking over web Details, no best-match hint
+# SRC-DRAWER-001 — Source drawer width, stacking over web Details and the player, no best-match hint
 
 Status: **proposed**, owner decision 2026-10-27
 ([app#60](https://github.com/viptv-org/app/issues/60),
@@ -18,8 +18,8 @@ at 1440×900 with preview data. No device evidence is recorded yet.
 
 ## Intent
 
-Give source titles, quality badges and the file/description line more room on
-wide desktop and web windows. Keep the title's Details visible behind the
+Give the quality badge, the provider and the add-on's own text
+(SRC-ROW-TEXT-001) more room on wide desktop and web windows. Keep the title's Details visible behind the
 source drawer on web, so choosing a source feels like a step inside Details
 and closing it puts the viewer back where they were. Remove the hint about how
 Play picks a source from every source picker: it repeats a setting and takes
@@ -72,6 +72,117 @@ change, opening the source picker from it removed the dialog. Now:
 The desktop app keeps its own Details page under the drawer and is unchanged
 apart from the width. Phone, tablet and TV are unchanged apart from the hint.
 
+## In the player
+
+Status: **proposed**
+([design#288](https://github.com/viptv-org/design/issues/288)). Source
+revision of the behaviour it replaces: app `edge` `ad1329a0`, where
+`chooseAnotherSource` in `state/ControllerPlayback.kt` calls `closePlayer()`
+and opens the picker over the page the player came from. Implemented by
+[app#1444](https://github.com/viptv-org/app/issues/1444) (local player) and
+[app#1443](https://github.com/viptv-org/app/issues/1443) (Cast controller).
+
+The source picker opens over the player the way **Audio & subtitles** and
+**Episodes** do. The player stays on screen, keeps its lease and keeps
+playing until the viewer picks a different source.
+
+### Entry
+
+- **Streams** in the player's controls (D right group, P tools row, T
+  controls row) and **Choose another source** on the player's failure page
+  and fallback notice open the picker. The player route stays `Player`; the
+  page the player was opened from is not shown.
+- VOD: the picker lists the sources of the title or episode that is playing.
+  If the player was started from a picker in this session, its rows, provider
+  and quality filters show at once, and no new discovery request is sent;
+  otherwise discovery runs inside the picker with the usual
+  `Finding sources` / `Still checking sources` status.
+- Live: the picker lists the playing channel's sources from the Live source
+  path, never stream add-on discovery. A channel with one source lists that
+  row alone.
+- The source that is playing is marked **Playing** on its row, with the
+  selected-row accent border (3 on D, the focus-ready accent on P and T). On
+  T it takes the focus when the picker opens; if it is not in the list, the
+  first row does.
+
+### Container
+
+| Layout | In-player picker |
+|---|---|
+| D (desktop app, web), window 640 wide or more | The source drawer above (`min(720, 0.55 × window)`, never under 460), full height of the player |
+| D under 640, P portrait | The phone bottom sheet |
+| P landscape | The full-height end sheet of the track popups, 0.82 × the window width |
+| Tablet | Right drawer, 460 |
+| T | Right panel, 820, over the 0.6 scrim |
+
+The scrim covers the picture and the control layer; it takes pointer input
+and closes the picker on a click or tap. In fullscreen the picker opens
+inside the fullscreen player and fullscreen stays on. Motion is §8's.
+
+### Playback while it is open
+
+- Playback carries on behind the scrim: picture, sound, position and
+  Continue Watching progress keep moving, and the lease is held. Live stays
+  on the live stream. A paused player stays paused.
+- The control layer stays shown under the scrim (the open-panel rule) and
+  hides on its normal idle timer only after the picker closes.
+- Player keys do nothing while it is open: on web Space, arrows, `F` and `M`
+  act on the picker; on T the remote's media keys act on the player only
+  after the picker closes.
+
+### Focus, Back and Escape
+
+- Web: focus starts on the ×, and Tab stays inside the picker. The desktop
+  app is pointer-only (DESK-PLAYBACK-2026-10-03).
+- T: focus starts on the playing row (above). Back closes the panel.
+- Escape (key up, its key down swallowed), Back (system, browser or remote),
+  the × and a scrim click close only the picker. Playback is untouched: no
+  reopen, no seek, no lease change, fullscreen unchanged. Focus returns to
+  **Streams** on web and T (to **Choose another source** when the picker came
+  from the failure page). Back from the player afterwards follows the
+  player's normal exit.
+
+### Picking a source
+
+- **The playing source:** the picker closes in that frame and playback
+  continues; nothing reopens.
+- **Another source:** the picker closes in the frame of the pick, and the
+  player replaces the stream in place, following DESK-PLAYBACK-2026-10-03:
+  the outgoing stream's picture and sound stop and its lease is released
+  first, then the replacement prepares with the player's opening state
+  (`Starting playback`, T `Opening stream…`) over an empty picture. VOD opens
+  at the position shown when the pick was made, which is also saved as
+  Continue Watching progress. Live opens at the live edge. The player's
+  title, episode, Back target and Up Next stay the same.
+- The replacement becomes the playing source: reopening the picker marks it
+  **Playing** and keeps the provider and quality filters the viewer left.
+- **The replacement fails:** the player stays open and empty (no previous
+  picture, sound, duration or tracks) and shows the player's failure page,
+  **This source stopped working**, with **Try [next source]** /
+  **Choose another source** / **Back**. **Choose another source** reopens the
+  in-player picker with the failed row still listed. **Back** exits the
+  player as usual.
+- A failed discovery or an empty list shows the picker's own failed, empty or
+  torrent-only state; closing it returns to the stream that is still
+  playing.
+
+### Cast controller (PLAY-CAST-001)
+
+**Streams** and **Choose another source** on the expanded Cast controller
+open the same picker over the controller (phone bottom sheet or landscape end
+sheet, web drawer), with the same listing (Live: the channel's sources) and
+the source playing on the TV marked **Playing**. The controller stays
+expanded underneath and the TV keeps playing. Closing the picker returns to
+the controller. A pick casts that source to the TV and the controller shows
+**Preparing on TV**; it never starts local playback, whatever state the
+previous cast was in. Only **Play here** moves playback to this device.
+
+### VOD and Live parity
+
+VOD titles, episodes and multi-source Live channels follow every rule above.
+The differences are only the listing (title sources or channel sources) and
+the opening position (shown position or live edge).
+
 ## No best-match hint
 
 No layout shows a hint about how Play picks a source. The footer line
@@ -100,13 +211,16 @@ TV adds `Opening stream…`. Source revision: app `9ddb5a0` (the merge of
 ## Copy
 
 Strings live in [copy.md](../../viptv-design-system/copy.md): the TV status
-line above, and the retired hint. No string is added.
+line above, the retired hint, and the row marker **Playing** for the source
+the player or the TV is playing.
 
 ## Accessibility
 
 The drawer is a pane titled `Choose a source`. The scrim is not focusable and
 is not announced. On web, assistive technology and keyboard focus stay in the
-drawer while it is open, and return to the Details dialog when it closes.
+drawer while it is open, and return to the Details dialog when it closes, or
+to the player's **Streams** when it was opened in the player. The playing
+row's accessible description ends with `Playing`.
 
 ## Superseded
 
@@ -161,8 +275,49 @@ No board shows the drawer over the web Details dialog.
     `Still checking sources` once sources have arrived but discovery is
     still in flight, and `Opening stream…` while a stream opens. Idle, the
     status line is absent and the list fills its space.
+11. **SRC-DRAWER-11 (entry):** web 1440×900, desktop 1280×800, tablet
+    1280×800, phone 390×844 and 844×390, TV 1920×1080. Play a movie at 12:00
+    and open **Streams**. The picker opens over the player in the container
+    of its layout, the route is still `Player`, Details is not shown, the
+    picture and sound keep playing and the clock keeps moving. The playing
+    row reads **Playing**; on TV it has focus, on web the × has it.
+12. **SRC-DRAWER-12 (cancel):** from SRC-DRAWER-11, each of Escape, the ×, a
+    scrim click and Back closes only the picker. Playback is at the position
+    it had reached, no open or lease request is sent, fullscreen is as it
+    was, and focus is on **Streams** (web, TV).
+13. **SRC-DRAWER-13 (same source):** from SRC-DRAWER-11, choose the
+    **Playing** row. The picker closes and playback continues without a
+    reopen.
+14. **SRC-DRAWER-14 (replace, VOD):** from SRC-DRAWER-11, choose another
+    source at 12:30. The picker closes in that frame, the old picture and
+    sound stop before the new source prepares, and the new source plays from
+    12:30 on the same player. Back exits the player as it would have before
+    the switch. Reopening **Streams** marks the new row **Playing** with the
+    same filters.
+15. **SRC-DRAWER-15 (replace, Live):** play a channel with three sources and
+    open **Streams**. The picker lists those three (no add-on discovery
+    runs), the playing one marked. Choosing another plays it at the live edge
+    on the same player.
+16. **SRC-DRAWER-16 (failure):** choose a source that fails to open. The
+    player stays open and empty and shows **This source stopped working**;
+    **Choose another source** reopens the in-player picker, and a working
+    pick plays in place.
+17. **SRC-DRAWER-17 (failed discovery):** in a player started from Continue
+    Watching, open **Streams** while add-on discovery fails. The picker shows
+    **Couldn't load sources.** with **Try again**; closing it returns to the
+    stream that is still playing.
+18. **SRC-DRAWER-18 (Cast):** cast a VOD title and a Live channel. **Streams**
+    on the expanded controller opens the picker over it; closing returns to
+    the expanded controller; a pick, including one made before the first
+    frame or after **This source can't play on [device].**, plays on the TV
+    and never in the local player.
 
 ## Unknowns
+
+- No board draws the picker over the player; the containers above reuse the
+  existing drawer, sheet and panel.
+- Whether a phone held in landscape should use the end sheet (proposed) or
+  the bottom sheet is an owner call open on design#288.
 
 - No device evidence yet (web browsers on real hardware, desktop app windows,
   Android TV).

@@ -6,7 +6,7 @@ except the planned future feed source noted under [Availability](#availability).
 Source revision:
 app `62e0c949`, `updates/AppUpdatePrompt.kt` (prompt banner and TV card, About
 status and action labels), `updates/AppUpdater.kt` (check, download and install
-states), `updates/UpdatePolicy.kt` (hourly limit, prompt and Back rules,
+states), `updates/UpdatePolicy.kt` (check limits, prompt and Back rules,
 last-check labels), `updates/UpdateFeed.kt` (feed), `updates/AppUpdatingScreen.kt`
 (Updating screen and **Updated to** notice),
 `androidMain/updates/AndroidAppUpdatePlatform.kt` and
@@ -67,74 +67,104 @@ needs to say, including a request to update the server.
 
 ## When the app checks
 
-1. **Automatically:** on launch and on every return to the app, at most once an
-   hour, and also when the connected server changes and when the player closes.
-   The hour is remembered across restarts. The check is quiet: no spinner and no
-   error dialog.
-2. **On demand:** from **Settings › About VIPTV**, any time; it skips the hour.
+1. **Automatically:** on launch and on every return to the app once 10 minutes
+   have passed since the last check, and at most once an hour while the app
+   stays open, when the connected server changes and when the player closes.
+   The last check is remembered across restarts. The check is quiet: no
+   spinner and no error dialog.
+2. **On demand:** from **Settings › About VIPTV**, any time; it skips both
+   limits.
 
-- A check never runs while the player is open; a due check runs when the player
-  closes or the app next returns.
-- Only a check that reached the feed starts the hour. A failed check is retried
+- A check never runs while the player is open, a return to the player
+  included; a due check runs when the player closes or the app next returns.
+- Only a check that reached the feed starts the limits. A failed check is retried
   on the next return.
-- A quiet check that fails keeps a build that is already downloaded or
-  downloading, and shows no error. The failure line appears in About only when
+- A check fetches only the feed. No check downloads an APK, the hourly and
+  return checks included.
+- A quiet check that fails keeps a build that is offered, downloading or
+  downloaded, and shows no error. The failure line appears in About only when
   the viewer asks for a check.
 
 ## Download
 
-A check that finds an available build downloads it at once, quietly, before the
-viewer is asked anything.
+Nothing downloads until the viewer chooses **`Update`** on the prompt,
+**`Download update`** in About, or **`Update`** on the server's
+**Update required** notice. The owner, 2026-12-03: "Instead it shouldbe like
+hey a download is avaliable then once they accept it, then it would download.
+Rn it seems like its dowonloading in the background which isnt good if they
+are on a limited connection".
 
+- The download starts in the same frame as the press: the prompt turns into
+  its downloading form at `0%` before any byte arrives.
 - Into app-private storage as `viptv-<versionCode>-<sha prefix>.apk`, with a
   `.part` file while it runs. An interrupted download resumes with a `Range`
-  request.
+  request, including one the viewer cancelled earlier.
 - A network failure is retried after 15 s, 1 min and 5 min; after that the
-  download stops with **`Couldn't download the update. VIPTV will try again
-  later.`** and the next check starts it again.
+  download stops with **`Couldn't download the update. Check your connection
+  and try again.`**
 - A file whose size or `sha256` does not match the feed is deleted and the
-  download stops with **`The download was damaged. VIPTV will try again
-  later.`**
+  download stops with **`The download was damaged. Try again to download it
+  again.`**
 - The download pauses while the player is open and continues when it closes.
 - Files for other versions are deleted when a new version is found, and all
   files once the installed build is current.
-- Nothing is offered before the file is verified. There is no download dialog
-  and no cancel action: the viewer first hears of the build when it is ready.
+- A verified file already on disk for the offered version (an earlier accepted
+  download) skips the download: the prompt offers **`Update ready`**.
 
 ## Update prompt
 
-A verified build raises the prompt unless the app is starting, the player is
-open, or the viewer is on the sign-in or recovery-code screens.
+A check that finds an available build raises the prompt unless the app is
+starting, the player is open, or the viewer is on the sign-in or recovery-code
+screens.
 
 | State | Title | Body | Buttons |
 |---|---|---|---|
-| A verified build is ready | **`Update ready`** | `VIPTV {version} is ready to install.` | **`Install`** · **`Later`** |
-| The feed's `min_supported_version_code` is above the installed build | **`Update required`** | `VIPTV {version} is ready to install. This version is no longer supported.` | **`Install`** · **`Later`** |
-| Android rejected the install, or the file changed before the write | **`Couldn't update VIPTV`** | `Android didn't install the update.` or `The download was damaged. VIPTV will try again later.` | **`Try again`** · **`Later`** |
+| A newer build is available, nothing downloaded | **`Update available`** | `VIPTV {version} is available. The download is {size}.` | **`Update`** · **`Later`** |
+| The same, with `min_supported_version_code` above the installed build | **`Update required`** | `VIPTV {version} is available. The download is {size}. This version is no longer supported.` | **`Update`** · **`Later`** |
+| Downloading after **Update** | **`Downloading update`** | `VIPTV {version}`, then a determinate bar, `{done} of {size}` at the start and **`{N}%`** at the end of one line under it | **`Hide`** · **`Cancel`** |
+| The download failed or was damaged | **`Couldn't download the update`** | the failure line from [Download](#download) | **`Try again`** · **`Later`** |
+| A hidden download finished, or a verified file was already on disk | **`Update ready`** (**`Update required`** when required) | `VIPTV {version} is ready to install.` (plus ` This version is no longer supported.` when required) | **`Install`** · **`Later`** |
+| Android rejected the install | **`Couldn't update VIPTV`** | `Android didn't install the update.` | **`Try again`** · **`Later`** |
 
 - `{version}` is the feed's `version_name`, for example `0.1.1301+a1b2c3d`.
+  `{size}` and `{done}` are decimal megabytes: one decimal under 10 MB
+  (`4.2 MB`), whole megabytes from 10 MB (`98 MB`), never below `0.1 MB`.
 - A feed `notes` value that is not blank follows the body on a second line.
 - **Phone and tablet:** a banner at the bottom centre. It is a raised surface,
   radius 16, at most 560 wide, 16 from the side edges and 88 above the bottom
   edge so it clears the bottom bar, with the title, the body and, right-aligned
-  under them, **`Later`** then the primary action. The page behind stays live;
-  only the banner's own buttons take a tap.
+  under them, the secondary action then the primary. The page behind stays
+  live; only the banner's own buttons take a tap. The downloading bar is 6
+  tall, `color.accent.default` on `color.surface.3`, 8 under the body, with a
+  13 sp line 8 under it: `{done} of {size}` in `color.text.secondary` and the
+  semibold percent in `color.text.body`.
 - **TV:** a card in the top-right corner, 96 × scale from the top and right
   edges (`scale` = width ÷ 1920), 760 × scale wide, radius 24, 44 × scale side
   and 40 × scale vertical padding, with a 40 × scale bold title at a 48 × scale
   line height, a 24 × scale body at a 34 × scale line height and 16 × scale
   gaps. Buttons sit in one row, 16 × scale apart: the primary
-  (260 × 72 × scale) then **`Later`** (200 × 72 × scale), both 26 × scale bold.
-  The primary takes focus 700 ms after the card appears, so the OK press that was
-  meant for the page cannot start the install.
-- **`Later`** and Back (TV) close the prompt and put that version off until the
-  app restarts; a newer build asks again. The next start checks again and offers
-  the same build if the feed still names it.
-- While the update is **required**, the next return to the app forgets that
-  dismissal and the prompt comes back. The app stays usable in between.
-- **`Later`** on a failed install hides the prompt; About keeps the failure line
-  and offers **`Install update`**.
-- **`Install`** / **`Try again`** runs the [update flow](#update-flow) below.
+  (260 × 72 × scale) then the secondary (200 × 72 × scale), both 26 × scale
+  bold. The downloading bar is 8 × scale tall, 12 × scale under the body, with a
+  22 × scale line 12 × scale under it.
+- **TV focus:** the primary takes focus 700 ms after the card first appears, so
+  the OK press that was meant for the page cannot start a download. When the
+  card changes form (Update → downloading, downloading → failed) the new
+  primary takes focus at once.
+- **`Update`** / **`Try again`** (download failure) starts the download.
+  When it finishes the [update flow](#update-flow) starts by itself, unless the
+  viewer chose **`Hide`** or the player is open; then the prompt comes back as
+  **`Update ready`**.
+- **`Hide`** (TV Back too) closes the prompt and the download continues;
+  About shows its progress.
+- **`Cancel`** stops the download, keeps the partial file for a later resume
+  and puts that version off like **`Later`**.
+- **`Later`** (TV Back on every other form) closes the prompt, downloads
+  nothing and puts that version off until the app restarts; a newer build
+  asks again. While the update is **required**, the next return to the app
+  forgets that dismissal and the prompt comes back. The app stays usable in
+  between.
+- **`Install`** / **`Try again`** (install failure) runs the
+  [update flow](#update-flow).
 
 ## Settings › About VIPTV
 
@@ -142,16 +172,19 @@ About is a page on phone and tablet and a row list on TV; the rest of it is owne
 by [account-and-profile-settings.md](account-and-profile-settings.md). The update
 part is:
 
-- **Phone and tablet:** under `Version {version}` the status line, then the
-  last-check line, then one action: **`Install update`** (filled) when a build is
-  offered, otherwise **`Check for updates`** (outlined). The action is disabled
-  while a check or an install runs.
+- **Phone and tablet:** under `Version {version}` the status line, while
+  downloading a progress bar (max 420 wide, 6 tall, `color.accent.default` on
+  `color.surface.2`), then the last-check line, then one action:
+  **`Download update`** or **`Install update`** (filled) when a build is offered
+  or ready, **`Cancel download`** (outlined) while it downloads, otherwise
+  **`Check for updates`** (outlined). The action is disabled while a check or
+  an install runs.
 - **TV:** one row whose label is that action, whose subtitle is the status line
-  and whose trailing value is the last-check line. Activating the row checks, or
-  installs when a build is offered. The **Version** row opens the Build panel,
-  which reads `Updates come from the server you are signed in to. VIPTV checks at
-  most once an hour, never while you watch, downloads a new build quietly and
-  asks before installing it.`
+  and whose trailing value is the last-check line. Activating the row runs the
+  action. The **Version** row opens the Build panel, which reads `Updates come
+  from the server you are signed in to. VIPTV checks when you open the app or
+  come back to it, never while you watch. When a new build is out it asks first
+  and downloads it only after you choose Update.`
 - A build with updates off (the QA torrent build) shows no update line and no
   action; its Build panel reads `Experimental native build. There is no update
   check in this build: updates are installed with a new build.`
@@ -162,13 +195,14 @@ part is:
 | No signed-in server, or local mode | `Updates come from your server. Sign in to a server to get them.` | `Check for updates` |
 | Checking | `Checking for updates…` | `Check for updates`, disabled |
 | No newer build | `Up to date` | `Check for updates` |
-| Downloading | `Downloading VIPTV {version} · {percent}%` | `Check for updates` |
-| Downloading while the player is open | `Downloading VIPTV {version}: paused while you watch` | `Check for updates` |
+| A newer build is available | `VIPTV {version} is available · {size}` | `Download update` |
+| Downloading | `Downloading VIPTV {version} · {percent}%` | `Cancel download` |
+| Downloading while the player is open | `Downloading VIPTV {version}: paused while you watch` | `Cancel download` |
 | Verified and ready | `VIPTV {version} is ready to install` | `Install update` |
 | Android needs the install permission | `VIPTV {version} needs permission to install` | `Install update` |
 | Writing into Android's installer | `Installing VIPTV {version}…` | `Install update`, disabled |
 | A failed check | `Couldn't check for updates. Check your connection and try again.`, `This server doesn't publish app updates.` or `The server's update information is invalid.` | `Check for updates` |
-| A failed download | `Couldn't download the update. VIPTV will try again later.` or `The download was damaged. VIPTV will try again later.` | `Check for updates` |
+| A failed download | `Couldn't download the update. Check your connection and try again.` or `The download was damaged. Try again to download it again.` | `Download update` |
 | A failed install | `Android didn't install the update.` | `Install update` |
 
 The last-check line under the status:
@@ -181,13 +215,15 @@ The last-check line under the status:
 | Under 48 hours | `Checked {n} h ago` |
 | Otherwise | `Checked {n} days ago` |
 
-Choosing the action always follows the status: it installs only when the status
-offers a build, and otherwise checks. Before the first check the status line and
+Choosing the action always follows the status: it downloads only an offered
+build, cancels only a running download, installs only a downloaded build, and
+otherwise checks. Before the first check the status line and
 the last-check line both read `Not checked yet`.
 
 ## Update flow
 
-`Install` (from the prompt) or `Install update` (from About) runs these steps:
+A finished accepted download, `Install` (from the prompt) or `Install update`
+(from About) runs these steps:
 
 1. **Permission.** If Android requires the viewer to allow VIPTV to install
    apps, the **Updating screen** ([below](#updating-screen)) carries the
@@ -204,16 +240,54 @@ the last-check line both read `Not checked yet`.
      `On Fire TV, open Settings › My Fire TV › Developer options › Install
      unknown apps, turn on VIPTV, then come back.`
      with buttons **`Try again`** · **`Later`**.
-2. **Install.** The **Updating screen** covers the app while the APK goes into
+2. **Reopen (TV, once).** On Android TV and Google TV running Android 10 or
+   newer, where VIPTV doesn't hold "Display over other apps" and the device
+   has that setting screen, the first install shows one more step on the
+   Updating screen: title **`Let VIPTV reopen after updates`**, description
+   `In the screen that opens, find VIPTV and turn it on, then come back. VIPTV
+   then opens by itself after each update.`, line
+   `The update continues when you come back.` and buttons
+   **`Open settings`** · **`Skip`**. `Open settings` opens the system
+   "Display over other apps" screen; Android TV shows it as a side panel that
+   lists every app, not VIPTV's own page, hence "find VIPTV". The install
+   continues as soon as the viewer comes back, allowed or not, including from
+   a panel that only paused VIPTV (the same holds for **`Allow updates`**). `Skip` continues the
+   install in the same frame. Either choice is remembered and the step never
+   shows again; Back is **`Later`** as on the permission step and asks again
+   next time. The step comes after the install permission, never shows while
+   the player is open, and a phone or tablet never shows it (their
+   notification reopens VIPTV). A Fire TV without that screen (reported for
+   Fire OS 8, which blocks the permission) skips the step and keeps
+   `Open it again from your apps.`; Fire OS 7 and older reopen by themselves. The owner, 2026-12-03: "also it does not re
+   open after the install".
+3. **Install.** The **Updating screen** covers the app while the APK goes into
    Android's installer session, and stays up behind Android's confirmation and
-   the replacement of the process ([below](#updating-screen)). Android can
-   reopen VIPTV, so it does so at once on a fresh task, still signed in with
-   settings and progress kept, and confirms `Updated to {version}`.
-3. **Failure.** **`Couldn't update VIPTV`** with one description and
+   the replacement of the process ([below](#updating-screen)). Then VIPTV
+   comes back on its own, still signed in with settings and progress kept,
+   and confirms `Updated to {version}`:
+   - Android 9 and older (Fire OS 7 and earlier) let the new build open itself:
+     it reopens at once on a fresh task.
+   - Android 10 and newer block an app from opening itself from the background,
+     and the installer's status callback is blocked the same way, unless VIPTV
+     holds "Display over other apps" (often granted to sideloads on Fire OS):
+     then it reopens at once as above.
+   - Otherwise, if VIPTV has not opened two seconds after the update, a
+     heads-up notification **`VIPTV updated`** · `Tap to open VIPTV
+     {version}.` opens it, with a full-screen intent where Android allows one.
+     On Android 13 and newer it needs the notification permission; without it
+     the viewer opens VIPTV from their apps. Opening VIPTV clears the
+     notification.
+   - TV: Google TV posts that notification but shows no heads-up and leaves it
+     out of its notification panel, so without "Display over other apps" the
+     TV lands on its home screen and the viewer opens VIPTV from their apps.
+   The owner, 2026-12-03: "also it does not re open after the install".
+4. **Failure.** **`Couldn't update VIPTV`** with one description and
    **`Try again`**, plus the prompt's dismiss action (**`Later`**):
    - Android rejected the install: `Android didn't install the update.`
-   - the verified file changed on disk before the write:
-     `The download was damaged. VIPTV will try again later.`
+   - the verified file changed on disk before the write: the prompt says
+     **`Couldn't download the update`**,
+     `The download was damaged. Try again to download it again.`, and
+     **`Try again`** downloads it again.
    - the viewer cancelled the system confirmation: no prompt; the page returns
      and that version is not offered again until the app restarts.
    - the viewer left the app (Home) during the confirmation: on return the
@@ -238,15 +312,15 @@ write got and what happens next.
 
 ### Entry and exit
 
-- **Entry:** the viewer chooses **Install** on the update prompt (phone bottom
-  banner, TV corner card) or **Install update** in About, with a verified build
-  ready. The prompt is hidden from that moment and never sits on top of the
+- **Entry:** an accepted download finishes with the prompt still open, or the
+  viewer chooses **Install** on the update prompt (phone bottom banner, TV
+  corner card) or **Install update** in About, with a verified build ready. The prompt is hidden from that moment and never sits on top of the
   screen.
-- **Exit into the update:** Android installs and replaces the process. Where
-  the platform can reopen the app it does so at once (`MY_PACKAGE_REPLACED`) on
-  the new build, clearing the old task so the app opens on its start screen
-  rather than a stale page, and the new build confirms **`Updated to
-  {version}`**.
+- **Exit into the update:** Android installs and replaces the process. On
+  Android 9 and older the new build reopens at once (`MY_PACKAGE_REPLACED`),
+  clearing the old task so the app opens on its start screen rather than a
+  stale page; on Android 10 and newer the **`VIPTV updated`** notification
+  opens it. The new build confirms **`Updated to {version}`**.
 - **Exit back to the app:** an install Android rejects, a cancel in Android's
   confirmation, or **`Later`** / Back on the permission step. The first goes
   back to the prompt's failure form; the others go back to the page the viewer
@@ -262,24 +336,26 @@ write got and what happens next.
 | The session is committed and Android shows its confirmation, or is already replacing the process | **`Updating VIPTV to {version}…`** | `Confirm the update in the dialog Android is showing.` | Indeterminate bar, no percent | same restart line | none |
 | Android needs "Install unknown apps" | **`Allow updates`** | `Allow VIPTV to install apps in the screen that opens, then come back to finish the update.` | none | `The update continues by itself when you come back.` | **`Open settings`** · **`Later`** |
 | The same permission step where the device has no such setting screen (some Fire TV models) | **`Allow updates`** | `On Fire TV, open Settings › My Fire TV › Developer options › Install unknown apps, turn on VIPTV, then come back.` | none | same line | **`Try again`** · **`Later`** |
+| TV, once: VIPTV can't reopen itself and the device has the "Display over other apps" screen | **`Let VIPTV reopen after updates`** | `In the screen that opens, find VIPTV and turn it on, then come back. VIPTV then opens by itself after each update.` | none | `The update continues when you come back.` | **`Open settings`** · **`Skip`** |
 
 - `{version}` is the offered build's `versionName`, for example
   `0.1.1301+a1b2c3d`; the title uses the single-character ellipsis `…`.
-- Where the platform cannot reopen the app after replacing it, the line under
-  the bar reads `VIPTV closes when the update is installed. Open it again to
-  finish.` instead of the restart line. Android can reopen it, so Android TV,
-  Fire TV, phones and tablets show the restart line.
+- Where VIPTV cannot reopen itself (Android 10 and newer without "Display
+  over other apps"), the line under the bar reads `VIPTV closes when the update
+  is installed. Open it again from the notification or your apps.` on phones
+  and tablets and `VIPTV closes when the update is installed. Open it again
+  from your apps.` on TV, instead of the restart line.
 - Neither the writing nor the confirming state offers an action: the system
   installer owns the decision at that point.
 - The layout has no other text: no step counter, no download speed, no
   remaining time, no cancel action. There is no empty or disabled state: the
-  screen is either writing, confirming, or asking for the permission.
+  screen is either writing, confirming, or asking for a permission.
 
 ### Progress
 
 The bar counts what has been written into Android's `PackageInstaller` session
-(the copy of the already-verified APK, in 64 KiB chunks), not the feed download
-that finished before the prompt appeared.
+(the copy of the already-verified APK, in 64 KiB chunks), not the feed
+download, whose progress the prompt showed.
 
 - The percent is the rounded-down fraction of the APK's size, so it starts at
   `0%`, moves in chunk-sized jumps and reaches `100%` as the write ends.
@@ -288,7 +364,7 @@ that finished before the prompt appeared.
   replacement are no longer measurable.
 - A feed with no usable size (`size` 0) shows the indeterminate bar from the
   start and never shows a percent.
-- The permission step shows no bar at all.
+- The permission and reopen steps show no bar at all.
 
 ### Layout
 
@@ -306,6 +382,7 @@ the board:
 | Bar | column width × 6, `color.accent.default` on `color.surface.2`, rounded | 760 × scale wide, 8 × scale tall |
 | Line under the bar | `bodySmall`, `color.text.tertiary`, centred | 24 × scale, 34 × scale line height, centred |
 | Actions (permission step) | **`Later`** (`color.text.secondary`) then the primary (`color.accent.default`, semibold), 8 apart, centred, no container | 48 × scale below the line: primary 320 × 80 × scale, **`Later`** 200 × 80 × scale, 16 × scale apart |
+| Actions (reopen step, TV only) | — | the same row: **`Open settings`** 320 × 80 × scale, **`Skip`** 200 × 80 × scale |
 
 The colours above are the design-system roles the implementation draws from
 (`color.bg`, the surface, text and accent roles; the raised surfaces are
@@ -329,11 +406,15 @@ TV size.
   D-pad press cannot reach the page behind it. On the permission step the
   primary action (**`Open settings`**, or **`Try again`** on Fire TV) takes
   focus **700 ms** after the screen appears, so the OK press that chose Install
-  cannot also open the system screen; **`Later`** is one step away.
+  cannot also open the system screen; **`Later`** is one step away. The
+  reopen step does the same with **`Open settings`** and **`Skip`**, and
+  focus moves to it again 700 ms after the permission step hands over.
 - **Back:** while the APK is being written and once the session is committed,
   Back does nothing — Android cannot cancel the install at that point. On the
   permission step Back is **`Later`**: it leaves the screen, puts that version
-  off until the app restarts and never reaches the page behind the cover.
+  off until the app restarts and never reaches the page behind the cover. On
+  the reopen step Back is the same **`Later`** and the step asks again on the
+  next install.
 - No long-press, repeat or hold does anything on this screen.
 
 ### Failure and recovery
@@ -345,6 +426,8 @@ TV size.
 | The viewer cancels Android's confirmation | The screen goes away, the page returns and no prompt is shown for that version until the app restarts. |
 | The viewer leaves the app (Home) during the confirmation | Nothing is drawn on return: the app comes back with the update ready and the prompt's **`Install`** again, and a new press starts a fresh session, because Android never gave that session an answer. |
 | The viewer chooses **`Later`** (or Back) on the permission step | The screen goes away and that version is not offered again until the app restarts. |
+| The reopen step's settings screen doesn't open | The install continues at once, as after **`Skip`**. |
+| The player opens while the reopen step is up | The step goes away without being remembered; the prompt offers **`Install`** again after playback. |
 
 ### Timing
 
@@ -354,6 +437,8 @@ TV size.
 | Percent and bar | one update per 64 KiB chunk written into the session |
 | Bar becomes indeterminate | when the session is committed, before Android's confirmation appears |
 | TV permission-step focus | 700 ms after the screen appears |
+| TV reopen-step focus | 700 ms after the step appears |
+| **`Skip`** | the Updating screen's writing state in the same frame |
 | **`Updated to {version}`** | shown after the relaunch for 6 s, then removed; a second announcement restarts the 6 s |
 
 ### Accessibility
@@ -385,19 +470,19 @@ it: they do not install themselves.
    reads `Experimental native build. There is no update check in this build:
    updates are installed with a new build.`
 2. **AND-APP-UPDATE-02:** a signed-in build whose feed names a higher
-   `version_code` downloads the APK quietly, then shows **`Update ready`** with
-   `VIPTV {version} is ready to install.` and **`Install`** · **`Later`**; a
-   feed with `notes` shows them as a second body line. **`Later`** hides the
-   prompt for that version until the app restarts, a newer build asks again, and
-   About keeps `VIPTV {version} is ready to install` with **`Install
-   update`**.
+   `version_code` requests only `update.json`, then shows **`Update
+   available`** with `VIPTV {version} is available. The download is {size}.`
+   and **`Update`** · **`Later`**; a feed with `notes` shows them as a second
+   body line. **`Later`** downloads nothing and hides the prompt for that
+   version until the app restarts, a newer build asks again, and About keeps
+   `VIPTV {version} is available · {size}` with **`Download update`**.
 3. **AND-APP-UPDATE-03:** **`Install`** without the install permission shows
    `Allow updates` on the Updating screen; granting it in system settings and
    returning continues the install by itself; returning without it shows the
    same step; `Later` and Back leave it and put that version off until the app
    restarts; the updated app opens signed in.
 4. **AND-APP-UPDATE-04:** no check runs and no prompt appears while the player
-   is open; a download started earlier pauses with `Downloading VIPTV {version}:
+   is open; an accepted download pauses with `Downloading VIPTV {version}:
    paused while you watch` and resumes when the player closes, and a due check
    runs then.
 5. **AND-APP-UPDATE-05:** `Check for updates` when the feed names no newer build
@@ -407,10 +492,11 @@ it: they do not install themselves.
    or one naming a plain-`http` address off loopback shows
    `The server's update information is invalid.`
 6. **AND-APP-UPDATE-06:** a size or `sha256` mismatch deletes the download,
-   shows `The download was damaged. VIPTV will try again later.` in About,
-   offers no prompt and installs nothing; a download that keeps failing through
-   the 15 s, 1 min and 5 min retries stops with `Couldn't download the update.
-   VIPTV will try again later.`
+   shows **`Couldn't download the update`** with `The download was damaged.
+   Try again to download it again.` and **`Try again`** · **`Later`**, and
+   installs nothing; a download that keeps failing through the 15 s, 1 min and
+   5 min retries stops with `Couldn't download the update. Check your
+   connection and try again.`
 7. **AND-APP-UPDATE-07:** every prompt and screen is reachable and dismissable
    with a TV remote (D-pad, OK, Back) on Android TV and Fire TV.
 8. **AND-APP-UPDATE-08:** choosing `Install` on a 390-wide phone covers the page
@@ -439,8 +525,12 @@ it: they do not install themselves.
 12. **AND-APP-UPDATE-12:** cancelling Android's confirmation leaves the screen,
     returns the page the viewer was on, installs nothing and shows no prompt for
     that version until the app restarts.
-13. **AND-APP-UPDATE-13:** when Android installs the update and reopens VIPTV,
-    the app opens on its start screen, still signed in with settings and
+13. **AND-APP-UPDATE-13:** when Android installs the update, VIPTV reopens by
+    itself on Android 9 and older or with "Display over other apps" allowed;
+    otherwise a phone shows the heads-up **`VIPTV updated`** · `Tap to open
+    VIPTV {version}.` that opens it, and a TV lands on its home screen after
+    the Updating screen said to open VIPTV from the apps; either way the app
+    opens on its start screen, still signed in with settings and
     progress kept, and `Updated to {version}` sits at the bottom for six seconds
     and then goes away on its own.
 14. **AND-APP-UPDATE-14:** with no signed-in server or in local mode, a build
@@ -451,11 +541,37 @@ it: they do not install themselves.
     paths) shows `This server doesn't publish app updates.` and offers nothing.
 15. **AND-APP-UPDATE-15:** a feed whose `min_supported_version_code` is above the
     installed build and whose `version_code` is higher shows **`Update
-    required`** with `VIPTV {version} is ready to install. This version is no
-    longer supported.` and **`Install`** · **`Later`**; `Later` dismisses it and
+    required`** with `VIPTV {version} is available. The download is {size}.
+    This version is no longer supported.` and **`Update`** · **`Later`**, and
+    downloads nothing before **`Update`**; `Later` dismisses it and
     the app stays usable, every return to the app shows it again, and a later
     check that finds no newer build clears it.
-16. **AND-APP-UPDATE-16:** automatic checks run at most once an hour and the hour
-    survives a restart; `Check for updates` always checks; a failed check does
-    not start the hour, is retried on the next return, and leaves a downloaded
-    or downloading build in place without showing an error.
+16. **AND-APP-UPDATE-16:** launch and a return to the app check when 10 minutes
+    have passed since the last check, the app checks again each hour it stays
+    open outside the player, and the other automatic checks run at most once
+    an hour; the last check survives a restart; a return while the player
+    is open does not check; `Check for updates` always checks; a failed check
+    does not start either limit, is retried on the next return, and leaves an
+    offered, downloading or downloaded build in place without showing an error.
+17. **AND-APP-UPDATE-17:** no automatic or manual check requests an APK; only
+    **`Update`**, **`Download update`** or **`Try again`** after a failed
+    download does.
+18. **AND-APP-UPDATE-18:** **`Update`** shows **`Downloading update`** at `0%`
+    in the next frame, then the bar, `{done} of {size}` and the percent move
+    with the download, and About shows the same percent with a bar and
+    **`Cancel download`**. When it finishes with the prompt open, the Updating
+    screen takes over without another press.
+19. **AND-APP-UPDATE-19:** **`Hide`** closes the prompt while the download goes
+    on; when it finishes the prompt returns as **`Update ready`** with
+    **`Install`** · **`Later`**. **`Cancel`** stops it, installs nothing and
+    hides the prompt for that version until the app restarts.
+20. **AND-APP-UPDATE-20:** on Android TV 10 or newer without "Display over
+    other apps", the first **`Install`** shows **`Let VIPTV reopen after
+    updates`** with **`Open settings`** · **`Skip`** (after **`Allow updates`**
+    when that is needed too). **`Open settings`** opens the system screen and
+    the install continues on return; allowed, the Updating screen says
+    `VIPTV restarts by itself when the update is installed.` and the new build
+    opens by itself. **`Skip`** shows the writing state at once. Neither shows
+    the step again; Back puts the version off and asks again next time. A
+    phone, Android 9 and older, a TV that already allows it and a Fire TV
+    without the screen never see it, and it never shows over the player.

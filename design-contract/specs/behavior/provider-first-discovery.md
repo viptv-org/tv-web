@@ -1,7 +1,9 @@
 # PROVIDER-FIRST-001 — Remembered provider discovery
 
-Status: approved for implementation. Existing Remember source choices and Use
-source choice across shows settings retain their values, defaults and scope.
+Status: approved for implementation in tv-web and the server. Existing tv-web
+Remember source choices and Use source choice across shows settings retain
+their values, defaults and scope. The KMP app's remembered source keeps
+[SRC-BEST-MATCH-001](source-best-match.md#remembered-source).
 
 Core chooses title/series memory before the enabled cross-title choice. A successful
 manual source selection records integration connection, stable SDK source_id,
