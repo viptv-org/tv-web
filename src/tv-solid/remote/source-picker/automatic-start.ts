@@ -47,7 +47,8 @@ export async function startAutomaticSources(options: {
           return !!row && isAutoSelectableCandidate(row);
         });
     if (!id) {
-      if (!waitedFull && options.waitForMore) {
+      const preferredPhase = options.api.preferredSourceDiscoverySupported && page.discovery_phase === "preferred" && !expanded;
+      if (!preferredPhase && !waitedFull && options.waitForMore) {
         waitedFull = true;
         const more = await options.waitForMore();
         if (!options.active()) return "cancelled";
