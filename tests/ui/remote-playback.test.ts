@@ -1280,8 +1280,6 @@ describe("1-shot safe-baseline automatic fallback", () => {
       await Promise.resolve();
       expect(api.admit).toHaveBeenCalledTimes(2);
       expect(api.admit.mock.calls[1][3]).toBeCloseTo(320, 1);
-      // A rendering stall re-admits under safe baseline as well, so broken
-      // copied fMP4/AC-3 output is not preserved by a video-only conversion.
       expect(api.admit.mock.calls[1][7]).toEqual({ safeBaseline: true, conversion: "video" });
       expect(failure).not.toHaveBeenCalled();
       await controller.dispose();

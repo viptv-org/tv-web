@@ -519,9 +519,7 @@ export class RemotePlayback {
     );
   }
   private foreground = () => {
-    // A hidden tab stops presenting frames by definition. Re-arm the copied-HLS
-    // watchdog only once the page is visible again so Chrome's background
-    // throttling never escalates to a server transcode.
+    // Hidden tabs stop presenting frames; clear watchdogs until visible again.
     if (document.visibilityState === "visible")
       this.updateStallWatchdogs(this.player.snapshot);
     else if (document.hidden)
@@ -602,9 +600,6 @@ export class RemotePlayback {
     );
   }
   private updateStallWatchdogs(snapshot: PlayerSnapshot): void {
-    // Chrome throttles timers and decoders in background tabs. A visible
-    // "stalled" observation from before the tab hid must not survive as a
-    // pending escalation; clear it and re-arm on the next visibility change.
     if (typeof document !== "undefined" && document.hidden === true) {
       this.clearStallWatchdogs();
       return;
@@ -684,10 +679,7 @@ export class RemotePlayback {
       !!this.source
     );
   }
-  /** A copied fMP4/AC-3 delivery that already failed to render must not be
-   * re-admitted as the same copy under video conversion. Let that escalation
-   * also drop to safe-baseline capabilities so the server picks compatible
-   * audio/container output instead of preserving the broken copy. */
+  // Don't re-admit a failed copied delivery without dropping to baseline.
   private shouldResetEscalationToBaseline(failure?: PlayerSnapshot["error"]): boolean {
     if (!failure) return false;
     return failure.code === "performance-limited"

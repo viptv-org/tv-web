@@ -63,7 +63,6 @@ export interface SessionStore {
   clear(): Promise<void>;
   withLock?<T>(work: () => Promise<T>): Promise<T>;
 }
-/** Classify a polled playback lease's `error_code` into an HTTP-like status. */
 export function playbackFailureStatus(code: string): number {
   switch (code.toLowerCase()) {
     case "unsupported-format":
@@ -438,9 +437,7 @@ export class RemoteTvApi {
           throw error;
         }
       };
-      // An opaque packaged origin can expose Web Locks and still reject the
-      // request with SecurityError. The refresh flight already serializes this
-      // client, so run the rotation directly instead of failing sign-in.
+      // Opaque packaged origins can reject Web Locks with SecurityError.
       this.refreshFlight = (async () => {
         if (!this.store.withLock) return rotate();
         try {
@@ -1055,12 +1052,11 @@ export class RemoteTvApi {
       !conversion &&
       canAttemptAutoDirectPlay(this.platform, source, capabilities, selection, hdrMode);
     const forceGateway = (!direct && !autoDirect) || Boolean(conversion);
+    const directPlatform = this.platform === "vizio" ? "web" : this.platform;
     const client = direct
       ? enhanced && capabilities
         ? {
-            // Manual Direct Play carries the actual probed device codecs,
-            // resolution, containers and HDR facts instead of a 1080p SDR cap.
-            platform: this.platform,
+            platform: directPlatform,
             max_width: capabilities.max_width,
             max_height: capabilities.max_height,
             can_play_direct: true,
@@ -1073,9 +1069,7 @@ export class RemoteTvApi {
           }
         : capabilities
           ? {
-              // A non-enhanced direct session keeps its real platform and the
-              // safe facts the probe reported (e.g. a 720p stereo Roku).
-              platform: this.platform,
+              platform: directPlatform,
               max_width: capabilities.max_width,
               max_height: capabilities.max_height,
               can_play_direct: true,
@@ -1085,9 +1079,7 @@ export class RemoteTvApi {
               ...(hdrMode !== "auto" ? { hdr_mode: hdrMode } : {}),
             }
           : {
-              // No probe survived. Spoofing `platform: "web"` with every codec
-              // made a stereo Roku look like a full Chromium decoder.
-              platform: this.platform,
+              platform: directPlatform,
               max_width: SAFE_BASELINE_CAPABILITIES.max_width,
               max_height: SAFE_BASELINE_CAPABILITIES.max_height,
               can_play_direct: true,
@@ -1159,9 +1151,6 @@ export class RemoteTvApi {
       let pollAttempt = 0;
       while (value.status !== "ready") {
         if (value.status === "failed") {
-          // The server records the concrete failure. Propagate it so the UI
-          // can distinguish an unsupported source from an authorization or
-          // gateway fault instead of every failure reading as a 502.
           const failed = value as Lease & { error_code?: unknown; error?: unknown; message?: unknown };
           const code = typeof failed.error_code === "string" && failed.error_code
             ? failed.error_code

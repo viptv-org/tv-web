@@ -1,9 +1,7 @@
-/** Assign a missing `globalThis` alias on an ES2017 engine root (Chrome < 71). */
 export function installGlobalThisCompatibility(
   root?: Record<string, unknown>,
 ): void {
-  // `globalThis` is the very binding this polyfill creates, so it must be read
-  // with `typeof` and never used as an unconditional default value.
+  // Read globalThis with typeof before the alias exists.
   const target = root ?? (typeof globalThis !== 'undefined'
     ? globalThis as unknown as Record<string, unknown>
     : typeof self !== 'undefined'

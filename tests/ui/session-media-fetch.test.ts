@@ -56,8 +56,6 @@ describe("session media request fencing", () => {
   });
 
   it("sends the subtitle position through BrowserCaptions block loads", async () => {
-    // jsdom's AbortSignal and Node's undici Request are different realms; a
-    // tiny Request shim keeps the test on the module's header/redirect contract.
     class CapturingRequest {
       readonly url: string;
       readonly method: string;

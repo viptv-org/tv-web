@@ -5,11 +5,7 @@ type TokenStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 type LockManagerLike = Pick<LockManager, "request">;
 type OriginScope = Pick<Location, "protocol"> & { readonly origin?: string };
 
-/**
- * A packaged Tizen app runs from an opaque `file://` origin. Chromium still
- * exposes `navigator.locks` there, but requesting a lock rejects with a
- * `SecurityError`, so the caller must fall back before touching it.
- */
+// Packaged Tizen file:// origins reject Web Locks with SecurityError.
 export function canUseWebLocks(
   locks: LockManagerLike | undefined,
   scope: OriginScope | undefined = typeof location === "undefined" ? undefined : location,
@@ -31,8 +27,6 @@ export function createBrowserSessionStore(
 ): SessionStore {
   let current: Tokens | null = null;
   let volatile = false;
-  // A single-tab promise chain is the safe fallback when Web Locks are absent,
-  // denied by an opaque origin, or throw a SecurityError mid-request.
   let lockTail: Promise<unknown> = Promise.resolve();
   const serialized = <T>(work: () => Promise<T>): Promise<T> => {
     const run = lockTail.then(work, work);

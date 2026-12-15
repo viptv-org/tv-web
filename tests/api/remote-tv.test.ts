@@ -1492,8 +1492,6 @@ describe("playback admission capabilities payload", () => {
 
     const directBody = JSON.parse((fetcher.mock.calls[1] as unknown as [string, RequestInit])[1].body as string);
     expect(directBody.force_gateway).toBe(false);
-    // A non-enhanced Roku keeps its real platform and safe codecs instead of
-    // pretending to be a full Chromium decoder.
     expect(directBody.client).toEqual({
       platform: "roku",
       max_width: 1920,
@@ -1502,6 +1500,30 @@ describe("playback admission capabilities payload", () => {
       video_codecs: ["h264"],
       audio_codecs: ["aac"],
     });
+  });
+
+  it("sends platform web for Vizio direct-play sessions at every capability level", async () => {
+    const fetcher = vi.fn(async () => readyLease());
+    const api = new RemoteTvApi("https://example.test", store(), fetcher, "vizio");
+    const caps = {
+      containers: ["hls_fmp4", "hls_ts", "mp4"] as ("hls_fmp4" | "hls_ts" | "mp4")[],
+      video: [{ codec: "hevc" as const, max_width: 3840, max_height: 2160, max_level: 153, ten_bit: true, hdr: ["hdr10" as const] }],
+      video_codecs: ["hevc"],
+      audio_codecs: ["aac", "ac3", "eac3"],
+      max_width: 3840,
+      max_height: 2160,
+      enhanced: true,
+    };
+    await api.admit({ id: "vizio-direct" }, false, new AbortController().signal, 0, {}, undefined, true, { capabilities: caps });
+    await api.admit({ id: "vizio-direct-safe" }, false, new AbortController().signal, 0, {}, undefined, true, {
+      capabilities: { ...caps, video: [], containers: [], video_codecs: ["h264"], audio_codecs: ["aac"], max_width: 1920, max_height: 1080, enhanced: false },
+    });
+    await api.admit({ id: "vizio-direct-baseline" }, false, new AbortController().signal, 0, {}, undefined, true, { safeBaseline: true });
+    for (const [url, init] of fetcher.mock.calls as unknown as [string, RequestInit][]) {
+      expect(url).toBe("https://example.test/api/playback");
+      expect(JSON.parse(init.body as string).client.platform).toBe("web");
+    }
+    expect(fetcher).toHaveBeenCalledTimes(3);
   });
 });
 

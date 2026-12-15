@@ -392,10 +392,11 @@ describe("Generic Web browser capability probe", () => {
     expect(caps).toEqual(SAFE_BASELINE_CAPABILITIES);
   });
 
-  it("uses MSE audio facts only on webOS and ignores native canPlayType AC-3 hints", async () => {
+  it("falls back to video.canPlayType AC-3/E-AC-3 on webOS and Tizen", async () => {
     vi.stubGlobal("webOS", {
       deviceInfo: (cb: (info: Record<string, unknown>) => void) => cb({ uhd: true }),
     });
+    vi.stubGlobal("webapis", {});
     stubMediaSource((mime) =>
       [
         'video/mp4; codecs="avc1.640033"',
@@ -415,9 +416,10 @@ describe("Generic Web browser capability probe", () => {
       return el;
     }) as typeof document.createElement);
 
-    const caps = await probePlaybackCapabilities("webos", "auto");
-    // AC-3/E-AC-3 are absent from MSE: a native HLS hint must not promote them.
-    expect(caps.audio_codecs).toEqual(["aac", "opus", "flac", "mp3"]);
+    const webos = await probePlaybackCapabilities("webos", "auto");
+    expect(webos.audio_codecs).toEqual(["aac", "ac3", "eac3", "opus", "flac", "mp3"]);
+    const tizen = await probePlaybackCapabilities("tizen", "auto");
+    expect(tizen.audio_codecs).toEqual(["aac", "ac3", "eac3", "opus", "flac", "mp3"]);
   });
 
   it("does not advertise Opus from an MP4-only decoder without WebM support", async () => {
@@ -557,8 +559,24 @@ describe("Roku probe freshness, fallbacks and scaling", () => {
     expect(probe).toHaveBeenCalledTimes(2);
   });
 
-  it("never caches a timed-out or failed probe", async () => {
+  it("deduplicates concurrent capability probes", async () => {
+    let resolveProbe!: (value: unknown) => void;
+    const probe = vi.fn(() => new Promise((resolve) => { resolveProbe = resolve; }));
+    vi.stubGlobal("__viptvProbeRokuCapabilities", probe);
+    const first = probePlaybackCapabilities("roku");
+    const second = probePlaybackCapabilities("roku", "off");
+    await Promise.resolve();
+    expect(probe).toHaveBeenCalledTimes(1);
+    resolveProbe(roku1080());
+    const [caps, offCaps] = await Promise.all([first, second]);
+    expect(caps.max_height).toBe(1080);
+    expect(offCaps.video.every((fact) => fact.hdr.length === 0)).toBe(true);
+    expect(probe).toHaveBeenCalledTimes(1);
+  });
+
+  it("caches a timed-out probe until the TTL", async () => {
     vi.useFakeTimers();
+    vi.setSystemTime(0);
     const probe = vi.fn()
       .mockImplementationOnce(() => new Promise(() => {}))
       .mockResolvedValueOnce(roku1080());
@@ -566,12 +584,26 @@ describe("Roku probe freshness, fallbacks and scaling", () => {
     const timedOut = probePlaybackCapabilities("roku");
     await vi.advanceTimersByTimeAsync(4_000);
     expect(await timedOut).toEqual(SAFE_BASELINE_CAPABILITIES);
+    expect(await probePlaybackCapabilities("roku")).toEqual(SAFE_BASELINE_CAPABILITIES);
+    expect(probe).toHaveBeenCalledTimes(1);
+
+    vi.setSystemTime(Date.now() + 30_001);
     const recovered = await probePlaybackCapabilities("roku");
     expect(probe).toHaveBeenCalledTimes(2);
     expect(recovered.enhanced).toBe(true);
     expect(recovered.max_height).toBe(1080);
     expect(recovered.video_codecs).toEqual(["h264", "hevc"]);
     expect(toRankingDeviceCapability(recovered, "roku").max_bitrate_mbps).toBe(25);
+  });
+
+  it("caches a rejected probe until the TTL", async () => {
+    const probe = vi.fn(async () => {
+      throw new Error("WorkerTask failed");
+    });
+    vi.stubGlobal("__viptvProbeRokuCapabilities", probe);
+    expect(await probePlaybackCapabilities("roku")).toEqual(SAFE_BASELINE_CAPABILITIES);
+    expect(await probePlaybackCapabilities("roku")).toEqual(SAFE_BASELINE_CAPABILITIES);
+    expect(probe).toHaveBeenCalledTimes(1);
   });
 
   it("keeps a stereo 720p Roku at 720p instead of collapsing into the 1080p baseline", async () => {
@@ -726,7 +758,7 @@ describe("client Direct Play guardrails", () => {
     enhanced: true,
   };
 
-  it("checks only the primary audio track, not commentary tracks", () => {
+  it("requires every source audio codec to be supported regardless of order", () => {
     expect(canAttemptAutoDirectPlay(
       "roku",
       { delivery: "direct", video_codec: "h264", audio_codecs: ["truehd", "ac3"] },
@@ -735,6 +767,11 @@ describe("client Direct Play guardrails", () => {
     expect(canAttemptAutoDirectPlay(
       "roku",
       { delivery: "direct", video_codec: "h264", audio_codecs: ["ac3", "truehd"] },
+      caps1080,
+    )).toBe(false);
+    expect(canAttemptAutoDirectPlay(
+      "roku",
+      { delivery: "direct", video_codec: "h264", audio_codecs: ["ac3", "aac"] },
       caps1080,
     )).toBe(true);
   });
