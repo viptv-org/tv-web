@@ -63,6 +63,30 @@ export interface SessionStore {
   clear(): Promise<void>;
   withLock?<T>(work: () => Promise<T>): Promise<T>;
 }
+export function playbackFailureStatus(code: string): number {
+  switch (code.toLowerCase()) {
+    case "unsupported-format":
+    case "unsupported_format":
+    case "delivery_unsupported":
+    case "invalid_request":
+      return 422;
+    case "authorization-failed":
+    case "authorization_failed":
+    case "unauthorized":
+    case "forbidden":
+      return 403;
+    case "not_found":
+    case "source_unavailable":
+    case "source_expired":
+    case "expired-source":
+      return 404;
+    case "timeout":
+    case "gateway_timeout":
+      return 504;
+    default:
+      return 502;
+  }
+}
 export const segment = encodeURIComponent;
 export function query(values: Record<string, unknown>): string {
   const params = new URLSearchParams();
@@ -413,9 +437,16 @@ export class RemoteTvApi {
           throw error;
         }
       };
-      this.refreshFlight = (
-        this.store.withLock ? this.store.withLock(rotate) : rotate()
-      ).finally(() => {
+      // Opaque packaged origins can reject Web Locks with SecurityError.
+      this.refreshFlight = (async () => {
+        if (!this.store.withLock) return rotate();
+        try {
+          return await this.store.withLock(rotate);
+        } catch (error) {
+          if (error instanceof DOMException && error.name === "SecurityError") return rotate();
+          throw error;
+        }
+      })().finally(() => {
         this.refreshFlight = undefined;
       });
     }
@@ -1021,12 +1052,11 @@ export class RemoteTvApi {
       !conversion &&
       canAttemptAutoDirectPlay(this.platform, source, capabilities, selection, hdrMode);
     const forceGateway = (!direct && !autoDirect) || Boolean(conversion);
+    const directPlatform = this.platform === "vizio" ? "web" : this.platform;
     const client = direct
       ? enhanced && capabilities
         ? {
-            // Manual Direct Play carries the actual probed device codecs,
-            // resolution, containers and HDR facts instead of a 1080p SDR cap.
-            platform: this.platform === "vizio" ? "web" : this.platform,
+            platform: directPlatform,
             max_width: capabilities.max_width,
             max_height: capabilities.max_height,
             can_play_direct: true,
@@ -1034,19 +1064,28 @@ export class RemoteTvApi {
             video: capabilities.video,
             video_codecs: capabilities.video_codecs,
             audio_codecs: capabilities.audio_codecs,
+            ...(capabilities.eac3_max_channels ? { eac3_channels: capabilities.eac3_max_channels } : {}),
+            ...(hdrMode !== "auto" ? { hdr_mode: hdrMode } : {}),
           }
-        : {
-            // A direct session is the browser's own decoder. The backend only
-            // returns original media for a non-Vizio web platform, an https
-            // source and no upstream headers; otherwise it returns a gateway
-            // delivery and the normal path takes over.
-            platform: "web",
-            max_width: 1920,
-            max_height: 1080,
-            can_play_direct: true,
-            video_codecs: ["h264", "hevc", "vp9", "av1"],
-            audio_codecs: ["aac", "mp3", "ac3", "eac3", "opus"],
-          }
+        : capabilities
+          ? {
+              platform: directPlatform,
+              max_width: capabilities.max_width,
+              max_height: capabilities.max_height,
+              can_play_direct: true,
+              video_codecs: capabilities.video_codecs,
+              audio_codecs: capabilities.audio_codecs,
+              ...(capabilities.eac3_max_channels ? { eac3_channels: capabilities.eac3_max_channels } : {}),
+              ...(hdrMode !== "auto" ? { hdr_mode: hdrMode } : {}),
+            }
+          : {
+              platform: directPlatform,
+              max_width: SAFE_BASELINE_CAPABILITIES.max_width,
+              max_height: SAFE_BASELINE_CAPABILITIES.max_height,
+              can_play_direct: true,
+              video_codecs: [...SAFE_BASELINE_CAPABILITIES.video_codecs],
+              audio_codecs: [...SAFE_BASELINE_CAPABILITIES.audio_codecs],
+            }
       : enhanced && capabilities
         ? {
             platform: this.platform,
@@ -1057,6 +1096,8 @@ export class RemoteTvApi {
             video: capabilities.video,
             video_codecs: capabilities.video_codecs,
             audio_codecs: capabilities.audio_codecs,
+            ...(capabilities.eac3_max_channels ? { eac3_channels: capabilities.eac3_max_channels } : {}),
+            ...(hdrMode !== "auto" ? { hdr_mode: hdrMode } : {}),
           }
         : {
             platform: this.platform,
@@ -1109,8 +1150,20 @@ export class RemoteTvApi {
       const pollDelays = [80, 120, 180, 250];
       let pollAttempt = 0;
       while (value.status !== "ready") {
+        if (value.status === "failed") {
+          const failed = value as Lease & { error_code?: unknown; error?: unknown; message?: unknown };
+          const code = typeof failed.error_code === "string" && failed.error_code
+            ? failed.error_code
+            : "playback_failed";
+          const message = typeof failed.error === "string" && failed.error
+            ? failed.error
+            : typeof failed.message === "string" && failed.message
+              ? failed.message
+              : "This source could not play. Choose another source.";
+          throw new RemoteError(playbackFailureStatus(code), code, message);
+        }
         if (
-          ["failed", "stopped", "expired"].includes(value.status) ||
+          ["stopped", "expired"].includes(value.status) ||
           Date.now() - started > 60000
         )
           throw new RemoteError(
