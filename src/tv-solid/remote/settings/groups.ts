@@ -9,12 +9,12 @@ export const SETTINGS_GROUPS: readonly { label: string; tabs: readonly string[] 
 export const SETTINGS_TABS: readonly string[] = SETTINGS_GROUPS.flatMap(group => group.tabs);
 
 export const SETTINGS_RAIL = {
-  top: 164,
+  top: 180,
   rowHeight: 64,
   rowPitch: 72,
   labelHeight: 24,
   labelGap: 8,
-  groupGap: 24,
+  groupGap: 20,
 } as const;
 
 export interface SettingsRailLayout {
