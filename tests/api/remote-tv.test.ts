@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import {
+  playbackFailureStatus,
   RemoteTvApi,
   requestUuid,
   RemoteError,
@@ -1492,12 +1493,85 @@ describe("playback admission capabilities payload", () => {
     const directBody = JSON.parse((fetcher.mock.calls[1] as unknown as [string, RequestInit])[1].body as string);
     expect(directBody.force_gateway).toBe(false);
     expect(directBody.client).toEqual({
-      platform: "web",
+      platform: "roku",
       max_width: 1920,
       max_height: 1080,
       can_play_direct: true,
-      video_codecs: ["h264", "hevc", "vp9", "av1"],
-      audio_codecs: ["aac", "mp3", "ac3", "eac3", "opus"],
+      video_codecs: ["h264"],
+      audio_codecs: ["aac"],
+    });
+  });
+
+  it("sends platform web for Vizio direct-play sessions at every capability level", async () => {
+    const fetcher = vi.fn(async () => readyLease());
+    const api = new RemoteTvApi("https://example.test", store(), fetcher, "vizio");
+    const caps = {
+      containers: ["hls_fmp4", "hls_ts", "mp4"] as ("hls_fmp4" | "hls_ts" | "mp4")[],
+      video: [{ codec: "hevc" as const, max_width: 3840, max_height: 2160, max_level: 153, ten_bit: true, hdr: ["hdr10" as const] }],
+      video_codecs: ["hevc"],
+      audio_codecs: ["aac", "ac3", "eac3"],
+      max_width: 3840,
+      max_height: 2160,
+      enhanced: true,
+    };
+    await api.admit({ id: "vizio-direct" }, false, new AbortController().signal, 0, {}, undefined, true, { capabilities: caps });
+    await api.admit({ id: "vizio-direct-safe" }, false, new AbortController().signal, 0, {}, undefined, true, {
+      capabilities: { ...caps, video: [], containers: [], video_codecs: ["h264"], audio_codecs: ["aac"], max_width: 1920, max_height: 1080, enhanced: false },
+    });
+    await api.admit({ id: "vizio-direct-baseline" }, false, new AbortController().signal, 0, {}, undefined, true, { safeBaseline: true });
+    for (const [url, init] of fetcher.mock.calls as unknown as [string, RequestInit][]) {
+      expect(url).toBe("https://example.test/api/playback");
+      expect(JSON.parse(init.body as string).client.platform).toBe("web");
+    }
+    expect(fetcher).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("polled playback lease failures", () => {
+  it("propagates the server error code, message and HTTP-like status", async () => {
+    const fetcher = vi.fn(async () =>
+      response({ id: "lease-failed", status: "failed", error_code: "unsupported_format", error: "No compatible delivery." }),
+    );
+    const api = new RemoteTvApi("https://example.test", store(), fetcher, "web");
+    const outcome = api.admit(
+      { id: "source" },
+      false,
+      new AbortController().signal,
+      0,
+      {},
+      undefined,
+      false,
+      { safeBaseline: true },
+    );
+    await expect(outcome).rejects.toMatchObject({
+      name: "RemoteError",
+      status: 422,
+      code: "unsupported_format",
+      message: "No compatible delivery.",
+    });
+    expect(playbackFailureStatus("unsupported_format")).toBe(422);
+    expect(playbackFailureStatus("authorization_failed")).toBe(403);
+    expect(playbackFailureStatus("source_unavailable")).toBe(404);
+    expect(playbackFailureStatus("gateway_timeout")).toBe(504);
+    expect(playbackFailureStatus("something_else")).toBe(502);
+  });
+
+  it("keeps the generic 502 classification when a failed lease has no code", async () => {
+    const fetcher = vi.fn(async () => response({ id: "lease-failed", status: "failed" }));
+    const api = new RemoteTvApi("https://example.test", store(), fetcher, "web");
+    await expect(api.admit(
+      { id: "source" },
+      false,
+      new AbortController().signal,
+      0,
+      {},
+      undefined,
+      false,
+      { safeBaseline: true },
+    )).rejects.toMatchObject({
+      status: 502,
+      code: "playback_failed",
+      message: "This source could not play. Choose another source.",
     });
   });
 });

@@ -519,6 +519,11 @@ export class RemotePlayback {
     );
   }
   private foreground = () => {
+    // Hidden tabs stop presenting frames; clear watchdogs until visible again.
+    if (document.visibilityState === "visible")
+      this.updateStallWatchdogs(this.player.snapshot);
+    else if (document.hidden)
+      this.clearStallWatchdogs();
     if (this.foregroundFlight || document.visibilityState !== "visible" || !this.lease || this.player.snapshot.state === "ended") return;
     const lease = this.lease, generation = this.generation, intent = this.intentGeneration,
       activity = this.activity, playing = this.player.snapshot.state === "playing";
@@ -595,6 +600,10 @@ export class RemotePlayback {
     );
   }
   private updateStallWatchdogs(snapshot: PlayerSnapshot): void {
+    if (typeof document !== "undefined" && document.hidden === true) {
+      this.clearStallWatchdogs();
+      return;
+    }
     if (
       !this.isCopiedHlsWatchdogEligible() ||
       snapshot.state === "paused" ||
@@ -669,6 +678,15 @@ export class RemotePlayback {
       !!this.card &&
       !!this.source
     );
+  }
+  // Don't re-admit a failed copied delivery without dropping to baseline.
+  private shouldResetEscalationToBaseline(failure?: PlayerSnapshot["error"]): boolean {
+    if (!failure) return false;
+    return failure.code === "performance-limited"
+      || failure.reason === "rendering"
+      || failure.reason === "performance"
+      || failure.reason === "video-codec"
+      || failure.reason === "audio-codec";
   }
   private fail(error: Error, fromDecoder = false, decoderFailure?: PlayerSnapshot["error"]) {
     this.clearStallWatchdogs();
@@ -746,6 +764,7 @@ export class RemotePlayback {
       const retainedProvider = this.providerCaption?.intent;
       const retryIntent = this.intentGeneration;
       const retryExternal = this.externalIntent;
+      const resetBaseline = this.shouldResetEscalationToBaseline(decoderFailure);
       this.fallbackStage = undefined;
       this.fallbackRetry = undefined;
       this.fallbackInProgress = true;
@@ -764,7 +783,7 @@ export class RemotePlayback {
             false,
             paused,
             false,
-            false,
+            resetBaseline,
             true,
             true,
             "video",

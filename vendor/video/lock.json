@@ -1,6 +1,6 @@
 {
   "repository": "viptv-org/video",
-  "revision": "5f0ef0c2ed8dfbf26fc43b799f862ad9778ec7de",
+  "revision": "e5faa63d936f115b1b491d09e0bc9836bd031cb1",
   "files": {
     "vendor/video/src/browser-capabilities.ts": "1ee5a80e09c5a72d891877f270c9846ac97629974d94da93cfb1082b1e7587a7",
     "vendor/video/src/browser-policy.ts": "463891c85e85cf6b9b09083f99f671e882976171f07307a4d5d9569939ac311a",
@@ -12,7 +12,7 @@
     "vendor/video/src/mediabunny.ts": "655fa8ab4694fd75ea86bb54c9f24ebf88a70134084da5eafb7870251899f039",
     "vendor/video/src/platform-profiles.ts": "cbff66654f6bc6e95a5220ebe9360031ad8195612955c769a2f57305abfc027d",
     "vendor/video/src/primitives.ts": "39176bf12f64d70b3ab059585ff387bf97a9d961d13deeb3b9e5e1cc2a604f60",
-    "vendor/video/src/session-media-fetch.ts": "aef56122b0f8403e8e9b1107cd5d51b0c0552e78365f67853d38e8d8f79b1c88",
+    "vendor/video/src/session-media-fetch.ts": "fadb9f142660c82a5dc7d9599e56cf9ae5f98c1acb7ad2f31e040de6af6a4329",
     "vendor/video/src/session-player.ts": "35950d3318fadc8c8844abec184298b0b3bab70611fac52bb0b52c3dc4e72097",
     "vendor/video/src/session-request.ts": "ca551b9479213f78ed93921a09b9279c541b3205d3e02c3fee39cad4b0a4c26e",
     "vendor/video/src/session.ts": "e0f6efeda124690e6d944ac901d2cfce77637bc65fef5ab683af9302ecfd8a17",
@@ -34,6 +34,6 @@
     "vendor/video/src/tizen-avplay.ts": "96f5f4198ac0a622e894f68ac32383275c84491eca29dba398ad38d5afd0239d",
     "vendor/video/src/types.ts": "c14c9ef4083adbdbdccb3d35921fe1f550b355c8f9f33c40da9ccf9bcfe97a3e",
     "vendor/video/src/vizio-evidence.ts": "3f6135c3a6b99677d84fce70d393a6cb43ced88397cb2098ed3e0f1bcbea42e0",
-    "vendor/video/src/vizio-html5.ts": "342a019dbbe324cd9518cd746f57a47bbc26ad4d5cc7a0857ec9be5fc6b93113"
+    "vendor/video/src/vizio-html5.ts": "66660308dcbb7d0c759b9f05fbb45fb75eed0fce2fc0e27499c8e601c55e3390"
   }
 }

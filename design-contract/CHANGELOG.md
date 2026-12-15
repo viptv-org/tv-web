@@ -1,5 +1,599 @@
 # Design changes
 
+## 2026-12-15 — Account & security
+
+Proposed ([ACCT-SEC-001](specs/behavior/account-and-profile-settings.md#account--security-acct-sec-001)):
+**Account & security** replaces the read-only identity page and the
+**Password** row. It edits the display name and username, changes the
+password, makes a new recovery code shown once, sets up authenticator-app
+two-factor authentication, manages passkeys on the web and turns on
+passkey-only sign-in once a passkey and a recovery code exist. Sensitive
+changes ask **Confirm it's you** within a 5-minute window. Sign-in gains the
+code step and, on web, **Sign in with a passkey**; recovery turns 2FA off and
+removes passkeys. TV shows the values read-only. Refs
+[design#290](https://github.com/viptv-org/design/issues/290).
+
+## 2026-12-15 — Every account manages itself; the owner administers the server
+
+Proposed ([ACCT-SPLIT-001 Roles](specs/behavior/account-and-profile-settings.md#roles)):
+members and the server owner alike set their own Household PIN, sign out their
+own devices, manage their own add-ons, source integrations and matches, and
+register their own playback gateways. `owner` keeps server administration and a
+new **Share with all server accounts** switch on its own gateways
+([Sharing](specs/behavior/account-and-profile-settings.md#sharing-with-all-server-accounts)).
+`capabilities.manage_own_account` joins `manage_integrations`; only a locked
+kids profile is restricted. [ACCOUNT-INTEGRATIONS-01](specs/behavior/integration-permissions.md)
+is accepted and [LIVE-EMPTY-001](specs/behavior/live-empty-state.md) gives a
+member the setup actions. Owner request; refs
+[design#287](https://github.com/viptv-org/design/issues/287), backend#459,
+app#1440.
+
+## 2026-12-15 — Downloads moves into the Profile menu
+
+[DOWNLOADS-001](specs/behavior/downloads.md#profile-menu): the phone bottom
+bar and the tablet and desktop rails lose their **Downloads** item. The
+avatar opens the Profile menu on phone, tablet, desktop and web, and the menu
+lists **Downloads** above **Switch profile** and **Settings** where the
+platform has downloads. My List, the offline banner and the offline cold
+start still open Downloads. Refs
+[design#292](https://github.com/viptv-org/design/issues/292).
+
+## 2026-12-15 — Settings: About & Help moves to the bottom
+
+Proposed ([ACCT-SPLIT-001](specs/behavior/account-and-profile-settings.md#the-five-groups)):
+Settings groups read Profile, Playback, Account, This device, About & Help on
+every platform, tv-web included. About and Help are always the last rows; Sign
+out and Delete account close the Account group and are never pinned. A group
+with no rows has no label, so web, desktop and iOS show no This device group.
+Refs [design#291](https://github.com/viptv-org/design/issues/291).
+
+## 2026-12-15 — Source picker opens over the player
+
+[SRC-DRAWER-001](specs/behavior/source-drawer.md#in-the-player): **Streams**
+and **Choose another source** in the player open the source picker over the
+player on phone, tablet, desktop, web and TV, for VOD and Live. Playback
+keeps going behind the scrim; Escape, Back, × and the scrim return to it
+untouched; the playing row reads **Playing** and closes the picker; another
+row replaces the stream in place under the DESK-PLAYBACK-2026-10-03
+retirement rule, and a failed replacement keeps the player open on its
+failure page. The Cast controller's **Streams** opens the same picker over
+the controller and always casts the pick (PLAY-CAST-001). Refs
+[design#288](https://github.com/viptv-org/design/issues/288).
+
+## 2026-12-15 — TV Live takes the web/desktop layout
+
+[LIVE-TV-001](specs/behavior/live-native-tv.md#tv-grid-guide): the TV Live
+page is the browser Live page at TV scale: **Search channels**, one row with
+**Group**, **Favourites** and **Organize**, the selected-channel panel with
+**Watch**, **Favourite channel** and **Full guide**, and the grid with a
+**Channel** header and about 2.5 h across. The top text panel and the
+category chip strip are gone; Back and Up land on **Group** where they landed
+on the selected chip. Owner request; refs
+[design#285](https://github.com/viptv-org/design/issues/285).
+
+## 2026-12-13 — TV Live guide: Back climbs one level
+
+[LIVE-TV-001](specs/behavior/live-native-tv.md#tv-grid-guide): Back in the
+grid scrolls to the first row and focuses the selected chip, then the Live
+tab, then the navigation's own Back. Down from the Live tab lands on the
+chip, and the grid runs to the screen's bottom edge. The general TV rule is
+in `components.md` §7. Owner request; refs
+[design#283](https://github.com/viptv-org/design/issues/283).
+
+## 2026-12-10 — Native TV live guide and surfing
+
+Accepted ([LIVE-TV-001](specs/behavior/live-native-tv.md)): channel numbers,
+a TV time-grid guide and a phone grid guide where no gap is ever empty (a
+channel or gap without a programme is one **● Live · [detail]** block), a
+channel banner on every channel change, surfing, number entry and last
+channel. Guides for the visible rows come from one batched request.
+
+## 2026-12-10 — Next-episode countdown lasts 3 s
+
+[PLAY-NEXT-AUTOPLAY-001](specs/behavior/next-episode-autoplay.md#countdown):
+the end panel's countdown, at the credits or at the end, lasts 3 s on every
+platform from one shared duration: **Next episode in 3**, **2**, **1**, then
+the next episode plays. The setting reads **Plays the next episode after a
+3-second countdown. Applies to this device.** Cancelling is unchanged. Owner
+request; refs [app#1363](https://github.com/viptv-org/app/issues/1363).
+
+## 2026-12-07 — Paired sessions act like a sign-in
+
+A device signed in by pairing or an auth code has its account's permissions,
+the same as a password sign-in: the account rows, add-ons, Xtream connections,
+devices, household PIN and pairing approval all follow the account's role. The
+"Manage this from a signed-in phone, computer or the web dashboard." lines are
+gone; TV rows the TV does not implement are absent. A gated settings page shows
+its error or its read-only note, never both
+([account settings](specs/behavior/account-and-profile-settings.md)).
+
+## 2026-12-07 — Cast without a registered App ID
+
+Proposed: with no Cast App ID, Android and the web app cast to Google's Default
+Media Receiver. The phone supplies H.264/AAC facts, keeps the lease alive and
+writes progress itself, and the TV shows Google's player instead of the VIPTV
+receiver UI ([PLAY-CAST-001](specs/behavior/cast-to-tv.md#no-app-id-the-default-media-receiver)).
+
+## 2026-12-06 — Cast to a TV
+
+Proposed: Google Cast from Android phone, tablet and the web app in Chrome to
+Chromecast, Google TV and Cast-enabled TVs through a VIPTV web receiver served
+by the backend, live TV first, then movies and episodes. The receiver reports
+its decoders, every cast plays a gateway HLS/MP4 URL (copy, remux, audio or
+video transcode as the receiver needs, text subtitles as WebVTT) and renews its
+own lease with a cast token. The phone gets the Cast button, a mini controller
+and an expanded controller with channel up/down for live. AirPlay from iPhone
+and iPad follows; VIPTV-to-VIPTV casting to TVs running the app comes later
+([PLAY-CAST-001](specs/behavior/cast-to-tv.md), components §15).
+
+## 2026-12-05 — Autoplay at the credits and an early instant best match
+
+The next-episode countdown starts when the end panel opens, at the credits or
+at the end. Moving focus no longer cancels it; Keep watching credits, Back,
+play/pause and a pointer press do. The TV footnote is gone. Next and the
+countdown start the next episode on the player's opening screen, or open the
+picker on **Always ask** without a remembered source. Preparation keeps a
+partial or instant match and stops waiting for a provider after 30 s. Best
+match starts the best instant row not above the Preferred quality 2.5 s after
+discovery began instead of waiting for the slowest provider
+([PLAY-NEXT-AUTOPLAY-001](specs/behavior/next-episode-autoplay.md),
+[SRC-BEST-MATCH-001](specs/behavior/source-best-match.md#start),
+[app#1260](https://github.com/viptv-org/app/issues/1260)).
+
+## 2026-12-04 — Close an idle player
+
+A player paused, buffering, starting or failed with no input for 30 minutes
+saves its position once, closes and lands on Home with the notice **Closed
+after 30 minutes paused**, or **Closed after 30 minutes without activity** when
+it was buffering, starting or failed. A device that slept past the 30 minutes closes the
+player as it returns. Input is the same as for "Are you still watching?"
+([PLAY-IDLE-CLOSE-001](specs/behavior/idle-player-close.md), [app#1258](https://github.com/viptv-org/app/issues/1258)).
+
+## 2026-12-03 — Let VIPTV reopen after updates on TV
+
+The first app update on Android TV 10 and newer without "Display over other
+apps" adds one step to the Updating screen: **Let VIPTV reopen after updates**
+with **Open settings** · **Skip**. Either choice continues the install and the
+step never shows again; a TV that allows it reopens by itself after each
+update ([AND-APP-UPDATE-001](specs/behavior/app-updates.md), [app#1249](https://github.com/viptv-org/app/issues/1249)).
+
+## 2026-12-03 — Ask before downloading an app update
+
+An Android update check fetches only the feed. The prompt reads **Update
+available** with the download size and **Update** · **Later**; nothing downloads
+until **Update**, which shows the download's progress on the prompt (**Hide** ·
+**Cancel**) and in About, then installs when it finishes. After the install
+VIPTV reopens by itself on Android 9 and older; Android 10 and newer get a
+**VIPTV updated** notification that opens it
+([AND-APP-UPDATE-001](specs/behavior/app-updates.md), [app#1245](https://github.com/viptv-org/app/issues/1245)).
+
+## 2026-12-02 — Update check on returning to the app
+
+Android checks for an app update on launch and on every return to the app once
+10 minutes have passed since the last check, never while the player is open.
+While the app stays open outside the player it checks every hour; other
+automatic checks keep the hourly limit, and the TV Build panel says when
+VIPTV checks ([AND-APP-UPDATE-001](specs/behavior/app-updates.md)).
+
+## 2026-12-02 — Settings values show in full
+
+A [dropdown chip](viptv-design-system/components.md#2-chips-and-segmented-controls)
+no longer caps at 280 or ellipsizes: it wraps in a column and stays on one line
+at full width in a scrolling filter strip. A settings row value wraps
+end-aligned instead of being cut ([settings rows](viptv-design-system/components.md#5-selection-and-settings-rows), [app#1234](https://github.com/viptv-org/app/issues/1234)).
+
+## 2026-11-23 — Downloads for offline playback
+
+[DOWNLOADS-001](specs/behavior/downloads.md) downloads an episode, a season,
+the next 3/5/10 episodes, a series or a movie on Android (desktop when cheap),
+plays it with no network, and syncs offline progress later. A Downloads page,
+tab and Settings › Downloads (Wi‑Fi only, quality, a 50 GB storage limit that
+deletes watched then least recently played downloads, watched downloads that
+expire after 1 day unless kept, smart downloads) follow the umbrella
+[app#1185](https://github.com/viptv-org/app/issues/1185).
+
+## 2026-11-17 — Credits and outros skip to the scene after them
+
+The owner asked for outro skipping. An outro is a `credits` segment, and the
+row reads **Skip credits and outros automatically**. With it on, credits that
+end more than 10 s before the media's end skip to the scene after them; credits
+at the very end still hand over to Up next, and a `mixed` intro or ending
+(story over it) only shows its Skip prompt
+([PLAY-AUTO-SKIP-001](specs/behavior/auto-skip-segments.md)). Profiles saved
+before the `skip_credits` preference read with both skips on. Refs
+[core#83](https://github.com/viptv-org/core/issues/83).
+
+## 2026-11-17 — Intros, recaps and credits skip themselves
+
+[PLAY-AUTO-SKIP-001](specs/behavior/auto-skip-segments.md) skips a marked
+intro, recap or credits segment when playback runs into it, plays it when the
+viewer seeks or resumes into it, and shows **Skipped intro** · **Undo** after a
+skip. Settings › Playback gains **Skip credits automatically**, and both skip
+settings default on. Refs [app#1150](https://github.com/viptv-org/app/issues/1150).
+
+## 2026-11-17 — Opening screen fills left to right, before the first frame only
+
+The owner ([app#1151](https://github.com/viptv-org/app/issues/1151)): "When I
+said I wanted it filled in I wanted it to basically show the text or the landing
+image art of the content and have that get filled in from left to right." and
+"once the video has actually started to show and render, we could simply show a
+normal buffering icon in the UI." [components.md §9](viptv-design-system/components.md#9-feedback):
+the player opening screen's title art, over the dimmed landing image on D and T,
+fills left to right from muted to full strength, with no shimmer; it shows only
+before a playback's first frame. Afterwards buffering is the buffering ring over
+the last frame with the controls usable, and seeking is never blocked (the latest
+target wins). [SRC-TORRENT-GATEWAY-001](specs/behavior/torrent-gateway-sources.md),
+[TV-034](docs/platforms/TV_POLISH.md), copy.md and decisions.md §Settled 15
+follow; the gateway spec gains the fill-direction and post-first-frame
+acceptance scenarios. Refs [design#237](https://github.com/viptv-org/design/issues/237).
+
+## 2026-11-17 — Filler and Mixed labels on episodes
+
+[EPISODE-FILLER-001](specs/behavior/episode-filler-labels.md): every episode
+list marks AnimeFillerList's filler episodes **Filler** and mixed canon/filler
+episodes **Mixed** with a quiet tag on the still; nothing is skipped. Settings ›
+About credits **Filler data: AnimeFillerList.** Refs
+[app#1149](https://github.com/viptv-org/app/issues/1149).
+
+## 2026-11-17 — Signs & Songs on dubs
+
+[PLAY-SUBTITLE-MODE-001](specs/behavior/subtitle-mode.md#decision): in
+**Foreign audio only**, audio in the preferred language (a dub) starts the
+file's signs-only track in the subtitle language, else stays off; foreign audio
+keeps full dialogue, and the choice re-runs on audio switches until a manual
+pick. The option's dialog row notes **Signs & songs on dubs**. Owner request;
+refs [app#1148](https://github.com/viptv-org/app/issues/1148).
+
+## 2026-11-17 — Audio rows read name over language and layout
+
+[PLAY-TRACKS-001](specs/behavior/player-audio-subtitles-panel.md#panel) gives an
+audio row the track's name (or language) as its primary line and the language
+and channel layout (**Stereo**, **5.1**) as its secondary line, so a row no
+longer repeats the language as a raw code. Refs
+[app#1144](https://github.com/viptv-org/app/issues/1144).
+
+## 2026-11-17 — Embedded subtitle names and full-dialogue auto-selection
+
+[PLAY-TRACKS-001](specs/behavior/player-audio-subtitles-panel.md#panel) gives an
+embedded subtitle track its own name as the primary line and its language as
+the secondary line, so **Signs & Songs** and **Full Subtitles** read apart.
+[PLAY-SUBTITLE-MODE-001](specs/behavior/subtitle-mode.md#decision) defines a
+signs-only track (forced, or named signs/songs/forced) and has auto-selection
+prefer a full-dialogue track in the subtitle language on every mode that shows
+subtitles. Refs [app#1140](https://github.com/viptv-org/app/issues/1140).
+
+## 2026-11-12 — Exact saved-time copy for shared TV
+
+[TV-RESUME-135](docs/platforms/TV_PRESENTATION_REFINEMENT.md#tv-resume-135--authoritative-saved-time)
+records the owner-requested Resume at clock and removal of remaining-time text.
+It preserves episode context, progress, playback intent and existing loading
+presentation. Implementation and physical-device qualification are separate.
+
+## 2026-11-12 — TV-web branding follows its content layout
+
+[TV-PRESENTATION-133](docs/platforms/TV_PRESENTATION_REFINEMENT.md#tv-presentation-133--coherent-branding-and-preview-composition)
+records the owner's new preview composition and fixes the specified layout
+boundaries: movie and series compact branding, coherent Home shelf motion and
+no title fallback while a known logo is pending. Poster previews regain proxy
+blur; single-image content grows inside its bounded sharp right viewport.
+The existing skeleton/shimmer, input, source and focus contracts remain intact.
+This scoped amendment supersedes only the named parts of TV-PRESENTATION-114.
+Refs [tv-web #133](https://github.com/viptv-org/tv-web/issues/133).
+
+## 2026-11-07 — Live's channel search gets its words and its place
+
+[copy.md §Empty states](viptv-design-system/copy.md#empty-states) already gave
+Live's empty search result, but nothing recorded the field itself
+([app#1050](https://github.com/viptv-org/app/issues/1050)).
+[copy.md §Live](viptv-design-system/copy.md#live) now carries the placeholder
+**Search channels** as its accessible name, **Clear search** as the action that
+empties it and keeps the chosen source and group, and that a term matching
+nothing draws **No channels match your search.** with that action while the chip
+row stays. [components.md §2](viptv-design-system/components.md#2-chips-and-segmented-controls)
+records the field's place — above the chip row at the page gutter, capped at 460
+wide off phone, and on T the first stop of the chip row so Left from **Group:
+All** reaches it — and the states table gains Live's empty-search row.
+
+Refs [design#215](https://github.com/viptv-org/design/issues/215),
+[app#1050](https://github.com/viptv-org/app/issues/1050).
+
+## 2026-11-07 — A card's LIVE tag is dropped where the glass badge is drawn
+
+The TV preview said LIVE twice: the one glass badge above the channel line, then
+the add-on's own **LIVE** tag in the tag row beside **1080p**
+([app#1074](https://github.com/viptv-org/app/pull/1074)). §3's LIVE entry now
+records the rule beside the badge: a card's own **LIVE** tag is dropped wherever
+the glass badge is drawn, so a surface never says it twice, and the row keeps
+every other tag. No copy is added — the tag is the add-on's word.
+
+Refs [design#209](https://github.com/viptv-org/design/issues/209),
+[app#1055](https://github.com/viptv-org/app/issues/1055).
+
+## 2026-11-07 — The Live empty state's scrim stops join §14
+
+[app#1056](https://github.com/viptv-org/app/issues/1056) found the Live empty
+state's three scrims living in `features/live/LiveEmptyArtwork.kt`, outside
+`Scrim`, so §14's rule that a surface reads its stops from `theme/Scrims.kt` did
+not hold for them and `TextOverArtworkContrastTest` never measured that copy.
+[§14](viptv-design-system/components.md#14-text-over-artwork)'s stops table gains
+**Live empty state, wide** (92, 60 at 45 %, 18), **Live empty state, tall crop**
+(clear, 35 at 40 %, 90) and **Live empty state, phone band** (clear, 30 at 45 %,
+86 at 80 %, ground), and its test sentence now lists the empty state. The crops,
+placement and credit stay
+[LIVE-EMPTY-001](specs/behavior/live-empty-state.md#artwork)'s, which now points
+at §14 for the stops. The app PR measures the empty state at 5.84:1 on desktop
+and 5.93:1 on TV over a flat white frame, so no stop changes.
+
+Refs [design#212](https://github.com/viptv-org/design/issues/212),
+[app#1056](https://github.com/viptv-org/app/issues/1056).
+
+## 2026-11-07 — The Calendar draws the page state block
+
+[components.md §13](viptv-design-system/components.md#13-empty-loading-and-error-states)'s
+page state block listed Home, Continue Watching, My List and the catalog page,
+but the Calendar draws the same two page states — a week with nothing scheduled
+and a calendar with no source — and drew them as its own left-aligned line and
+button ([app#1054](https://github.com/viptv-org/app/issues/1054)). The section
+now lists the Calendar: its copy.md sentence is the headline, it draws no help
+line, and **Manage integrations** is the primary action. A single empty day in a
+non-empty week stays an inline day line, not a page state.
+
+Refs [design#210](https://github.com/viptv-org/design/issues/210),
+[app#1054](https://github.com/viptv-org/app/issues/1054).
+
+## 2026-11-07 — copy.md records the Calendar row's airing status
+
+Every Calendar row carries its air time and whether it has aired, and the app
+draws a status from them, but
+[copy.md §Calendar](viptv-design-system/copy.md#calendar) recorded no word for
+it: the only renders that showed one came from preview fixtures that set the
+string by hand ([app#1063](https://github.com/viptv-org/app/issues/1063)). The
+section now records **Airing status** — **Out now** once a release has aired,
+otherwise its distance from the shared calendar clock (**in 45m**, **in 6h
+40m**, **in 3d 2h**: the two largest non-zero units, seconds never shown, under
+a minute **in 1m**, an all-day release counting from the start of its day) —
+following the clock, so a row that reaches its air time turns into **Out now**
+while it is on screen.
+
+Refs [design#207](https://github.com/viptv-org/design/issues/207),
+[app#1063](https://github.com/viptv-org/app/issues/1063).
+
+## 2026-11-07 — One glass LIVE badge, and a saved favourite fills its star
+
+[app#1055](https://github.com/viptv-org/app/issues/1055) found the LIVE badge
+shipping as four solid blocks in two reds, none of them the glass badge
+[§3](viptv-design-system/components.md#3-badges-and-indicators) asked for, and
+its white label under 4.5:1 — 3.9:1 on the `#E8434F` the phone preview filled it
+with, 3.1:1 on §3's own `#FF5A4E`. A solid fill cannot hold that label, and §3
+never said what fill the glass badge had. The product owner chose the glass
+badge on every layout, so §3 now records one badge with no solid form: `bg` at
+0.72, a 6 px dot in `#FF5A4E`, the word **LIVE** in `text.primary` at 7.3:1 over
+a flat white frame, its geometry, and that it is one component on every layout
+including TV's card art and search results.
+
+[§1](viptv-design-system/components.md#1-buttons) gains the favourite control:
+the unsaved star is the outline in the control's own ink, the saved one the
+filled star in `accent`, with the label naming the action.
+
+[§14](viptv-design-system/components.md#14-text-over-artwork) changes with it: a
+label on a component's own opaque fill keeps 4.5:1 against that fill instead of
+being skipped, so `TextOverArtworkContrastTest` measures the badge too.
+
+Refs [design#204](https://github.com/viptv-org/design/issues/204),
+[app#1055](https://github.com/viptv-org/app/issues/1055).
+
+## 2026-11-06 — Home's words, its hidden failed rows and the TV search idle page
+
+Home was the only page whose copy lived nowhere but Kotlin, so no reviewer could
+check the most-seen screen against the design. [copy.md](viptv-design-system/copy.md#home)
+gains a **Home** section: the hero's **Featured** eyebrow and its **Featured · [N]
+of [M]** form (desktop and web), the **Continue watching** eyebrow the hover
+preview uses, the hero's **Play**, **More info** and save control (**My List** on
+phone, **Add to My List** / **Remove from My List** as the icon-only accessible
+name elsewhere, **Saving…** while a write runs), a row's **See all** link and
+card, **See all [row], [N] titles**, the shelf arrows' **Next items** /
+**Previous items**, the hover preview's three circles, and the full card menu
+with the **Mark unwatched**, **In My List**, **Resume** / **Play** and **More
+info** rows the §8 list omitted.
+[components.md §8](viptv-design-system/components.md#8-overlays) now lists that
+menu in the order it draws.
+
+The **Copy decisions** row-failure rule followed a "Couldn't load this row" card
+the app never draws: app#14 settles it as hide-and-retry, so a failed row leaves
+no heading, gap or retry, the freshness lane and the next Home rebuild bring it
+back, and a page whose rows all fail draws the §13 page state block. That is now
+the rule in both files.
+
+The TV Search page's no-query state had no geometry anywhere.
+[components.md §13](viptv-design-system/components.md#13-empty-states-and-artwork)
+records it: the **Recent** heading with **Clear** as a focus stop, 72 × scale
+rows inside the page insets, **Trending searches** 32 × scale below, Down entering
+the list from the field, Left returning to it, and Clear emptying the recent
+terms only.
+
+Refs [design#185](https://github.com/viptv-org/design/issues/185),
+[app#14](https://github.com/viptv-org/app/issues/14),
+[app#1038](https://github.com/viptv-org/app/issues/1038).
+
+## 2026-11-07 — The phone Calendar's week range gets a line of its own
+
+The phone Calendar's week row is wider than the screen at 320 and 390 dp, so
+"reached by scrolling it" left the viewer unable to read the dates the week
+covers ([app#1058](https://github.com/viptv-org/app/issues/1058)).
+[§2 FILTER-CHIP-001](viptv-design-system/components.md#2-chips-and-segmented-controls)
+now puts the range on a line of its own between the week actions and the
+filters — 12 sp secondary, one line, at the gutter — with **Type: All · Shows:
+Your shows** below it and the day rail after on P; tablet, desktop, web and TV
+keep the label last in their single row.
+
+Refs [design#198](https://github.com/viptv-org/design/issues/198),
+[app#1058](https://github.com/viptv-org/app/issues/1058).
+
+## 2026-11-07 — Live, Calendar and My List copy is in copy.md
+
+[copy.md](viptv-design-system/copy.md) calls itself the exact strings used on the
+screens, but the Live, Calendar and My List pages shipped copy it never recorded,
+so those pages could not be copy-reviewed from the design system
+([app#1048](https://github.com/viptv-org/app/issues/1048), the gap app#1009
+closed for Details and the player). [§Live](viptv-design-system/copy.md#live)
+gains the preview's **Watch**, **Full guide**, **Show preview** and **OK to
+watch**, the channel rows' **Next: [programme] [time]**, and the
+**No favourite channels from [source].** / **Loading favourite channels…**
+lines; [§Calendar](viptv-design-system/copy.md#calendar) the **Type** and
+**Shows** values, the three week actions with the week's range, the day strip,
+the release row, **Your show**, **Find S3 E3** / **Find sources**, TV's **View
+details** and **Data from Simkl**, and the fallback line; [§My
+List](viptv-design-system/copy.md#my-list) the **History** · **Everything you've
+played** row, and the Empty states table gives the My List row its **Browse
+Home** action.
+
+The three wordings the favourite control shipped with — **Favourite** /
+**Favourited** on the tablet and desktop preview, **Favourite channel** /
+**Remove favourite** on TV, **Favourite channel** / **Remove favourite channel**
+as the phone rows' accessible name — become one, naming the action the way
+**Add to My List** / **Remove from My List** do: **Favourite channel**,
+**Remove favourite channel**, **Saving…**, **Retry** after a failed save. The
+app follows in [app#1048](https://github.com/viptv-org/app/issues/1048).
+
+Refs [design#195](https://github.com/viptv-org/design/issues/195),
+[app#1048](https://github.com/viptv-org/app/issues/1048).
+
+## 2026-11-07 — The phone Calendar's two rows are the spec
+
+[app#249](https://github.com/viptv-org/app/issues/249) gave the phone Calendar's
+week navigation its own row ([app#257](https://github.com/viptv-org/app/pull/257)),
+so [§2 FILTER-CHIP-001](viptv-design-system/components.md#2-chips-and-segmented-controls)
+records that exception: P keeps the week actions on a row above **Type: All ·
+Shows: Your shows**, each row scrolling sideways on its own, with the week range
+label ending the week row and reached by scrolling it and **Clear** staying with
+the filters. Tablet, desktop, web and TV keep the one row, filters first.
+
+Refs [design#187](https://github.com/viptv-org/design/issues/187),
+[app#249](https://github.com/viptv-org/app/issues/249).
+
+## 2026-11-07 — The Live preview's scrim stops join the text-over-artwork rule
+
+[app#1042](https://github.com/viptv-org/app/issues/1042) measured the phone
+Live preview's copy at **1.81:1** over a white frame: the feature drew its own
+`Transparent → Black 0.8` gradient that only reached full strength at the card's
+bottom edge, below the copy. [components.md §14](viptv-design-system/components.md#14-text-over-artwork)
+gains the two Live preview stops the app now reads from `Scrim` — phone clear to
+34 %, 90 at 52 %, 97; TV clear to 58 %, 90 at 82 %, 97 — says that the phone
+card's number, title, bar and status line all sit inside the solid band and that
+only "OK to watch" sits on the TV picture, and adds the Live previews to the
+surfaces `TextOverArtworkContrastTest` renders. The rule also states that a
+component's own opaque fill is not the artwork, so the LIVE badge's white label
+is measured against its red and not against the frame.
+
+Refs [design#189](https://github.com/viptv-org/design/issues/189),
+[app#1042](https://github.com/viptv-org/app/issues/1042).
+
+## 2026-11-07 — One metadata line on every detail hero
+
+The Details entry added yesterday recorded a split the app then had: desktop
+joined genres with a comma, wrote the rating as **IMDb 8.0** and dropped the
+runtime, while phone, tablet, web and TV joined with ** / **, wrote **★ 8.0**
+and kept the runtime. [app#1032](https://github.com/viptv-org/app/issues/1032)
+built the line from the one shared builder on all five layouts, so the
+[Details](viptv-design-system/copy.md#details) entry now records a single form —
+kind on phone, tablet and desktop, year, runtime, genres joined ** / **, rating
+**★ 8.0**, then the presentation badges — with no desktop exception.
+
+Refs [design#183](https://github.com/viptv-org/design/issues/183),
+[app#1032](https://github.com/viptv-org/app/issues/1032).
+
+## 2026-11-07 — copy.md records the Details page and the player
+
+The two surfaces a viewer spends the most time in had no entry in
+[copy.md](viptv-design-system/copy.md), so their strings could not be reviewed
+without reading Kotlin — the gap [app#911](https://github.com/viptv-org/app/issues/911)
+found in Settings, tracked for these two surfaces as
+[app#1009](https://github.com/viptv-org/app/issues/1009). A new **Details**
+section records the hero's Play/Resume labels and their episode naming, the
+progress line, the restart, the metadata line and its badges, the episode row
+captions and the season picker, the Details-tab facts, the source row, My List
+and its failure line, the page's failure and cover states, the web dialog's
+close action and the signed-out copy. A new **Player** section records the
+transport actions, the timeline and its seek preview, the skip prompts and the
+end panel with its countdown, the loading and failure lines including the
+device's decode sentence, the track failures, and the TV picker's fourth
+subtitle size; the panel's own strings stay in their existing entry and are
+cross-referenced. One app string moves to the recorded wording: TV's
+**More Like This** heading becomes **More like this**, the sentence case the
+phone, tablet, desktop and web sections already use.
+
+Refs [design#181](https://github.com/viptv-org/design/issues/181),
+[app#1009](https://github.com/viptv-org/app/issues/1009).
+
+## 2026-11-07 — The Starring line belongs to every detail hero
+
+[components.md §6](viptv-design-system/components.md#6-cards-and-tiles) scoped the
+**Title Starring line** to the phone and TV hero, while
+[copy.md](viptv-design-system/copy.md#title-detail-starring-line) asked for it on
+the detail hero without a platform, and the Details audit
+([app#1004](https://github.com/viptv-org/app/issues/1004)) found desktop, tablet
+and web drawing no line at all. The entry now covers every hero: phone 14/21,
+tablet, desktop and web 14/20, TV 22 × scale/30 × scale, all secondary text and
+one line with a trailing ellipsis, up to three top-billed names in billing order,
+directly under the description and omitted when the title has no cast.
+
+Refs [design#179](https://github.com/viptv-org/design/issues/179),
+[app#1004](https://github.com/viptv-org/app/issues/1004).
+
+## 2026-11-07 — AND-042 describes the phone Home and navigation that ship
+
+AND-042 still specified a headerless phone Home and a Discover nav segment. The
+phone app draws its header on Home (VIPTV mark, the remote button once a TV is
+paired, the profile menu with **Settings**) above the Home tab row, and the
+bottom bar's tabs are Home, Live, Calendar and My List with Search on its own
+disc. [ANDROID_DESIGN.md](docs/platforms/ANDROID_DESIGN.md#and-042--phone-presentation-and-player-track-menus-2026-09-30)
+now says so; AND-042-NAV points at [components.md
+§7](viptv-design-system/components.md#7-navigation) for the bar instead of
+restating it, and the hero line reads the shipped 16dp radius, 470dp height and
+12dp under the tab row. AND-042-01 and -02 acceptance and the phone responsive
+bullet name the same pages.
+
+Refs [design#170](https://github.com/viptv-org/design/issues/170),
+[app#918](https://github.com/viptv-org/app/issues/918).
+
+## 2026-11-07 — The header remote button lives on Home, Live and My List
+
+Phone and tablet have no Discover page, so naming it in the Watch on TV copy
+sent people looking for a page that isn't there. [components.md
+§11](viptv-design-system/components.md#11-tv-remote-phone-watch-on-tv--android-phone-and-tablet),
+[copy.md](viptv-design-system/copy.md#watch-on-tv-phone-remote--proposed-for-android-phone-and-tablet)
+and [decisions.md](viptv-design-system/decisions.md#phone-tv-remote-watch-on-tv--proposed-for-android-phone-and-tablet)
+now put the 44 dp button, its one-time tip and the proposed Settings lines on
+**Home, Live and My List**, and say Home is the discover surface on phone and
+tablet. The same section records the tablet's button, shipped at app `c1fdac7b`
+(app#540, [app#546](https://github.com/viptv-org/app/pull/546)), replacing the
+"phone-only today" note. TV, iOS, desktop and web still do not adopt the remote.
+
+Refs [design#165](https://github.com/viptv-org/design/issues/165),
+[app#918](https://github.com/viptv-org/app/issues/918).
+
+## 2026-11-06 — Real startup progress on the opening screen, a grace window and start cap, provider affinity, racing behind measurement
+
+The owner decided four changes ([design#142](https://github.com/viptv-org/design/issues/142)). [components.md §9](viptv-design-system/components.md#9-feedback) gains the **player opening screen** (proposed): the title's logo art, or the title in display type, dimmed to about 25 % opacity and filling to full opacity bottom to top, driven only by real signals across discovery and ranking, the source opening and buffering toward the start threshold, never backwards, holding with a subtle shimmer when a stage has no measurable signal, with the stage's status line under the art and no percentage or byte counter. [SRC-TORRENT-GATEWAY-001](specs/behavior/torrent-gateway-sources.md) replaces "no fabricated percentages or torrent progress counters" with the same real-progress-only rule for gateway delivery, and gives it an acceptance scenario. [SRC-BEST-MATCH-001](specs/behavior/source-best-match.md#start) replaces the "as soon as" start with a **1.5 s grace window** for a better full match and adds a **5 s start cap** from the first eligible row, so discovery is never waited out for its slowest provider; the timing table and four acceptance scenarios follow, and three are added for the window, the cap and affinity. The ranking gains **provider affinity** as key 7 — the provider, add-on or debrid service, of the last start on that profile that reached a presented frame, stored per profile on the device and written only by a start that presents a frame — which the owner places after the quality, audio and HDR keys and before release type; that puts HDR/Dolby Vision preference above release type, where it used to sit below. **Racing starts** are recorded as proposed and gated on the measurement in [app#955](https://github.com/viptv-org/app/issues/955). [copy.md](viptv-design-system/copy.md#toasts-notices-and-loading) records that the opening screen reuses the picker's stage lines and adds no string, and [TV-034](docs/platforms/TV_POLISH.md) the TV surface. No canvas board draws the opening screen, so none is exported. [decisions.md](viptv-design-system/decisions.md#settled-with-the-product-owner) §Settled 15 records the four.
+
+Refs [design#142](https://github.com/viptv-org/design/issues/142), [app#953](https://github.com/viptv-org/app/issues/953), [app#955](https://github.com/viptv-org/app/issues/955).
+
+## 2026-11-06 — My List and the Calendar read from copy.md, and the removal confirmation is recorded
+
+[app#891](https://github.com/viptv-org/app/issues/891) found My List's empty body
+shipping as **Tap + on any movie or series to save it here.** against
+[copy.md](viptv-design-system/copy.md#empty-states)'s **Add titles with the + button.**, which
+reads on a remote and with a pointer. The Empty states table now also records My List's
+no-matches, results-still-arriving and first-read-failed answers, and the Calendar's
+nothing-scheduled, no-source, empty-day and first-read-failed lines with their **Manage
+integrations** and **Try again** actions. The Dialogs table gains **Remove from My List?**
+and **Remove from Continue Watching?** with *"“{title}” leaves this list. Watched history
+is preserved."*, Cancel and danger **Remove**, followed by the §9 toast with **Undo**.
+[components.md §9](viptv-design-system/components.md#9-feedback) already owns the toast;
+nothing else changes.
+
+Refs [design#139](https://github.com/viptv-org/design/issues/139), [app#891](https://github.com/viptv-org/app/issues/891).
+
 ## 2026-11-06 — The toast carries a removal's Undo, and My List removals get a line
 
 [app#892](https://github.com/viptv-org/app/issues/892) needs one notice surface for every

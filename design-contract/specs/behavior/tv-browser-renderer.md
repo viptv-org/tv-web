@@ -1,7 +1,8 @@
 # TV-RENDERER-001 — Browser renderer fallback
 
-Status: proposed for the shared SolidTV viewing client. The owner requests
-automatic Canvas 2D fallback for the PS4 browser and square startup controls.
+Status: proposed for the shared SolidTV viewing client (tv-web). The owner
+requests automatic Canvas 2D fallback for the PS4 browser. The KMP app does not
+use this renderer.
 
 At launch, use the existing WebGL renderer when its context is available.
 Otherwise load the existing SolidTV Canvas renderer and Canvas text engine.
@@ -45,8 +46,9 @@ remains separate from UI rendering and uses the current playback adapter.
 
 If neither backend or the selected backend's required assets can start, retain
 the existing recovery cover: “VIPTV could not start.” and “Try again”. The logo
-tile and recovery button have square corners. Circular progress indicators
-retain their circular shape. Retry reloads the entry and probes again without
+tile and recovery button follow [Rounded viewing
+surfaces](../../docs/platforms/TV_IMPLEMENTATION.md#rounded-viewing-surfaces).
+Circular progress indicators retain their circular shape. Retry reloads the entry and probes again without
 clearing credentials, remembered source choices or device settings. Error focus,
 Enter activation, browser Back and the existing startup timeout remain unchanged.
 
@@ -63,7 +65,7 @@ Acceptance:
   prepared Next and autoplay retain their normal behavior.
 - Both paths preserve text wrapping, clipping and alpha. Inspect reference
   states separately; passing functional checks does not establish pixel parity.
-- Startup failure has a square logo tile/button and remains retryable. Both
+- Startup failure has a rounded logo tile and button and remains retryable. Both
   unavailable-context and failed-font cases preserve saved state.
 - Browser simulation qualifies only the exercised backend and input boundary.
   PS4 firmware, controller input and actual media require physical evidence.
