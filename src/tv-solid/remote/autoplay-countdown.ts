@@ -39,3 +39,14 @@ export class AutoplayCountdown {
     this.frame = this.clock.frame(tick);
   }
 }
+
+export function countdownRing(progress: number, primaryFocused: boolean) {
+  const frame = Math.max(0, Math.min(100, Math.round(progress * 100)));
+  const name = primaryFocused ? "ring" : "ring-light";
+  return {
+    atlas: `assets/player/countdown/${name}-atlas.png`,
+    atlasX: -(frame % 10) * 40,
+    atlasY: -Math.floor(frame / 10) * 40,
+    frame: `assets/player/countdown/${name}-${String(frame).padStart(3, "0")}.png`,
+  };
+}

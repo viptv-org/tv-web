@@ -7,7 +7,7 @@ import { imagePixels, imageSource } from "./image-source";
 import { playerScrimSource } from "./tv-artwork.generated";
 import { sdfTextMetrics } from "./text-measure";
 import type { Card } from "./types";
-import type { CountdownState } from "./autoplay-countdown";
+import { countdownRing, type CountdownState } from "./autoplay-countdown";
 
 const isRokuUi = typeof (globalThis as any).__SolidTVRokuRenderer !== "undefined";
 const PANEL = { x: 96, w: 1728, h: 310 } as const;
@@ -43,6 +43,7 @@ export function NextEpisodePanel(props: {
     if (!identity?.episode) return "";
     return identity.season ? `S${identity.season} E${identity.episode}` : `E${identity.episode}`;
   };
+  const ring = () => countdownRing(props.countdown.progress, props.selected === 0);
   const badgeWidth = () => Math.ceil(sdfTextMetrics("20px Onest700").measureText(badge()).width) + 24;
 
   return <>
@@ -84,10 +85,10 @@ export function NextEpisodePanel(props: {
         <Show when={props.countdown.running && !reducedMotion()}>
           <Show when={isRokuUi} fallback={
             <TvView x={17} y={184} w={40} h={40} clipping={true}>
-              <TvView x={-(Math.round(props.countdown.progress * 100) % 10) * 40} y={-Math.floor(Math.round(props.countdown.progress * 100) / 10) * 40} w={400} h={440} src={`${import.meta.env.BASE_URL}assets/player/countdown/ring-atlas.png`} />
+              <TvView x={ring().atlasX} y={ring().atlasY} w={400} h={440} src={`${import.meta.env.BASE_URL}${ring().atlas}`} />
             </TvView>
           }>
-            <TvView x={17} y={184} w={40} h={40} src={`${import.meta.env.BASE_URL}assets/player/countdown/ring-${String(Math.round(props.countdown.progress * 100)).padStart(3, "0")}.png`} />
+            <TvView x={17} y={184} w={40} h={40} src={`${import.meta.env.BASE_URL}${ring().frame}`} />
           </Show>
         </Show>
       </TvView>
