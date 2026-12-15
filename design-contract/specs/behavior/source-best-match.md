@@ -6,7 +6,7 @@ decode-class and series-memory keys, the Best matches and All sources groups
 with their headers and the Best match marker, progressive ranking, and the
 immediate start of the best match
 ([app#336](https://github.com/viptv-org/app/issues/336)), which the owner's
-grace window below supersedes. Also shipped: the
+grace window and start cap below supersede. Also shipped: the
 [fallback](#fallback) with its notices in app `805b7c0f`
 ([app#411](https://github.com/viptv-org/app/issues/411)), the [remembered
 source](#remembered-source) in app `5e4ebbc7`
@@ -15,27 +15,31 @@ branch) and the [controlled next
 episode](next-episode-autoplay.md#how-the-next-episode-starts) with its
 last-three-minutes preparation in app `f19e0dc6` and `9e236f52`
 ([app#417](https://github.com/viptv-org/app/issues/417),
-[app#420](https://github.com/viptv-org/app/issues/420)). Proposed, not
+[app#420](https://github.com/viptv-org/app/issues/420)). Shipped in app
+`e8483653` ([app#1350](https://github.com/viptv-org/app/issues/1350)): the
+[grace window](#start) and start cap, the early instant start now at 1.5 s
+after the first eligible row, and Play seeded from the [Details
+preview](#details-preview-seed). Proposed, not
 implemented: decode-class ranking, series memory and device capability
 reporting ([core#32](https://github.com/viptv-org/core/issues/32)), and the
-owner's 2026-11-06 decisions — the [grace window](#start) and start cap,
-[provider affinity](#provider-affinity-proposed) and [racing
-starts](#racing-starts-proposed-not-authorised) — recorded in
+owner's 2026-11-06 decisions — [provider affinity](#provider-affinity-proposed)
+and [racing starts](#racing-starts-proposed-not-authorised) — recorded in
 [design#142](https://github.com/viptv-org/design/issues/142). The player's
 opening screen and its progress art are [components.md
 §9](../../viptv-design-system/components.md#9-feedback). No device evidence is
 recorded for the shipped parts.
 
 Source revisions: design `05c6078`; app `62e0c949`, `805b7c0f`, `f19e0dc6`,
-`9e236f52` and `5e4ebbc7`; backend `e1ec02d`; core `985a23f`. Prior art and
-citations: [workspace research
+`9e236f52`, `5e4ebbc7` and `e8483653`; backend `e1ec02d`; core `985a23f`.
+Prior art and citations: [workspace research
 note](https://github.com/viptv-org/workspace/blob/main/docs/research/source-autoplay.md).
 
 Owner decisions: the best match starts as soon as it meets every preference and
 at the end of discovery otherwise
 ([app#336](https://github.com/viptv-org/app/issues/336)), **superseded** by a
 1.5 s grace window for a better row and a 5 s start cap
-([design#142](https://github.com/viptv-org/design/issues/142)); one audio
+([design#142](https://github.com/viptv-org/design/issues/142)), shipped in app
+`e8483653` ([app#1350](https://github.com/viptv-org/app/issues/1350)); one audio
 preference for every title type (no anime override); automatic fallback to the
 next source, at most three attempts; WEB and BluRay releases preferred;
 HDR/Dolby Vision preference exists but is off by default; the profile remembers
@@ -83,29 +87,34 @@ episode](next-episode-autoplay.md#how-the-next-episode-starts).
    filter never become the target.
 2. The target is the first Best matches row, the same row that carries the Best
    match marker (`best_match_id`). Every rule below starts that row.
-3. **Grace window.** When a ranking reports a target that fully meets every
-   preference (below), the picker waits **1.5 s** for a better row, then starts
-   the best row so far that fully meets every preference. Only a row that also
+3. **Grace window** (implemented, [app#1350](https://github.com/viptv-org/app/issues/1350)).
+   When a ranking first reports a target that fully meets every preference
+   (below), the picker waits **1.5 s** for a better row, then starts the best
+   row so far that fully meets every preference, or starts it as soon as
+   discovery ends if earlier. Only a row that also
    fully meets every preference and ranks above the target takes the start, and
    the window is fixed: a later arrival neither restarts nor extends it, so a
    row that ranks higher without meeting every preference never starts this way.
    The picker closes and playback opens on that source, exactly as if the viewer
    had activated the row. A row that arrives later neither replaces it nor
    interrupts playback.
-4. **Start cap.** When no ranking has reported a full match, the best eligible
+4. **Start cap** (implemented, [app#1350](https://github.com/viptv-org/app/issues/1350)).
+   When no ranking has reported a full match, the best eligible
    row starts **5 s** after the first eligible row arrived, or when discovery
    ends, whichever comes first, and the picker closes exactly as above. A row
    arriving after either leaves playback alone. Discovery is never waited out
    for its slowest provider.
-5. **Early instant start** (implemented, [app#1260](https://github.com/viptv-org/app/issues/1260)).
-   When no ranking has reported a full match **2.5 s** after discovery began,
-   the highest-quality Best matches row that is instant and not above the
-   profile's **Preferred quality** starts, even while a provider is still
-   answering; rows of equal height keep the ranking order.
+5. **Early instant start** (implemented, [app#1260](https://github.com/viptv-org/app/issues/1260)
+   and [app#1350](https://github.com/viptv-org/app/issues/1350)).
+   When no ranking has reported a full match **1.5 s** after the first eligible
+   row arrived, the highest-quality Best matches row that is instant and not
+   above the profile's **Preferred quality** starts, even while a provider is
+   still answering; rows of equal height keep the ranking order.
    Instant means direct HTTP(S), or a debrid row its provider marks cached
    (`⚡` or `+`, shown as `⚡ Instant`). With **Auto** any height counts, and
    a row of unknown height counts only on **Auto**. Without such a row
-   the start waits as before. The remembered-source start keeps its own rule.
+   the start waits for the 5 s start cap or the end of discovery. The
+   remembered-source start keeps its own rule.
    The owner asked for it on the Fire TV, 2026-12-05: "I feel like it takes a
    long time to still checking sources and it doesn't actually auto play".
 6. When the provider ceiling ends discovery, the picker keeps the rows that
@@ -120,8 +129,28 @@ A discovery starts at most one source. Group membership is computed before the
 provider and quality filters, so a filter never changes the target. The two
 timers are the owner's 2026-11-06 decision
 ([design#142](https://github.com/viptv-org/design/issues/142)); they supersede
-the earlier "as soon as" and "when discovery ends" starts and are proposed, not
-implemented.
+the earlier "as soon as" and "when discovery ends" starts and are implemented
+in app `e8483653` ([app#1350](https://github.com/viptv-org/app/issues/1350)).
+
+### Details preview seed
+
+Shipped in app `e8483653` ([app#1350](https://github.com/viptv-org/app/issues/1350)).
+Every Details layout — phone, tablet, desktop, web and TV — previews sources
+for the resume target (the hero episode, else the title) while the viewer
+reads Details. The preview uses the same progressive ranking and Best-match
+clock as Play for the same profile and target. Play from Details, when no
+source is remembered and the title is not being downloaded, seeds from that
+preview:
+
+- the picker shows the preview's rows in the same call; a settled preview is
+  treated as a finished discovery, so playback starts at once without waiting
+  for a start timer or a second discovery;
+- the grace window and start cap carry over from the preview's first full
+  match and first eligible row, so a preview past either deadline starts
+  playback at once, and Play's discovery adds any new rows beside the
+  preview's;
+- a remembered-source start ignores the seed, and on **Always ask** the picker
+  opens with the preview's rows and nothing starts on its own.
 
 ### Fully meets every preference
 
@@ -574,9 +603,10 @@ No release-type setting: the order above is fixed.
 
 | Timer | Value |
 |---|---|
-| Grace window | 1.5 s after a target that fully meets every preference arrives; then the best full match so far starts |
-| Start cap | 5 s after the first eligible row arrives, or when discovery ends, whichever comes first |
-| Early instant start | 2.5 s after discovery began, when no full match has been reported; the highest instant Best matches row not above the Preferred quality starts (implemented) |
+| Grace window | 1.5 s after the first ranking reports a target that fully meets every preference, or when discovery ends if earlier; then the best full match so far starts (implemented) |
+| Start cap | 5 s after the first eligible row arrives, or when discovery ends, whichever comes first; the best eligible row starts (implemented) |
+| Early instant start | 1.5 s after the first eligible row arrives, when no full match has been reported; the highest instant Best matches row not above the Preferred quality starts (implemented) |
+| Details preview seed | Play from Details reuses the preview's rows and start clocks; a settled preview starts at once without a second discovery (implemented) |
 | Provider ceiling | 60 s; discovery ends there, the picker keeps the rows that arrived and nothing starts |
 | Direct-source startup deadline | 20 s to first frame |
 | Fallback notice | 2 s |
@@ -709,10 +739,11 @@ preparation has its own timers in
     the stored provider is the one that last played.
 34. Early instant start: a 1080p profile on **Best match**. At 0.5 s an instant
     1080p row arrives that does not fully meet every preference, and one
-    provider is still answering at 40 s. The instant row starts at 2.5 s. On a
-    4K profile the same row starts at 2.5 s too, ahead of an instant 480p row.
-    On a 720p profile it is above the Preferred quality: nothing starts early
-    and the best match starts when discovery ends.
+    provider is still answering at 40 s. The instant row starts 1.5 s later, at
+    2 s. On a 4K profile the same row starts at 2 s too, ahead of an instant
+    480p row. On a 720p profile it is above the Preferred quality: nothing
+    starts early and the best match starts at the 5 s start cap or when
+    discovery ends, whichever comes first.
 35. Opening screen on TV (app TV layout and tv-web): from Play until the first
     frame, **Press Back to cancel** shows under the stage's status line. One
     Back press closes the player and nothing starts. At the first frame the
@@ -720,6 +751,12 @@ preparation has its own timers in
     opening screen and never returns through later buffering.
 36. Opening screen on phone, desktop and web: the visible back control sits at
     the top start and no **Press Back to cancel** line shows at any stage.
+37. Details preview seed: while Details is open, the preview ranks rows and the
+    first eligible row starts the 5 s clock. Pressing Play before the cap lets
+    discovery continue, and the best eligible row starts at the cap counted
+    from the preview's first eligible row. Once the preview has settled, Play
+    starts the best row at once without a second discovery. On **Always ask**
+    the picker opens with the preview's rows and nothing starts.
 
 ## Open items
 
@@ -727,8 +764,8 @@ preparation has its own timers in
   app ships them; the canvas does not pin them, like the group headers, the
   tag chips (SRC-ROW-TEXT-001) and the Best match marker.
 - Racing starts await the measurement in
-  [app#955](https://github.com/viptv-org/app/issues/955). The grace window,
-  start cap and provider affinity have no implementation issue yet.
+  [app#955](https://github.com/viptv-org/app/issues/955). Provider affinity has
+  no implementation issue yet.
 - A prepared successor can hand off a source outside the remembered audio while
   the same next episode taken without a preparation opens the picker
   ([app#475](https://github.com/viptv-org/app/issues/475)).

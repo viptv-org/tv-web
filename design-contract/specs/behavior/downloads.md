@@ -2,7 +2,10 @@
 
 Status: **proposed**, owner request
 ([app#1185](https://github.com/viptv-org/app/issues/1185), storage limit and
-expiry in [design#241](https://github.com/viptv-org/design/issues/241)).
+expiry in [design#241](https://github.com/viptv-org/design/issues/241)). The
+details sheet, source choice, download-mode source list, downloaded-source badge,
+completed-row source line and subtitle setting record the shipped UI at app
+`d217c817` ([app#1196](https://github.com/viptv-org/app/pull/1196)).
 Android phone and tablet first; desktop when `platformDownloads()` returns an
 engine there. Web, iOS and TV show no download control, page or setting: a
 platform without downloads leaves them absent, never disabled.
@@ -26,6 +29,28 @@ pressed control shows its new state in the same frame
 ([instant feedback](../../viptv-design-system/components.md#9-feedback)): the
 row turns **Queued** before any network call.
 
+## Choosing a source
+
+An episode control or a movie's download action opens its menu on long-press or
+right-click; the accessibility action invokes **Choose source…** directly. Before
+a download exists the menu holds **Download** and **Choose source…**; after it,
+the item menu has **Change source**, and the accessibility action becomes
+**Change source**. The menu is titled `S1 E3 · [title]` (the movie title for a
+movie). On a Downloads page row the control menu also has **Download details**.
+**Choose source…** and **Change source** open the [download-mode source
+list](#download-mode-source-list) for that episode or movie; a pick downloads it,
+replacing the current source when one exists, and closes the list. A failed
+switch keeps the old file and shows `Couldn't switch source: [reason]` on the row
+and in the sheet.
+
+A series' **Download** menu adds **Choose source…** when it has a next unwatched
+released episode. The picker opens for that episode; picking a release downloads
+that episode and then opens **Download more from this release?** with the release
+line `[provider] · [quality]` and **Next 3**, **Next 5**, **Next 10**, **Rest of
+season** and **Not now**. A count or **Rest of season** downloads those episodes
+of that season from the same release; **Not now** or closing dismisses. A pick
+for a single movie or episode asks nothing.
+
 ## Source choice
 
 A download uses the Best match ranking
@@ -42,6 +67,30 @@ no Continue Watching or viewing side effects. An expired provider URL is
 recovered by re-discovering the same release (fingerprint, then label and
 size) and resuming with an HTTP `Range` request.
 
+## Download-mode source list
+
+The source picker serves downloads in the same drawer, sheet and panel geometry
+as the play picker
+([SRC-DRAWER-001](source-drawer.md#download-mode-and-downloaded-sources)), with
+the heading and pane title **Choose a source to download** and no per-row menu.
+Picking an allowed row downloads the title (or replaces its source) and closes
+the list. Rows of the title that are already downloaded or downloading are
+disabled; blocked rows are dimmed, disabled and show their reason:
+
+| Blocked row | Reason |
+|---|---|
+| Torrent source | `Torrent sources can't be saved to this device.` |
+| HLS, M3U8, DASH or MPD delivery | `Needs the server to convert it, so it can't be saved to this device.` |
+
+In both play and download mode, a completed download's source is pinned first
+under the **DOWNLOADED** group header (displayed uppercase as a group label),
+keeping its **Best match** flag when it has one. Its row carries the
+**Downloaded** badge beside the provider and the line `On this device · [2.0] GB`
+(`On this device` when the size is unknown), above the add-on's own text and
+tags. In play mode the row stays selectable and plays the local copy. A row
+downloading that title shows a progress ring and `[42]%` with accessible name
+**Downloading [42]%**.
+
 ## States
 
 `DownloadState`, as a row shows it:
@@ -55,17 +104,22 @@ size) and resuming with an HTTP `Range` request.
 | `Paused` | ring at progress, pause glyph | `Paused · [42]%` |
 | `WaitingForNetwork` | ring at progress, pause glyph | `Waiting for Wi‑Fi` (Wi‑Fi only on) or `Waiting for a connection` |
 | `WaitingForSpace` | ring at progress, pause glyph | `Storage limit reached` |
-| `Completed` | check | `[1080p] · [2.4] GB` (`[1080p] · [2.4] GB · Kept` when kept), or `Watched · deletes in [23 h]` (`Watched · kept`) |
+| `Completed` | check | the source line `[provider] · [1080p] · [2.4] GB` when the provider is known (otherwise `[1080p] · [2.4] GB`, adding `· Kept` when kept), or `Watched · deletes in [23 h]` (`Watched · kept`); **Kept** sits above the source line when kept |
 | `Failed` | alert icon | `Couldn't download` · the `failure` text |
 
 A tap on the control:
 
-- none or `Failed`: starts (or retries) the download.
+- none: starts the download.
+- `Failed`: retries it (offline, opens its menu).
 - active (`Queued` to `WaitingForSpace`): a menu with **Pause** (or
-  **Resume**) and **Cancel download**. Cancel removes the partial file.
-- `Completed`: a menu with **Play**, **Delete download**, and **Keep**
-  (**Don't keep** while `keep` is on).
+  **Resume**), **Change source** and **Cancel download**. Cancel removes the
+  partial file.
+- `Completed`: a menu with **Play**, **Keep** (**Don't keep** while `keep` is
+  on), **Change source** and **Delete download**.
 
+Each item menu also has **Download details** on a Downloads page row.
+Long-press or right-click opens the control menu; **Pause**, **Resume**, **Try
+again** and **Change source** are disabled offline with **Needs a connection**.
 The Downloads page rows carry the same actions as buttons and menu items.
 
 ## Downloads page
@@ -91,9 +145,37 @@ it. Title **Downloads**.
 - **Delete watched** in the header deletes every watched download that is not kept and
   shows **Deleted [N] watched downloads**. It is absent when
   none qualifies.
-- Tapping a completed row plays the local file; any other row opens its menu.
+- Tapping a row opens its [Download details sheet](#download-details-sheet); the
+  control on the row opens its menu. A row whose source has a provider shows
+  `[provider] · [quality]`; a completed row adds `· [size]`
+  (`Torrentio · 1080p · 2.4 GB`), and its state line then omits the repeated
+  quality and size. A failed source switch keeps the old file and adds
+  `Couldn't switch source: [reason]` in danger.
 - Empty: **No downloads yet** · `Download episodes from a title's page to
   watch them without a connection.` · **Browse** (to Home; absent offline).
+
+## Download details sheet
+
+Tapping any Downloads page row, or **Download details** in its control menu,
+opens the **Download details** sheet (bottom sheet on phone, centred otherwise;
+Back, Escape, the scrim and its **Close** × dismiss). Opening a finished
+download asks the app to probe its tracks when they are missing.
+
+- Header: the series title when it is an episode, above `S1 E3 · [title]` (a
+  movie's title), and the `failure` line when present.
+- The source's own label and detail text, verbatim, when it has them.
+- Facts, each only when known: **Provider**, **Quality** (`[1080p]`), **Size**
+  (`[2.4] GB`), **Format** (`MKV`, uppercase).
+- **Audio** and **Subtitles**, each row naming its track (`English`,
+  `English · Commentary`; **Unknown language** when unnamed) with **Embedded**
+  or **Add-on** at the end. An empty section reads `Listed when the download
+  finishes.` before completion, **Checking tracks…** while a finished download
+  has no listed tracks, then **No audio tracks found.** or **No subtitles.**
+- A pinned footer below the scrolling content: **Play** (completed), **Change
+  source**, **Keep** / **Don't keep** (completed), **Delete** (danger).
+  **Play**, **Change source** and **Delete** close the sheet. Offline, **Change
+  source** is disabled with **Needs a connection** and the sheet shows
+  **Changing sources needs a connection.**
 
 ## Profile menu
 
@@ -136,6 +218,10 @@ shared anchored popover menu (`components.md` §8) with the profile header
   calls admission. Subtitles and audio come from the file.
 - Watch progress made offline is queued on the device and sent when the app
   is back online, in order, so Continue Watching is right afterwards.
+- Offline, network actions on the page are disabled with **Needs a
+  connection**: **Try again**, **Resume** and **Change source**; the details
+  sheet adds **Changing sources needs a connection.** **Play**, **Keep**,
+  **Pause**, **Remove**, **Cancel download** and **Delete** stay enabled.
 
 ## Smart downloads
 
@@ -202,8 +288,11 @@ saved on the device. A change applies at once.
 | `Storage limit` | `Old downloads are deleted to stay under it.` | `10 GB`, `25 GB`, `50 GB`, `100 GB`, `No limit` | `50 GB` |
 | `Delete watched downloads` | — | as above | `After 1 day` |
 | `Smart downloads` | `Keeps the next episodes of a series you're watching downloaded.` | `Off`, `1`, `3`, `5` | `Off` |
+| `Download subtitles` | `Saves add-on subtitles in your language with each download.` | switch | on |
 
-Below the rows: `[12.4] GB used by downloads · [31] GB free`.
+Below the rows: `[12.4] GB used by downloads · [31] GB free`. With **Download
+subtitles** on, a completed download fetches the profile's add-on subtitles for
+its preferred language while online and keeps them with the file.
 
 ## Failure
 
@@ -252,3 +341,25 @@ A failed row offers **Try again** and **Remove**.
     downloads. Escape closes it and focus returns to the avatar.
 13. The **Downloads** entry atop My List, the offline banner's **Downloads**
     and the offline cold start still open the Downloads page.
+14. Tapping a row opens **Download details** with the source text, facts and
+    tracks; opening asks for a track probe, and a finished download with none
+    reads **Checking tracks…**. **Play**, **Keep** / **Don't keep**, **Delete**
+    and **Change source** sit in its footer; offline **Change source** is
+    disabled with **Needs a connection** and **Changing sources needs a
+    connection.** A completed row with a provider shows
+    `Torrentio · 1080p · 2.4 GB`.
+15. A control's long-press, right-click or accessibility action offers **Choose
+    source…** before a download and **Change source** after; a pick downloads
+    that title. On a series, **Choose source…** targets the next unwatched
+    episode and then offers **Download more from this release?** with
+    `[provider] · [quality]`, **Next 3**, **Next 5**, **Next 10**, **Rest of
+    season** and **Not now**; **Rest of season** downloads that season from the
+    release.
+16. Download mode reads **Choose a source to download**, has no row menu,
+    disables downloaded and downloading rows and dims blocked rows with their
+    reason. A completed download is pinned first under **DOWNLOADED** above
+    **Best matches**, keeps **Best match** if it had it, and shows the
+    **Downloaded** badge and `On this device · 2.0 GB`; in play mode it stays
+    selectable.
+17. Settings › Downloads shows **Download subtitles** (on by default); turning
+    it off stops downloading add-on subtitles.
