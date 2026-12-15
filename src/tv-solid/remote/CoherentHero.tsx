@@ -4,7 +4,7 @@ import { ArtworkGate, type ArtworkRequest } from "../platform/artwork-gate";
 import { KeyedFor, TvView } from "../runtime";
 import { palette } from "./visuals";
 import { HeroBranding } from "./HeroBranding";
-import { heroArtworkLayout, heroBackdropDecode, shouldRetainRetiringHeroFrame, type HeroLogoBox, type HeroMode } from "./hero-layout";
+import { heroArtworkImages, heroArtworkLayout, heroBackdropDecode, shouldRetainRetiringHeroFrame, type HeroLogoBox, type HeroMode } from "./hero-layout";
 import { imagePixels, imageSource } from "./image-source";
 import { presentationCard, presentationKey } from "./presentation-card";
 import { backdropScrimSource, bandScrimSource } from "./tv-artwork.generated";
@@ -64,8 +64,9 @@ export function createCoherentHero(source: Accessor<Card | undefined>, scope: Ac
     const card=next ? presentationCard(sameScope ? untrack(shown) : undefined, next,
       sameScope ? untrack(pending)?.value.card : undefined) : undefined;
     previousScope=currentScope;
-    const background=kind === "landscape" ? card?.view?.preview?.background ?? card?.landscape ?? card?.poster : card?.landscape ?? card?.poster;
-    const poster=kind === "portrait" ? card?.poster ?? undefined : undefined;
+    const images = heroArtworkImages(card, kind);
+    const background = images.background;
+    const poster = images.poster;
     const key = JSON.stringify([card && presentationKey(card),background,poster,card?.logo,kind,top]);
     gate.request(currentScope,key,
       card ? {card,background:background ?? undefined,poster,kind,logoBox:box,carouselTop:top} : undefined,

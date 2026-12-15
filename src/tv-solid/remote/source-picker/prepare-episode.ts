@@ -2,6 +2,7 @@ import type { RemoteTvApi } from "../api";
 import type { SourceReuseContext } from "../device-playback";
 import { sourcePageReady, sourceStartIds, type PreparedEpisode } from "../episode-preparation";
 import type { Card, Source, SourcePage } from "../types";
+import { isDirectPlay } from "../direct-play";
 
 export function createEpisodeDiscovery(options: {
   api: Pick<RemoteTvApi, "titleAction" | "sources">;
@@ -9,11 +10,12 @@ export function createEpisodeDiscovery(options: {
 }) {
   async function discoverEpisode(card: Card, signal: AbortSignal): Promise<Omit<PreparedEpisode, "created">> {
     const resolved = await options.api.titleAction(card, true, signal);
-    const memory = await options.memory(resolved.card);
+    const direct = isDirectPlay(card, resolved);
+    const memory = direct ? {} : await options.memory(resolved.card);
     if (signal.aborted) throw new DOMException("Preparation cancelled", "AbortError");
     const operation = new AbortController(), cancel = () => operation.abort();
     signal.addEventListener("abort", cancel, { once: true });
-    const remembered = !!(memory.title || memory.across);
+    const remembered = !direct && !!(memory.title || memory.across);
     let page: SourcePage | undefined, ready!: (rows: Source[]) => void;
     const firstReady = new Promise<Source[]>(resolve => { ready = resolve; });
     try {

@@ -2,7 +2,7 @@ import { createSignal } from "solid-js";
 import { expect, it, vi } from "vitest";
 import { createSourceIntent } from "../../src/tv-solid/remote/source-picker/intent";
 import type { SourceReuseContext } from "../../src/tv-solid/remote/device-playback";
-import type { SourcePage, TitleAction } from "../../src/tv-solid/remote/types";
+import type { Card, SourcePage, TitleAction } from "../../src/tv-solid/remote/types";
 
 it("a cancelled intent waiting for remembered choices cannot reopen the picker or discover", async () => {
   const card = {identity: {kind: "movie", id: "fixture", ids: []}, provider_id: "fixture", title: "Fixture", badges: []};
@@ -120,4 +120,130 @@ it("waits up to 450ms for a cached HTTP/Debrid source when firstReady arrives wi
   } finally {
     vi.useRealTimers();
   }
+});
+
+
+it("bypasses the source picker for a direct-play IPTV movie even when source_selection is ask", async () => {
+  const card: Card = {
+    identity: { kind: "movie", id: "iptv:10:movie:1", ids: [] },
+    provider_id: "iptv:10",
+    title: "Direct movie",
+    badges: [],
+    metadata_origin: { provider_id: "iptv", connection_id: "iptv:10", incarnation: null },
+    direct_play: true,
+  };
+  const operation = new AbortController();
+  const action: TitleAction = { card, label: "Play", resume: false, source_selection: "ask", direct_play: true };
+  const row = { id: "direct-movie", delivery: "direct", title: "Provider source" };
+  const page: SourcePage = {
+    streams: [row], best_match_id: "direct-movie", best_match_fully_matches: true,
+    automatic_source_ids: ["direct-movie"], quality_filters: [], total: 1,
+  };
+  const playSource = vi.fn(async () => true);
+  const memory = vi.fn(async () => ({}));
+  const sources = vi.fn(async (_card: Card, publish: (rows: any[], page: SourcePage, ids: string[]) => void) => {
+    publish([row], page, ["direct-movie"]);
+    return [row];
+  });
+  const presentation = { capture: vi.fn(), hide: vi.fn(), show: vi.fn() };
+  const play = createSourceIntent({
+    api: { titleAction: async () => action, sources, preferredSourceDiscoverySupported: false },
+    begin: () => ({ id: 1, epoch: 1, operation }),
+    owner: { intent: () => 1, epoch: () => 1, operation: () => operation, replace: vi.fn(), aborted: () => operation.signal.aborted },
+    position: () => 0, manual: () => false, playerScreen: () => false, memory,
+    presentation, resolve: vi.fn(), retry: vi.fn(),
+    page: createSignal<SourcePage>()[1], ids: createSignal<string[]>([])[1],
+    loading: createSignal(false)[1], discovering: createSignal(false)[1],
+    failure: { current: () => "", set: createSignal("")[1] },
+    rows: () => [row], reconcile: vi.fn(), publish: vi.fn(), play: playSource, notify: vi.fn(), fail: vi.fn(),
+  });
+  await play(card);
+  expect(sources).toHaveBeenCalledOnce();
+  expect(memory).not.toHaveBeenCalled();
+  expect(playSource).toHaveBeenCalledWith(row, false, false);
+  expect(presentation.show).not.toHaveBeenCalled();
+  expect(presentation.hide).toHaveBeenCalledOnce();
+});
+
+it("bypasses the source picker for a direct-play IPTV episode resolved by viewing action", async () => {
+  const card: Card = {
+    identity: {
+      kind: "series",
+      id: "iptv:10:series:77:1:2",
+      ids: [{ namespace: "xtream_episode", value: "9002" }],
+      episode: { order: "aired", season: 1, episode: 2 },
+    },
+    parent_identity: { kind: "series", id: "iptv:10:series:77", ids: [] },
+    provider_id: "iptv:10",
+    title: "Direct episode",
+    badges: [],
+    metadata_origin: { provider_id: "iptv", connection_id: "iptv:10", incarnation: null },
+  };
+  const operation = new AbortController();
+  const action: TitleAction = { card, label: "Play S1 E2", resume: false, source_selection: "ask", direct_play: true };
+  const row = { id: "direct-episode", delivery: "direct", title: "Provider source" };
+  const page: SourcePage = {
+    streams: [row], best_match_id: "direct-episode", best_match_fully_matches: true,
+    automatic_source_ids: ["direct-episode"], quality_filters: [], total: 1,
+  };
+  const playSource = vi.fn(async () => true);
+  const memory = vi.fn(async () => ({}));
+  const sources = vi.fn(async (_card: Card, publish: (rows: any[], page: SourcePage, ids: string[]) => void) => {
+    publish([row], page, ["direct-episode"]);
+    return [row];
+  });
+  const presentation = { capture: vi.fn(), hide: vi.fn(), show: vi.fn() };
+  const play = createSourceIntent({
+    api: { titleAction: async () => action, sources, preferredSourceDiscoverySupported: false },
+    begin: () => ({ id: 1, epoch: 1, operation }),
+    owner: { intent: () => 1, epoch: () => 1, operation: () => operation, replace: vi.fn(), aborted: () => operation.signal.aborted },
+    position: () => 0, manual: () => false, playerScreen: () => false, memory,
+    presentation, resolve: vi.fn(), retry: vi.fn(),
+    page: createSignal<SourcePage>()[1], ids: createSignal<string[]>([])[1],
+    loading: createSignal(false)[1], discovering: createSignal(false)[1],
+    failure: { current: () => "", set: createSignal("")[1] },
+    rows: () => [row], reconcile: vi.fn(), publish: vi.fn(), play: playSource, notify: vi.fn(), fail: vi.fn(),
+  });
+  await play(card);
+  expect(playSource).toHaveBeenCalledWith(row, false, false);
+  expect(presentation.show).not.toHaveBeenCalled();
+  expect(presentation.hide).toHaveBeenCalledOnce();
+});
+
+it("keeps normal source discovery and the picker for Stremio titles when source_selection is ask", async () => {
+  const card: Card = {
+    identity: { kind: "movie", id: "tt1234567", ids: [] },
+    provider_id: "stremio",
+    title: "Stremio movie",
+    badges: [],
+  };
+  const operation = new AbortController();
+  const action: TitleAction = { card, label: "Play", resume: false, source_selection: "ask" };
+  const row = { id: "stremio-source", delivery: "direct", title: "Add-on source" };
+  const page: SourcePage = {
+    streams: [row], best_match_id: "stremio-source", best_match_fully_matches: true,
+    automatic_source_ids: ["stremio-source"], quality_filters: [], total: 1,
+  };
+  const playSource = vi.fn(async () => true);
+  const sources = vi.fn(async (_card: Card, publish: (rows: any[], page: SourcePage, ids: string[]) => void) => {
+    publish([row], page, ["stremio-source"]);
+    return [row];
+  });
+  const presentation = { capture: vi.fn(), hide: vi.fn(), show: vi.fn() };
+  const play = createSourceIntent({
+    api: { titleAction: async () => action, sources, preferredSourceDiscoverySupported: false },
+    begin: () => ({ id: 1, epoch: 1, operation }),
+    owner: { intent: () => 1, epoch: () => 1, operation: () => operation, replace: vi.fn(), aborted: () => operation.signal.aborted },
+    position: () => 0, manual: () => false, playerScreen: () => false, memory: async () => ({}),
+    presentation, resolve: vi.fn(), retry: vi.fn(),
+    page: createSignal<SourcePage>()[1], ids: createSignal<string[]>([])[1],
+    loading: createSignal(false)[1], discovering: createSignal(false)[1],
+    failure: { current: () => "", set: createSignal("")[1] },
+    rows: () => [row], reconcile: vi.fn(), publish: vi.fn(), play: playSource, notify: vi.fn(), fail: vi.fn(),
+  });
+  await play(card);
+  expect(sources).toHaveBeenCalledOnce();
+  expect(presentation.show).toHaveBeenCalledOnce();
+  expect(presentation.hide).not.toHaveBeenCalled();
+  expect(playSource).not.toHaveBeenCalled();
 });

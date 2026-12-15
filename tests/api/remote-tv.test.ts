@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import {
+  originFields,
   playbackFailureStatus,
   RemoteTvApi,
   requestUuid,
@@ -1574,4 +1575,109 @@ describe("polled playback lease failures", () => {
       message: "This source could not play. Choose another source.",
     });
   });
+});
+
+
+it("forwards IPTV provider origins and direct-play markers across search, discover, details and synchronous streams", async () => {
+  const origin = { provider_id: "iptv", connection_id: "iptv:10", incarnation: null };
+  const movie: Card = {
+    identity: { kind: "movie", id: "iptv:10:movie:1", ids: [] },
+    provider_id: "iptv:10",
+    title: "Harbor",
+    badges: [],
+    metadata_origin: origin,
+    direct_play: true,
+  };
+  const episode: Card = {
+    identity: {
+      kind: "series",
+      id: "iptv:10:series:77:1:2",
+      ids: [{ namespace: "xtream_episode", value: "9002" }],
+      episode: { order: "aired", season: 1, episode: 2 },
+    },
+    parent_identity: { kind: "series", id: "iptv:10:series:77", ids: [] },
+    provider_id: "iptv:10",
+    title: "Harbor",
+    badges: [],
+    metadata_origin: origin,
+    direct_play: true,
+  };
+  expect(originFields({ ...movie, provider_id: "iptv" })).toMatchObject({
+    metadata_provider_id: "iptv",
+    metadata_origin: origin,
+  });
+  expect(originFields(movie)).toMatchObject({
+    metadata_provider_id: "iptv",
+    metadata_origin: origin,
+  });
+  expect(originFields(movie).card).toMatchObject({
+    provider_id: "iptv:10",
+    metadata_origin: origin,
+    direct_play: true,
+  });
+  expect(originFields({ ...movie, provider_id: "iptv:0", metadata_origin: null })).toEqual({});
+
+  const fetcher = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+    const path = new URL(String(url)).pathname;
+    if (path === "/api/search")
+      return response({
+        rows: [{ id: "iptv:10:movie", title: "Harbor Movies", provider_id: "iptv", addon_id: null, state: "Ready", cards: [movie] }],
+        complete: true,
+      });
+    if (path === "/api/discover") return response({ cards: [movie], complete: true });
+    if (path.startsWith("/api/meta/movie/"))
+      return response({ item: movie, episodes: [], recommendations: [], seasons: [] });
+    if (path === "/api/streams" && init?.method === "POST")
+      return response({ id: "direct-job", streams: [{ id: "direct-source", delivery: "direct" }], done: true, direct_play: true });
+    throw new Error(`unexpected ${path}`);
+  });
+  const api = new RemoteTvApi("https://example.test", store(), fetcher);
+  api.profile = "1";
+  const searched = await api.search("harbor");
+  expect(searched.rows[0].cards[0]).toEqual(movie);
+  const discovered = await api.discover({ type: "movie", catalog: "iptv:10:movie" });
+  expect(discovered.cards[0]).toEqual(movie);
+  await api.detail(searched.rows[0].cards[0]);
+  const detailUrl = new URL(String(fetcher.mock.calls[2][0]));
+  expect(detailUrl.searchParams.get("provider_id")).toBe("iptv");
+  expect(JSON.parse(detailUrl.searchParams.get("metadata_origin")!)).toEqual(origin);
+  expect(JSON.parse(detailUrl.searchParams.get("card")!)).toMatchObject({
+    identity: movie.identity,
+    provider_id: "iptv:10",
+    direct_play: true,
+  });
+
+  const publish = vi.fn();
+  expect(await api.sources(movie, publish, new AbortController().signal)).toEqual([
+    { id: "direct-source", delivery: "direct" },
+  ]);
+  const streamBody = JSON.parse(String((fetcher.mock.calls[3] as unknown as [string, RequestInit])[1].body));
+  expect(streamBody).toMatchObject({
+    type: "movie",
+    id: "iptv:10:movie:1",
+    metadata_provider_id: "iptv",
+    metadata_origin: origin,
+  });
+  expect(streamBody.card).toMatchObject({ direct_play: true, metadata_origin: origin });
+  expect(publish.mock.calls[0][1]).toMatchObject({
+    automatic_source_ids: ["direct-source"],
+    best_match_fully_matches: true,
+    best_match_id: "direct-source",
+  });
+
+  const episodePublish = vi.fn();
+  expect(await api.sources(episode, episodePublish, new AbortController().signal)).toEqual([
+    { id: "direct-source", delivery: "direct" },
+  ]);
+  const episodeBody = JSON.parse(String((fetcher.mock.calls[4] as unknown as [string, RequestInit])[1].body));
+  expect(episodeBody).toMatchObject({
+    type: "series",
+    id: "iptv:10:series:77:1:2",
+    series_id: "iptv:10:series:77",
+    season: 1,
+    episode: 2,
+    metadata_provider_id: "iptv",
+    metadata_origin: origin,
+  });
+  expect(fetcher).toHaveBeenCalledTimes(5);
 });

@@ -739,6 +739,14 @@ describe("dynamic addon catalog types and Anime page", () => {
       "1:top:anime",
       "2:top:anime",
     ]);
+    const mixed = discoveryCatalogs(
+      [
+        { id: "iptv:10:movie", name: "IPTV Movies", type: "movie", addon_id: null, connection_id: "iptv:10", controls: [] },
+        { id: "top", name: "Top Movie", type: "movie", addon_id: 1, controls: [] },
+      ],
+      "movie",
+    );
+    expect(mixed.map((catalog) => catalog.id)).toEqual(["iptv:10:movie", "top"]);
   });
 
   it("defaults filters to the first genre choice only when the genre control is required with choices", () => {
