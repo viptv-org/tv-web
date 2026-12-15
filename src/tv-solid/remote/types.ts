@@ -130,7 +130,7 @@ export interface Preferences {
     min?: number;
     max?: number;
     step?: number;
-    choices?: { label: string; value: string | number | boolean | null }[];
+    choices?: { label: string; description?: string; value: string | number | boolean | null }[];
   }[];
   revision: number;
   preferences: Record<string, string | number | boolean | null>;
@@ -286,6 +286,7 @@ export interface ServerTrack {
   input_index: number;
   title?: string;
   language?: string;
+  channels?: number;
   selected?: boolean;
   selectable?: boolean;
   supported?: boolean;

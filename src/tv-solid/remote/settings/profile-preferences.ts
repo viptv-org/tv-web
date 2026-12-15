@@ -2,6 +2,9 @@ import type { Accessor } from "solid-js";
 import type { Item } from "../app-types";
 import type { Preferences } from "../types";
 import type { ScopedRequest } from "../feature-ports";
+function choiceNote(id: string, choice: NonNullable<NonNullable<Preferences["controls"]>[number]["choices"]>[number]) {
+    return choice.description ?? (id === "subtitle_mode" && choice.value === "foreign" ? "Signs & songs on dubs" : undefined);
+}
 export function createProfilePreferenceRows(options: {
     current: Accessor<Preferences | undefined>;
     adopt: (value: Preferences) => void;
@@ -10,7 +13,8 @@ export function createProfilePreferenceRows(options: {
     reload: () => Promise<void>;
     choose: (field: string, label: string, values: [
         string,
-        string | number | boolean | null
+        string | number | boolean | null,
+        string?
     ][]) => Promise<void>;
 }) {
     const { current: preferences, adopt: setPreferences, request: call, choose: preferenceChoice } = options;
@@ -51,7 +55,7 @@ export function createProfilePreferenceRows(options: {
                 description: control.description,
                 value: choices.find((choice) => choice.value === pref.preferences[control.id])?.label ?? String(pref.preferences[control.id] ?? ""),
                 chevron: true,
-                run: () => preferenceChoice(control.id, control.label, choices.map((choice) => [choice.label, choice.value])),
+                run: () => preferenceChoice(control.id, control.label, choices.map((choice) => [choice.label, choice.value, choiceNote(control.id, choice)])),
             };
         });
     };
