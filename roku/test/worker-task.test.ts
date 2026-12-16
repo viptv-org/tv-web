@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 const host = vi.hoisted(() => ({
   props: {} as Record<string, any>,
@@ -156,4 +159,12 @@ it('does not classify native failure as completed until natural terminal is obse
   expect(settled).toBe(false);
   host.props.onState('stop');
   expect(await error).toBeInstanceOf(RokuTaskResponseError);
+});
+
+it('uses valid BrightScript methods instead of non-existent global Trim() or ToStr() calls in WorkerTask.brs', () => {
+  const dir = dirname(fileURLToPath(import.meta.url));
+  const brs = readFileSync(resolve(dir, '../src/compiled-components/WorkerTask.brs'), 'utf8');
+  expect(brs).not.toMatch(/(?<![.\w])Trim\s*\(/i);
+  expect(brs).not.toMatch(/(?<![.\w])ToStr\s*\(/i);
+  expect(brs).toContain('LCase(videoMode.Trim())');
 });

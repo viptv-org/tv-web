@@ -98,7 +98,9 @@ sub runWorker()
             end if
         end if
     else
-        response = { ok: false, error: "unknown op: " + ToStr(op), result: invalid }
+        opName = type(op)
+        if opName = "String" or opName = "roString" then opName = op
+        response = { ok: false, error: "unknown op: " + opName, result: invalid }
     end if
 
     m.top.response = response
@@ -153,7 +155,7 @@ function readBoolProp(obj as Dynamic, key as String) as Boolean
 end function
 
 function normalizeVideoMode(videoMode as String) as String
-    text = LCase(Trim(videoMode))
+    text = LCase(videoMode.Trim())
     if text = "" then return ""
     height = 0
     refresh = 0
