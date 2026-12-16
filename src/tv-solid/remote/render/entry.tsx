@@ -20,12 +20,21 @@ export function EntryScreensView(props: {
   pairingQr: PairingProps["qr"];
   pairingDeadline: PairingProps["deadline"];
   pairingFocused: PairingProps["focused"];
+  pairingChangeServer?: PairingProps["changeServer"];
+  pairingAction?: PairingProps["action"];
   signedIn: Bootstrap | undefined;
   onSignedIn: SignedInProps["onComplete"];
 }) {
   return <>
     <Show when={props.screen === "welcome"}>
-      <EntryScreen loading={props.entry.loading} focused={props.entry.focused} create={props.entry.create} choice={props.entry.choice} />
+      <EntryScreen
+        loading={props.entry.loading}
+        focused={props.entry.focused}
+        create={props.entry.create}
+        changeServer={props.entry.changeServer}
+        serverOrigin={props.entry.serverOrigin}
+        choice={props.entry.choice}
+      />
     </Show>
     <Show when={props.screen === "pairing"}>
       <PairingScreen
@@ -33,6 +42,8 @@ export function EntryScreensView(props: {
         qr={props.pairingQr}
         deadline={props.pairingDeadline}
         focused={props.pairingFocused}
+        changeServer={props.pairingChangeServer}
+        action={props.pairingAction}
       />
     </Show>
     <Show when={props.screen === "signed-in" && props.signedIn}>

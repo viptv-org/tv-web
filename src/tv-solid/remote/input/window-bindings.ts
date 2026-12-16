@@ -7,7 +7,7 @@ export function installWindowInputs(options: {
   keyboard: (event: KeyboardEvent) => void; screen: Accessor<Screen>; overlay: Accessor<Overlay | undefined>;
   handleIdleInput?: () => boolean;
   textInput?: (event: TvTextInputEvent) => void;
-  loading: Accessor<boolean>; error: Accessor<string>; pair: () => Promise<void>; create: () => void; stop: () => Promise<void>;
+  loading: Accessor<boolean>; error: Accessor<string>; pair: () => Promise<void>; create: () => void; changeServer?: () => void; hasCreate?: () => boolean; stop: () => Promise<void>;
   next: {advance: () => Promise<void>; dismiss: () => void};
   cancelHold: () => void; cancelCountdown: () => void; visible: (value: boolean) => void; wake: () => void; fail: (error: unknown) => void;
 }) {
@@ -57,9 +57,13 @@ export function installWindowInputs(options: {
     const x = (event.clientX - bounds.left) * 1920 / bounds.width;
     const y = (event.clientY - bounds.top) * 1080 / bounds.height;
     if (x >= 780 && x <= 1140 && y >= 584 && y <= 656) {
-      event.preventDefault();void beginPairing();
+      event.preventDefault(); void beginPairing();
     } else if (x >= 780 && x <= 1140 && y >= 676 && y <= 748) {
-      event.preventDefault();options.create();
+      event.preventDefault();
+      if (options.hasCreate ? options.hasCreate() : true) options.create();
+      else options.changeServer?.();
+    } else if (options.changeServer && x >= 780 && x <= 1140 && y >= 768 && y <= 840) {
+      event.preventDefault(); options.changeServer();
     }
   };
   window.addEventListener("pointerdown", pointer);

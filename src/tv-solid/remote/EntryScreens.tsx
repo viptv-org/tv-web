@@ -88,11 +88,23 @@ function Brand(props: { splash: boolean }) {
     </TvView>
   );
 }
-export function EntryScreen(props: { loading: boolean; focused: boolean; create?: boolean; choice?: number }) {
+export function EntryScreen(props: {
+  loading: boolean;
+  focused: boolean;
+  create?: boolean;
+  changeServer?: boolean;
+  serverOrigin?: string;
+  choice?: number;
+}) {
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const [brand, setBrand] = createSignal<ElementNode>();
   const [bar, setBar] = createSignal<ElementNode>();
   const [armed, setArmed] = createSignal(false);
+  const actions = createMemo(() => [
+    "Sign in",
+    ...(props.create ? ["Create account"] : []),
+    ...(props.changeServer ? ["Change server"] : []),
+  ]);
   let fade: RunningAnimation | undefined;
   let sweep: RunningAnimation | undefined;
   onMount(() => setArmed(true));
@@ -133,7 +145,7 @@ export function EntryScreen(props: { loading: boolean; focused: boolean; create?
             content="Your shows, channels and progress. All in one place."
           />
           <TvView x={680} y={484 + (props.choice ?? 0) * 92} w={560} h={272} src={buttonShadow(360, 72, 36)} />
-          <Index each={props.create ? ["Sign in", "Create account"] : ["Sign in"]}>
+          <Index each={actions()}>
             {(label, i) => {
               const focused = () => props.focused && (props.choice ?? 0) === i;
               return (
@@ -145,6 +157,16 @@ export function EntryScreen(props: { loading: boolean; focused: boolean; create?
               );
             }}
           </Index>
+          <Show when={props.changeServer && props.serverOrigin}>
+            <Label
+              y={920}
+              w={1920}
+              align="center"
+              size={22}
+              color={palette.muted}
+              content={`Server: ${props.serverOrigin!.replace(/^https:\/\//, "")}`}
+            />
+          </Show>
         </>
       }
     >

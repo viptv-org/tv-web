@@ -10,7 +10,13 @@ import { startBrowserRenderer } from "./platform/renderer-startup";
 import { registerRendererLoop } from "./renderer-loop";
 import { installPs4Input } from "./platform/ps4-input";
 import { resolveTvPlatform } from "./platform/tv-platform";
-import { packagedTvHost, tvApiOrigin } from "./platform/packaged-host";
+import {
+  clearServerOrigin,
+  isServerConfigurable,
+  packagedTvHost,
+  saveServerOrigin,
+  tvApiOrigin,
+} from "./platform/packaged-host";
 import "../theme/viptv-tokens.generated.css";
 
 import { RemoteTvApi } from "./remote/api";
@@ -20,16 +26,22 @@ document.documentElement.dataset.renderer = "solid";
 const packageHost = packagedTvHost();
 const platform = packageHost?.platform ?? resolveTvPlatform(location.search, navigator.userAgent);
 document.documentElement.dataset.tvPlatform = platform;
-const origin = tvApiOrigin();
-configureImageApiOrigin(origin);
-const key = `viptv-device:${origin}`;
+const serverConfigurable = isServerConfigurable(packageHost);
+const initialOrigin = tvApiOrigin();
+if (initialOrigin) configureImageApiOrigin(initialOrigin);
 
-const api = new RemoteTvApi(
-  origin,
-  createBrowserSessionStore(key, () => localStorage, navigator.locks),
-  undefined,
-  platform,
-);
+function createApi(origin: string): RemoteTvApi {
+  configureImageApiOrigin(origin);
+  const key = `viptv-device:${origin}`;
+  return new RemoteTvApi(
+    origin,
+    createBrowserSessionStore(key, () => localStorage, navigator.locks),
+    undefined,
+    platform,
+  );
+}
+
+const fixedApi = !serverConfigurable && initialOrigin ? createApi(initialOrigin) : undefined;
 
 async function start() {
   const removePs4Input = installPs4Input();
@@ -101,7 +113,22 @@ async function start() {
     mount: ({ renderer, render, host }, [[appModule]]) => {
       if (new URLSearchParams(location.search).has("perfdebug"))
         performance.mark("viptv:deps-ready");
-      const dispose = render(() => createComponent(appModule.createRemoteTvApp(api, platform), {}));
+      const dispose = render(() => {
+        if (!serverConfigurable) {
+          const api = fixedApi ?? createApi(tvApiOrigin());
+          return createComponent(appModule.createRemoteTvApp(api, platform), {});
+        }
+        return createComponent(
+          appModule.createStandaloneTvApp({
+            platform,
+            initialOrigin,
+            createApi,
+            onSaveOrigin: (nextOrigin) => saveServerOrigin(nextOrigin),
+            onClearOrigin: () => clearServerOrigin(),
+          }),
+          {},
+        );
+      });
       const observer = new MutationObserver(reveal);
       observer.observe(document.documentElement, {
         attributes: true,

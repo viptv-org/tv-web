@@ -41,7 +41,7 @@ export function appView(input: {
   extras: Pick<AppView,
     "screenSaver" | "profileEditor" | "overlay" | "api" | "available" | "palette" | "key" |
     "edgeRequest" | "settingsTabs" | "settingsTab" | "settingsItems" | "overlayEntered" |
-    "overlayClosing" | "reportOverlaySettled" | "text" | "keyboard" | "searchMediaFocus" | "searchChannelFocus" | "setup">;
+    "overlayClosing" | "reportOverlaySettled" | "text" | "keyboard" | "searchMediaFocus" | "searchChannelFocus" | "setup" | "serverConfigurable">;
 }): AppView {
   const { tv, model, scenes, extras } = input;
   return {
@@ -208,7 +208,7 @@ export interface AppView {
   focusedSource: any; sourceFilterFocus: any; sourceFacet: any; sourceSpread: any;
   sourceQualityValue: any; sourceProviderValue: any; failedSources: any;
   trackColumn: any; text: any; keyboard: any; episodeState: any; countdownState: any;
-  calibrationValue: any; notice: any; pending: any; setup: SetupScene;
+  calibrationValue: any; notice: any; pending: any; setup: SetupScene; serverConfigurable?: boolean;
 }
 
 export function RootScreen(props: { view: AppView }) {
@@ -232,8 +232,9 @@ export function RootScreen(props: { view: AppView }) {
     pickerCard, sources, visibleSources, sourcePage, sourceAddonCount, sourceMenu, sourceMenuOptions,
     sourceMenuChoice, picker, sourceProviderFilter, sourceActions, sourceActionChoice, focusedSource,
     sourceFilterFocus, sourceFacet, sourceSpread, sourceQualityValue, sourceProviderValue, failedSources,
-    trackColumn, text, keyboard, episodeState, countdownState, calibrationValue, notice, pending, setup,
+    trackColumn, text, keyboard, episodeState, countdownState, calibrationValue, notice, pending, setup, serverConfigurable,
   } = props.view;
+  const welcomeChoiceCount = () => 1 + (setup.registration() ? 1 : 0) + (serverConfigurable ? 1 : 0);
   return (
     <>
       <TvView
@@ -257,9 +258,12 @@ export function RootScreen(props: { view: AppView }) {
                   profile={management()?.profiles.find((profile: any) => profile.id === api.profile)} fontReady={fontsReady()} />
               </Show>
               <EntryScreensView screen={screen()} entry={{ loading: loading(), focused: !loading() && !error(),
-                create: setup.registration(), choice: setup.registration() && column() === 1 ? 1 : 0 }}
+                create: setup.registration(), changeServer: serverConfigurable, serverOrigin: api.origin,
+                choice: Math.max(0, Math.min(column(), welcomeChoiceCount() - 1)) }}
                 pairing={pairing()} pairingQr={qr()} pairingDeadline={pairingDeadline()}
                 pairingFocused={pairingFocused() && !loading() && !error()}
+                pairingChangeServer={serverConfigurable}
+                pairingAction={serverConfigurable && column() === 1 ? 1 : 0}
                 signedIn={signedIn()} onSignedIn={finishSignIn} />
               <Show when={screen() === "setup"}>
                 <SetupScreen setup={setup} />

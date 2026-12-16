@@ -1,7 +1,7 @@
 /** @jsxImportSource @solidtv/solid */
-import { createEffect, createMemo } from "solid-js";
+import { createEffect, createMemo, createSignal, Show } from "solid-js";
 import { installPerfDebug } from "./perf-debug";
-import { reloadImages } from "./image-source";
+import { configureImageApiOrigin, reloadImages } from "./image-source";
 import { clearLogoCache, palette } from "./visuals";
 
 import {
@@ -24,6 +24,9 @@ import { createRevisionApply } from "./revision-apply";
 import { createAppModel } from "./app/model";
 import { createAppScenes } from "./app/scenes";
 import { exitTizen } from "../platform/tizen-host";
+import { exitWebos } from "../webos";
+import { ServerConnectScreen } from "./server-connect/ServerConnectScreen";
+export { ServerConnectScreen };
 import { channelKey } from "./channelWindow";
 import { createOverlayController } from "./overlay-controller";
 import { createScreenLayer } from "./app/layer";
@@ -39,7 +42,7 @@ const available = (value?: { availability: string }) =>
 export function createRemoteTvApp(
   api: RemoteTvApi,
   platform: string,
-  options: { autoStart?: boolean; initialLoading?: boolean } = {},
+  options: { autoStart?: boolean; initialLoading?: boolean; onChangeServer?: () => Promise<void> | void } = {},
 ) {
   return () => {
     const tv = createTvState({ initialLoading: options.initialLoading });
@@ -99,7 +102,7 @@ export function createRemoteTvApp(
       hideControls: () => layer.hideControls(), playIntent: (...args) => layer.playIntent(...args),
       resetSettings: () => layer.settings.reset(),
       more: () => more(), adoptChannelWindow: (pages, searching) => adoptChannelWindow(pages, searching),
-      cancelPlay: () => layer.cancelPlay(), exitApp: () => exitTizen(),
+      cancelPlay: () => layer.cancelPlay(), exitApp: () => (platform === "webos" ? exitWebos() : exitTizen()),
       profileSetup: value => layer.profileSetup(value as never),
     });
     const {
@@ -167,6 +170,7 @@ export function createRemoteTvApp(
     const layer = createScreenLayer({
       api, platform, tv, model, scenes, overlays, screenSaver, handleIdleInput: () => handleIdleInput(),
       reloadIdleImages: () => reloadIdleImages(), applyRevision: applyRevision as never, more: () => more(),
+      onChangeServer: options.onChangeServer,
       keyboardText: {
         text, setText, key, setKey, keyboardUpper, setKeyboardUpper,
         keyboardSymbols, setKeyboardSymbols, keyboardCharacters,
@@ -239,10 +243,56 @@ export function createRemoteTvApp(
         extras: {
           searchMediaFocus, searchChannelFocus, screenSaver, profileEditor, overlay, api, available, palette,
           key, edgeRequest, settingsTabs, settingsTab, settingsItems, overlayEntered, overlayClosing,
-          reportOverlaySettled, text, keyboard, setup: layer.setup,
+          reportOverlaySettled, text, keyboard, setup: layer.setup, serverConfigurable: Boolean(options.onChangeServer),
         },
       })} />,
     });
     return <Root />;
+  };
+}
+
+export function createStandaloneTvApp(options: {
+  platform: string;
+  initialOrigin: string;
+  createApi: (origin: string) => RemoteTvApi;
+  onSaveOrigin: (origin: string) => string;
+  onClearOrigin: () => void;
+}) {
+  return () => {
+    const [activeOrigin, setActiveOrigin] = createSignal(options.initialOrigin);
+    const [lastOrigin, setLastOrigin] = createSignal(options.initialOrigin);
+    return (
+      <Show
+        when={activeOrigin() || undefined}
+        keyed
+        fallback={
+          <ServerConnectScreen
+            platform={options.platform}
+            initialOrigin={lastOrigin() || undefined}
+            onConnected={(nextOrigin) => {
+              const saved = options.onSaveOrigin(nextOrigin);
+              configureImageApiOrigin(saved);
+              setLastOrigin(saved);
+              setActiveOrigin(saved);
+            }}
+          />
+        }
+      >
+        {(currentOrigin) => {
+          const api = options.createApi(currentOrigin);
+          const App = createRemoteTvApp(api, options.platform, {
+            onChangeServer: async () => {
+              await api.clearSession();
+              options.onClearOrigin();
+              configureImageApiOrigin(undefined);
+              clearLogoCache();
+              setLastOrigin(currentOrigin);
+              setActiveOrigin("");
+            },
+          });
+          return <App />;
+        }}
+      </Show>
+    );
   };
 }

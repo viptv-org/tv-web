@@ -30,6 +30,7 @@ export function createMoveScene(options: {
   rememberContentFocus: () => void;
   rememberDetailFocus: () => void;
   setPairingFocused: (value: boolean) => void;
+  pairingChoices?: () => number;
   navs: Accessor<readonly { id: string }[]>;
   contentFocus: { resolve: (row: never) => number };
   contentRow: () => never;
@@ -52,7 +53,14 @@ export function createMoveScene(options: {
     options.rememberContentFocus();
     options.rememberDetailFocus();
     options.paging.channelPending.set(undefined);
-    if (options.screen() === "pairing") { options.setPairingFocused(true); return; }
+    if (options.screen() === "pairing") {
+      const choices = options.pairingChoices?.() ?? 1;
+      if (choices > 1 && dx) {
+        options.setColumn(i => Math.max(0, Math.min(choices - 1, Math.min(i, choices - 1) + dx)));
+      }
+      options.setPairingFocused(true);
+      return;
+    }
     if (options.screen() === "signed-in") {
       // The confirmation exposes a single focusable acknowledgement; Left and
       // Right still move the reported focus for remote parity without acting.

@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { stageTizenApplication } from './tv-application.mjs';
 
 const [dist, manifestFile, stage, apiOrigin] = process.argv.slice(2);
-if (!dist || !manifestFile || !stage || !apiOrigin) throw Error('Use stage-tizen.mjs DIST MANIFEST OUTPUT HTTPS_API_ORIGIN');
+if (!dist || !manifestFile || !stage) throw Error('Use stage-tizen.mjs DIST MANIFEST OUTPUT [HTTPS_API_ORIGIN]');
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const { version } = JSON.parse(await readFile(resolve(root, 'package.json'), 'utf8'));
 const manifest = JSON.parse(await readFile(resolve(manifestFile), 'utf8'));
