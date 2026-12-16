@@ -19,6 +19,8 @@ export function PairingScreen(props: {
   qr: string;
   deadline: number;
   focused: boolean;
+  changeServer?: boolean;
+  action?: number;
 }) {
   const [now, setNow] = createSignal(performance.now());
   const [pulse, setPulse] = createSignal(0);
@@ -69,6 +71,12 @@ export function PairingScreen(props: {
     const ctx = sdfTextMetrics("22px Onest600");
     return ctx.measureText("New code").width + 68;
   });
+  const changeServerWidth = createMemo(() => {
+    const ctx = sdfTextMetrics("22px Onest600");
+    return ctx.measureText("Change server").width + 48;
+  });
+  const refreshFocused = () => props.focused && (!props.changeServer || (props.action ?? 0) === 0);
+  const changeServerFocused = () => props.focused && !!props.changeServer && (props.action ?? 0) === 1;
   return (
     <>
       <Label
@@ -206,24 +214,43 @@ export function PairingScreen(props: {
           y={codeY() + 142}
           w={refreshWidth()}
           h={48}
-          color={props.focused ? palette.text : "rgba(255,255,255,.16)"}
+          color={refreshFocused() ? palette.text : "rgba(255,255,255,.16)"}
         >
           <TvView
             x={18}
             y={13}
             w={22}
             h={22}
-            src={icon("refresh", props.focused, 2.2)}
+            src={icon("refresh", refreshFocused(), 2.2)}
           />
           <Label
             x={50}
             centerY={24}
             size={22}
             font="Onest600"
-            color={props.focused ? "#111113" : palette.text}
+            color={refreshFocused() ? "#111113" : palette.text}
             content="New code"
           />
         </TvView>
+        <Show when={props.changeServer}>
+          <TvView shape="pill"
+            x={refreshX() + refreshWidth() + 16}
+            y={codeY() + 142}
+            w={changeServerWidth()}
+            h={48}
+            color={changeServerFocused() ? palette.text : "rgba(255,255,255,.16)"}
+          >
+            <Label
+              w={changeServerWidth()}
+              centerY={24}
+              align="center"
+              size={22}
+              font="Onest600"
+              color={changeServerFocused() ? "#111113" : palette.text}
+              content="Change server"
+            />
+          </TvView>
+        </Show>
       </Show>
       <TvView shape="pill"
         x={LAYOUT.inset}

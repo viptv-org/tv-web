@@ -206,7 +206,10 @@ export function createSessionScene(options: {
     retry: () => { options.retry(() => void beginPairing()); },
     fail: options.fail,
     begin: () => {
-      if (options.screen() !== "pairing") options.setPairingFocused(false);
+      if (options.screen() !== "pairing") {
+        options.setPairingFocused(false);
+        options.setColumn(0);
+      }
       const signal = resetScope();
       options.setScreen("pairing");
       options.setPairing(undefined);

@@ -96,6 +96,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - run: npm run build -- --base=./
       - run: npm install --global @webos-tools/cli@3.2.6
       - run: node scripts/package-tv.mjs webos
       - uses: actions/upload-artifact@v4
@@ -108,42 +112,61 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 25
     env:
-      VIPTV_TIZEN_API_ORIGIN: https://viptv.syek.tech
       TIZEN_AUTHOR_P12: ${{ secrets.TIZEN_AUTHOR_P12 }}
       TIZEN_AUTHOR_PASSWORD: ${{ secrets.TIZEN_AUTHOR_PASSWORD }}
       TIZEN_DISTRIBUTOR_P12: ${{ secrets.TIZEN_DISTRIBUTOR_P12 }}
       TIZEN_DISTRIBUTOR_PASSWORD: ${{ secrets.TIZEN_DISTRIBUTOR_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
-      - name: Require Samsung certificates
+      - name: Check Samsung signing secrets
+        id: signing
         run: |
           python3 - <<'PY'
           import os
-          missing=[n for n in ['TIZEN_AUTHOR_P12','TIZEN_AUTHOR_PASSWORD','TIZEN_DISTRIBUTOR_P12','TIZEN_DISTRIBUTOR_PASSWORD'] if not os.environ.get(n)]
-          if missing: raise SystemExit('Configure Samsung signing secrets: '+', '.join(missing))
+          names = ['TIZEN_AUTHOR_P12', 'TIZEN_AUTHOR_PASSWORD', 'TIZEN_DISTRIBUTOR_P12', 'TIZEN_DISTRIBUTOR_PASSWORD']
+          present = all(bool(os.environ.get(name)) for name in names)
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as out:
+            out.write(f"has_certs={'true' if present else 'false'}\n")
+          print('Samsung signing secrets configured.' if present else 'Samsung signing secrets absent; will package unsigned Tizen WGT and bundle.')
           PY
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+          cache: npm
+          cache-dependency-path: package-lock.json
       - run: npm ci
       - run: npm run build -- --base=./
       - uses: actions/setup-java@v4
+        if: steps.signing.outputs.has_certs == 'true'
         with:
           distribution: temurin
           java-version: '17'
       - name: Install pinned Tizen CLI
+        if: steps.signing.outputs.has_certs == 'true'
         run: |
           curl --fail --location --retry 3 https://download.tizen.org/sdk/Installer/tizen-studio_6.1/web-cli_Tizen_Studio_6.1_ubuntu-64.bin -o "$RUNNER_TEMP/tizen-cli.bin"
           chmod +x "$RUNNER_TEMP/tizen-cli.bin"
           "$RUNNER_TEMP/tizen-cli.bin" --accept-license "$RUNNER_TEMP/tizen-studio"
           echo "$RUNNER_TEMP/tizen-studio/tools/ide/bin" >> "$GITHUB_PATH"
       - run: python3 scripts/tizen-signing.py
+        if: steps.signing.outputs.has_certs == 'true'
       - run: node scripts/package-tv.mjs tizen
+        if: steps.signing.outputs.has_certs == 'true'
         env:
           TIZEN_PROFILE: viptv
       - uses: actions/upload-artifact@v4
+        if: steps.signing.outputs.has_certs == 'true'
         with:
           name: samsung-tizen-signed-${{ github.sha }}
           path: artifacts/tizen/*
+          if-no-files-found: error
+          retention-days: 30
+      - run: node scripts/package-tv.mjs tizen-unsigned
+        if: steps.signing.outputs.has_certs != 'true'
+      - uses: actions/upload-artifact@v4
+        if: steps.signing.outputs.has_certs != 'true'
+        with:
+          name: samsung-tizen-unsigned-${{ github.sha }}
+          path: artifacts/tizen-unsigned/*
           if-no-files-found: error
           retention-days: 30

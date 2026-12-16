@@ -23,6 +23,23 @@ function debugSurfaceEnabled(): boolean {
   return params.get("focusdebug") === "1" || params.has("perfdebug");
 }
 
+export function publishStandaloneSurface(state: {
+  screen: string;
+  ready: boolean;
+  focus: string;
+}): void {
+  const root = document.documentElement;
+  writeDataset(root, "tvReady", String(state.ready));
+  const videoLayer = document.getElementById("video-layer");
+  if (videoLayer && videoLayer.style.display !== "none") {
+    videoLayer.style.display = "none";
+  }
+  if (!debugSurfaceEnabled()) return;
+  writeDataset(root, "tvScreen", state.screen);
+  writeDataset(root, "tvOverlay", "");
+  writeDataset(root, "tvFocus", state.focus);
+}
+
 export function publishTestSurface(view: Accessor<{
   screen: string;
   zone: string;

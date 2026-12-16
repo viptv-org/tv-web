@@ -1,16 +1,19 @@
 # Samsung Tizen packaging
 
 The default Samsung package contains the shared SolidTV application, including
-its local chunks, fonts and artwork. It requires a relative-base build and an
-explicit HTTPS API origin. UI, navigation and playback decisions remain shared;
-the package loads Samsung's system AVPlay SDK in its file context and places the
-native surface below canvas controls.
+its local chunks, fonts and artwork. It requires a relative-base build; when
+`VIPTV_TIZEN_API_ORIGIN` is omitted, the package is server-free and prompts the
+viewer for their HTTPS VIPTV server on first launch. UI, navigation and playback
+decisions remain shared; the package loads Samsung's system AVPlay SDK in its
+file context and places the native surface below canvas controls.
 
-Build and sign with an existing Samsung certificate profile:
+Build an unsigned `.wgt` and bundle `.zip` (for local DUID signing via Tizen
+Studio or TizenBrew), or build and sign with an existing Samsung certificate profile:
 
 ```sh
 npm run build -- --base=./
-VIPTV_TIZEN_API_ORIGIN=https://api.example.com TIZEN_PROFILE=PROFILE node scripts/package-tv.mjs tizen
+node scripts/package-tv.mjs tizen-unsigned
+TIZEN_PROFILE=PROFILE node scripts/package-tv.mjs tizen
 ```
 
 For unsigned staging and browser boundary checks, use an empty output directory:

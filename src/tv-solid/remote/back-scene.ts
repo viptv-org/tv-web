@@ -71,6 +71,7 @@ export function createBackScene(options: {
   finishSignIn: () => void;
   start: () => Promise<void>;
   startupAuthorityKnown: () => boolean;
+  serverConfigurable?: boolean;
   applyScreenInset: (value: number) => void;
   resetScope: () => AbortSignal;
   navIndex: (id: string) => number;
@@ -121,8 +122,14 @@ export function createBackScene(options: {
     options.setAdvancing(false);
     options.countdown.cancel();
     if (options.error()) {
-      if (options.screen() === "welcome" && !options.startupAuthorityKnown()) await options.start();
-      else options.setError("");
+      if (options.screen() === "welcome" && !options.startupAuthorityKnown()) {
+        if (options.serverConfigurable) {
+          options.setError("");
+          options.setLoading(false);
+        } else {
+          await options.start();
+        }
+      } else options.setError("");
       return;
     }
     if (options.overlay()?.kind === "next") { options.playerScene.dismissNext(); return; }

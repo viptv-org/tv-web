@@ -52,6 +52,7 @@ export function createSettingsScene(options: {
   calibrate: Setter<number>;
   navigation: { zone: Accessor<string>; column: Accessor<number>; setZone: Setter<string>; setColumn: Setter<number> };
   manageProfile: (index: number) => void;
+  onChangeServer?: () => Promise<void> | void;
 }) {
   const tabs = SETTINGS_TABS;
   /** The existing Settings section by name, so a copy change moves no code. */
@@ -103,6 +104,7 @@ export function createSettingsScene(options: {
     if (target === tabIndex("Account")) {
       return accountSettings({
         email: options.accountEmail,
+        serverOrigin: options.api.origin,
         dialogs: { open: options.dialogs.open, close: options.dialogs.close },
         signOut: async () => {
           await options.stopPlayer();
@@ -112,6 +114,19 @@ export function createSettingsScene(options: {
           options.setScreen("welcome");
           options.loading(false);
         },
+        changeServer: options.onChangeServer
+          ? async () => {
+              await options.stopPlayer();
+              try {
+                await options.api.signOut();
+              } catch {
+                await options.api.clearSession();
+              }
+              options.resetScope();
+              options.clearProfileView();
+              await options.onChangeServer!();
+            }
+          : undefined,
       });
     }
     if (target === tabIndex("Profiles")) {

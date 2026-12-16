@@ -559,8 +559,7 @@ export class RemoteTvApi {
     this.profile = "";
     return this.bootstrap(signal);
   }
-  async signOut() {
-    await this.call("/api/auth/logout", "POST", {});
+  async clearSession() {
     this.epoch++;
     this.authEpoch++;
     this.profile = "";
@@ -568,6 +567,10 @@ export class RemoteTvApi {
     this.pendingTokens = undefined;
     this.identityFlight = undefined;
     await this.store.clear();
+  }
+  async signOut() {
+    await this.call("/api/auth/logout", "POST", {});
+    await this.clearSession();
   }
   /**
    * This session's role and household-write capability. `/api/bootstrap` does

@@ -73,6 +73,7 @@ export function createActivateScene(options: {
   navigate: NavigationScene["navigate"];
   openDetail: NavigationScene["openDetail"];
   beginPairing: () => Promise<void>;
+  activatePairing?: () => Promise<void>;
   finishSignIn: () => void;
   activateWelcome: () => void;
   activateSetup: () => Promise<void>;
@@ -155,7 +156,8 @@ export function createActivateScene(options: {
     }
     if (options.screen() === "welcome") { options.activateWelcome(); return; }
     if (options.screen() === "pairing") {
-      await options.beginPairing();
+      if (options.activatePairing) await options.activatePairing();
+      else await options.beginPairing();
       return;
     }
     if (options.screen() === "setup") { await options.activateSetup(); return; }

@@ -78,6 +78,7 @@ export function createScreenLayer(options: {
   reloadIdleImages: () => void;
   applyRevision: never;
   more: () => Promise<void>;
+  onChangeServer?: () => Promise<void> | void;
 }) {
   const { api, platform, tv, model, scenes, overlays, screenSaver, handleIdleInput, reloadIdleImages, more } = options;
   const retryNow = () => scenes.retry();
@@ -190,6 +191,7 @@ export function createScreenLayer(options: {
       confirmExit: () => confirmExit(),
       finishSignIn: () => finishSignIn(), start: () => start(),
       startupAuthorityKnown: session.authorityKnown,
+      serverConfigurable: Boolean(options.onChangeServer),
       applyScreenInset: value => applyScreenInset(value),
       resetScope: () => resetScope(), navIndex, hasProfile: () => !!api.profile,
       setupBack: () => setup.back(),
@@ -242,6 +244,7 @@ export function createScreenLayer(options: {
       stopPlayer: () => player.stop(), resetScope, clearProfileView, calibrate: setCalibrationValue,
       navigation: { zone, column, setZone, setColumn },
       manageProfile: index => settings.manageProfile(index),
+      onChangeServer: options.onChangeServer,
     });
     const setup = createSetupScene({
       api, call: (path, method, body) => call(path, method, body, scopeSignal()), prompt: edit,
@@ -273,9 +276,31 @@ export function createScreenLayer(options: {
       const suggested = value.identity.account?.name || value.identity.account?.username || "";
       return () => setup.beginProfile("required", plan.profile, suggested);
     }
+    const welcomeActions = () => [
+      "signin",
+      ...(setup.registration() ? ["create"] : []),
+      ...(options.onChangeServer ? ["change-server"] : []),
+    ] as const;
+    async function requestChangeServer() {
+      if (!options.onChangeServer) return;
+      await player.stop();
+      await api.clearSession();
+      resetScope();
+      clearProfileView();
+      await options.onChangeServer();
+    }
     function activateWelcome() {
-      if (setup.registration() && column() === 1) setup.beginCreate();
+      const selectedAction = welcomeActions()[Math.max(0, Math.min(column(), welcomeActions().length - 1))] ?? "signin";
+      if (selectedAction === "create") setup.beginCreate();
+      else if (selectedAction === "change-server") void requestChangeServer().catch(fail);
       else void beginPairing();
+    }
+    async function activatePairing() {
+      if (options.onChangeServer && tv.pairingFocused() && column() === 1) {
+        await requestChangeServer();
+        return;
+      }
+      await beginPairing();
     }
     async function activateAvatar(value: Extract<Overlay, { kind: "avatar" }>) {
       const result = activatePicker(value.state);
@@ -366,13 +391,15 @@ export function createScreenLayer(options: {
       error, loading, countdown, paging, liveScene, restartHeroCycling: () => restartHeroCycling(),
       revealEndedControls: () => revealEndedControls(),
       rememberContentFocus: () => rememberContentFocus(), rememberDetailFocus: () => rememberDetailFocus(),
-      setPairingFocused: value => setPairingFocused(value), navs,
+      setPairingFocused: value => setPairingFocused(value),
+      pairingChoices: () => options.onChangeServer ? 2 : 1,
+      navs,
       contentFocus: { resolve: row => contentFocus.resolve(row as never) }, contentRow: () => contentRow() as never,
       libraryControlCount, navigateOverlay: (modal, dx, dy) => navigateOverlay(modal, dx, dy),
       playerNavigation: { move: (dx, dy) => playerNavigation.move(dx, dy) },
       navigateProfiles: (dx, dy) => navigateProfiles(dx, dy),
       navigateSetup: (dx, dy) => setup.move(dx, dy),
-      welcomeChoices: () => setup.registration() ? 2 : 1,
+      welcomeChoices: () => welcomeActions().length,
       navigateSettings: (dx, dy) => navigateSettings(dx, dy),
       navigateDetail: (dx, dy) => navigateDetail(dx, dy),
       navigateCalendar: (dx, dy) => navigateCalendar(dx, dy),
@@ -411,7 +438,7 @@ export function createScreenLayer(options: {
       retry: () => retryNow(), run: work => run(work), paging, liveScene,
       closeOverlay: () => closeOverlay(), openOverlay: value => openOverlay(value),
       navigate: target => navigate(target), openDetail: card => openDetail(card),
-      beginPairing: () => beginPairing(), finishSignIn: () => finishSignIn(),
+      beginPairing: () => beginPairing(), activatePairing: () => activatePairing(), finishSignIn: () => finishSignIn(),
       activateWelcome: () => activateWelcome(), activateSetup: () => setup.activate(),
       activateAvatar: value => activateAvatar(value),
       manageProfile: index => manageProfile(index), selectProfile: index => selectProfile(index),
@@ -502,6 +529,8 @@ export function createScreenLayer(options: {
         media: mediaKeys});
       onCleanup(installWindowInputs({keyboard: input, screen, overlay, loading, error, pair: beginPairing, stop: leavePlayer,
         create: () => { if (setup.registration()) setup.beginCreate(); },
+        hasCreate: () => setup.registration(),
+        changeServer: options.onChangeServer ? () => { void requestChangeServer().catch(fail); } : undefined,
         handleIdleInput: () => handleIdleInput(),
         textInput,
         next: {advance: advanceEpisode, dismiss: dismissNext}, cancelHold: () => {heldSelect.cancel(); playerNavigation.cancel();}, cancelCountdown: () => countdown.cancel(),

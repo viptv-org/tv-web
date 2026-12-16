@@ -1,16 +1,15 @@
 # LG webOS host
 
 LG webOS uses the shared SolidTV entry and HTML/native-HLS/hls.js player. The
-package targets webOS TV22 and later. Its local `index.html` redirects to the
-configured HTTPS `/tv/?platform=webos` entry at the API origin. Keeping HTTP,
-storage and playback at that origin preserves the backend authentication
-contract. Packaged file-scheme cookies are not supported by LG; see its
-[web engine specifications](https://webostv.developer.lge.com/develop/specifications/web-api-and-web-engine).
+package targets webOS TV22 and later. By default `node scripts/package-tv.mjs webos`
+stages the standalone `--base=./` TV application with no hardcoded server URL so
+viewers enter their HTTPS VIPTV server on first launch. API requests use bearer
+device tokens with `credentials: "omit"`, avoiding file-scheme cookies (see LG's
+[web engine specifications](https://webostv.developer.lge.com/develop/specifications/web-api-and-web-engine)).
 
-Build with `npm run build` and `node scripts/package-tv.mjs webos`, with
-`ares-package` from `@webos-tools/cli` available on PATH.
-`VIPTV_WEBOS_HOSTED_URL` overrides the hosted entry. The package contains the
-launcher, icon and `appinfo.json`, not an offline copy of the TV application.
+Build with `npm run build -- --base=./` and `node scripts/package-tv.mjs webos`, with
+`ares-package` from `@webos-tools/cli` available on PATH. Setting
+`VIPTV_WEBOS_HOSTED_URL` switches back to the thin hosted redirect launcher.
 `disableBackHistoryAPI:true` gives the shared focus controller keycode461.
 Root exit calls `webOS.platformBack()` or its `PalmSystem.platformBack()` host
 boundary; ordinary navigation and player controls remain shared.
