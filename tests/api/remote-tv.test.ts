@@ -1062,7 +1062,9 @@ it('strips the new supplier id from legacy ranking requests',async()=>{
 });
 it('carries the Core-selected spoken language into playback without overriding explicit tracks or direct play',async()=>{
  const bodies:any[]=[];const api=new RemoteTvApi('https://example.test',store(),async(url,init)=>{
-  if(new URL(String(url)).pathname==='/api/bootstrap')return response({contract_version:3,profile_management:{profiles:[]},identity:{profile_id:'1'},preferred_source_discovery_supported:true});
+  const path=new URL(String(url)).pathname;
+  if(path==='/api/v4/boot')return response({},404);
+  if(path==='/api/bootstrap')return response({contract_version:3,profile_management:{profiles:[]},identity:{profile_id:'1'},preferred_source_discovery_supported:true});
   bodies.push(JSON.parse(String(init?.body)));return response({id:'lease',status:'ready',expires_at:Date.now()/1000+60,renew_after_seconds:20,delivery:{kind:'gateway',url:'https://media.example/index.m3u8',format:'hls'}});
  });await api.bootstrap();const source={id:'ready',reuse_audio_language:'en'},signal=new AbortController().signal;
  await api.admit(source,false,signal);expect(bodies[0].audio_language).toBe('en');

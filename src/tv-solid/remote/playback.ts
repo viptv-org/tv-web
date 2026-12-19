@@ -924,12 +924,19 @@ export class RemotePlayback {
       .catch(() => {})
       .then(async () => {
         if (epoch !== this.api.scopeEpoch || !this.api.profile) return;
-        await this.api.call(`${profilePath}/progress`, "PUT", {
-          record,
-          ended,
-        });
-        if (epoch === this.api.scopeEpoch && this.api.profile)
-          await this.api.call(`${profilePath}/playback-events`, "POST", body);
+        if (this.api.v4Supported) {
+          await this.api.savePlaybackStateV4(this.leaseId || "direct", {
+            progress: { record, ended },
+            event: body,
+          });
+        } else {
+          await this.api.call(`${profilePath}/progress`, "PUT", {
+            record,
+            ended,
+          });
+          if (epoch === this.api.scopeEpoch && this.api.profile)
+            await this.api.call(`${profilePath}/playback-events`, "POST", body);
+        }
       })
       .finally(() => {
         this.pendingEvents--;

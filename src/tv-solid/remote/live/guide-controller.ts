@@ -11,6 +11,7 @@ export function createLiveGuideController(options: {
   info: {set: Setter<Record<string, Guide["view"]>>};
   selection: {current: Accessor<Program | undefined>; set: Setter<number>};
   request: (channel: string, signal: AbortSignal) => Promise<Guide>;
+  requestBatch?: (channels: string[], signal: AbortSignal) => Promise<Record<string, Guide>>;
   notify: (message: string) => void;
 }) {
   const {channels, channelIndex: liveChannelIndex, rowStart: guideRowStart, notify} = options;
@@ -129,6 +130,57 @@ export function createLiveGuideController(options: {
     for (const [id, flight] of guideFlights)
       if (!visible.has(id)) flight.abort();
     trimGuides();
+    const pendingIndexes: number[] = [];
+    const now = Date.now();
+    for (let i = start; i < Math.min(channels().length, end); i++) {
+      const ch = channels()[i];
+      if (!ch) continue;
+      if (
+        !force &&
+        programs()[ch.id] !== undefined &&
+        now - (guideTimes.get(ch.id) ?? 0) < 300_000
+      ) {
+        continue;
+      }
+      pendingIndexes.push(i);
+    }
+    if (!pendingIndexes.length) return;
+    if (options.requestBatch && pendingIndexes.length > 1) {
+      const batchIds = pendingIndexes.map((i) => channels()[i]!.id);
+      try {
+        const results = await options.requestBatch(batchIds, owner.signal);
+        if (owner !== options.scope() || owner.signal.aborted || ticket !== guideGeneration)
+          return;
+        const fetchedAt = Date.now();
+        const focusedProgram = currentProgram()?.id;
+        batch(() => {
+          for (const id of batchIds) {
+            const result = results[id];
+            if (!result) continue;
+            guideTimes.set(id, fetchedAt);
+            setPrograms((old) => ({ ...old, [id]: result.programs }));
+            setGuideInfo((old) => ({ ...old, [id]: result.view }));
+            if (channels()[liveChannelIndex()]?.id === id) {
+              const retained = result.programs.findIndex((p) => p.id === focusedProgram);
+              setProgramIndex(
+                retained >= 0
+                  ? retained
+                  : Math.max(
+                      0,
+                      result.programs.findIndex(
+                        (p) => p.id === result.view?.current_program_id,
+                      ),
+                    ),
+              );
+            }
+          }
+        });
+        trimGuides();
+        return;
+      } catch {
+        // Fall back gracefully to per-channel guide fetches on legacy/mock servers.
+      }
+    }
     for (let i = start; i < Math.min(channels().length, end); i += 3) {
       if (owner !== options.scope() || owner.signal.aborted || ticket !== guideGeneration)
         return;

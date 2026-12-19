@@ -161,17 +161,53 @@ export function createSessionScene(options: {
       options.setRow(0);
     });
     options.scheduleRevisions();
-    if (options.api.profile && options.adoptDiscoveryControls) {
+    if (options.api.profile) {
       const profileId = options.api.profile;
       const signal = options.scopeSignal?.();
-      void options.api.controls(undefined, signal).then(
-        (result) => {
-          if (!signal?.aborted && options.api.profile === profileId) {
-            options.adoptDiscoveryControls?.(result, true);
-          }
-        },
-        () => {},
-      );
+      const summary = options.api.lastDiscoverySummary;
+      if (summary && options.adoptDiscoveryControls) {
+        // v4 boot already supplied media_types & calendar_available — zero extra RTT!
+        options.adoptDiscoveryControls(
+          {
+            media_types: summary.media_types,
+            controls: [],
+            catalogs: [],
+            discovery: { availability: summary.discovery_available ? "available" : "unavailable" },
+            search: { availability: summary.search_available ? "available" : "unavailable" },
+            calendar: { availability: summary.calendar_available ? "available" : "unavailable" },
+          },
+          true,
+        );
+      } else if (options.adoptDiscoveryControls) {
+        void options.api.controls(undefined, signal).then(
+          (result) => {
+            if (!signal?.aborted && options.api.profile === profileId) {
+              options.adoptDiscoveryControls?.(result, true);
+            }
+          },
+          () => {},
+        );
+      }
+      // Lazily load remaining below-the-fold home rows after first paint.
+      const nextOffset = options.api.nextHomeRowOffset;
+      if (options.api.v4Supported && typeof nextOffset === "number" && value.home) {
+        const baseHome = stremioHome(value.home);
+        void options.api.homeRowsV4(nextOffset, signal).then(
+          (more) => {
+            if (signal?.aborted || options.api.profile !== profileId || !baseHome) return;
+            const existing = new Set(baseHome.rows.map((r) => r.id));
+            const appended = more.rows.filter((r) => !existing.has(r.id));
+            if (appended.length > 0) {
+              options.setHome({
+                ...baseHome,
+                rows: [...baseHome.rows, ...appended],
+                complete: more.complete,
+              });
+            }
+          },
+          () => {},
+        );
+      }
     }
   }
 
