@@ -617,6 +617,32 @@ export function setTextScale(value: number) {
   setTextScaleSignal(value);
 }
 export const TvView = (props: Record<string, any>) => visualNode(props);
+export function measureTvText(props: Record<string, any>): { w: number; h: number } {
+  fontEpoch();
+  const size = (props.size ?? 32) * textScale();
+  const family = sdfFontFamily(props.font ?? "Onest", size);
+  const maxWidth = props.maxwidth ?? props.w ?? 0;
+  const lineHeight =
+    props.lineheight !== undefined
+      ? size * props.lineheight
+      : sdfLineHeight(family, size);
+  return (
+    (getRenderer() as RendererMain).measureText({
+      text: String(props.content ?? ""),
+      fontFamily: family,
+      fontSize: size,
+      maxWidth,
+      maxHeight: props.maxheight ?? 0,
+      maxLines: props.maxlines ?? 0,
+      lineHeight,
+      letterSpacing: props.letterspacing ?? 0,
+      overflowSuffix: "…",
+      wordBreak: (props.maxlines === 1 ? "break-all" : "break-word") as
+        | "break-all"
+        | "break-word",
+    }) ?? { w: maxWidth, h: lineHeight }
+  );
+}
 /** Keep one visible node. Upload a replacement before swapping; color is a
  * quad tint, so focus changes never evict glyphs or rasterize the same label. */
 function rokuText(props: Record<string, any>): JSX.Element {
