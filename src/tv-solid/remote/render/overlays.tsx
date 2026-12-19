@@ -1,6 +1,6 @@
 /** @jsxImportSource @solidtv/solid */
 import { createMemo, Show, type JSX } from "solid-js";
-import { TvView } from "../../runtime";
+import { TvView, measureTvText } from "../../runtime";
 import { Label } from "../visuals";
 import { OverlayViewport } from "../OverlayViewport";
 import { PlaybackPreparation } from "../PlaybackPreparation";
@@ -26,6 +26,7 @@ import type { Card, Management, Row, Source, SourcePage } from "../types";
 import type { SourceMenuOption } from "../source-picker/options";
 import type { SourcePickerSpread } from "../sourceStatus";
 import type { StartupProgress } from "../startup-progress";
+import { NOTICE_BOTTOM, NOTICE_FONT, NOTICE_PADDING_Y, NOTICE_SIZE, noticePillLayout, noticePillX } from "../notice-pill-layout";
 
 /** Everything above the app chrome: the modal drawer, the preparation screen,
  * the error card, the toast, and the idle saver.
@@ -84,6 +85,7 @@ export function AppOverlays(props: {
   paletteBg: string;
 }) {
   const editor = () => props.profileEditor;
+  const noticeMessage = () => props.pending ? (props.screen === "settings" || editor() ? "Saving…" : "Loading…") : props.notice;
   const textPrompt = () => props.overlay?.kind === "text" ? props.overlay as Extract<Overlay, { kind: "text" }> : undefined;
   const avatarPrompt = createMemo<Extract<Overlay, { kind: "avatar" }> | undefined>((last) =>
     props.overlay?.kind === "avatar" ? props.overlay as Extract<Overlay, { kind: "avatar" }> : last);
@@ -162,18 +164,33 @@ export function AppOverlays(props: {
       </OverlayViewport>
     </Show>
     <Show when={props.notice || props.pending}>
-      <TvView shape="pill"
-        x={props.screen === "settings" && !editor() ? 1012 : 740}
-        y={976}
-        w={440}
-        h={56}
-        color="#26262B"
-      >
-        <Label x={24} w={392} centerY={28} align="center" size={22} font="Onest600" maxlines={1}
-          content={props.pending ? (props.screen === "settings" || editor() ? "Saving…" : "Loading…") : props.notice} />
-      </TvView>
+      <NoticePill message={noticeMessage()} screen={props.screen} editing={!!editor()} />
     </Show>
   </>;
+}
+
+function NoticePill(props: { message: string; screen: string; editing: boolean }) {
+  const layout = createMemo(() => {
+    const base = noticePillLayout(props.message);
+    if (!props.message) return base;
+    const measured = measureTvText({ font: NOTICE_FONT, size: NOTICE_SIZE, content: props.message,
+      w: base.textWidth, maxlines: 0 });
+    const textHeight = Math.max(base.textHeight, measured.h);
+    if (textHeight === base.textHeight) return base;
+    const height = textHeight + NOTICE_PADDING_Y * 2;
+    return { ...base, textHeight, height, centerY: height / 2 };
+  });
+  return <TvView shape="notice"
+    x={noticePillX(props.screen === "settings" && !props.editing, layout().width)}
+    y={NOTICE_BOTTOM - layout().height}
+    w={layout().width}
+    h={layout().height}
+    color="#26262B"
+  >
+    <Label x={layout().textX} w={layout().textWidth} centerY={layout().centerY}
+      align="center" size={NOTICE_SIZE} font={NOTICE_FONT} maxlines={0}
+      content={props.message} />
+  </TvView>;
 }
 
 /** The idle saver: one moving showcase over a pure-black panel. It sits
