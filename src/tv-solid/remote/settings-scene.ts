@@ -1,4 +1,4 @@
-import { createSignal, type Accessor, type Setter } from "solid-js";
+import { batch, createSignal, type Accessor, type Setter } from "solid-js";
 import type { RemoteTvApi } from "./api";
 import { createPreferenceControls } from "./preference-controls";
 import type { DialogActions, ScopedRequest, TextPrompt } from "./feature-ports";
@@ -95,7 +95,17 @@ export function createSettingsScene(options: {
     dialogs: { open: options.dialogs.open, update: options.dialogs.update, close: options.dialogs.close, dismiss: options.dialogs.dismiss },
     prompt: options.prompt, notify: options.notify,
   };
-  const addonSettings = createAddonSettings({ ...household, reload: () => reloadTab(tabIndex("Add-ons")) });
+  const addonSettings = createAddonSettings({ ...household, reload: () => reloadTab(tabIndex("Add-ons")),
+    present: (rows, focus) => {
+      const target = tabIndex("Add-ons");
+      tabCache.set(target, rows);
+      if (options.screen() !== "settings" || tab() !== target) return;
+      batch(() => {
+        setItems(rows);
+        options.navigation.setZone("settings-content");
+        options.navigation.setColumn(Math.max(0, rows.findIndex(row => row.id === focus)));
+      });
+    } });
   const integrationSettings = createIntegrationSettings({ ...household, iptvRequest: options.call, reload: () => reloadTab(tabIndex("Source integrations")) });
   const parentSettings = createParentSettings({ ...household, profiles: options.management,
     refreshProfiles: () => refreshProfiles(), reload: () => reloadTab(tabIndex("Parental controls")) });
