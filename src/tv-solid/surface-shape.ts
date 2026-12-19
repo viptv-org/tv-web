@@ -8,7 +8,6 @@ const radii = {
   catalogArt: parseFloat(tokens["radius.md"]), thumbnail: parseFloat(tokens["radius.md"]), poster: parseFloat(tokens["radius.xl"]),
   button: parseFloat(tokens["radius.xl"]), field: parseFloat(tokens["radius.xl-plus"]),
   row: parseFloat(tokens["radius.3xl"]), panel, channel: parseFloat(tokens["radius.sm-plus"]),
-  notice: parseFloat(tokens["radius.sheet"]),
   drawerRight: [panel, 0, 0, panel], drawerLeft: [0, panel, panel, 0],
   sheetBottom: [panel, panel, 0, 0], thumbnailBottom: [0, 0, 12, 12],
 };

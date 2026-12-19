@@ -144,10 +144,10 @@ describe("notice pill layout", () => {
     expect(layout.height).toBe(layout.textHeight + NOTICE_PADDING_Y * 2);
   });
 
-  it("keeps the pill radius once the pill grows taller", () => {
-    expect(surfaceRadius("notice", 440, 56)).toBe(28);
-    expect(surfaceRadius("notice", 600, 84)).toBe(28);
-    expect(surfaceRadius("notice", 440, 112)).toBe(28);
+  it("keeps the pill radius for every height the notice grows to", () => {
+    expect(surfaceRadius("pill", 440, 56)).toBe(28);
+    expect(surfaceRadius("pill", 600, 84)).toBe(42);
+    expect(surfaceRadius("pill", 440, 112)).toBe(56);
   });
 
   it("centres a wider pill on the same page anchor", () => {

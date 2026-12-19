@@ -180,7 +180,7 @@ function NoticePill(props: { message: string; screen: string; editing: boolean }
     const height = textHeight + NOTICE_PADDING_Y * 2;
     return { ...base, textHeight, height, centerY: height / 2 };
   });
-  return <TvView shape="notice"
+  return <TvView shape="pill"
     x={noticePillX(props.screen === "settings" && !props.editing, layout().width)}
     y={NOTICE_BOTTOM - layout().height}
     w={layout().width}
