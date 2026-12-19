@@ -1,6 +1,6 @@
 import type { Source } from "./types";
 
-const STORAGE_KEY = "viptv-source-health:v1";
+const STORAGE_KEY = "viptv-source-health:v2";
 const TITLE_EXCLUSION_TTL_MS = 24 * 60 * 60 * 1000;
 const FAILURE_WINDOW_MS = 30 * 60 * 1000;
 const DEGRADE_FAILURES = 3;
@@ -19,7 +19,7 @@ interface ProviderHealthEntry {
   backoffStep: number;
 }
 interface PersistedHealth {
-  version: 1;
+  version: 2;
   titles: Record<string, TitleExclusion>;
   providers: Record<string, ProviderHealthEntry>;
 }
@@ -66,6 +66,40 @@ export function supplierKey(source: Pick<Source, "source_addon_id" | "presentati
   return `${provider}\u001f${supplier.toLowerCase()}`;
 }
 
+const NON_SOURCE_FAILURE_CODES = new Set([
+  "gateway_not_ready",
+  "gateway_dns_unavailable",
+  "gateway_processing_failed",
+  "gateway_capacity",
+  "playback_capacity",
+  "gateway_encoder_capacity",
+  "gateway_cleanup_pending",
+  "gateway_worker_unavailable",
+  "provider_connection_limit",
+  "playback_expired",
+  "authorization_expired",
+  "client_update_required",
+  "rate_limited",
+  "service_unavailable",
+  "internal_error",
+  "invalid_source",
+  "invalid_discovery",
+]);
+
+/** A gateway or session outage says nothing about the stream's health. */
+export function isSourceHealthFailure(error: unknown): boolean {
+  if (error instanceof DOMException && error.name === "AbortError") return false;
+  if (error instanceof TypeError) return false;
+  if (typeof error === "object" && error !== null && "code" in error) {
+    const code = (error as { code?: unknown }).code;
+    if (typeof code === "string") {
+      const normalized = code.toLowerCase().replace(/-/g, "_");
+      if (NON_SOURCE_FAILURE_CODES.has(normalized) || normalized.startsWith("gateway_")) return false;
+    }
+  }
+  return true;
+}
+
 export type SourceIdentity = Pick<Source, "id" | "title" | "name" | "filename" | "source_addon_id" | "presentation">;
 
 export function streamFingerprint(source: SourceIdentity): string {
@@ -86,16 +120,16 @@ export class SourceHealth {
       const raw = this.storage.load();
       if (raw) {
         const parsed = JSON.parse(raw) as Partial<PersistedHealth>;
-        if (parsed.version === 1 && parsed.titles && parsed.providers) {
+        if (parsed.version === 2 && parsed.titles && parsed.providers) {
           return {
-            version: 1,
+            version: 2,
             titles: typeof parsed.titles === "object" ? parsed.titles : {},
             providers: typeof parsed.providers === "object" ? parsed.providers : {},
           };
         }
       }
     } catch { /* ignore corrupt cache */ }
-    return { version: 1, titles: {}, providers: {} };
+    return { version: 2, titles: {}, providers: {} };
   }
 
   private write(now: number): void {
@@ -128,7 +162,9 @@ export class SourceHealth {
     const stream = streamFingerprint(source);
     if (titleKey) {
       const titleEntry = this.state.titles[titleKey] ?? (this.state.titles[titleKey] = { suppliers: {}, streams: {} });
-      titleEntry.suppliers[supplier] = now + TITLE_EXCLUSION_TTL_MS;
+      // Exclude only the stream that actually failed for this title. Excluding
+      // its whole supplier hid every Torrentio row for 24h after one transient
+      // failure, leaving a single-add-on profile with only IPTV fallbacks.
       titleEntry.streams[stream] = now + TITLE_EXCLUSION_TTL_MS;
     }
     const provider = this.state.providers[supplier] ?? (this.state.providers[supplier] = { failures: [], degradedUntil: 0, backoffStep: 0 });
