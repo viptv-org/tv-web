@@ -19,14 +19,15 @@ export function createPreferenceControls(options: {
   async function preferenceChoice(
     field: string,
     label: string,
-    values: [string, string | number | boolean | null][],
+    values: [string, string | number | boolean | null, string?][],
   ) {
     openOverlay({
       kind: "choices",
       title: label,
-      items: values.map(([name, value]) => ({
+      items: values.map(([name, value, note]) => ({
         id: String(value),
         label: name,
+        description: note,
         value: preferences()?.preferences[field] === value ? "✓" : "",
         run: async () => {
           const previous = preferences()!;

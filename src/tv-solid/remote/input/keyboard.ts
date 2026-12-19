@@ -1,6 +1,13 @@
 import type { Accessor, Setter } from "solid-js";
 import type { Overlay, Screen } from "../app-types";
 
+const NAVIGATION_KEYS = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Left", "Right", "Up", "Down", "Enter", "Tab"]);
+const NAVIGATION_KEY_CODES = new Set([9, 13, 37, 38, 39, 40]);
+
+function isNavigationKey(event: Pick<KeyboardEvent, "key" | "keyCode">): boolean {
+  return NAVIGATION_KEYS.has(event.key) || NAVIGATION_KEY_CODES.has(event.keyCode);
+}
+
 export function createKeyboardInput(options: {
   screen: Accessor<Screen>; overlay: Accessor<Overlay | undefined>; zone: Accessor<string>;
   cancelCountdown: () => void; hideControls: () => void; pair: () => Promise<void>; stop: () => Promise<void>;
@@ -10,7 +17,7 @@ export function createKeyboardInput(options: {
 }) {
   const {screen, overlay, zone, hideControls, pair: beginPairing, stop: leavePlayer, text: setText, query: search, search: updateSearch, fail} = options;
   return (event: KeyboardEvent) => {
-    options.cancelCountdown();
+    if (!isNavigationKey(event)) options.cancelCountdown();
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (screen() === "player" && !overlay()) hideControls();
     // Wake first: no wake press may also start pairing, resume playback or

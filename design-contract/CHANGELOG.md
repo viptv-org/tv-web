@@ -1,5 +1,50 @@
 # Design changes
 
+## 2026-12-15 — Light countdown ring
+
+[PLAY-NEXT-AUTOPLAY-001 § Countdown](specs/behavior/next-episode-autoplay.md#countdown): the countdown ring takes the label colour of the primary action. It stays dark ink while that action has focus, and draws in `color.text.primary` from the new `assets/player/countdown/ring-light-*` frames and atlas while focus sits on **Keep watching credits**. Refs [tv-web#217](https://github.com/viptv-org/tv-web/issues/217).
+
+## 2026-12-15 — TV add-on actions: Move up and Move down
+
+[copy.md § Dialogs](viptv-design-system/copy.md#dialogs): the tv-web add-on actions drawer reads **Enable for this profile** / **Disable for this profile**, **Move up** (not on the first add-on), **Move down** (not on the last) and **Remove add-on**. Move and Remove appear only to a session that can manage add-ons. A failed move restores the previous order and shows **Couldn’t save the add-on order.**, or the server's refusal line. Proposed in [tv-web#216](https://github.com/viptv-org/tv-web/pull/216) on `PUT /api/addons/order` ([backend#479](https://github.com/viptv-org/backend/pull/479)). Refs [design#313](https://github.com/viptv-org/design/issues/313).
+
+## 2026-12-15 — Downloads: details sheet, source choice and download mode
+
+[DOWNLOADS-001](specs/behavior/downloads.md) and [copy.md § Downloads](viptv-design-system/copy.md#downloads)
+record the shipped UI at app `d217c817` ([app#1196](https://github.com/viptv-org/app/pull/1196)): the
+**Download details** sheet (source text verbatim, facts, audio/subtitle tracks and a
+pinned **Play** / **Change source** / **Keep** / **Delete** footer), **Choose source…**
+and **Change source** with the series **Download more from this release?** follow-up,
+the download-mode source list headed **Choose a source to download** with disabled rows
+and blocked reasons, the pinned **DOWNLOADED** group with its **Downloaded** badge and
+`On this device · [size]` line, the completed-row source line
+`[provider] · [quality] · [size]`, and the **Download subtitles** setting
+(on by default). The source drawer carries the download-mode and downloaded-row rules
+([SRC-DRAWER-001](specs/behavior/source-drawer.md#download-mode-and-downloaded-sources)).
+Refs [design#243](https://github.com/viptv-org/design/issues/243).
+
+## 2026-12-15 — Best-match grace, cap and Details preview start
+
+[SRC-BEST-MATCH-001](specs/behavior/source-best-match.md#start): Best match now
+waits a **1.5 s grace** after the first full match and starts the best full
+match so far at its end, or otherwise starts the best eligible row at the
+**5 s start cap** after the first eligible row, or when discovery ends. The
+early instant start uses the same 1.5 s mark from the first eligible row, and
+Play from Details seeds from the [Details
+preview](specs/behavior/source-best-match.md#details-preview-seed), reusing its
+rows and clocks so a settled preview starts at once without a second discovery.
+Implemented in app `e8483653`
+([app#1350](https://github.com/viptv-org/app/pull/1350)); refs
+[design#269](https://github.com/viptv-org/design/issues/269).
+
+## 2026-12-15 — Calendar month bar
+
+[FILTER-CHIP-001](viptv-design-system/components.md) and [copy.md § Calendar](viptv-design-system/copy.md#calendar): the Calendar moves by month with **‹ [Month Year] ›** and **Today**. The arrows are named **Previous month** and **Next month** for assistive technology and are disabled in place at the ±12-month ends. On phone the month bar is pinned, and the filters and day strip collapse as the list scrolls. With the desktop/web month grid, the arrows sit in the grid header. Refs [design#302](https://github.com/viptv-org/design/issues/302), [app#1457](https://github.com/viptv-org/app/issues/1457).
+
+## 2026-12-15 — Web boot page notices
+
+[Web boot page](viptv-design-system/copy.md#web-boot-page): a browser that can't run the app reads **VIPTV needs a newer browser. On iPhone or iPad, update to iOS 18.2 or later. On other devices, use the latest Chrome, Edge, Firefox or Safari.** in place of the bundle, and a WebAssembly crash or lost WebGL context after the first frame shows **VIPTV stopped responding.** with **Reload**. Refs [app#1471](https://github.com/viptv-org/app/pull/1471), [app#1412](https://github.com/viptv-org/app/pull/1412).
+
 ## 2026-12-15 — Account & security
 
 Proposed ([ACCT-SEC-001](specs/behavior/account-and-profile-settings.md#account--security-acct-sec-001)):

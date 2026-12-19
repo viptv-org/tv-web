@@ -1,16 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { installRemoteBackend } from '../preview/remote-backend';
-
-/** Reach a control row button by name: the row's length changes as tools are
- * added, so counting presses would assert the row rather than the tool. */
-async function focusTool(page: Page, id: string) {
-  const state = page.locator('html');
-  await page.keyboard.press('ArrowUp');
-  const tools = (await state.getAttribute('data-tv-player-tools'))!.split(',');
-  const index = tools.indexOf(id);
-  expect(index).toBeGreaterThanOrEqual(0);
-  for (let step = 0; step < index; step++) await page.keyboard.press('ArrowRight');
-}
+import { focusPlayerTool as focusTool } from './navigation-helpers';
 
 async function playFirst(page: Page) {
   await page.goto('/tv/?focusdebug=1');
