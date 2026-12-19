@@ -232,29 +232,49 @@ export function createNavigationScene(options: {
     options.retry(() => void navigate(target));
     try {
       if (target === "home") {
-        if (!options.home()) options.setLoading(true);
-        options.setHome(stremioHome(await options.api.home(signal)));
+        if (options.home() && options.api.v4Supported) {
+          // Home is already loaded and revision polling keeps it fresh; avoid redundant full reload.
+        } else {
+          if (!options.home()) options.setLoading(true);
+          options.setHome(stremioHome(await options.api.home(signal)));
+        }
       } else if (target === "profiles") {
         options.setManagement(await options.api.profiles(signal));
       } else if (isCatalogScreen(target)) {
         options.setLoading(true);
         options.setPage({ cards: [], complete: true });
-        const result = await options.api.controls(target, signal);
-        options.setControls(result);
-        options.adoptDiscoveryControls?.(result, false);
-        const catalogs = discoveryCatalogs(result.catalogs, target);
-        const first = catalogs[0];
-        const initialFilters = defaultFiltersForCatalog(first, result);
-        options.setCatalog(first);
-        options.setFilters(initialFilters);
-        options.setPage(await options.api.discover({
-          type: target,
-          ...(first ? { catalog: first.id, addon_id: first.addon_id } : {}),
-          ...(initialFilters.genre?.length
-            ? { values: [{ id: "genre", values: initialFilters.genre }] }
-            : {}),
-        } as never, signal));
-        options.setZone("filters");
+        if (options.api.v4Supported) {
+          const { controls: result, page: browsePage } = await options.api.browseV4(target, {}, signal);
+          if (signal.aborted) return;
+          if (result) {
+            options.setControls(result);
+            options.adoptDiscoveryControls?.(result, false);
+            const catalogs = discoveryCatalogs(result.catalogs, target);
+            const first = catalogs[0];
+            const initialFilters = defaultFiltersForCatalog(first, result);
+            options.setCatalog(first);
+            options.setFilters(initialFilters);
+          }
+          options.setPage(browsePage);
+          options.setZone("filters");
+        } else {
+          const result = await options.api.controls(target, signal);
+          options.setControls(result);
+          options.adoptDiscoveryControls?.(result, false);
+          const catalogs = discoveryCatalogs(result.catalogs, target);
+          const first = catalogs[0];
+          const initialFilters = defaultFiltersForCatalog(first, result);
+          options.setCatalog(first);
+          options.setFilters(initialFilters);
+          options.setPage(await options.api.discover({
+            type: target,
+            ...(first ? { catalog: first.id, addon_id: first.addon_id } : {}),
+            ...(initialFilters.genre?.length
+              ? { values: [{ id: "genre", values: initialFilters.genre }] }
+              : {}),
+          } as never, signal));
+          options.setZone("filters");
+        }
       } else if (target === "library") {
         options.setLoading(true);
         options.setPage(await options.loadLibraryFirst(signal));
@@ -309,16 +329,29 @@ export function createNavigationScene(options: {
     options.setSeasonIndex(0);
     options.retry(() => void openDetail(card));
     try {
-      let [value, intent] = await Promise.all([
-        options.api.detail(card, "0", signal),
-        options.api.titleAction(card, false, signal),
-      ]);
+      let value: Detail;
+      let intent: TitleAction;
+      let loadRecsAsync = false;
+      if (options.api.v4Supported) {
+        const res = await options.api.detailV4(card, "0", signal);
+        if (signal.aborted) return;
+        value = res.detail;
+        intent = res.viewingAction ?? (await options.api.titleAction(card, false, signal));
+        loadRecsAsync = res.recommendationsDeferred;
+      } else {
+        [value, intent] = await Promise.all([
+          options.api.detail(card, "0", signal),
+          options.api.titleAction(card, false, signal),
+        ]);
+      }
       if (signal.aborted) return;
       const index = initialSeasonIndex(value, card, intent);
       const season = value.seasons[index];
       if (season && season.offset !== 0 &&
         !value.episodes.some(episode => episode.identity.episode?.season === season.season))
-        value = await options.api.detail(card, String(season.offset), signal);
+        value = options.api.v4Supported
+          ? (await options.api.detailV4(card, String(season.offset), signal)).detail
+          : await options.api.detail(card, String(season.offset), signal);
       if (signal.aborted) return;
       batch(() => {
         options.setDetail(value);
@@ -326,6 +359,17 @@ export function createNavigationScene(options: {
         options.setSeasonIndex(index);
         options.setLoading(false);
       });
+      if (loadRecsAsync) {
+        const loadedDetail = value;
+        void options.api.detailRecommendationsV4(card, signal).then(
+          (recs) => {
+            if (!signal.aborted && recs.length > 0) {
+              options.setDetail({ ...loadedDetail, recommendations: recs });
+            }
+          },
+          () => {},
+        );
+      }
     } catch (e) {
       if (signal.aborted) return;
       const previous = history.pop();

@@ -39,6 +39,21 @@ import { validateChannelPage } from "./channelWindow";
 import { refusalMessage } from "./refusals";
 import { configureImageDelivery } from "./image-source";
 import { isIptvProvider } from "./direct-play";
+import {
+  clearBootCache,
+  hydrateV4Bootstrap,
+  hydrateV4Card,
+  hydrateV4Controls,
+  hydrateV4Detail,
+  hydrateV4Row,
+  readBootCache,
+  writeBootCache,
+  type RawV4Card,
+  type RawV4Row,
+  type V4BootResponse,
+  type V4DiscoverySummary,
+  type V4Origin,
+} from "./v4-hydrate";
 export class RemoteError extends Error {
   constructor(
     readonly status: number,
@@ -243,6 +258,14 @@ export class RemoteTvApi {
   private readonly fetcher: typeof fetch;
   readonly origin: string;
   profile = "";
+  v4Supported = false;
+  lastDiscoverySummary?: V4DiscoverySummary;
+  nextHomeRowOffset: number | null = null;
+  private v4BootIdentity?: AccountIdentity;
+  private v4BootIdentityEpoch = -1;
+  private v4ShowRatings = true;
+  private v4SavedIds = new Set<string>();
+  private v4ControlsCache = new Map<string, { etag: string; value: Controls }>();
   constructor(
     origin: string,
     private readonly store: SessionStore,
@@ -533,6 +556,77 @@ export class RemoteTvApi {
     return typeof value.recovery_code === "string" ? value.recovery_code : "";
   }
   async bootstrap(signal?: AbortSignal) {
+    // Prefer single-RTT API v4 boot (inline token refresh + account capabilities +
+    // discovery summary + compact above-the-fold home shell + localStorage delta).
+    const cached = readBootCache(this.origin);
+    try {
+      const bootBody: Record<string, unknown> = {
+        client: "tv",
+        initial_rows: 4,
+        cards_per_row: 12,
+      };
+      if (this.tokens?.refreshToken) {
+        bootBody.refresh_token = this.tokens.refreshToken;
+      }
+      if (cached?.revisions) {
+        bootBody.known_revisions = cached.revisions;
+      }
+      const raw = await this.exchange<V4BootResponse>(
+        "/api/v4/boot",
+        "POST",
+        bootBody,
+        signal,
+        this.tokens?.accessToken,
+      );
+      if (raw && raw.contract_version === 4 && raw.identity) {
+        this.v4Supported = true;
+        if (raw.tokens && (raw.tokens.access_token || raw.tokens.refresh_token)) {
+          await this.adopt(raw.tokens as Record<string, unknown>);
+        }
+        const mergedCache: V4BootResponse = {
+          ...(cached ?? raw),
+          ...raw,
+          profile_management: raw.profile_management ?? cached?.profile_management,
+          preferences: raw.preferences ?? cached?.preferences,
+          home_shell: raw.home_shell ?? cached?.home_shell,
+          discovery_summary: raw.discovery_summary ?? cached?.discovery_summary,
+          saved_ids: raw.saved_ids ?? cached?.saved_ids,
+          origins: raw.home_shell ? raw.origins : (cached?.origins ?? raw.origins),
+        };
+        const hydrated = hydrateV4Bootstrap(raw, cached);
+        writeBootCache(this.origin, mergedCache);
+        const value = hydrated.bootstrap;
+        const profile = String(value.identity.profile_id ?? "");
+        if (this.profile && profile !== this.profile) this.epoch++;
+        this.profile = profile;
+        this.preferredSourceDiscoverySupported = value.preferred_source_discovery_supported === true;
+        configureImageDelivery(value.clearlogo_image_supported === true);
+        this.sourceReuseSupported = this.preferredSourceDiscoverySupported;
+        this.lastDiscoverySummary = hydrated.discoverySummary;
+        this.nextHomeRowOffset = hydrated.nextRowOffset;
+        this.v4SavedIds = hydrated.savedIds;
+        this.v4ShowRatings = value.preferences?.display?.show_ratings !== false;
+        const caps = raw.identity.account_capabilities ?? raw.identity.capabilities ?? {};
+        const known = (field: unknown) => (typeof field === "boolean" ? field : undefined);
+        this.v4BootIdentity = {
+          role: typeof raw.identity.role === "string" ? raw.identity.role : undefined,
+          manageAccount: known((caps as Record<string, unknown>).manage_account),
+          profileSetupRequired: known(raw.identity.profile_setup_required),
+          canCreateProfile: known(raw.identity.can_create_profile),
+        };
+        this.v4BootIdentityEpoch = this.authEpoch;
+        this.identityFlight = Promise.resolve(this.v4BootIdentity);
+        return value;
+      }
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") {
+        throw error;
+      }
+      // Fall back to v3 `/api/bootstrap` (which also handles legacy refresh & revocation cleanup).
+    }
+    this.v4Supported = false;
+    this.lastDiscoverySummary = undefined;
+    this.nextHomeRowOffset = null;
     const value = await this.call<Bootstrap>(
       "/api/bootstrap",
       "GET",
@@ -553,6 +647,151 @@ export class RemoteTvApi {
     this.sourceReuseSupported = this.preferredSourceDiscoverySupported;
     return value;
   }
+  async homeRowsV4(offset: number, signal?: AbortSignal) {
+    const raw = await this.call<{
+      rows: RawV4Row[];
+      origins?: V4Origin[];
+      next_offset?: number | null;
+      complete?: boolean;
+    }>(
+      `/api/v4/profiles/${segment(this.profile)}/home/rows?${query({
+        offset,
+        limit: 8,
+        cards_per_row: 12,
+        client: "tv",
+      })}`,
+      "GET",
+      undefined,
+      signal,
+    );
+    const origins = raw.origins ?? [];
+    return {
+      rows: (raw.rows ?? []).map((r) =>
+        hydrateV4Row(r, origins, this.v4SavedIds, this.v4ShowRatings),
+      ),
+      nextOffset: typeof raw.next_offset === "number" ? raw.next_offset : null,
+      complete: raw.complete !== false,
+    };
+  }
+  async syncV4(revisions: Record<string, number | string>, signal?: AbortSignal) {
+    const params = query({ ...revisions, client: "tv" });
+    return this.call<Record<string, unknown>>(
+      `/api/v4/profiles/${segment(this.profile)}/sync?${params}`,
+      "GET",
+      undefined,
+      signal,
+    );
+  }
+  async browseV4(
+    type: string,
+    opts: { catalog?: string; addon_id?: number | null; skip?: number; values?: unknown } = {},
+    signal?: AbortSignal,
+  ): Promise<{ controls?: Controls; page: Page; selectedCatalog?: string | null; selectedAddonId?: number | null }> {
+    const cached = this.v4ControlsCache.get(type);
+    const raw = await this.call<{
+      controls?: Record<string, unknown>;
+      controls_etag?: string;
+      cards: RawV4Card[];
+      origins?: V4Origin[];
+      next_cursor?: string | null;
+      complete: boolean;
+      selected_catalog?: string | null;
+      selected_addon_id?: number | null;
+    }>(
+      `/api/v4/profiles/${segment(this.profile)}/browse?${query({
+        type,
+        catalog: opts.catalog,
+        addon_id: opts.addon_id,
+        skip: opts.skip ?? 0,
+        values: opts.values,
+        controls_etag: cached?.etag,
+        client: "tv",
+      })}`,
+      "GET",
+      undefined,
+      signal,
+    );
+    let controls = cached?.value;
+    if (raw.controls) {
+      controls = hydrateV4Controls(raw.controls);
+      if (raw.controls_etag) {
+        this.v4ControlsCache.set(type, { etag: raw.controls_etag, value: controls });
+      }
+    }
+    const origins = raw.origins ?? [];
+    const cards = (raw.cards ?? []).map((c) =>
+      hydrateV4Card(c, origins, this.v4SavedIds, this.v4ShowRatings),
+    );
+    return {
+      controls,
+      page: {
+        cards,
+        next_cursor: raw.next_cursor ?? null,
+        complete: raw.complete !== false,
+      },
+      selectedCatalog: raw.selected_catalog ?? null,
+      selectedAddonId: raw.selected_addon_id ?? null,
+    };
+  }
+  async detailV4(card: Card, offset = "0", signal?: AbortSignal) {
+    const identity = card.parent_identity ?? card.identity;
+    const expected = { ...card, identity, parent_identity: null };
+    const fields = originFields(expected);
+    const raw = await this.call<Record<string, unknown>>(
+      `/api/v4/profiles/${segment(this.profile)}/detail/${segment(identity.kind)}/${segment(identity.id)}?${query({
+        offset,
+        limit: 48,
+        provider_id: fields.metadata_provider_id,
+        addon_id: fields.metadata_addon_id,
+        metadata_origin: fields.metadata_origin,
+        card: fields.card,
+      })}`,
+      "GET",
+      undefined,
+      signal,
+    );
+    return hydrateV4Detail(raw, this.v4ShowRatings);
+  }
+  async detailRecommendationsV4(card: Card, signal?: AbortSignal): Promise<Card[]> {
+    const identity = card.parent_identity ?? card.identity;
+    const expected = { ...card, identity, parent_identity: null };
+    const fields = originFields(expected);
+    const raw = await this.call<{ cards?: RawV4Card[]; origins?: V4Origin[] }>(
+      `/api/v4/profiles/${segment(this.profile)}/detail/${segment(identity.kind)}/${segment(identity.id)}/recommendations?${query({
+        provider_id: fields.metadata_provider_id,
+        addon_id: fields.metadata_addon_id,
+        metadata_origin: fields.metadata_origin,
+        card: fields.card,
+      })}`,
+      "GET",
+      undefined,
+      signal,
+    );
+    const origins = raw.origins ?? [];
+    return (raw.cards ?? []).map((c) =>
+      hydrateV4Card(c, origins, this.v4SavedIds, this.v4ShowRatings),
+    );
+  }
+  async savePlaybackStateV4(
+    session: string,
+    payload: { progress?: unknown; event?: unknown; renew_lease?: boolean },
+    signal?: AbortSignal,
+  ) {
+    return this.call<Record<string, unknown>>(
+      `/api/v4/profiles/${segment(this.profile)}/playback/${segment(session || "direct")}/state`,
+      "PUT",
+      payload,
+      signal,
+    );
+  }
+  async batchGuides(channelIds: string[], signal?: AbortSignal) {
+    return this.call<{ guides?: Record<string, { programs?: unknown[]; view?: unknown }> }>(
+      this.scoped("/live/guides"),
+      "POST",
+      { channel_ids: channelIds },
+      signal,
+    );
+  }
   async selectProfile(id: string, signal?: AbortSignal) {
     await this.call("/api/auth/profile", "POST", { profile_id: id }, signal);
     this.epoch++;
@@ -566,6 +805,13 @@ export class RemoteTvApi {
     this.tokens = null;
     this.pendingTokens = undefined;
     this.identityFlight = undefined;
+    this.v4BootIdentity = undefined;
+    this.v4BootIdentityEpoch = -1;
+    this.lastDiscoverySummary = undefined;
+    this.nextHomeRowOffset = null;
+    this.v4ControlsCache.clear();
+    this.v4SavedIds.clear();
+    clearBootCache(this.origin);
     await this.store.clear();
   }
   async signOut() {
@@ -603,6 +849,12 @@ export class RemoteTvApi {
     };
   }
   freshIdentity(): Promise<AccountIdentity> {
+    if (this.v4BootIdentity && this.v4BootIdentityEpoch === this.authEpoch) {
+      const cached = this.v4BootIdentity;
+      this.v4BootIdentityEpoch = -1;
+      this.identityFlight = Promise.resolve(cached);
+      return this.identityFlight;
+    }
     this.identityFlight = undefined;
     return this.accountIdentity();
   }
@@ -724,7 +976,22 @@ export class RemoteTvApi {
       `/api/search?${query({ query: value })}`, "GET", undefined, signal,
     );
   }
-  library(cursor = "0", signal?: AbortSignal, values: LibraryQuery = {}) {
+  async library(cursor = "0", signal?: AbortSignal, values: LibraryQuery = {}) {
+    if (this.v4Supported) {
+      const raw = await this.call<LibraryPage & { origins?: V4Origin[]; cards: RawV4Card[] }>(
+        `/api/v4/profiles/${segment(this.profile)}/library?${query({ ...values, offset: cursor, limit: 40 })}`,
+        "GET",
+        undefined,
+        signal,
+      );
+      const origins = raw.origins ?? [];
+      return {
+        ...raw,
+        cards: (raw.cards ?? []).map((c) =>
+          hydrateV4Card(c, origins, this.v4SavedIds, this.v4ShowRatings),
+        ),
+      };
+    }
     return this.call<LibraryPage>(
       this.scoped(
         `/library?${query({ ...values, offset: cursor, limit: 40 })}`,

@@ -180,28 +180,25 @@ export function createSettingsScene(options: {
         options.loading(false);
       }
     };
+    // Only pre-build zero-HTTP local tabs (Account/About) and already-loaded preference tabs;
+    // heavy server tabs (Profiles, Add-ons, Source integrations, Parental) load lazily on focus!
     void (async () => {
       try {
         const account = await buildTabItems(tabIndex("Account"), signal);
         store(tabIndex("Account"), account);
         const about = await buildTabItems(tabIndex("About"), signal);
         store(tabIndex("About"), about);
-      } catch { /* ignore */ }
-      void options.api.preferences(signal).then(async prefs => {
-        if (signal.aborted) return;
-        options.adoptPreferences(prefs);
-        for (const label of ["Playback", "Subtitles & audio", "Display"]) {
-          const idx = tabIndex(label);
-          if (!tabCache.has(idx)) {
-            const rows = await buildTabItems(idx, signal, prefs).catch(() => undefined);
-            if (rows) store(idx, rows);
+        const existingPrefs = options.preferences();
+        if (existingPrefs) {
+          for (const label of ["Playback", "Subtitles & audio", "Display"]) {
+            const idx = tabIndex(label);
+            if (!tabCache.has(idx)) {
+              const rows = await buildTabItems(idx, signal, existingPrefs).catch(() => undefined);
+              if (rows) store(idx, rows);
+            }
           }
         }
-      }).catch(() => {});
-      void buildTabItems(tabIndex("Profiles"), signal).then(rows => store(tabIndex("Profiles"), rows)).catch(() => {});
-      void buildTabItems(tabIndex("Add-ons"), signal).then(rows => store(tabIndex("Add-ons"), rows)).catch(() => {});
-      void buildTabItems(tabIndex("Source integrations"), signal).then(rows => store(tabIndex("Source integrations"), rows)).catch(() => {});
-      void buildTabItems(tabIndex("Parental controls"), signal).then(rows => store(tabIndex("Parental controls"), rows)).catch(() => {});
+      } catch { /* ignore */ }
     })();
   }
 

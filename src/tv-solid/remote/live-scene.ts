@@ -108,6 +108,15 @@ export function createLiveScene(options: {
     scope: () => options.scope(), channels, channelIndex, rowStart, programs: { current: programs, set: setPrograms },
     info: { set: setGuideInfo }, selection: { current: currentProgram, set: setProgramIndex }, notify: options.notify,
     request: (id, signal) => options.call<Guide>(options.api.scoped(`/live/${segment(id)}/guide`), "GET", undefined, signal),
+    requestBatch: async (ids, signal) => {
+      const resp = await options.call<{ guides?: Record<string, Guide> }>(
+        options.api.scoped("/live/guides"),
+        "POST",
+        { channel_ids: ids },
+        signal,
+      );
+      return resp.guides ?? {};
+    },
   });
   const { retire, loadVisible } = guides;
   function adoptSnapshot(id: string) {
@@ -124,7 +133,7 @@ export function createLiveScene(options: {
     const timer = setInterval(() => {
       if (options.screen() === "live" && !options.loading() && document.visibilityState === "visible")
         void loadVisible(true);
-    }, 30_000);
+    }, 120_000);
     onCleanup(() => clearInterval(timer));
   });
 
