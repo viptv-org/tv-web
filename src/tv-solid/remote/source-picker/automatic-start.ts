@@ -93,7 +93,6 @@ export async function startAutomaticSources(options: {
       return "started";
     }
     hadFailure = true;
-    options.health?.recordFailure(titleKey, source);
   }
   return "exhausted";
 }

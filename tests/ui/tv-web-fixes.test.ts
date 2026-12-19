@@ -10,7 +10,7 @@ import { navIcon } from "../../src/tv-solid/remote/visuals";
 import { spatialControlIndex } from "../../src/tv-solid/remote/navigation/player";
 import { timelineSegments } from "../../src/tv-solid/remote/playerTimeline";
 import { presentationCard } from "../../src/tv-solid/remote/presentation-card";
-import { SourceHealth, supplierKey } from "../../src/tv-solid/remote/source-health";
+import { SourceHealth, isSourceHealthFailure, supplierKey } from "../../src/tv-solid/remote/source-health";
 import { sourceDeliveryBadge, sourceFacts, sourceWarningBadge } from "../../src/tv-solid/remote/source-presentation";
 import { createHeroNavigation } from "../../src/tv-solid/remote/navigation/hero";
 import type { Card, Source } from "../../src/tv-solid/remote/types";
@@ -89,6 +89,7 @@ describe("TV Web bugfix regressions", () => {
     // After torrent1 fails on Hexed, next pick jumps straight to VidLink (distinct healthy provider)
     health.recordFailure("title:hexed", torrent1, now);
     expect(health.isExcludedForTitle("title:hexed", torrent1, now + 1000)).toBe(true);
+    expect(health.isExcludedForTitle("title:hexed", torrent2, now + 1000)).toBe(false);
     expect(health.isDegraded(torrent1, now + 1000)).toBe(false);
     const next = health.pickNextCandidate("title:hexed", rows, ids, new Set(["t1"]), new Set([supplierKey(torrent1)]), now + 1000);
     expect(next).toBe("v1");
@@ -106,6 +107,11 @@ describe("TV Web bugfix regressions", () => {
     // Manual success immediately restores provider health
     health.recordSuccess("title:third", torrent1, now + 6000);
     expect(health.isDegraded(torrent1, now + 7000)).toBe(false);
+
+    expect(isSourceHealthFailure({ code: "gateway_unavailable" })).toBe(false);
+    expect(isSourceHealthFailure({ code: "gateway_startup_timeout" })).toBe(false);
+    expect(isSourceHealthFailure({ code: "source_unavailable" })).toBe(true);
+    expect(isSourceHealthFailure(new Error("decoder rejected this stream"))).toBe(true);
   });
 
   it("skips uncached Debrid and CAM sources in SourceHealth.pickNextCandidate and formats rich source badges and facts", () => {

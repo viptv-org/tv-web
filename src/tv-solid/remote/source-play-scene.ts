@@ -12,7 +12,7 @@ import type { PlayerScene } from "./player-scene";
 import type { SourcePickerScene } from "./source-picker-scene";
 import type { PlayerChrome } from "./player-chrome";
 import type { AutoplayCountdown } from "./autoplay-countdown";
-import type { SourceHealth } from "./source-health";
+import { isSourceHealthFailure, type SourceHealth } from "./source-health";
 import type { PlayerSnapshot } from "../../../vendor/video/src/types";
 
 /** Choosing a source, and what happens when it starts.
@@ -212,6 +212,9 @@ export function createSourcePlayScene(options: {
       options.setError("");
       options.setPlaybackError("");
       options.picker.setFailed(previous => new Set(previous).add(source.id));
+      if (!manual && isSourceHealthFailure(error)) {
+        options.sourceHealth?.recordFailure(options.deviceTitleKey(options.deviceScope(), current.card), source);
+      }
       // Keep the picker over the page that requested the stream, exactly as the
       // TV drawer does, and mark the row instead of dead-ending in the player's
       // full-screen failure card.
