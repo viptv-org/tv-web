@@ -30,8 +30,39 @@ const parentPinCodes = [
   "parent_pin_incorrect",
 ];
 
+const playbackFailureCopy: Record<string, string> = {
+  startup_timeout: "The playback gateway timed out preparing this source. The upstream source may be slow or the gateway may be stuck. Try again or choose another source.",
+  gateway_startup_timeout: "The playback gateway timed out preparing this source. The upstream source may be slow or the gateway may be stuck. Try again or choose another source.",
+  gateway_timeout: "The playback gateway timed out preparing this source. The upstream source may be slow or the gateway may be stuck. Try again or choose another source.",
+  playback_control_timeout: "The playback gateway timed out preparing this source. The upstream source may be slow or the gateway may be stuck. Try again or choose another source.",
+  source_unavailable: "The upstream source could not be reached or inspected. Check the source URL or choose another source.",
+  source_preparation_failed: "The upstream source could not be reached or inspected. Check the source URL or choose another source.",
+  egress_unavailable: "The upstream source could not be reached or inspected. Check the source URL or choose another source.",
+  source_expired: "The upstream source expired. Choose another source or try again.",
+  gateway_unavailable: "The playback gateway could not be reached or failed internally. Check the gateway connection or logs, or try again shortly.",
+  gateway_not_ready: "The playback gateway is not ready. Wait a moment and try again.",
+  gateway_dns_unavailable: "The playback gateway's address could not be resolved. Check the gateway connection.",
+  gateway_processing_failed: "The playback gateway failed internally while preparing this stream. Check the gateway logs or choose another source.",
+  gateway_capacity: "Playback capacity is currently full. Stop another stream or try again shortly.",
+  playback_capacity: "Playback capacity is currently full. Stop another stream or try again shortly.",
+  gateway_encoder_capacity: "The gateway has no encoder capacity for this source right now. Try again or choose another source.",
+  gateway_cleanup_pending: "The previous stream is still being closed. Try again shortly.",
+  gateway_worker_unavailable: "The gateway's torrent worker is unavailable. Try again shortly.",
+  delivery_unsupported: "This source cannot be delivered with this device's playback capabilities. Choose another source or use a different device.",
+  compatible_delivery_required: "The gateway could not convert this source into a compatible stream. Try again or choose another source.",
+  provider_connection_limit: "This IPTV provider has reached its connection limit. Stop another stream or choose another provider.",
+};
+
+/** The user-facing copy for a playback preparation failure, when the code names one. */
+export function playbackFailureMessage(code: string | undefined): string | undefined {
+  if (!code) return undefined;
+  return playbackFailureCopy[code.toLowerCase().replace(/-/g, "_")];
+}
+
 /** The user-facing message for a refused request. */
 export function refusalMessage(status: number, code: string): string {
+  const playback = playbackFailureMessage(code);
+  if (playback) return playback;
   if (status === 404 && code === "metadata_not_found") return "This title is no longer available.";
   if (status === 401) return "Sign in again to continue.";
   if (status === 403) {

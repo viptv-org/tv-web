@@ -1,5 +1,6 @@
 import type { Accessor, Setter } from "solid-js";
-import type { RemoteTvApi } from "./api";
+import { RemoteError, type RemoteTvApi } from "./api";
+import { playbackFailureMessage } from "./refusals";
 import { createSourceIntent } from "./source-picker/intent";
 import { startSourceCandidate } from "./source-picker/start-candidate";
 import { presentationCard } from "./presentation-card";
@@ -220,7 +221,12 @@ export function createSourcePlayScene(options: {
         options.setColumn(returnFocus.column);
         options.setRow(returnFocus.row);
       }
-      options.picker.setFailure("This source couldn't start. Choose another source.");
+      const failure = error instanceof RemoteError
+        ? playbackFailureMessage(error.code) ?? error.message
+        : error instanceof Error && error.message
+          ? error.message
+          : "This source couldn't start. Choose another source.";
+      options.picker.setFailure(failure || "This source couldn't start. Choose another source.");
     } finally {
       if (attempt === sourceAttempt) {
         options.setOpeningSource(undefined);

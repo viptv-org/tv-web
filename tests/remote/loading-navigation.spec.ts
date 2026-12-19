@@ -78,7 +78,7 @@ for (const failure of ['stalled', 'rejected']) {
         function visit(node: any) { if (node.isRenderable && node.viptvText) text.push(node.viptvText); node.children?.forEach(visit); }
         visit((window as any).__viptvRenderer.stage.root);
         return text;
-      })).toContain("This source couldn't start. Choose another source.");
+      })).toContain("Playback capacity is currently full. Stop another stream or try again shortly.");
       await expect(page.locator('html')).toHaveAttribute('data-tv-overlay', 'sources');
       await expect(page.locator('html')).toHaveAttribute('data-tv-screen', 'home');
       await page.keyboard.press('Escape');
