@@ -9,6 +9,7 @@ import { skipSegment } from "../player/skip-intro";
 export function createPlayerActivation(options: {
   player: Pick<RemotePlayback, "seek" | "player">; snapshot: Accessor<PlayerSnapshot | undefined>; actions: Accessor<RemotePlayback["actions"]>;
   action: Accessor<TitleAction | undefined>; channel: Accessor<string | undefined>; choice: Accessor<number>; buttons: Accessor<{id: string}[]>;
+  live?: Accessor<boolean>;
   timeline: {value: Accessor<number | undefined>; set: Setter<number | undefined>; seeking: Setter<boolean>};
   chrome: {visible: Accessor<boolean>; set: Setter<boolean>; hide: () => void};
   segments: {active: Accessor<PlaybackSegment | undefined>; clear: () => void; refresh: () => Promise<void>};
@@ -26,6 +27,10 @@ export function createPlayerActivation(options: {
   return async () => {
     if (!showControls()) {
       setSeek(undefined);
+      if (options.live?.()) {
+        setShowControls(true);
+        return;
+      }
     } else if (seek() !== undefined) {
       const position = seek()!;
       if (!playerActions().seek) return;

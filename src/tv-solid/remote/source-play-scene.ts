@@ -157,7 +157,7 @@ export function createSourcePlayScene(options: {
     options.setScreen("player");
     options.setError("");
     options.setPlaybackError("");
-    options.setTimelineFocused(true);
+    options.setTimelineFocused(!channel);
     options.playerNavigation.reset();
     options.setActiveSource(source);
     options.setActiveAction(current);

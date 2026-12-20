@@ -22,6 +22,15 @@ export function createLiveMenu(options: {
               label: "Watch live",
               run: () => playIntent(channel.card, false, false, channel.id),
             },
+            ...(Number(channel.source_count ?? 0) > 1
+              ? [{
+                  id: "sources",
+                  label: `Sources (${channel.source_count})`,
+                  run: async () => {
+                    await playIntent(channel.card, true, false, channel.id);
+                  },
+                }]
+              : []),
             {
               id: "favorite",
               label: saved ? "Remove from favourites" : "Add to favourites",

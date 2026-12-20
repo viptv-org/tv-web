@@ -1,8 +1,9 @@
 /** @jsxImportSource @solidtv/solid */
 import { createMemo, createSelector, Index, Show, type Accessor } from "solid-js";
 import { TvView } from "../../runtime";
-import { Label, palette } from "../visuals";
+import { Label, outline, palette } from "../visuals";
 import { timeOfDay } from "../time";
+import { imagePixels, imageSource } from "../image-source";
 import { liveTitle } from "./title";
 import type { Channel, Program } from "../types";
 import { CONTENT_WIDTH, LAYOUT } from "../layout";
@@ -10,7 +11,18 @@ import { CONTENT_WIDTH, LAYOUT } from "../layout";
 interface GuideWindow { row: Accessor<number>; start: Accessor<number>; now: Accessor<number> }
 interface GuideSelection { index: Accessor<number>; active: Accessor<boolean>; program: Accessor<string | undefined> }
 
-const GUIDE_ROWS = 5;
+/** Android TV guide geometry (KMP LiveGuideCells.kt / TvLiveGrid.kt). */
+export const LIVE_GUIDE_ROWS = 8;
+export const LIVE_GUIDE_TOP = 478;
+export const LIVE_GUIDE_CHANNEL_WIDTH = 276;
+export const LIVE_GUIDE_COLUMN_GAP = 8;
+export const LIVE_GUIDE_ROW_HEIGHT = 60;
+export const LIVE_GUIDE_ROW_GAP = 6;
+export const LIVE_GUIDE_SPAN_MILLIS = 150 * 60_000;
+const GUIDE_PITCH = LIVE_GUIDE_ROW_HEIGHT + LIVE_GUIDE_ROW_GAP;
+const WINDOW_WIDTH = CONTENT_WIDTH - LIVE_GUIDE_CHANNEL_WIDTH - LIVE_GUIDE_COLUMN_GAP;
+const TIMELINE_X = LAYOUT.inset + LIVE_GUIDE_CHANNEL_WIDTH + LIVE_GUIDE_COLUMN_GAP;
+const HEADER_Y = 450;
 
 export function LiveGuideGrid(props: { channels: readonly Channel[]; programs: Record<string, Program[]>; window: GuideWindow; selection: GuideSelection }) {
   const isRowSelected = createSelector(() => (props.selection.active() ? props.selection.index() : -1));
@@ -20,34 +32,37 @@ export function LiveGuideGrid(props: { channels: readonly Channel[]; programs: R
   const rowStart = () => Math.max(0, props.window.row());
   const visibleChannels = createMemo(() => {
     const start = rowStart();
-    return props.channels.slice(start, start + GUIDE_ROWS);
+    return props.channels.slice(start, start + LIVE_GUIDE_ROWS);
   });
-  const rowOffset = () => (rowStart() - props.window.row()) * 80;
+  const rowOffset = () => (rowStart() - props.window.row()) * GUIDE_PITCH;
+  const headerTimes = createMemo(() => Array.from({ length: 5 }, (_, i) => props.window.start() + i * 1_800_000));
+  const nowX = () =>
+    TIMELINE_X +
+    Math.max(0, Math.min(WINDOW_WIDTH, ((props.window.now() - props.window.start()) / LIVE_GUIDE_SPAN_MILLIS) * WINDOW_WIDTH));
   return <>
-    {/* The header belongs to the grid, not to one row: it reads the
-        page's window for as long as there are channels to draw. */}
     <Show when={props.channels.length}>
-      <Index each={[0, 1, 2, 3]}>
-        {(_, i) => (
+      <Label
+        x={LAYOUT.inset + 12}
+        y={HEADER_Y}
+        size={16}
+        font="Onest600"
+        color={palette.muted}
+        content="Channel"
+      />
+      <Index each={headerTimes()}>
+        {(at, i) => (
           <Label
-            x={420 + i * 350}
-            y={592}
-            size={20}
+            x={TIMELINE_X + (i * WINDOW_WIDTH) / 5}
+            y={HEADER_Y}
+            size={16}
             font="Onest600"
             color={palette.muted}
-            content={
-              i === 0
-                ? timeOfDay(props.window.start())
-                : timeOfDay(props.window.start() + i * 1800000).replace(
-                    /\s?(AM|PM)/i,
-                    "",
-                  )
-            }
+            content={i === 0 ? timeOfDay(at()) : timeOfDay(at()).replace(/\s?(AM|PM)/i, "")}
           />
         )}
       </Index>
     </Show>
-    <TvView x={LAYOUT.inset} y={636} w={CONTENT_WIDTH} h={408} clipping={true}>
+    <TvView x={LAYOUT.inset} y={LIVE_GUIDE_TOP} w={CONTENT_WIDTH} h={LIVE_GUIDE_ROWS * GUIDE_PITCH - LIVE_GUIDE_ROW_GAP} clipping={true}>
       {/* Fixed slots, keyed by row position rather than channel identity: fast
           D-pad scrolling updates slot contents in place. Moving keyed channel
           nodes on every scroll thrashed the renderer (and left native text
@@ -56,67 +71,78 @@ export function LiveGuideGrid(props: { channels: readonly Channel[]; programs: R
         {(channelItem, i) => {
           const channel = () => channelItem()!;
           const rowIndex = () => rowStart() + i;
+          const focusedRow = () => isRowSelected(rowIndex());
           const visiblePrograms = createMemo(() => {
             const winStart = props.window.start();
-            const winEnd = winStart + 7200000;
+            const winEnd = winStart + LIVE_GUIDE_SPAN_MILLIS;
             return (props.programs[channel().id] ?? [])
               .filter((p) => p.end_millis > winStart && p.start_millis < winEnd)
               .slice(0, 12);
           });
+          const logo = () =>
+            channel().card.logo ?? channel().card.landscape ?? channel().card.poster ?? "";
+          const channelTitle = () => liveTitle(channel().card.title);
           return (
-          <TvView y={rowOffset() + i * 80}>
-            <TvView shape="dense"
-              w={300}
-              h={72}
-              color="rgba(255,255,255,.06)"
-            >
+          <TvView y={rowOffset() + i * GUIDE_PITCH}>
+            <TvView shape="dense" w={LIVE_GUIDE_CHANNEL_WIDTH} h={LIVE_GUIDE_ROW_HEIGHT} color={focusedRow() ? "#2A2A2E" : palette.surface}>
+              <Show when={focusedRow()}>
+                <TvView w={LIVE_GUIDE_CHANNEL_WIDTH} h={LIVE_GUIDE_ROW_HEIGHT} src={outline(LIVE_GUIDE_CHANNEL_WIDTH, LIVE_GUIDE_ROW_HEIGHT, 10, 2, palette.text)} />
+              </Show>
               <Show when={channel().number}>
                 <Label
-                  x={18}
-                  centerY={36}
-                  size={22}
+                  x={10}
+                  centerY={30}
+                  size={18}
                   font="Onest600"
-                  maxwidth={34}
+                  maxwidth={36}
                   maxlines={1}
                   content={channel().number ?? ""}
                   color={palette.muted}
                 />
               </Show>
+              <Show when={logo()} fallback={
+                <TvView shape="dense" x={channel().number ? 48 : 10} y={14} w={44} h={32} color="#26262A">
+                  <Label w={44} centerY={16} align="center" size={16} font="Onest700" color={palette.muted}
+                    content={(channelTitle() || "TV").slice(0, 1).toUpperCase()} />
+                </TvView>
+              }>
+                {(art) => (
+                  <TvView shape="dense"
+                    x={channel().number ? 48 : 10}
+                    y={14}
+                    w={44}
+                    h={32}
+                    src={imageSource(art(), imagePixels(44), imagePixels(32), "cover")}
+                    fit="cover"
+                  />
+                )}
+              </Show>
               <Label
-                x={channel().number ? 68 : 18}
-                centerY={36}
-                size={30}
-                font="Bricolage800"
-                letterspacing={-0.6}
-                maxwidth={channel().number ? 214 : 264}
+                x={channel().number ? 100 : 62}
+                centerY={30}
+                size={20}
+                font="Onest600"
+                maxwidth={LIVE_GUIDE_CHANNEL_WIDTH - (channel().number ? 110 : 72)}
                 maxlines={1}
-                content={liveTitle(channel().card.title)}
+                content={channelTitle()}
                 color={palette.text}
               />
             </TvView>
-            <TvView x={328} w={1400} h={72} clipping={true}>
+            <TvView x={LIVE_GUIDE_CHANNEL_WIDTH + LIVE_GUIDE_COLUMN_GAP} w={WINDOW_WIDTH} h={LIVE_GUIDE_ROW_HEIGHT} clipping={true}>
               <Show
                 when={props.programs[channel().id]?.length}
                 fallback={
                   <TvView shape="dense"
-                    w={1400}
-                    h={72}
-                    color={
-                      isRowSelected(rowIndex())
-                        ? palette.text
-                        : palette.surface
-                    }
+                    w={WINDOW_WIDTH}
+                    h={LIVE_GUIDE_ROW_HEIGHT}
+                    color={focusedRow() ? palette.text : palette.surface}
                   >
                     <Label
-                      x={20}
-                      centerY={36}
-                      size={24}
+                      x={14}
+                      centerY={30}
+                      size={18}
                       content="Programme information unavailable"
-                      color={
-                        isRowSelected(rowIndex())
-                          ? "#111113"
-                          : palette.muted
-                      }
+                      color={focusedRow() ? "#111113" : palette.muted}
                     />
                   </TvView>
                 }
@@ -127,23 +153,35 @@ export function LiveGuideGrid(props: { channels: readonly Channel[]; programs: R
                     const selectedCell = () => isProgramSelected(`${rowIndex()}:${program().id}`);
                     const winStart = () => props.window.start();
                     const begin = () => Math.max(winStart(), program().start_millis);
-                    const end = () => Math.min(winStart() + 7200000, program().end_millis);
-                    const width = () => Math.max(12, ((end() - begin()) / 7200000) * 1400 - 8);
+                    const end = () => Math.min(winStart() + LIVE_GUIDE_SPAN_MILLIS, program().end_millis);
+                    const width = () => Math.max(12, ((end() - begin()) / LIVE_GUIDE_SPAN_MILLIS) * WINDOW_WIDTH - 4);
+                    const onNow = () => props.window.now() >= program().start_millis && props.window.now() < program().end_millis;
                     return (
                     <TvView shape="dense"
-                      x={Math.max(0, ((begin() - winStart()) / 7200000) * 1400)}
+                      x={Math.max(0, ((begin() - winStart()) / LIVE_GUIDE_SPAN_MILLIS) * WINDOW_WIDTH)}
                       w={width()}
-                      h={72}
-                      color={selectedCell() ? palette.text : "#212124"}
+                      h={LIVE_GUIDE_ROW_HEIGHT}
+                      color={selectedCell() ? palette.text : onNow() ? palette.surface : "#212124"}
                     >
                       <Label
-                        x={20}
-                        centerY={36}
-                        size={24}
-                        maxwidth={Math.max(0, width() - 48)}
+                        x={12}
+                        y={5}
+                        size={20}
+                        font={selectedCell() ? "Onest700" : "Onest600"}
+                        maxwidth={Math.max(0, width() - 24)}
                         maxlines={1}
                         content={program().title}
                         color={selectedCell() ? "#111113" : palette.text}
+                      />
+                      <Label
+                        x={12}
+                        y={32}
+                        size={14}
+                        font="Onest500"
+                        maxwidth={Math.max(0, width() - 24)}
+                        maxlines={1}
+                        content={timeOfDay(program().start_millis).replace(/\s?(AM|PM)/i, "")}
+                        color={selectedCell() ? "#4A4945" : palette.muted}
                       />
                     </TvView>
                     );
@@ -157,21 +195,11 @@ export function LiveGuideGrid(props: { channels: readonly Channel[]; programs: R
       </Index>
       <Show when={props.channels.length}>
         <TvView
-          x={
-            328 +
-            Math.max(
-              0,
-              Math.min(
-                1400,
-                ((props.window.now() - props.window.start()) / 7200000) *
-                  1400,
-              ),
-            )
-          }
+          x={nowX() - LAYOUT.inset}
           zIndex={1}
           nativePaintBand="chrome"
           w={2}
-          h={400}
+          h={LIVE_GUIDE_ROWS * GUIDE_PITCH - LIVE_GUIDE_ROW_GAP}
           color="#FF5A4E"
         />
       </Show>

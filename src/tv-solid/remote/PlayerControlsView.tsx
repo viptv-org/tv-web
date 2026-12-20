@@ -14,6 +14,7 @@ interface PlayerTool { id: string; label: string; x: number; width: number; icon
 interface PlaybackChrome {
   snapshot: Accessor<PlayerSnapshot | undefined>;
   card: Accessor<Card | undefined>;
+  live?: Accessor<boolean>;
   canSeek: Accessor<boolean>;
   tools: Accessor<readonly PlayerTool[]>;
   segments?: Accessor<readonly PlaybackSegment[]>;
@@ -36,10 +37,17 @@ export function PlayerControlsView(props: { playback: PlaybackChrome; focus: Pla
     (props.focus.preview() ?? props.playback.snapshot()?.time.positionSeconds ?? 0) / (props.playback.snapshot()?.time.durationSeconds || 1)));
   return <>
     <TvView nativePaintBand="scrim" w={1920} h={1080} src={playerScrimSource()} preload />
+    <Show when={props.playback.live?.()}>
+      <TvView shape="dense" x={LAYOUT.inset} y={64} w={64} h={30} color="#FF5A4E">
+        <Label w={64} centerY={15} align="center" size={18} font="Onest700" content="LIVE" />
+      </TvView>
+    </Show>
     <Label
-      x={LAYOUT.inset}
+      x={props.playback.live?.() ? LAYOUT.inset + 78 : LAYOUT.inset}
       y={64}
       size={30}
+      maxwidth={props.playback.live?.() ? CONTENT_WIDTH - 78 : undefined}
+      maxlines={1}
       font="Onest700"
       content={props.playback.card()?.title ?? ""}
     />
@@ -47,7 +55,12 @@ export function PlayerControlsView(props: { playback: PlaybackChrome; focus: Pla
       x={LAYOUT.inset}
       y={110}
       size={24}
-      content={props.playback.card()?.subtitle ?? ""}
+      maxwidth={props.playback.live?.() ? CONTENT_WIDTH - 360 : undefined}
+      maxlines={1}
+      content={
+        props.playback.card()?.subtitle?.trim() ||
+        (props.playback.live?.() ? "Live TV" : "")
+      }
       color={palette.body}
     />
     <Show when={props.playback.deliveryBadge?.()}>
@@ -61,7 +74,7 @@ export function PlayerControlsView(props: { playback: PlaybackChrome; focus: Pla
         color={palette.body}
       />
     </Show>
-    <Show when={props.playback.canSeek()}>
+    <Show when={props.playback.canSeek() && !props.playback.live?.()}>
       <TvView
         x={LAYOUT.inset}
         y={LAYOUT.timeline}
@@ -145,20 +158,22 @@ export function PlayerControlsView(props: { playback: PlaybackChrome; focus: Pla
       />
     </Show>
     <Show when={props.focus.preview() === undefined}>
-    <Button
-      x={LAYOUT.inset}
-      y={LAYOUT.controlRow}
-      w={160}
-      h={56}
-      icon={props.playback.snapshot()?.state === "playing" ? "pause" : "play"}
-      iconSize={22}
-      label={props.playback.snapshot()?.state === "playing" ? "Pause" : "Play"}
-      focused={props.focus.selected() === 0 && !props.focus.timeline()}
-    />
+    <Show when={!props.playback.live?.()}>
+      <Button
+        x={LAYOUT.inset}
+        y={LAYOUT.controlRow}
+        w={160}
+        h={56}
+        icon={props.playback.snapshot()?.state === "playing" ? "pause" : "play"}
+        iconSize={22}
+        label={props.playback.snapshot()?.state === "playing" ? "Pause" : "Play"}
+        focused={props.focus.selected() === 0 && !props.focus.timeline()}
+      />
+    </Show>
     <For each={props.playback.tools()}>
       {(button, index) => (
         button.id === "skip"
-          ? <SkipIntroButton label={button.label} focused={props.focus.selected() === index() + 1} />
+          ? <SkipIntroButton label={button.label} focused={props.focus.selected() === index() + (props.playback.live?.() ? 0 : 1)} />
           : <Button
               x={button.x}
               y={LAYOUT.controlRow}
@@ -167,7 +182,7 @@ export function PlayerControlsView(props: { playback: PlaybackChrome; focus: Pla
               label={button.label}
               icon={button.icon}
               iconSize={22}
-              focused={props.focus.selected() === index() + 1}
+              focused={props.focus.selected() === index() + (props.playback.live?.() ? 0 : 1)}
             />
       )}
     </For>

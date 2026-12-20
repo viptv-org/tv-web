@@ -21,7 +21,7 @@ import { createDetailPager } from "../paging/detail";
 import { createHomePager } from "../paging/home";
 import { createCatalogControls } from "../catalog-controls";
 import { createPagingScene } from "../paging-scene";
-import { createPlayerChrome } from "../player-chrome";
+import { createPlayerChrome, isLivePlayback } from "../player-chrome";
 import { createPlaybackSegments } from "../player/segments";
 import { formatSubtitleOffset, type SubtitleSyncUiState } from "../player/provider-subtitles";
 import { createTrackPicker } from "../player/tracks";
@@ -325,8 +325,11 @@ export function createAppScenes(options: {
     const skipEnabled = () => preferences()?.preferences?.skip_intros !== false;
     const skipStage = segments.stage;
     async function refreshPlaybackSegments() { await segments.refresh(); }
+    const livePlayback = () =>
+      isLivePlayback(snapshot(), activeAction()?.card.identity.kind, activeChannel());
     const chrome = createPlayerChrome({
       screen, overlay: () => overlay(), choice, setChoice, seek, setSeek, setShowControls,
+      live: livePlayback,
       canPause: () => playerActions().pause, canSeek: () => playerActions().seek,
       canEpisodes: () => playerActions().episodes,
       canTracks: () => playerActions().tracks && (player.tracks.audio.some(track => track.selectable && track.supported !== false) ||

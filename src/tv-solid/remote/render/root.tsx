@@ -16,6 +16,7 @@ import { EntryScreensView } from "./entry";
 import { HomeView } from "./home";
 import { LiveScreen } from "./live";
 import { PlayerChrome } from "./player";
+import { isLivePlayback } from "../player-chrome";
 import { ProfilesView } from "./profiles";
 import { SetupScreen } from "../setup/SetupScreen";
 
@@ -315,7 +316,9 @@ export function RootScreen(props: { view: AppView }) {
               </Show>
             </TvView>
             <PlayerChrome screen={screen()} overlay={!!overlay()} advancing={advancing()}
-              openingSource={!!openingSource()} initialBuffering={initialBuffering()} showControls={showControls()} loading={loading()}
+              openingSource={!!openingSource()} initialBuffering={initialBuffering()} hasPresentedFrame={hasPresentedFrame()}
+              live={isLivePlayback(snapshot(), activeAction()?.card?.identity?.kind)}
+              showControls={showControls()} loading={loading()}
               seeking={seeking()} buffering={snapshot()?.state === "buffering"} skipStage={skipStage()}
               segment={activeSegment()} segments={playbackSegments} subtitleCue={subtitleCue()}
               subtitleAppearance={subtitleAppearance()} subtitleSyncStatus={subtitleSyncStatus()}

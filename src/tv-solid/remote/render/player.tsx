@@ -3,7 +3,7 @@ import { Show, type Accessor } from "solid-js";
 import { TvView } from "../../runtime";
 import { Label } from "../visuals";
 import { LAYOUT } from "../layout";
-import { BusySurface } from "../BusySurface";
+import { BusySpinner, BusySurface } from "../BusySurface";
 import { PlayerControlsView, SkipIntroButton } from "../PlayerControlsView";
 import { SKIP_FADE, skipLabel, type SkipOffer } from "../player/skip-intro";
 import type { PlaybackSegment, TitleAction } from "../types";
@@ -24,6 +24,8 @@ export function PlayerChrome(props: {
   advancing: boolean;
   openingSource: boolean;
   initialBuffering?: boolean;
+  hasPresentedFrame?: boolean;
+  live?: boolean;
   showControls: boolean;
   loading: boolean;
   seeking: boolean;
@@ -93,12 +95,15 @@ export function PlayerChrome(props: {
         <SkipIntroButton label={skipLabel(props.segment)} focused={props.skipStage === "button"} />
       </TvView>
     </Show>
-    <Show when={player() && !preparing() && (props.loading || props.seeking || props.buffering)}>
+    <Show when={player() && !preparing() && (props.loading || props.seeking || (props.buffering && !(props.live && props.hasPresentedFrame)))}>
       <BusySurface label={props.seeking ? "Seeking…" : "Buffering…"} />
+    </Show>
+    <Show when={player() && !preparing() && props.live && props.buffering && props.hasPresentedFrame && !props.loading && !props.seeking}>
+      <BusySpinner x={936} y={516} size={48} />
     </Show>
     <Show when={player() && props.showControls && !preparing()}>
       <PlayerControlsView
-        playback={{ snapshot: props.snapshot, card: () => props.action?.card, canSeek: props.canSeek, tools: props.tools, segments: props.segments, deliveryBadge: () => props.deliveryBadge ?? "" }}
+        playback={{ snapshot: props.snapshot, card: () => props.action?.card, live: () => props.live === true, canSeek: props.canSeek, tools: props.tools, segments: props.segments, deliveryBadge: () => props.deliveryBadge ?? "" }}
         focus={{ selected: props.choice, timeline: props.timelineFocused, preview: props.preview }} />
     </Show>
   </>;

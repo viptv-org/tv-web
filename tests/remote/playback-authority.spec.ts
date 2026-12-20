@@ -46,6 +46,7 @@ test("Live consumes the named best source and an explicit source change still re
     )
     .toBeGreaterThan(0.2);
   await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Enter");
   await expect(screen(page)).toHaveAttribute("data-tv-overlay", "sources");
   await expect(screen(page)).toHaveAttribute("data-tv-sources", "2");
@@ -72,7 +73,9 @@ async function play(page: Page, live = false) {
     live ? "2" : "8",
   );
   await expect(screen(page)).toHaveAttribute("data-tv-ready", "true");
-  await page.keyboard.press("Enter");
+  // A live channel starts its best source immediately; a VOD title opens the
+  // picker first, so its second Enter is what picks the source.
+  if (!live) await page.keyboard.press("Enter");
   await expect
     .poll(() =>
       page
@@ -297,8 +300,6 @@ test("Live uses advertised actions, never writes VOD progress, and changes sourc
       }),
     ),
   );
-  await page.keyboard.press("ArrowRight");
-  await page.keyboard.press("Enter");
   expect(
     await page
       .locator("video")
@@ -311,6 +312,7 @@ test("Live uses advertised actions, never writes VOD progress, and changes sourc
     ),
   ).toBe(false);
   await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Enter");
   await expect(screen(page)).toHaveAttribute("data-tv-overlay", "sources");
   await expect(screen(page)).toHaveAttribute("data-tv-sources", "2");

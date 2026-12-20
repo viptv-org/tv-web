@@ -110,7 +110,7 @@ export function createLiveScene(options: {
   const guideStart = createMemo(() => {
     const base = guideWindow().start;
     const selected = currentProgram();
-    return selected && (selected.start_millis < base || selected.start_millis >= base + 7200000)
+    return selected && (selected.start_millis < base || selected.start_millis >= base + 9000000)
       ? Math.floor(selected.start_millis / 1800000) * 1800000
       : base;
   });

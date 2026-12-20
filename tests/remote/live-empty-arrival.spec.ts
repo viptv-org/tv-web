@@ -40,7 +40,7 @@ for (const empty of [
     renderer.on("frameTick", () => queueMicrotask(() => {
       const rows: any[] = [];
       const visit = (node: any) => {
-        if (node.viptvText === "Updated channel 0" && node.parent?.width === 300)
+        if (node.viptvText === "Updated channel 0" && node.parent?.width === 276)
           rows.push([node.parent.absX, node.parent.absY, node.parent.worldAlpha]);
         node.children?.forEach(visit);
       };
@@ -60,7 +60,7 @@ for (const empty of [
   for (const frame of frames) {
     expect(frame.screen).toBe("live");
     expect([empty.spread, "today"]).toContain(frame.spread);
-    if (frame.spread === "today") expect(frame.rows).toEqual([[96, 636, 1]]);
+    if (frame.spread === "today") expect(frame.rows).toEqual([[96, 478, 1]]);
   }
   expect(frames.some((frame: any) => frame.spread === "today")).toBe(true);
   await page.keyboard.press("ArrowDown");

@@ -44,7 +44,7 @@ export function createLiveGuideController(options: {
   const guideKeep = () =>
     new Set(
       channels()
-        .slice(Math.max(0, liveChannelIndex() - 10), liveChannelIndex() + 15)
+        .slice(Math.max(0, liveChannelIndex() - 12), liveChannelIndex() + 20)
         .map((channel) => channel.id),
     );
   function trimGuides() {
@@ -142,7 +142,7 @@ export function createLiveGuideController(options: {
     const owner = options.scope(),
       ticket = ++guideGeneration;
     const start = Math.max(0, guideRowStart()),
-      end = guideRowStart() + 5;
+      end = guideRowStart() + 8;
     const visible = new Set(
       channels()
         .slice(start, end)

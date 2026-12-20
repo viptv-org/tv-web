@@ -101,7 +101,7 @@ export function createPlayerNavigation(options: {
       selection.set(next);
       lastTool = next;
     }
-    if (dy > 0 && !selection.timeline()) {
+    if (dy > 0 && !selection.timeline() && timeline.allowed()) {
       lastTool = selection.index();
       returnTool = lastTool;
       selection.setTimeline(true); selection.set(0);
