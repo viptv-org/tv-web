@@ -31,7 +31,9 @@ export function createLiveNavigation(options: {
       } else if (dy < 0) {
         setZone("nav");
         setColumn(options.navIndex());
-      } else setColumn((i) => Math.max(0, Math.min(options.groups(), i + dx)));
+      }
+      // The Group chip opens its choice list on Select; Left/Right do not
+      // cycle a hidden preview or move the single chip.
       return true;
     }
     if (zone() === "content") {

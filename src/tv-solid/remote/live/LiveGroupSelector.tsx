@@ -6,7 +6,7 @@ import { filterTitleWidth } from "../filter-pill-layout";
 import type { LivePage } from "../types";
 import { LAYOUT } from "../layout";
 
-export function LiveGroupSelector(props: { groups: LivePage["groups"]; group?: string; focused: boolean; selected: number }) {
+export function LiveGroupSelector(props: { groups: LivePage["groups"]; group?: string; focused: boolean }) {
   return <>
     {(() => {
       const groupList = () => [
@@ -14,14 +14,9 @@ export function LiveGroupSelector(props: { groups: LivePage["groups"]; group?: s
         ...props.groups,
       ];
       const label = () => {
-        const index =
-          props.focused
-            ? props.selected
-            : props.group
-              ? groupList().findIndex(
-                  (group) => group.id === props.group,
-                )
-              : 0;
+        const index = props.group
+          ? groupList().findIndex((group) => group.id === props.group)
+          : 0;
         return groupList()[Math.max(0, index)]?.label ?? "All";
       };
       const width = () => {
