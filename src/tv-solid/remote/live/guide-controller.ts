@@ -50,17 +50,15 @@ export function createLiveGuideController(options: {
     );
   function trimGuides() {
     const keep = guideKeep();
+    const prune = <T>(old: Record<string, T>) => {
+      const entries = Object.entries(old);
+      return entries.every(([id]) => keep.has(id))
+        ? old
+        : Object.fromEntries(entries.filter(([id]) => keep.has(id)));
+    };
     batch(() => {
-      setPrograms((old) =>
-        Object.fromEntries(
-          Object.entries(old).filter(([id]) => keep.has(id)),
-        ),
-      );
-      setGuideInfo((old) =>
-        Object.fromEntries(
-          Object.entries(old).filter(([id]) => keep.has(id)),
-        ),
-      );
+      setPrograms(prune);
+      setGuideInfo(prune);
     });
     for (const id of guideTimes.keys())
       if (!keep.has(id)) guideTimes.delete(id);
@@ -179,10 +177,15 @@ export function createLiveGuideController(options: {
           return;
         const fetchedAt = Date.now();
         const focusedProgram = currentProgram()?.id;
+        const missing: number[] = [];
         batch(() => {
-          for (const id of batchIds) {
+          for (const index of pendingIndexes) {
+            const id = channels()[index]!.id;
             const result = results[id];
-            if (!result) continue;
+            if (!result) {
+              missing.push(index);
+              continue;
+            }
             guideTimes.set(id, fetchedAt);
             setPrograms((old) => ({ ...old, [id]: result.programs }));
             setGuideInfo((old) => ({ ...old, [id]: result.view }));
@@ -202,6 +205,13 @@ export function createLiveGuideController(options: {
           }
         });
         trimGuides();
+        for (let i = 0; i < missing.length; i += 3) {
+          if (owner !== options.scope() || owner.signal.aborted || ticket !== guideGeneration)
+            return;
+          await Promise.all(
+            missing.slice(i, i + 3).map((index) => loadGuide(index, force)),
+          );
+        }
         return;
       } catch {
         if (batchControl.signal.aborted || owner !== options.scope() || owner.signal.aborted || ticket !== guideGeneration)

@@ -2,6 +2,7 @@ import { batch, createEffect, createMemo, createSignal, onCleanup, onMount, type
 import type { RemoteTvApi, RemoteError } from "./api";
 import { segment } from "./api";
 import { createLiveGuideController } from "./live/guide-controller";
+import { parseBatchGuides, type BatchGuidesResponse } from "./live/guide-batch";
 import { LIVE_GUIDE_SPAN_MILLIS } from "./live/guide-geometry";
 import { createLiveRefresh } from "./live/revision-refresh";
 import {
@@ -121,13 +122,16 @@ export function createLiveScene(options: {
     info: { set: setGuideInfo }, selection: { current: currentProgram, set: setProgramIndex }, notify: options.notify,
     request: (id, signal) => options.call<Guide>(options.api.scoped(`/live/${segment(id)}/guide`), "GET", undefined, signal),
     requestBatch: async (ids, signal) => {
-      const resp = await options.call<{ guides?: Record<string, Guide> }>(
+      const windowStart = guideWindow().start;
+      const from = Math.floor(windowStart / 1000);
+      const to = Math.ceil((windowStart + LIVE_GUIDE_SPAN_MILLIS) / 1000);
+      const resp = await options.call<BatchGuidesResponse>(
         options.api.scoped("/live/guides"),
         "POST",
-        { channel_ids: ids },
+        { channel_ids: ids, from, to },
         signal,
       );
-      return resp.guides ?? {};
+      return parseBatchGuides(resp, windowStart);
     },
   });
   const { retire, loadVisible } = guides;

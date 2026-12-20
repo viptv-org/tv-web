@@ -4988,3 +4988,19 @@ production build (Chromium): `live-kmp-ux.spec.ts` (5), `live-empty-arrival` (4)
 `live-snapshot` (2) and the three Live `playback-authority` cases all passed.
 These verify browser UI/state only; physical Roku/TV qualification is separate
 and was not performed for this commit.
+
+## Live guide batch EPG (#244)
+
+The Live guide now sends one `POST /live/guides` request for the visible
+channel window with `channel_ids`, `from` and `to` in seconds, parses the
+server's array response keyed by `channel_id`, and synthesizes a view only when
+a response omits one. A batch response that omits a channel falls back to that
+channel's single guide request instead of replacing the whole window with
+per-channel requests. Pruning cached guides no longer publishes new maps when
+nothing was removed.
+
+Browser simulation evidence: `npm run typecheck`; `npm run build`; targeted
+Vitest `live-guide-batch`, `live-guide-controller` and `guide-window` suites;
+the remote-backend fixture now implements the batch guide contract. The local
+Playwright preview run could not start because the production bundle requires
+HTTPS; physical TV/device qualification is separate.

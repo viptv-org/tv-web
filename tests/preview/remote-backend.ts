@@ -499,15 +499,26 @@ export async function installRemoteBackend(page:Page,origin:string,options:{
       const stored=leases.get(id);
       return send(stored?{...stored}:{id,status:"ready"});
     }
+  const liveGuide = (id: string) => {
+    if(options.liveGuideWindows){
+      const start=Math.floor(Date.now()/1800000)*1800000;
+      return {view:{current_program_id:`${id}-now`,now_millis:start+300000,window_start_millis:start,window_end_millis:start+7200000},programs:[{id:`${id}-now`,title:`${id} now`,start_millis:start,end_millis:start+1800000},{id:`${id}-next`,title:`${id} next`,start_millis:start+1800000,end_millis:start+3600000}]};
+    }
+    return {programs:[{id:'program',title:'Now playing',start_millis:0,end_millis:9999999999999}]};
+  };
+  if(path.endsWith('/live/guides') && request.method()==='POST'){
+    if(!Array.isArray(body?.channel_ids)||!Number.isFinite(body?.from)||!Number.isFinite(body?.to)||body.to<=body.from)
+      return send({error:'Choose 1 to 60 live channels and a guide window of at most 48 hours.'},400);
+    const guides = body.channel_ids
+      .filter((id:string)=>typeof id==='string'&&id&&!options.holdGuides?.includes(id)&&!options.liveGuideFailures?.includes(id))
+      .map((id:string)=>({channel_id:id,...liveGuide(id)}));
+    return send({guides});
+  }
   const guideChannel = path.match(/\/live\/([^/]+)\/guide$/)?.[1];
   if(guideChannel){
     if(options.holdGuides?.includes(guideChannel))await guideGate;
     if(options.liveGuideFailures?.includes(guideChannel))return send({error:'Guide unavailable'},503);
-    if(options.liveGuideWindows){
-      const start=Math.floor(Date.now()/1800000)*1800000;
-      return send({view:{current_program_id:`${guideChannel}-now`,now_millis:start+300000,window_start_millis:start,window_end_millis:start+7200000},programs:[{id:`${guideChannel}-now`,title:`${guideChannel} now`,start_millis:start,end_millis:start+1800000},{id:`${guideChannel}-next`,title:`${guideChannel} next`,start_millis:start+1800000,end_millis:start+3600000}]});
-    }
-    return send({programs:[{id:'program',title:'Now playing',start_millis:0,end_millis:9999999999999}]});
+    return send(liveGuide(guideChannel));
   }
   if (path.endsWith("/addon-activation")) {
       if (request.method() === "PUT") {
