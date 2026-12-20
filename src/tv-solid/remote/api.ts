@@ -1124,8 +1124,10 @@ export class RemoteTvApi {
         );
       const ids = started.streams.map((source) => source.id);
       const height = quality();
+      const ranked = await this.rankSources(ids, height, signal, reuse);
       const result = {
-        ...(await this.rankSources(ids, height, signal, reuse)),
+        ...ranked,
+        streams: ranked.streams.map((source) => ({ ...source, live: true })),
         action: started.action,
       };
       publish(result.streams, result, ids, height);

@@ -5030,3 +5030,18 @@ Browser simulation evidence: `npm run typecheck`; targeted Vitest
 `live-kmp-ux` adds a held-admission long-hold source-sheet case. Local
 Playwright execution requires an HTTPS preview origin and was not run on this
 host; physical TV/device qualification is separate.
+
+## Live gateway delivery and single-attempt live autostart (#248)
+
+Live source results from `/live/:channel/sources` are marked `live` after
+ranking, so tv-web never auto-direct-plays a raw live provider URL and never
+uses the device Prefer direct play setting for live. Server admission therefore
+selects the audio codec and exposes authoritative track metadata. Automatic
+live source startup stops after the first failed source and opens the picker
+instead of silently waiting through several startup budgets.
+
+Browser simulation evidence: `npm run typecheck`; targeted Vitest
+`api/remote-tv`, `playback-capabilities` and `automatic-start` suites cover the
+live source flag, auto-direct refusal, prefer-direct override and single live
+attempt. Playwright `live-kmp-ux` asserts live admission sends
+`force_gateway: true`. Physical TV/device audio qualification remains separate.

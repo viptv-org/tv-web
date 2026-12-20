@@ -25,13 +25,15 @@ export async function startAutomaticSources(options: {
   fallback: (operation: AbortController) => void;
   publish: (rows: Source[], page: SourcePage, ids: string[]) => void;
   ready: () => void; play: (source: Source) => Promise<boolean>; notify: (message: string) => void;
+  maxAttempts?: number;
 }): Promise<"started" | "cancelled" | "exhausted"> {
   let page = options.page, rows = options.rows, expanded = false, waitedFull = false, attempts = 0, hadFailure = false;
   let ids = sourceStartIds(page, options.hasMemory);
   const tried = new Set<string>();
   const triedSuppliers = new Set<string>();
   const titleKey = options.titleKey ?? "";
-  while (attempts < 3) {
+  const limit = Math.max(1, Math.floor(options.maxAttempts ?? 3));
+  while (attempts < limit) {
     if (!options.active()) return "cancelled";
     const fresh = options.latest?.();
     if (fresh?.page && fresh.rows.length >= rows.length) {

@@ -634,12 +634,13 @@ it("consumes the Live action and server ranking without inventing a discovery jo
   const publish = vi.fn();
   expect(
     await api.sources(card, publish, new AbortController().signal, "channel"),
-  ).toEqual([{ id: "live-b" }, { id: "live-a" }]);
+  ).toEqual([{ id: "live-b", live: true }, { id: "live-a", live: true }]);
   expect(fetcher).toHaveBeenCalledTimes(2);
   expect(publish.mock.calls[0][1]).toMatchObject({
     action,
     best_match_id: "live-a",
   });
+  expect(publish.mock.calls[0][0].every((source: { live?: boolean }) => source.live === true)).toBe(true);
   expect(fetcher.mock.calls.map(([url]) => String(url))).toEqual([
     "https://example.test/api/profiles/1/live/channel/sources",
     "https://example.test/api/profiles/1/source-ranking",
@@ -875,12 +876,13 @@ it("consumes the Live action and server ranking without inventing a discovery jo
   const publish = vi.fn();
   expect(
     await api.sources(card, publish, new AbortController().signal, "channel"),
-  ).toEqual([{ id: "live-b" }, { id: "live-a" }]);
+  ).toEqual([{ id: "live-b", live: true }, { id: "live-a", live: true }]);
   expect(fetcher).toHaveBeenCalledTimes(2);
   expect(publish.mock.calls[0][1]).toMatchObject({
     action,
     best_match_id: "live-a",
   });
+  expect(publish.mock.calls[0][0].every((source: { live?: boolean }) => source.live === true)).toBe(true);
   expect(fetcher.mock.calls.map(([url]) => String(url))).toEqual([
     "https://example.test/api/profiles/1/live/channel/sources",
     "https://example.test/api/profiles/1/source-ranking",
@@ -974,7 +976,7 @@ it("consumes the Live action and server ranking without inventing a discovery jo
   const publish=vi.fn();
   expect(
     await api.sources(card, publish, new AbortController().signal, "channel"),
-  ).toEqual([{ id: "live-b" },{id:"live-a"}]);
+  ).toEqual([{ id: "live-b", live: true },{id:"live-a", live: true}]);
   expect(fetcher).toHaveBeenCalledTimes(2);
   expect(publish.mock.calls[0][1]).toMatchObject({action,best_match_id:"live-a"});
   expect(fetcher.mock.calls.map(([url])=>String(url))).toEqual(['https://example.test/api/profiles/1/live/channel/sources','https://example.test/api/profiles/1/source-ranking']);

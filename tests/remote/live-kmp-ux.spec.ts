@@ -43,6 +43,8 @@ async function startLive(page: Page, fixture: Awaited<ReturnType<typeof installR
   await expect(state(page)).toHaveAttribute("data-tv-ready", "true");
   await expect.poll(() => page.locator("video").evaluate((v) => (v as HTMLVideoElement).currentTime)).toBeGreaterThan(0.2);
   await expect(state(page)).toHaveAttribute("data-tv-player-live", "true");
+  const admitted = fixture.requests.find((r) => r.path === "/api/playback");
+  expect(admitted?.body.force_gateway).toBe(true);
 }
 
 test("Live TV uses the KMP preview panel and 150-minute eight-row guide geometry", async ({ page, baseURL }) => {

@@ -123,7 +123,7 @@ export function createSourcePlayScene(options: {
   });
 
   async function playSource(source: Source, direct?: boolean, manual = true, forceGateway = false): Promise<boolean> {
-    const resolvedDirect = forceGateway ? false : (direct ?? Boolean(options.preferDirect?.()));
+    const resolvedDirect = forceGateway || source.live ? false : (direct ?? Boolean(options.preferDirect?.()));
     const current = options.picker.action();
     if (!current) return false;
     if (manual && options.openingSource()?.id === source.id) return false;
