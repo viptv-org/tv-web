@@ -9,7 +9,6 @@ import { createCardMenu } from "../menus/card";
 import { createLiveMenu } from "../menus/live";
 import { createMenuScene } from "../menu-scene";
 import { createPlayerActivation } from "../activation/player";
-import { isLivePlayback } from "../player-chrome";
 import { createSeasonPicker } from "../activation/seasons";
 import { createProfilesNavigation } from "../navigation/profiles";
 import { createCalendarNavigation } from "../navigation/calendar";
@@ -125,7 +124,7 @@ export function createScreenLayer(options: {
     activateCatalog, catalogControlCount, activateSources, sourceProviders, visibleSources, focusedSource, sourceSpread,
     sources, sourcePage, sourceActions, sourceMenu, sourceMenuChoice, sourceMenuOptions, sourceFilterFocus, sourceFacet, sourceProviderFilter,
     sourceLoading, sourceChannel, setSourceActionChoice, setSourceActions, setSourceFacet, setSourceFilterFocus, setSourceMenu,
-    setSourceMenuChoice, countdown, dismissNext, advanceEpisode, revealEndedControls,
+    setSourceMenuChoice, countdown, dismissNext, advanceEpisode, revealEndedControls, livePlayback,
   } = scenes;
   const overlay = overlays.current;
   const overlayClosing = overlays.closing;
@@ -424,8 +423,6 @@ export function createScreenLayer(options: {
     });
     const move = inputScene.move, completeTextInput = keyboardScene.completeTextInput,
       keyboardActivate = keyboardScene.keyboardActivate;
-    const livePlayback = () =>
-      isLivePlayback(snapshot(), activeAction()?.card.identity.kind, activeChannel());
     const activatePlayer = createPlayerActivation({player, snapshot, setPlaying: playerTransport.setPlaying, actions: playerActions, action: activeAction, channel: activeChannel, choice, buttons: playerButtons,
       live: livePlayback,
       timeline: {value: seek, set: setSeek, seeking: setSeeking}, chrome: {visible: showControls, set: setShowControls, hide: hideControls},

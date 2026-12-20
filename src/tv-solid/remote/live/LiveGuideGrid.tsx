@@ -5,20 +5,16 @@ import { Label, outline, palette } from "../visuals";
 import { timeOfDay } from "../time";
 import { imagePixels, imageSource } from "../image-source";
 import { liveTitle } from "./title";
+import {
+  LIVE_GUIDE_CHANNEL_WIDTH, LIVE_GUIDE_COLUMN_GAP, LIVE_GUIDE_ROW_GAP, LIVE_GUIDE_ROW_HEIGHT,
+  LIVE_GUIDE_ROWS, LIVE_GUIDE_SPAN_MILLIS, LIVE_GUIDE_TOP,
+} from "./guide-geometry";
 import type { Channel, Program } from "../types";
 import { CONTENT_WIDTH, LAYOUT } from "../layout";
 
 interface GuideWindow { row: Accessor<number>; start: Accessor<number>; now: Accessor<number> }
 interface GuideSelection { index: Accessor<number>; active: Accessor<boolean>; program: Accessor<string | undefined> }
 
-/** Android TV guide geometry (KMP LiveGuideCells.kt / TvLiveGrid.kt). */
-export const LIVE_GUIDE_ROWS = 8;
-export const LIVE_GUIDE_TOP = 478;
-export const LIVE_GUIDE_CHANNEL_WIDTH = 276;
-export const LIVE_GUIDE_COLUMN_GAP = 8;
-export const LIVE_GUIDE_ROW_HEIGHT = 60;
-export const LIVE_GUIDE_ROW_GAP = 6;
-export const LIVE_GUIDE_SPAN_MILLIS = 150 * 60_000;
 const GUIDE_PITCH = LIVE_GUIDE_ROW_HEIGHT + LIVE_GUIDE_ROW_GAP;
 const WINDOW_WIDTH = CONTENT_WIDTH - LIVE_GUIDE_CHANNEL_WIDTH - LIVE_GUIDE_COLUMN_GAP;
 const TIMELINE_X = LAYOUT.inset + LIVE_GUIDE_CHANNEL_WIDTH + LIVE_GUIDE_COLUMN_GAP;

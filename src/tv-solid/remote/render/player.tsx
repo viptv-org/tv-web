@@ -58,6 +58,7 @@ export function PlayerChrome(props: {
   };
   const cueBoxHeight = () => Math.round(cueLines() * cueFontSize() * 1.32 + 28);
   const cueBoxY = () => (props.overlay ? 516 : props.showControls ? 820 : 1012) - cueBoxHeight();
+  const presentedLive = () => props.live === true && props.hasPresentedFrame === true;
   return <>
     <Show when={props.screen === "player" && !preparing() && props.subtitleCue?.trim()}>
       <TvView shape="dense"
@@ -95,10 +96,10 @@ export function PlayerChrome(props: {
         <SkipIntroButton label={skipLabel(props.segment)} focused={props.skipStage === "button"} />
       </TvView>
     </Show>
-    <Show when={player() && !preparing() && (props.loading || props.seeking || (props.buffering && !(props.live && props.hasPresentedFrame)))}>
+    <Show when={player() && !preparing() && (props.seeking || ((props.loading || props.buffering) && !presentedLive()))}>
       <BusySurface label={props.seeking ? "Seeking…" : "Buffering…"} />
     </Show>
-    <Show when={player() && !preparing() && props.live && props.buffering && props.hasPresentedFrame && !props.loading && !props.seeking}>
+    <Show when={player() && !preparing() && presentedLive() && (props.buffering || props.loading) && !props.seeking}>
       <BusySpinner x={936} y={516} size={48} />
     </Show>
     <Show when={player() && props.showControls && !preparing()}>

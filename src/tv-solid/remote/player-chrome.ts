@@ -13,7 +13,7 @@ export function isLivePlayback(
 ): boolean {
   const normalized = kind?.toLowerCase();
   return !!channel || snapshot?.kind === "live" ||
-    normalized === "live" || normalized === "channel" || normalized === "tv";
+    normalized === "live" || normalized === "channel";
 }
 
 export interface PlayerButton { id: string; label: string }
@@ -115,10 +115,10 @@ export function createPlayerChrome(options: {
     const count = buttons().length;
     if (options.screen() === "player" && !options.overlay() && options.choice() >= count)
       options.setChoice(Math.max(0, count - 1));
-    if (live()) {
+    if (live() || !options.canSeek()) {
       if (timelineFocused()) setTimelineFocused(false);
       if (options.seek() !== undefined) options.setSeek(undefined);
-    } else if (!options.canSeek()) options.setSeek(undefined);
+    }
   });
 
   let hideAt = 0;

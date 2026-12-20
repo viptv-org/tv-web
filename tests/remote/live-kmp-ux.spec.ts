@@ -40,6 +40,7 @@ async function startLive(page: Page, fixture: Awaited<ReturnType<typeof installR
   await navigateToLive(page);
   await page.keyboard.press("Enter");
   await expect.poll(() => fixture.requests.filter((r) => r.path === "/api/playback").length).toBe(1);
+  await expect(state(page)).toHaveAttribute("data-tv-ready", "true");
   await expect.poll(() => page.locator("video").evaluate((v) => (v as HTMLVideoElement).currentTime)).toBeGreaterThan(0.2);
   await expect(state(page)).toHaveAttribute("data-tv-player-live", "true");
 }

@@ -2,6 +2,7 @@ import { batch, createEffect, createMemo, createSignal, onCleanup, onMount, type
 import type { RemoteTvApi, RemoteError } from "./api";
 import { segment } from "./api";
 import { createLiveGuideController } from "./live/guide-controller";
+import { LIVE_GUIDE_SPAN_MILLIS } from "./live/guide-geometry";
 import { createLiveRefresh } from "./live/revision-refresh";
 import {
   LIVE_EMPTY_COPY, liveFilteredChip, liveKeepsToday, liveNoSourceActions, liveRecoveryActions, liveViewerOf, pickLiveSpread,
@@ -110,7 +111,7 @@ export function createLiveScene(options: {
   const guideStart = createMemo(() => {
     const base = guideWindow().start;
     const selected = currentProgram();
-    return selected && (selected.start_millis < base || selected.start_millis >= base + 9000000)
+    return selected && (selected.start_millis < base || selected.start_millis >= base + LIVE_GUIDE_SPAN_MILLIS)
       ? Math.floor(selected.start_millis / 1800000) * 1800000
       : base;
   });

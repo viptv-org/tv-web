@@ -32,6 +32,7 @@ test("Live consumes the named best source and an explicit source change still re
       () => fixture.requests.filter((r) => r.path === "/api/playback").length,
     )
     .toBe(1);
+  await expect(screen(page)).toHaveAttribute("data-tv-ready", "true");
   expect(
     fixture.requests.find((r) => r.path === "/api/playback")?.body.stream_id,
   ).toBe("live-stream-1");
@@ -437,6 +438,7 @@ test("a VOD decoder also obeys explicit server refusal of pause and seek", async
   });
   await play(page);
   await expect.poll(() => timelineCount(page)).toBe(0);
+  await expect(screen(page)).toHaveAttribute("data-tv-player-timeline-focus", "false");
   await page.evaluate(() =>
     window.dispatchEvent(
       new KeyboardEvent("keydown", {

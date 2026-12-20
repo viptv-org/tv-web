@@ -1,5 +1,6 @@
 import { batch, type Accessor, type Setter } from "solid-js";
 import type { Channel, Guide, Program } from "../types";
+import { LIVE_GUIDE_KEEP_AHEAD, LIVE_GUIDE_KEEP_BEHIND, LIVE_GUIDE_ROWS } from "./guide-geometry";
 
 /** Bounded Live guide requests and cache retention, independent of page routing. */
 export function createLiveGuideController(options: {
@@ -44,7 +45,7 @@ export function createLiveGuideController(options: {
   const guideKeep = () =>
     new Set(
       channels()
-        .slice(Math.max(0, liveChannelIndex() - 12), liveChannelIndex() + 20)
+        .slice(Math.max(0, liveChannelIndex() - LIVE_GUIDE_KEEP_BEHIND), liveChannelIndex() + LIVE_GUIDE_KEEP_AHEAD)
         .map((channel) => channel.id),
     );
   function trimGuides() {
@@ -142,7 +143,7 @@ export function createLiveGuideController(options: {
     const owner = options.scope(),
       ticket = ++guideGeneration;
     const start = Math.max(0, guideRowStart()),
-      end = guideRowStart() + 8;
+      end = guideRowStart() + LIVE_GUIDE_ROWS;
     const visible = new Set(
       channels()
         .slice(start, end)
