@@ -13,10 +13,13 @@ test('Live names an empty category instead of a missing source and keeps the chi
   const liveIndex=await openNavigation(page,'live');
   await expect(state).toHaveAttribute('data-tv-live-spread','today');
   await expect(state).toHaveAttribute('data-tv-focus',/^content:0:/);
-  // Up from the first channel row is the chip row; Group 2 is the empty one.
+  // Up from the first channel row lands on the Group chip; its choice list
+  // offers All and both server groups. Group 2 is the empty one.
   await page.keyboard.press('ArrowUp');
   await expect(state).toHaveAttribute('data-tv-focus',/^live-groups:0:/);
-  for(let i=0;i<2;i++)await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect(state).toHaveAttribute('data-tv-overlay','choices');
+  for(let i=0;i<2;i++)await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await expect(state).toHaveAttribute('data-tv-live-spread','filtered');
   await expect.poll(()=>shown(page,'No channels here yet. Choose another filter.')).toBe(true);
@@ -31,10 +34,13 @@ test('Live names an empty category instead of a missing source and keeps the chi
   await expect(state).toHaveAttribute('data-tv-focus',new RegExp(`^nav:${liveIndex}:`));
   await page.keyboard.press('ArrowDown');
   await expect(state).toHaveAttribute('data-tv-focus',/^live-groups:2:/);
-  // Choosing a category that has channels keeps the category chip focused,
+  // Choosing a category that has channels keeps the Group chip focused,
   // so another category can be chosen without scrolling back up; Down enters
-  // the new guide from its first channel.
-  await page.keyboard.press('ArrowLeft');
+  // the new guide from its first channel. The chooser opens on the active
+  // group, so one Up reaches Group 1.
+  await page.keyboard.press('Enter');
+  await expect(state).toHaveAttribute('data-tv-overlay','choices');
+  await page.keyboard.press('ArrowUp');
   await page.keyboard.press('Enter');
   await expect(state).toHaveAttribute('data-tv-live-spread','today');
   await expect(state).toHaveAttribute('data-tv-focus',/^live-groups:1:/);

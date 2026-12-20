@@ -68,7 +68,7 @@ export function LiveScreen(props: {
     <Show when={liveKeepsToday(props.spread)}>
       <LiveHero channel={props.channels[props.channelIndex]} program={props.program} />
       <Show when={props.groups.length}>
-        <LiveGroupSelector groups={props.groups} group={props.group} focused={props.zone === "live-groups"} selected={props.column()} />
+        <LiveGroupSelector groups={props.groups} group={props.group} focused={props.zone === "live-groups"} />
       </Show>
       <LiveGuideGrid channels={props.channels} programs={props.programs}
         window={{ row: () => props.guideRowStart, start: () => props.guideStart, now: () => props.guideNow }}

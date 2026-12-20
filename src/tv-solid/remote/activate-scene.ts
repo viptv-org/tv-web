@@ -37,13 +37,14 @@ export function createActivateScene(options: {
   setError: (value: string) => void;
   setZone: (value: string) => void;
   setColumn: (value: number) => void;
+  setChoice: (value: number) => void;
   setHome: (value: Home | undefined) => void;
   home: Accessor<Home | undefined>;
   page: Accessor<Page>;
   detail: Accessor<Detail | undefined>;
   management: Accessor<Management | undefined>;
   navs: Accessor<readonly { id: string }[]>;
-  groups: Accessor<{ id: string }[]>;
+  groups: Accessor<{ id: string; label: string }[]>;
   channels: Accessor<{ card: Card; id: string }[]>;
   searchChannels: Accessor<{ card: Card; id: string }[]>;
   search: Accessor<string>;
@@ -67,8 +68,8 @@ export function createActivateScene(options: {
   retry: () => void;
   run: (work: () => Promise<void>) => Promise<void>;
   paging: Pick<PagingScene, "channelPending" | "channelRetry">;
-  liveScene: Pick<LiveScene, "activateLiveSpread" | "loadGroup">;
-  closeOverlay: () => void;
+  liveScene: Pick<LiveScene, "activateLiveSpread" | "loadGroup" | "group">;
+  closeOverlay: (restoreFocus?: boolean) => void;
   openOverlay: (value: Overlay) => void;
   navigate: NavigationScene["navigate"];
   openDetail: NavigationScene["openDetail"];
@@ -262,8 +263,32 @@ export function createActivateScene(options: {
       return;
     }
     if (options.screen() === "live" && options.zone() === "live-groups") {
-      const group = options.column() ? options.groups()[options.column() - 1]?.id : undefined;
-      await options.liveScene.loadGroup(group);
+      const current = options.liveScene.group();
+      const choices = [
+        { id: "all", label: "All" },
+        ...options.groups(),
+      ];
+      options.openOverlay({
+        kind: "choices",
+        title: "Group",
+        items: choices.map((group) => ({
+          id: group.id,
+          label: group.label,
+          value:
+            (group.id === "all" ? current === undefined : current === group.id)
+              ? "✓"
+              : "",
+          run: async () => {
+            options.closeOverlay(false);
+            await options.liveScene.loadGroup(group.id === "all" ? undefined : group.id);
+          },
+        })),
+      });
+      options.setChoice(
+        current === undefined
+          ? 0
+          : Math.max(1, options.groups().findIndex((group) => group.id === current) + 1),
+      );
       return;
     }
     if (options.screen() === "live") {

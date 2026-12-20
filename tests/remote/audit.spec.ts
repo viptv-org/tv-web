@@ -92,42 +92,30 @@ test("all 200 server Live groups remain visible and selectable in a bounded focu
   });
   await live(page);
   await page.keyboard.press("ArrowUp");
-  for (let i = 0; i < 200; i++) await page.keyboard.press("ArrowRight");
-  await expect(screen(page)).toHaveAttribute(
-    "data-tv-focus",
-    /^live-groups:200:/,
-  );
-  const groupBoxes = () =>
-    page.evaluate(() => {
-      const boxes: { x: number; y: number; color: number }[] = [];
-      const visit = (node: any) => {
-        if (
-          node.isRenderable &&
-          node.props?.w === 144 &&
-          node.props?.h === 52 &&
-          node.absY === 512
-        )
-          boxes.push({ x: node.absX, y: node.absY, color: node.props.color });
-        node.children?.forEach(visit);
-      };
-      visit((window as any).__viptvRenderer.stage.root);
-      return boxes;
-    });
-  await expect
-    .poll(
-      async () =>
-        (await groupBoxes()).filter(
-          (b) => b.color === 0xf4f2eeff && b.x >= 96 && b.x + 144 <= 1824,
-        ).length,
-    )
-    .toBe(1);
-  expect((await groupBoxes()).length).toBeLessThanOrEqual(9);
+  await expect(screen(page)).toHaveAttribute("data-tv-focus", /^live-groups:0:/);
+  await page.keyboard.press("Enter");
+  await expect(screen(page)).toHaveAttribute("data-tv-overlay", "choices");
+  const chooserRows = await page.evaluate(() => {
+    let count = 0;
+    const visit = (node: any) => {
+      if (node.isRenderable && node.props?.w === 692 && node.props?.h === 88)
+        count++;
+      node.children?.forEach(visit);
+    };
+    visit((window as any).__viptvRenderer.stage.root);
+    return count;
+  });
+  expect(chooserRows).toBeGreaterThan(0);
+  expect(chooserRows).toBeLessThanOrEqual(7);
   expect(groupRequests).toEqual(["all"]);
+  for (let i = 0; i < 200; i++) await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await expect.poll(() => groupRequests.at(-1)).toBe("group-200");
+  await expect(screen(page)).toHaveAttribute("data-tv-overlay", "");
   await expect(screen(page)).toHaveAttribute("data-tv-focus", /^live-groups:200:/);
   await page.keyboard.press("ArrowDown");
   await expect(screen(page)).toHaveAttribute("data-tv-focus", /^content:0:/);
+  expect(groupRequests).toEqual(["all", "group-200"]);
 });
 
 test("guide snapshots and obsolete requests stay bounded while traversing 120 channels", async ({

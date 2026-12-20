@@ -60,16 +60,23 @@ test("Back opens category chips without losing the guide position and chips stay
   await expect(state(page)).toHaveAttribute("data-tv-focus", /^content:7:/);
   await expect(state(page)).toHaveAttribute("data-tv-channel-id", "channel-7");
 
-  // Open the chips again, choose Group 1, and remain on the chip so another
-  // category can be chosen immediately; reselecting the current group does not
-  // flash/reload.
+  // Open the chip again, choose Group 1 from its choice list, and remain on
+  // the chip so another category can be chosen immediately; reselecting the
+  // current group does not flash/reload.
   await page.keyboard.press("Escape");
-  await page.keyboard.press("ArrowRight");
+  await expect(state(page)).toHaveAttribute("data-tv-focus", /^live-groups:0:/);
+  await page.keyboard.press("Enter");
+  await expect(state(page)).toHaveAttribute("data-tv-overlay", "choices");
+  await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await expect(state(page)).toHaveAttribute("data-tv-focus", /^live-groups:1:/);
   await expect.poll(() => groupRequests.includes("group-1")).toBe(true);
   const channelRequests = groupRequests.length;
   await page.keyboard.press("Enter");
+  await expect(state(page)).toHaveAttribute("data-tv-overlay", "choices");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => state(page).getAttribute("data-tv-overlay")).toBe("");
+  await expect(state(page)).toHaveAttribute("data-tv-focus", /^live-groups:1:/);
   await page.waitForTimeout(80);
   expect(groupRequests.length).toBe(channelRequests);
   await page.keyboard.press("ArrowDown");
