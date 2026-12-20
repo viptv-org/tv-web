@@ -1640,4 +1640,134 @@ describe("dynamic addon catalog types and Anime page", () => {
       }
     });
   });
+
+  it("keeps v4 boot catalog destinations and Calendar visible from the discovery summary", async () => {
+    await createRoot(async (dispose) => {
+      try {
+        const model = createAppModel();
+        const [screen, setScreen] = createSignal<Screen>("home");
+        const [zone, setZone] = createSignal("hero");
+        const [, setColumn] = createSignal(0);
+        const [, setRow] = createSignal(0);
+        const [loading, setLoading] = createSignal(false);
+        const [error, setError] = createSignal("");
+        const controlsApi = vi.fn(async () => ({ controls: [], catalogs: [], media_types: [], discovery: available, search: available }));
+        const api = {
+          profile: "1",
+          v4Supported: true,
+          nextHomeRowOffset: null,
+          lastDiscoverySummary: {
+            media_types: ["movie", "series", "anime"],
+            calendar_available: true,
+            discovery_available: true,
+            search_available: true,
+            home_genres: [],
+          },
+          controls: controlsApi,
+        };
+        const session = createSessionScene({
+          api: api as never,
+          initialLoading: false,
+          screen,
+          setScreen,
+          zone,
+          setZone,
+          setColumn,
+          setRow,
+          loading,
+          setLoading,
+          error,
+          pending: () => false,
+          setError,
+          picker: { reset: vi.fn() },
+          search: { reset: vi.fn() },
+          live: { reset: vi.fn() },
+          hero: { reset: vi.fn() },
+          detail: { reset: vi.fn() },
+          calendar: { reset: vi.fn() },
+          player: { reset: vi.fn(), player: { stop: async () => {} } },
+          settings: { reset: vi.fn() },
+          paging: { reset: vi.fn() },
+          overlays: { retireAnimations: vi.fn(), hide: vi.fn() },
+          cancelHold: vi.fn(),
+          abortScope: vi.fn(),
+          newScope: () => new AbortController().signal,
+          clearFocus: vi.fn(),
+          setCaptionOverride: vi.fn(),
+          setPlaybackError: vi.fn(),
+          setPage: vi.fn(),
+          setFilters: vi.fn(),
+          setCatalog: vi.fn(),
+          setControls: vi.fn(),
+          setSelected: vi.fn(),
+          setActiveAction: vi.fn(),
+          setActiveChannel: vi.fn(),
+          setActiveSource: vi.fn(),
+          setManagement: model.setManagement,
+          setNavigation: model.setNavigation,
+          setDiscoveryTypes: model.setDiscoveryTypes,
+          setCalendarAvailable: model.setCalendarAvailable,
+          adoptDiscoveryControls: model.adoptDiscoveryControls,
+          scopeSignal: () => new AbortController().signal,
+          setPreferences: model.setPreferences,
+          setHome: model.setHome,
+          setLibrary: model.setLibrary,
+          setSaved: vi.fn(),
+          setAccountEmail: vi.fn(),
+          setHeroAction: vi.fn(),
+          setPlaybackRevision: vi.fn(),
+          setSignedIn: vi.fn() as never,
+          signedIn: () => undefined,
+          setCanManageAccount: vi.fn(),
+          setPairing: vi.fn(),
+          setPairingDeadline: vi.fn(),
+          setPairingFocused: vi.fn(),
+          qr: vi.fn(),
+          revisions: { adopt: vi.fn() },
+          scheduleRevisions: vi.fn(),
+          fail: vi.fn(),
+          retry: vi.fn(),
+        });
+        const bootstrap: Bootstrap = {
+          contract_version: 3,
+          navigation: [
+            { id: "search", label: "Search", media_search: true },
+            { id: "home", label: "Home" },
+            { id: "movie", label: "Movies" },
+            { id: "series", label: "Series" },
+            { id: "live", label: "Live" },
+            { id: "calendar", label: "Calendar" },
+            { id: "library", label: "My List" },
+            { id: "profiles", label: "Profile" },
+          ],
+          identity: { profile_id: "1" },
+          profile_management: {
+            profiles: [],
+            avatar_ids: [],
+            capabilities: {},
+            parent: { pin_configured: false, unlocked: true, restricted: false },
+          },
+          integrations: [],
+        };
+
+        session.applyBootstrap(bootstrap);
+        // The boot summary already answered discovery controls: no extra RTT.
+        expect(controlsApi).not.toHaveBeenCalled();
+        expect(model.navs().map((item) => item.id)).toEqual([
+          "search",
+          "home",
+          "movie",
+          "series",
+          "anime",
+          "live",
+          "calendar",
+          "library",
+          "profiles",
+        ]);
+        expect(model.searchCapabilities()).toEqual({ media: true, channels: false });
+      } finally {
+        dispose();
+      }
+    });
+  });
 });
