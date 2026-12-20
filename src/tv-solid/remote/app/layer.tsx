@@ -133,7 +133,7 @@ export function createScreenLayer(options: {
     const heldSelect = createHeldSelect({
       target: () => menuScene.pressTarget(), layer: overlay,
       allowed: () => !overlay() || overlay()?.kind === "sources" || overlay()?.kind === "next",
-      blocked: () => pending() || loading(),
+      blocked: () => pending() || (loading() && !(screen() === "player" && !overlay())),
       onTimer: () => { (window as any).__holdPending = pending(); (window as any).__holdLoading = loading(); },
       hold: () => {
         // On the player, long hold always asks for the active title's sources;

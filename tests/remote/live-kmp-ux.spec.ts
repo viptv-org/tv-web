@@ -162,6 +162,24 @@ test("Long hold on the live player opens its source sheet and selects a replacem
   await expect(state(page)).toHaveAttribute("data-tv-overlay", "");
 });
 
+test("Long hold opens the live source sheet while the stream is still opening", async ({ page, baseURL }) => {
+  const fixture = await installRemoteBackend(page, baseURL!, { liveChannels: 3, liveSourceCount: 2, media: true, best: true });
+  await page.goto(remoteTvEntry("vizio", true));
+  await expect(state(page)).toHaveAttribute("data-tv-ready", "true");
+  await navigateToLive(page);
+  await expect(state(page)).toHaveAttribute("data-tv-focus", /^content:0:/);
+  const release = fixture.holdNextAdmission();
+  await page.keyboard.press("Enter");
+  await expect(state(page)).toHaveAttribute("data-tv-screen", "player");
+  await expect.poll(() => fixture.requests.filter((r) => r.path === "/api/playback").length).toBe(1);
+  await page.keyboard.down("Enter");
+  await page.waitForTimeout(900);
+  await page.keyboard.up("Enter");
+  await expect(state(page)).toHaveAttribute("data-tv-overlay", "sources");
+  await expect(state(page)).toHaveAttribute("data-tv-sources", "2");
+  release();
+});
+
 test("Live buffering after the first frame uses a compact spinner instead of the full-screen busy surface", async ({ page, baseURL }) => {
   await page.addInitScript(() => {
     const play = HTMLMediaElement.prototype.play;
