@@ -91,3 +91,26 @@ it("falls back per missing channel when a batch response omits one", async () =>
   expect(Object.keys(info()).sort()).toEqual(["0", "1", "2", "3"]);
   controller.dispose();
 });
+
+it("keeps all eight visible rows when the guide row starts before the loaded window", async () => {
+  let scope = new AbortController();
+  const channels: Channel[] = Array.from({ length: 10 }, (_, i) => ({
+    id: String(i), connection_id: "fixture",
+    card: { identity: { kind: "channel", id: String(i), ids: [] }, provider_id: "fixture", title: String(i), badges: [] },
+  }));
+  const [programs, setPrograms] = createSignal<Record<string, Program[]>>({});
+  const [info, setInfo] = createSignal<Record<string, Guide["view"]>>({});
+  const [selection, setSelection] = createSignal(0);
+  const requestBatch = vi.fn(async (ids: string[]) => Object.fromEntries(ids.map((id) => [id, guide(id)])));
+  const controller = createLiveGuideController({
+    scope: () => scope, channels: () => channels, channelIndex: () => 0, rowStart: () => -2,
+    programs: { current: programs, set: setPrograms }, info: { set: setInfo },
+    selection: { current: () => programs()["0"]?.[selection()], set: setSelection },
+    request: vi.fn(), requestBatch, notify: vi.fn(),
+  });
+  await controller.loadVisible();
+  expect(requestBatch.mock.calls[0][0]).toEqual(channels.slice(0, 8).map((channel) => channel.id));
+  expect(Object.keys(programs())).toHaveLength(8);
+  expect(Object.keys(info())).toHaveLength(8);
+  controller.dispose();
+});

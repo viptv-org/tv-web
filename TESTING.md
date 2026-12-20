@@ -5004,3 +5004,16 @@ Vitest `live-guide-batch`, `live-guide-controller` and `guide-window` suites;
 the remote-backend fixture now implements the batch guide contract. The local
 Playwright preview run could not start because the production bundle requires
 HTTPS; physical TV/device qualification is separate.
+
+## Live guide window stability (#245)
+
+The Live guide window is anchored to the shared half-hour start while scrolling
+channels, so a long-running programme no longer shifts the header, Now marker
+and all rows. Only explicit horizontal programme navigation can move the
+window. `rowStart` is clamped at zero and the visible batch always covers eight
+rows even when the focused channel is near the top of a paged window.
+
+Browser simulation evidence: `npm run typecheck`; targeted Vitest
+`live-guide-batch`, `live-guide-controller` and `guide-window` suites cover the
+anchor rules, long-programme clipping window and negative row-start batch.
+Physical TV/device qualification is separate.

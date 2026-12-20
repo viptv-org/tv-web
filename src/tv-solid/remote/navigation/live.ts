@@ -6,6 +6,7 @@ export function createLiveNavigation(options: {
   channels: Accessor<number>; groups: Accessor<number>; programs: Pick<IndexedFocus, "set" | "count">;
   rememberedChannel: Accessor<number>; groupChip: () => number;
   moveChannel: (step: number) => void;
+  recenterProgram?: () => void;
 }) {
   const {zone, setZone, setColumn} = options.focus;
   return (dx: number, dy: number) => {
@@ -37,7 +38,11 @@ export function createLiveNavigation(options: {
       return true;
     }
     if (zone() === "content") {
-      if (dx) {options.programs.set(i => Math.max(0, Math.min(options.programs.count() - 1, i + dx)));return true;}
+      if (dx) {
+        options.programs.set(i => Math.max(0, Math.min(options.programs.count() - 1, i + dx)));
+        options.recenterProgram?.();
+        return true;
+      }
       if (dy) options.moveChannel(dy);
       return true;
     }

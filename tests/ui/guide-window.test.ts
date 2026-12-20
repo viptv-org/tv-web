@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { guideWindowOf } from "../../src/tv-solid/remote/guideWindow";
+import { anchoredGuideStart, guideWindowOf } from "../../src/tv-solid/remote/guideWindow";
 import type { Guide } from "../../src/tv-solid/remote/types";
 
 const view = (
@@ -43,5 +43,15 @@ describe("Live guide window", () => {
         0,
       ),
     ).toEqual({ start: 7_200_000, now: 7_300_000 });
+  });
+});
+
+describe("anchored Live guide start", () => {
+  it("keeps the shared half-hour window for channel changes and long programmes", () => {
+    const base = 1_800_000 * 10;
+    expect(anchoredGuideStart(base, { channel: "a", start: base - 3_600_000 }, "a")).toBe(base - 3_600_000);
+    expect(anchoredGuideStart(base, { channel: "a", start: base - 3_600_000 }, "b")).toBe(base);
+    expect(anchoredGuideStart(base, { channel: "a", start: base + 1_800_000 }, "a")).toBe(base);
+    expect(anchoredGuideStart(base, undefined, "a")).toBe(base);
   });
 });
