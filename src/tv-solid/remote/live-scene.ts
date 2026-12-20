@@ -9,7 +9,7 @@ import {
   LIVE_EMPTY_COPY, liveFilteredChip, liveKeepsToday, liveNoSourceActions, liveRecoveryActions, liveViewerOf, pickLiveSpread,
   type LiveRecoveryAction,
 } from "./liveEmpty";
-import { guideWindowOf } from "./guideWindow";
+import { anchoredGuideStart, guideWindowOf } from "./guideWindow";
 import type { AccountIdentity } from "./api";
 import type { Channel, Guide, LivePage, Program } from "./types";
 import type { Screen } from "./app-types";
@@ -63,6 +63,7 @@ export function createLiveScene(options: {
   const [liveIdentity, setLiveIdentity] = createSignal<AccountIdentity>();
   const [guideInfo, setGuideInfo] = createSignal<Record<string, Guide["view"]>>({});
   const [programIndex, setProgramIndex] = createSignal(0);
+  const [guideAnchor, setGuideAnchor] = createSignal<{ channel: string; start: number }>();
 
   /** Which form the page draws. Only the page's own facts decide. */
   const spread = createMemo(() =>
@@ -101,21 +102,28 @@ export function createLiveScene(options: {
     options.screen() === "live" && options.zone() === "content"
       ? options.column()
       : contentIndex();
-  const rowStart = () => (options.edgeRequest(livePages(), "previous") ? channelIndex() - 2 : Math.max(0, channelIndex() - 2));
+  const rowStart = () => Math.max(0, channelIndex() - 2);
   const currentProgram = createMemo(() => programs()[channels()[channelIndex()]?.id]?.[programIndex()]);
   /**
    * The grid's own window, shared by every row, the header and the Now marker:
    * the guides that answered decide it, never the focused row (whose own guide
-   * may be pending or failed).
+   * may be pending or failed). Horizontal programme navigation may recenter
+   * the window; moving channels keeps the same window.
    */
   const guideWindow = createMemo(() => guideWindowOf(Object.values(guideInfo()), Date.now()));
-  const guideStart = createMemo(() => {
-    const base = guideWindow().start;
+  const guideStart = createMemo(() =>
+    anchoredGuideStart(guideWindow().start, guideAnchor(), channels()[channelIndex()]?.id));
+  function focusGuideProgram() {
+    const channel = channels()[channelIndex()];
     const selected = currentProgram();
-    return selected && (selected.start_millis < base || selected.start_millis >= base + LIVE_GUIDE_SPAN_MILLIS)
-      ? Math.floor(selected.start_millis / 1800000) * 1800000
-      : base;
-  });
+    if (!channel || !selected) return;
+    const base = guideWindow().start;
+    if (selected.start_millis >= base && selected.start_millis < base + LIVE_GUIDE_SPAN_MILLIS) {
+      setGuideAnchor(undefined);
+      return;
+    }
+    setGuideAnchor({ channel: channel.id, start: Math.floor(selected.start_millis / 1800000) * 1800000 });
+  }
 
   const guides = createLiveGuideController({
     scope: () => options.scope(), channels, channelIndex, rowStart, programs: { current: programs, set: setPrograms },
@@ -317,7 +325,7 @@ export function createLiveScene(options: {
     pages: livePages, setPages: setLivePages, channels, setChannels, snapshot: liveSnapshot, groups, setGroups,
     group: liveGroup, setGroup: setLiveGroup, programs, setPrograms, failure: liveFailure, setFailure: setLiveFailure,
     identity: liveIdentity, setIdentity: setLiveIdentity, guideInfo, setGuideInfo, programIndex, setProgramIndex,
-    spread, viewer, emptyFocus, recovery, channelIndex, rowStart, currentProgram, guideWindow, guideStart,
+    spread, viewer, emptyFocus, recovery, channelIndex, rowStart, currentProgram, guideWindow, guideStart, focusGuideProgram,
     guides, retireGuides: retire, loadVisibleGuides: loadVisible, adoptSnapshot, refresh, focusSpread,
     loadFirstPage, retryLive: retry, openLiveSettings: openSettings, activateLiveSpread: activateSpread, loadGroup,
   };

@@ -141,7 +141,7 @@ export function createLiveGuideController(options: {
     const owner = options.scope(),
       ticket = ++guideGeneration;
     const start = Math.max(0, guideRowStart()),
-      end = guideRowStart() + LIVE_GUIDE_ROWS;
+      end = start + LIVE_GUIDE_ROWS;
     const visible = new Set(
       channels()
         .slice(start, end)

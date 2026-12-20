@@ -1,4 +1,5 @@
 import type { Guide } from "./types";
+import { LIVE_GUIDE_SPAN_MILLIS } from "./live/guide-geometry";
 
 /**
  * The Live guide's window is page state. Every row, the time header and the Now
@@ -43,4 +44,16 @@ export function guideWindowOf(
     start: start ?? Math.floor(clock / ALIGN_MILLIS) * ALIGN_MILLIS,
     now: now ?? clock,
   };
+}
+
+
+export function anchoredGuideStart(
+  base: number,
+  anchor: { channel: string; start: number } | undefined,
+  channel: string | undefined,
+): number {
+  if (!anchor || !channel || anchor.channel !== channel) return base;
+  return anchor.start >= base && anchor.start < base + LIVE_GUIDE_SPAN_MILLIS
+    ? base
+    : anchor.start;
 }

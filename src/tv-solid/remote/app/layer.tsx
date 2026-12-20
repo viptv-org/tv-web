@@ -384,7 +384,8 @@ export function createScreenLayer(options: {
       emptyActions: () => liveSpread() === "no-source" ? liveNoSourceActions(liveViewer()).length : liveRecovery().length,
       navIndex: () => navIndex("live"), channels: () => channels().length, groups: () => groups().length,
       rememberedChannel: () => liveScene.channelIndex(), groupChip: liveGroupChip,
-      programs: {set: setProgramIndex, count: () => programs()[channels()[column()]?.id]?.length ?? 1}, moveChannel: step => moveChannel(step, false)});
+      programs: {set: setProgramIndex, count: () => programs()[channels()[column()]?.id]?.length ?? 1}, moveChannel: step => moveChannel(step, false),
+      recenterProgram: () => liveScene.focusGuideProgram()});
     const navigateContent = createContentNavigation({screen, focus: navigationFocus, navIndex, libraryControls: libraryControlCount,
       catalogControls: catalogControlCount,
       content: {count: () => screen() === "detail" ? detailHasEpisodes() ? detailEpisodes().length : detail()?.recommendations.length ?? 0 : page().cards.length,

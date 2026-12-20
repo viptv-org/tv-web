@@ -30,7 +30,6 @@ export function LiveGuideGrid(props: { channels: readonly Channel[]; programs: R
     const start = rowStart();
     return props.channels.slice(start, start + LIVE_GUIDE_ROWS);
   });
-  const rowOffset = () => (rowStart() - props.window.row()) * GUIDE_PITCH;
   const headerTimes = createMemo(() => Array.from({ length: 5 }, (_, i) => props.window.start() + i * 1_800_000));
   const nowX = () =>
     TIMELINE_X +
@@ -79,7 +78,7 @@ export function LiveGuideGrid(props: { channels: readonly Channel[]; programs: R
             channel().card.logo ?? channel().card.landscape ?? channel().card.poster ?? "";
           const channelTitle = () => liveTitle(channel().card.title);
           return (
-          <TvView y={rowOffset() + i * GUIDE_PITCH}>
+          <TvView y={i * GUIDE_PITCH}>
             <TvView shape="dense" w={LIVE_GUIDE_CHANNEL_WIDTH} h={LIVE_GUIDE_ROW_HEIGHT} color={focusedRow() ? "#2A2A2E" : palette.surface}>
               <Show when={focusedRow()}>
                 <TvView w={LIVE_GUIDE_CHANNEL_WIDTH} h={LIVE_GUIDE_ROW_HEIGHT} src={outline(LIVE_GUIDE_CHANNEL_WIDTH, LIVE_GUIDE_ROW_HEIGHT, 10, 2, palette.text)} />
