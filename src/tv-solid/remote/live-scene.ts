@@ -2,6 +2,7 @@ import { batch, createEffect, createMemo, createSignal, onCleanup, onMount, type
 import type { RemoteTvApi, RemoteError } from "./api";
 import { segment } from "./api";
 import { createLiveGuideController } from "./live/guide-controller";
+import { LIVE_FAVORITES_GROUP, withLiveFavorites } from "./live/favorites";
 import { parseBatchGuides, type BatchGuidesResponse } from "./live/guide-batch";
 import { LIVE_GUIDE_SPAN_MILLIS } from "./live/guide-geometry";
 import { createLiveRefresh } from "./live/revision-refresh";
@@ -204,7 +205,7 @@ export function createLiveScene(options: {
       const result = await options.api.live("0", undefined, request.signal);
       adoptSnapshot(result.snapshot_id);
       options.adoptChannelWindow([result]);
-      setGroups(result.groups);
+      setGroups(withLiveFavorites(result.groups));
       setLiveGroup(undefined);
       setPrograms({});
       void loadVisible();
@@ -285,14 +286,15 @@ export function createLiveScene(options: {
     try {
       const value = await options.api.live("0", group, signal);
       if (signal.aborted || owner !== options.scope()) return;
-      const chip = group === undefined ? 0 : value.groups.findIndex((item) => item.id === group) + 1;
+      const groups = withLiveFavorites(value.groups);
+      const chip = group === undefined ? 0 : groups.findIndex((item) => item.id === group) + 1;
       batch(() => {
         retire();
         setLiveGroup(group);
         adoptSnapshot(value.snapshot_id);
         setContentIndex(0);
         options.adoptChannelWindow([value], false, true);
-        setGroups(value.groups);
+        setGroups(groups);
         setLiveFailure("");
         // A viewer-chosen category keeps the chip focused so switching
         // categories never forces another scroll through the guide. Internal
@@ -313,6 +315,13 @@ export function createLiveScene(options: {
     }
   }
 
+  function setChannelFavorite(id: string, favorite: boolean) {
+    const update = <T extends { id: string; favorite?: boolean }>(list: T[]) =>
+      list.map((channel) => channel.id === id ? { ...channel, favorite } : channel);
+    setLivePages((pages) => pages.map((page) => ({ ...page, channels: update(page.channels) })));
+    setChannels(update);
+  }
+
   /** A new profile: the page, its groups, programs and guides are gone. */
   function reset() {
     retire();
@@ -326,7 +335,8 @@ export function createLiveScene(options: {
     group: liveGroup, setGroup: setLiveGroup, programs, setPrograms, failure: liveFailure, setFailure: setLiveFailure,
     identity: liveIdentity, setIdentity: setLiveIdentity, guideInfo, setGuideInfo, programIndex, setProgramIndex,
     spread, viewer, emptyFocus, recovery, channelIndex, rowStart, currentProgram, guideWindow, guideStart, focusGuideProgram,
-    guides, retireGuides: retire, loadVisibleGuides: loadVisible, adoptSnapshot, refresh, focusSpread,
+    guides, retireGuides: retire, loadVisibleGuides: loadVisible, adoptSnapshot, refresh, focusSpread, setChannelFavorite,
+    favoritesGroup: LIVE_FAVORITES_GROUP,
     loadFirstPage, retryLive: retry, openLiveSettings: openSettings, activateLiveSpread: activateSpread, loadGroup,
   };
 }

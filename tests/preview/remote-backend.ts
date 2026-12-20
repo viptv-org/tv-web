@@ -423,10 +423,11 @@ export async function installRemoteBackend(page:Page,origin:string,options:{
         pageLength = Math.min(limit, options.livePageLength ?? limit);
       if (offset > 0 && options.pageDelayMillis) await new Promise(resolve=>setTimeout(resolve,options.pageDelayMillis));
       if (offset > 0 && options.holdNextPage) await pageGate;
-      const all = options.liveEmptyGroups?.includes(url.searchParams.get("group_id") ?? "") ? [] : Array.from({length: searching ? options.searchChannelCount ?? 3 : liveChannelCount ?? cards.length}, (_,i) => ({id:`channel-${i}`,connection_id:"m3u:1",source_count:options.liveSourceCount ?? 1,group_name:"Fixture group",card:{...cards[i % cards.length],identity:{kind:"live",id:`channel-${i}`,ids:[]},provider_id:"m3u:1",title:(liveRevision>0?`Updated channel ${i}`:(searching?`Fixture channel ${i}`:cards[i % cards.length].title)),...(liveRevision>0||searching ? {landscape:null,poster:null,logo:null} : {})}}));
+      const favoritesOnly = url.searchParams.get("favorites") === "true";
+      const all = (options.liveEmptyGroups?.includes(url.searchParams.get("group_id") ?? "") ? [] : Array.from({length: searching ? options.searchChannelCount ?? 3 : liveChannelCount ?? cards.length}, (_,i) => ({id:`channel-${i}`,connection_id:"m3u:1",source_count:options.liveSourceCount ?? 1,favorite:liveFavoriteIds.has(`channel-${i}`),group_name:"Fixture group",card:{...cards[i % cards.length],identity:{kind:"live",id:`channel-${i}`,ids:[]},provider_id:"m3u:1",title:(liveRevision>0?`Updated channel ${i}`:(searching?`Fixture channel ${i}`:cards[i % cards.length].title)),...(liveRevision>0||searching ? {landscape:null,poster:null,logo:null} : {})}}))).filter(channel=>!favoritesOnly||channel.favorite);
       return send({
         channels: all.slice(offset, offset + pageLength),
-        snapshot_id: `fixture-live-${liveRevision}-${profile}-${url.searchParams.get("group_id") ?? "all"}-${url.searchParams.get("search") ?? ""}`,
+        snapshot_id: `fixture-live-${liveRevision}-${profile}-${url.searchParams.get("group_id") ?? "all"}-${url.searchParams.get("search") ?? ""}-${favoritesOnly ? "favorites" : "all"}-${favoritesOnly ? [...liveFavoriteIds].sort().join(",") : ""}`,
         paging: {
           origin:String(offset),limit,page_size:pageSize,
           previous: offset > 0 && all.length ? {cursor:String(Math.max(0,offset-pageLength)),limit:Math.min(offset,pageSize),page_size:pageSize} : null,
