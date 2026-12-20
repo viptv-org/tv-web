@@ -167,14 +167,18 @@ export function createSessionScene(options: {
       const summary = options.api.lastDiscoverySummary;
       if (summary && options.adoptDiscoveryControls) {
         // v4 boot already supplied media_types & calendar_available — zero extra RTT!
+        // Availability strings use the backend's canonical enum spelling; a
+        // lowercase value is treated as unavailable by discovery extraction.
+        const availability = (available: boolean) =>
+          available ? "Available" : "NeedsConfiguration";
         options.adoptDiscoveryControls(
           {
             media_types: summary.media_types,
             controls: [],
             catalogs: [],
-            discovery: { availability: summary.discovery_available ? "available" : "unavailable" },
-            search: { availability: summary.search_available ? "available" : "unavailable" },
-            calendar: { availability: summary.calendar_available ? "available" : "unavailable" },
+            discovery: { availability: availability(summary.discovery_available) },
+            search: { availability: availability(summary.search_available) },
+            calendar: { availability: availability(summary.calendar_available) },
           },
           true,
         );
