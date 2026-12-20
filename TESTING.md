@@ -5030,3 +5030,18 @@ Browser simulation evidence: `npm run typecheck`; targeted Vitest
 `live-kmp-ux` adds a held-admission long-hold source-sheet case. Local
 Playwright execution requires an HTTPS preview origin and was not run on this
 host; physical TV/device qualification is separate.
+
+## Live TV favourites view and channel menu (#247)
+
+The Live group choice list includes `Favourites`, backed by the backend
+`?favorites=true` live-channel filter. Channel rows carry the backend
+`favorite` flag; the preview channel line marks a favourite and the long-hold
+menu opens immediately with Watch live, Sources when multi-source, and the
+correct add/remove favourite action, updating the channel state after the
+mutation.
+
+Browser simulation evidence: `npm run typecheck`; targeted Vitest
+`live-favorites` and `api/remote-tv` suites cover the Favourites group
+constant/helper, immediate menu open, add/remove action and query mapping;
+Playwright `live-favorites` covers toggling and opening the Favourites group.
+Backend filtering is owned by viptv-org/backend#538.

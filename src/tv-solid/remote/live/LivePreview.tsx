@@ -24,7 +24,7 @@ export function LivePreview(props: {
     props.channel?.card.logo ??
     "";
   const channelLine = () =>
-    [props.channel?.number, title()].filter(Boolean).join(" · ");
+    [props.channel?.number, title(), props.channel?.favorite ? "Favourite" : undefined].filter(Boolean).join(" · ");
   const programTitle = () =>
     liveTitle(props.program?.title ?? props.channel?.card.subtitle ?? "Live");
   const sourceCount = () => props.channel?.source_count ?? 0;

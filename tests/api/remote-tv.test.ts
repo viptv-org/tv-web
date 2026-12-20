@@ -789,6 +789,26 @@ it("Live pages require an opaque server snapshot and retain it unchanged", async
   expect(url.searchParams.get("search")).toBe("Large");
 });
 
+it("maps the Live Favourites group to the favourites query filter", async () => {
+  const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+    const url = new URL(String(input));
+    return response({
+      snapshot_id: "server-scope",
+      channels: [],
+      groups: [],
+      complete: true,
+      availability: "Available",
+      paging: { origin: url.searchParams.get("offset"), limit: 40, page_size: 40, previous: null, next: null },
+    });
+  });
+  const api = new RemoteTvApi("https://example.test", store(), fetcher);
+  api.profile = "1";
+  await api.live("0", "__favorites__");
+  const url = new URL(String(fetcher.mock.calls[0][0]));
+  expect(url.searchParams.get("favorites")).toBe("true");
+  expect(url.searchParams.get("group_id")).toBeNull();
+});
+
 it("copies server channel request limits and navigation budgets without cursor arithmetic", async () => {
   const fetcher = vi.fn(async (input: RequestInfo | URL) => {
     const url = new URL(String(input));
