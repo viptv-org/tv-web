@@ -166,6 +166,7 @@ export function createSourceIntent(options: {
           intent: () => intent === options.owner.intent() && epoch === options.owner.epoch(), owns: operation => options.owner.operation() === operation,
           fallback: operation => {options.owner.replace(operation);ownedOperation = operation;setSourceLoading(true);setLoading(true);},
           publish: (value, page, ids) => {setSourcePage(page);setAllSourceIds(ids);reconcileSources(value);}, ready: () => {setLoading(false);},
+          maxAttempts: channel ? 1 : 3,
           play: source => playSource(source, Boolean(options.preferDirect?.()), false), notify});
         if (result === "cancelled") return;
         if (result === "started") {operation.abort();setSourceLoading(false);return;}

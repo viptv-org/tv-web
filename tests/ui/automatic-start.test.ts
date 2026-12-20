@@ -22,6 +22,20 @@ it("automatic startup stops after three failed suppliers", async () => {
   expect(played).toEqual(["stream-0", "stream-1", "stream-2"]);
 });
 
+it("a live channel stops automatic retries after its first failed source", async () => {
+  const rows = ["a", "b", "c"].map((supplier, index) => row(`stream-${index}`, `supplier-${supplier}`));
+  const page = { streams: rows, automatic_source_ids: rows.map(source => source.id) } as SourcePage;
+  const played: string[] = [];
+  const result = await startAutomaticSources({
+    api: { preferredSourceDiscoverySupported: false, sources: vi.fn() as never },
+    page, rows, action: () => action, memory: {}, hasMemory: false, maxAttempts: 1,
+    active: () => true, intent: () => true, owns: () => true, fallback: vi.fn(), publish: vi.fn(), ready: vi.fn(),
+    play: async source => { played.push(source.id); return false; }, notify: vi.fn(),
+  });
+  expect(result).toBe("exhausted");
+  expect(played).toEqual(["stream-0"]);
+});
+
 it("a failed preferred supplier falls back to excluding it without waiting for the preferred discovery to finish", async () => {
   const preferred = row("stream-0", "supplier-a");
   const fallbackRow = row("stream-1", "supplier-b");

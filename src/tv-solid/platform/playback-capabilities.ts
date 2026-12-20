@@ -1045,12 +1045,13 @@ function sourcePlaybackHeight(
 
 export function canAttemptAutoDirectPlay(
   platform: CapabilityPlatform,
-  source: Pick<Source, "delivery" | "video_codec" | "audio_codecs" | "dynamic_range" | "presentation" | "quality_height">,
+  source: Pick<Source, "delivery" | "video_codec" | "audio_codecs" | "dynamic_range" | "presentation" | "quality_height" | "live">,
   caps: PlaybackClientCapabilities,
   selection: { audio_track?: number; subtitle_track?: number; subtitles_off?: boolean } = {},
   hdrMode: HdrPassthroughMode = "auto",
 ): boolean {
   if (!canPlatformAutoDirectPlay(platform, caps)) return false;
+  if (source.live === true) return false;
   if (
     selection.audio_track !== undefined ||
     selection.subtitle_track !== undefined ||

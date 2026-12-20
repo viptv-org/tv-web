@@ -175,6 +175,7 @@ export interface Tokens {
   sessionId?: string;
 }
 export interface Source {
+  live?: boolean;
   view?: {
     title: string;
     body?: string | null;

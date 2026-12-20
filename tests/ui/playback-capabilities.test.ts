@@ -532,6 +532,7 @@ describe("toRankingDeviceCapability and canAttemptAutoDirectPlay", () => {
     expect(canAttemptAutoDirectPlay("roku", { delivery: "direct", dynamic_range: ["HDR10"] }, roku4kHdr, {}, "off")).toBe(false);
     expect(canAttemptAutoDirectPlay("roku", { delivery: "direct", video_codec: "av1" }, roku4kHdr)).toBe(false);
     expect(canAttemptAutoDirectPlay("roku", { delivery: "direct", audio_codecs: ["dts"] }, roku4kHdr)).toBe(false);
+    expect(canAttemptAutoDirectPlay("roku", { delivery: "direct", live: true }, roku4kHdr)).toBe(false);
   });
 });
 
