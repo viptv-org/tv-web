@@ -35,7 +35,7 @@ export function createSearchScene(options: {
   channelFocus: { current: () => number; set: (value: number) => void };
   /** Re-request the open channel window. */
   refreshChannelPage: (searching: boolean, signal?: AbortSignal) => Promise<LivePage>;
-  adoptChannelWindow: (pages: LivePage[], searching?: boolean) => void;
+  adoptChannelWindow: (pages: LivePage[], searching?: boolean, replace?: boolean) => void;
 }) {
   const requests: SearchRequests = {};
   const [query, setQuery] = createSignal("");

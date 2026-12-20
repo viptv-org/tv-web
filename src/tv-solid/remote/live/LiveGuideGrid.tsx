@@ -1,5 +1,5 @@
 /** @jsxImportSource @solidtv/solid */
-import { createMemo, createSelector, For, Show, type Accessor } from "solid-js";
+import { createMemo, createSelector, Index, Show, type Accessor } from "solid-js";
 import { TvView } from "../../runtime";
 import { Label, palette } from "../visuals";
 import { timeOfDay } from "../time";
@@ -10,21 +10,25 @@ import { CONTENT_WIDTH, LAYOUT } from "../layout";
 interface GuideWindow { row: Accessor<number>; start: Accessor<number>; now: Accessor<number> }
 interface GuideSelection { index: Accessor<number>; active: Accessor<boolean>; program: Accessor<string | undefined> }
 
+const GUIDE_ROWS = 5;
+
 export function LiveGuideGrid(props: { channels: readonly Channel[]; programs: Record<string, Program[]>; window: GuideWindow; selection: GuideSelection }) {
   const isRowSelected = createSelector(() => (props.selection.active() ? props.selection.index() : -1));
   const isProgramSelected = createSelector(() =>
     props.selection.active() ? `${props.selection.index()}:${props.selection.program() ?? ""}` : "",
   );
+  const rowStart = () => Math.max(0, props.window.row());
   const visibleChannels = createMemo(() => {
-    const start = Math.max(0, props.window.row());
-    return props.channels.slice(start, props.window.row() + 5);
+    const start = rowStart();
+    return props.channels.slice(start, start + GUIDE_ROWS);
   });
+  const rowOffset = () => (rowStart() - props.window.row()) * 80;
   return <>
     {/* The header belongs to the grid, not to one row: it reads the
         page's window for as long as there are channels to draw. */}
     <Show when={props.channels.length}>
-      <For each={[0, 1, 2, 3]}>
-        {(i) => (
+      <Index each={[0, 1, 2, 3]}>
+        {(_, i) => (
           <Label
             x={420 + i * 350}
             y={592}
@@ -41,32 +45,32 @@ export function LiveGuideGrid(props: { channels: readonly Channel[]; programs: R
             }
           />
         )}
-      </For>
+      </Index>
     </Show>
     <TvView x={LAYOUT.inset} y={636} w={CONTENT_WIDTH} h={408} clipping={true}>
-      <For each={visibleChannels()}>
-        {(channel, i) => {
-          const rowIndex = () => i() + Math.max(0, props.window.row());
+      {/* Fixed slots, keyed by row position rather than channel identity: fast
+          D-pad scrolling updates slot contents in place. Moving keyed channel
+          nodes on every scroll thrashed the renderer (and left native text
+          nodes overlapping on Roku). */}
+      <Index each={visibleChannels()}>
+        {(channelItem, i) => {
+          const channel = () => channelItem()!;
+          const rowIndex = () => rowStart() + i;
           const visiblePrograms = createMemo(() => {
             const winStart = props.window.start();
             const winEnd = winStart + 7200000;
-            return (props.programs[channel.id] ?? [])
+            return (props.programs[channel().id] ?? [])
               .filter((p) => p.end_millis > winStart && p.start_millis < winEnd)
               .slice(0, 12);
           });
           return (
-          <TvView
-            y={
-              (rowIndex() - props.window.row()) *
-              80
-            }
-          >
+          <TvView y={rowOffset() + i * 80}>
             <TvView shape="dense"
               w={300}
               h={72}
               color="rgba(255,255,255,.06)"
             >
-              <Show when={channel.number}>
+              <Show when={channel().number}>
                 <Label
                   x={18}
                   centerY={36}
@@ -74,25 +78,25 @@ export function LiveGuideGrid(props: { channels: readonly Channel[]; programs: R
                   font="Onest600"
                   maxwidth={34}
                   maxlines={1}
-                  content={channel.number ?? ""}
+                  content={channel().number ?? ""}
                   color={palette.muted}
                 />
               </Show>
               <Label
-                x={channel.number ? 68 : 18}
+                x={channel().number ? 68 : 18}
                 centerY={36}
                 size={30}
                 font="Bricolage800"
                 letterspacing={-0.6}
-                maxwidth={channel.number ? 214 : 264}
+                maxwidth={channel().number ? 214 : 264}
                 maxlines={1}
-                content={liveTitle(channel.card.title)}
+                content={liveTitle(channel().card.title)}
                 color={palette.text}
               />
             </TvView>
             <TvView x={328} w={1400} h={72} clipping={true}>
               <Show
-                when={props.programs[channel.id]?.length}
+                when={props.programs[channel().id]?.length}
                 fallback={
                   <TvView shape="dense"
                     w={1400}
@@ -117,31 +121,18 @@ export function LiveGuideGrid(props: { channels: readonly Channel[]; programs: R
                   </TvView>
                 }
               >
-                <For each={visiblePrograms()}>
-                  {(program) => {
-                    const selectedCell = () => isProgramSelected(`${rowIndex()}:${program.id}`);
+                <Index each={visiblePrograms()}>
+                  {(programItem) => {
+                    const program = () => programItem()!;
+                    const selectedCell = () => isProgramSelected(`${rowIndex()}:${program().id}`);
+                    const winStart = () => props.window.start();
+                    const begin = () => Math.max(winStart(), program().start_millis);
+                    const end = () => Math.min(winStart() + 7200000, program().end_millis);
+                    const width = () => Math.max(12, ((end() - begin()) / 7200000) * 1400 - 8);
                     return (
                     <TvView shape="dense"
-                      x={Math.max(
-                        0,
-                        ((program.start_millis - props.window.start()) /
-                          7200000) *
-                          1400,
-                      )}
-                      w={Math.max(
-                        12,
-                        ((Math.min(
-                          props.window.start() + 7200000,
-                          program.end_millis,
-                        ) -
-                          Math.max(
-                            props.window.start(),
-                            program.start_millis,
-                          )) /
-                          7200000) *
-                          1400 -
-                          8,
-                      )}
+                      x={Math.max(0, ((begin() - winStart()) / 7200000) * 1400)}
+                      w={width()}
                       h={72}
                       color={selectedCell() ? palette.text : "#212124"}
                     >
@@ -149,34 +140,21 @@ export function LiveGuideGrid(props: { channels: readonly Channel[]; programs: R
                         x={20}
                         centerY={36}
                         size={24}
-                        maxwidth={Math.max(
-                          0,
-                          ((Math.min(
-                            props.window.start() + 7200000,
-                            program.end_millis,
-                          ) -
-                            Math.max(
-                              props.window.start(),
-                              program.start_millis,
-                            )) /
-                            7200000) *
-                            1400 -
-                            48,
-                        )}
+                        maxwidth={Math.max(0, width() - 48)}
                         maxlines={1}
-                        content={program.title}
+                        content={program().title}
                         color={selectedCell() ? "#111113" : palette.text}
                       />
                     </TvView>
                     );
                   }}
-                </For>
+                </Index>
               </Show>
             </TvView>
           </TvView>
           );
         }}
-      </For>
+      </Index>
       <Show when={props.channels.length}>
         <TvView
           x={

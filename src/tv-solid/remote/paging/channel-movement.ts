@@ -20,7 +20,7 @@ export function createChannelMovement(options: ChannelPagingPorts & {
     const next = column() + step;
     if (next < 0 && !edgeRequest(pages, "previous")) {
       setZone(searching ? "keyboard" : "live-groups");
-      setColumn(0);
+      setColumn(searching ? 0 : options.groupChip());
       return;
     }
     if (next >= 0 && next < values.length) setColumn(next);
@@ -37,7 +37,7 @@ export function createChannelMovement(options: ChannelPagingPorts & {
           ),
         ),
       );
-      void loadVisibleGuides();
+      loadVisibleGuides();
     }
     // Only actual directional movement prefetches. Applying a short reverse
     // page never initiates a compensating forward request by itself.

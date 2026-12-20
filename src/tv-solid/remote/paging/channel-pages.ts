@@ -86,7 +86,7 @@ export function createChannelPager(options: ChannelPagingPorts) {
       });
       options.pending.set(undefined);
       options.retry(undefined);
-      if (!searching) void loadVisibleGuides();
+      if (!searching) loadVisibleGuides();
     } catch (error) {
       if (
         generation !== owner.generation() ||

@@ -101,7 +101,7 @@ export function createRemoteTvApp(
       loadSettings: (tab, signal) => layer.loadSettings(tab, signal),
       hideControls: () => layer.hideControls(), playIntent: (...args) => layer.playIntent(...args),
       resetSettings: () => layer.settings.reset(),
-      more: () => more(), adoptChannelWindow: (pages, searching) => adoptChannelWindow(pages, searching),
+      more: () => more(), adoptChannelWindow: (pages, searching, replace) => adoptChannelWindow(pages, searching, replace),
       cancelPlay: () => layer.cancelPlay(), exitApp: () => (platform === "webos" ? exitWebos() : exitTizen()),
       profileSetup: value => layer.profileSetup(value as never),
     });
@@ -122,7 +122,7 @@ export function createRemoteTvApp(
     const searchMediaFocus = searchFocus.media.get;
     const searchChannelFocus = searchFocus.channel.get;
 
-    function adoptChannelWindow(pages: LivePage[], searching = false) {
+    function adoptChannelWindow(pages: LivePage[], searching = false, replace = false) {
       const values = pages.flatMap((page) => page.channels);
       if (searching) {
         searchScene.setChannelPages(pages);
@@ -136,6 +136,7 @@ export function createRemoteTvApp(
       // present and appends genuinely new channels.
       liveScene.setChannels((current) => {
         if (!pages.length) return [];
+        if (replace) return values;
         const byId = new Map(values.map((channel) => [channelKey(channel), channel]));
         const seen = new Set(current.map(channelKey));
         const merged = current.map((channel) => byId.get(channelKey(channel)) ?? channel);

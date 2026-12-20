@@ -21,8 +21,19 @@ export function createLiveGuideController(options: {
   const guideFlights = new Map<string, AbortController>();
   const guideTimes = new Map<string, number>();
   let guideGeneration = 0;
+  let batchFlight: AbortController | undefined;
+  let visibleTimer: ReturnType<typeof setTimeout> | undefined;
+  function clearVisibleTimer() {
+    if (visibleTimer !== undefined) {
+      clearTimeout(visibleTimer);
+      visibleTimer = undefined;
+    }
+  }
   function retireLiveGuides() {
+    clearVisibleTimer();
     guideGeneration++;
+    batchFlight?.abort();
+    batchFlight = undefined;
     for (const flight of guideFlights.values()) flight.abort();
     guideFlights.clear();
     guideTimes.clear();
@@ -117,7 +128,17 @@ export function createLiveGuideController(options: {
         guideFlights.delete(channel.id);
     }
   }
+  function scheduleVisibleGuides(force = false) {
+    clearVisibleTimer();
+    visibleTimer = setTimeout(() => {
+      visibleTimer = undefined;
+      void loadVisibleGuides(force);
+    }, 140);
+  }
   async function loadVisibleGuides(force = false) {
+    clearVisibleTimer();
+    batchFlight?.abort();
+    batchFlight = undefined;
     const owner = options.scope(),
       ticket = ++guideGeneration;
     const start = Math.max(0, guideRowStart()),
@@ -147,9 +168,13 @@ export function createLiveGuideController(options: {
     if (!pendingIndexes.length) return;
     if (options.requestBatch && pendingIndexes.length > 1) {
       const batchIds = pendingIndexes.map((i) => channels()[i]!.id);
+      const batchControl = new AbortController();
+      const cancelBatch = () => batchControl.abort();
+      owner.signal.addEventListener("abort", cancelBatch, { once: true });
+      batchFlight = batchControl;
       try {
-        const results = await options.requestBatch(batchIds, owner.signal);
-        if (owner !== options.scope() || owner.signal.aborted || ticket !== guideGeneration)
+        const results = await options.requestBatch(batchIds, batchControl.signal);
+        if (batchControl.signal.aborted || owner !== options.scope() || owner.signal.aborted || ticket !== guideGeneration)
           return;
         const fetchedAt = Date.now();
         const focusedProgram = currentProgram()?.id;
@@ -178,7 +203,12 @@ export function createLiveGuideController(options: {
         trimGuides();
         return;
       } catch {
+        if (batchControl.signal.aborted || owner !== options.scope() || owner.signal.aborted || ticket !== guideGeneration)
+          return;
         // Fall back gracefully to per-channel guide fetches on legacy/mock servers.
+      } finally {
+        owner.signal.removeEventListener("abort", cancelBatch);
+        if (batchFlight === batchControl) batchFlight = undefined;
       }
     }
     for (let i = start; i < Math.min(channels().length, end); i += 3) {
@@ -193,10 +223,13 @@ export function createLiveGuideController(options: {
     }
   }
   function dispose() {
+    clearVisibleTimer();
+    batchFlight?.abort();
+    batchFlight = undefined;
     guideTimes.clear();
     for (const flight of guideFlights.values()) flight.abort();
     guideFlights.clear();
   }
-  return {retire: retireLiveGuides, load: loadGuide, loadVisible: loadVisibleGuides, dispose,
-    inFlight: () => [...guideFlights.values()].filter(request => !request.signal.aborted).length};
+  return {retire: retireLiveGuides, load: loadGuide, loadVisible: loadVisibleGuides, schedule: scheduleVisibleGuides, dispose,
+    inFlight: () => [...guideFlights.values()].filter(request => !request.signal.aborted).length + (batchFlight && !batchFlight.signal.aborted ? 1 : 0)};
 }
