@@ -5017,3 +5017,16 @@ Browser simulation evidence: `npm run typecheck`; targeted Vitest
 `live-guide-batch`, `live-guide-controller` and `guide-window` suites cover the
 anchor rules, long-programme clipping window and negative row-start batch.
 Physical TV/device qualification is separate.
+
+## Live player source sheet while opening (#246)
+
+Live player long hold is no longer blocked by the admission/loading state, so
+the active channel's source sheet can be opened while a stream is still
+opening. The live control row now shows `Audio & subtitles` only when the lease
+has selectable tracks or subtitles; otherwise `Source` is the first stop.
+
+Browser simulation evidence: `npm run typecheck`; targeted Vitest
+`live-player-chrome` covers both live control orders; Playwright
+`live-kmp-ux` adds a held-admission long-hold source-sheet case. Local
+Playwright execution requires an HTTPS preview origin and was not run on this
+host; physical TV/device qualification is separate.

@@ -60,8 +60,8 @@ export function createPlayerChrome(options: {
   const buttons = createMemo((): PlayerButton[] => live()
     ? [
         // Android TV live policy: no Pause, seek bar, Episodes, Next or Aspect.
-        // Audio & subtitles is the first focus stop.
-        { id: "tracks", label: "Audio & subtitles" },
+        // Audio & subtitles is the first focus stop when tracks exist.
+        ...(options.canTracks() ? [{ id: "tracks", label: "Audio & subtitles" }] : []),
         ...(options.canChangeSource() ? [{ id: "sources", label: "Source" }] : []),
       ]
     : [
