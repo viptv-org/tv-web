@@ -4969,3 +4969,22 @@ accepted “sponge” via D-pad, opened a movie and restored its search results 
 The subsequent beta-web review repaired the two baseline checks. The profile
 editor now restores its parent on Back, and the guide audit reads the active
 navigation and live request counters. All 13 targeted browser checks passed.
+
+## Android TV Live and player layout (#242)
+
+Live TV now draws the compact 16:9 preview panel above an eight-row,
+150-minute guide with 60px rows, 6px gaps, a 276px channel column, 8px column
+gap and logo channel cells. The Live player draws the LIVE badge and live title
+copy, omits Pause, the timeline/seekbar, Episodes, Next and Aspect, and uses
+Audio & subtitles then Source as the focus stops. Live buffering after the
+first presented frame draws the compact 48px spinner instead of the full-screen
+busy surface. Long hold on the player opens the active channel's source sheet;
+long hold on a guide channel with more than one source exposes Sources (N).
+
+Browser simulation evidence: `npm run typecheck`; `npm test` (781 shared tests
+plus 100 Roku native-host tests); targeted Playwright against the Vite
+production build (Chromium): `live-kmp-ux.spec.ts` (5), `live-empty-arrival` (4),
+`live-filtered-empty` (1), `live-guide-scroll` (3), `live-guide-window` (2),
+`live-snapshot` (2) and the three Live `playback-authority` cases all passed.
+These verify browser UI/state only; physical Roku/TV qualification is separate
+and was not performed for this commit.

@@ -50,7 +50,7 @@ test('home, library and live start on the same inset and never draw left of it',
   const screens: [string, string][] = [
     ['home', 'Continue Watching'],
     ['library', 'Type:'],
-    ['live', 'LIVE'],
+    ['live', 'Channel'],
   ];
   for (const [route, anchor] of screens) {
     if (route !== 'home') await openNavigation(page, route);

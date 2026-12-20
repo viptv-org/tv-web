@@ -254,6 +254,7 @@ export interface Channel {
   connection_id: string;
   card: Card;
   group_id?: string;
+  source_count?: number;
 }
 export interface LivePage {
   snapshot_id: string;

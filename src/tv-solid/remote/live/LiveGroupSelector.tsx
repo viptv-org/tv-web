@@ -2,9 +2,11 @@
 import { TvView } from "../../runtime";
 import { icon, Label, palette } from "../visuals";
 import { sdfTextMetrics } from "../text-measure";
-import { filterTitleWidth } from "../filter-pill-layout";
 import type { LivePage } from "../types";
 import { LAYOUT } from "../layout";
+
+const TITLE = "Group:";
+const titleWidth = Math.ceil(sdfTextMetrics("22px Onest600").measureText(TITLE).width);
 
 export function LiveGroupSelector(props: { groups: LivePage["groups"]; group?: string; focused: boolean }) {
   return <>
@@ -20,61 +22,40 @@ export function LiveGroupSelector(props: { groups: LivePage["groups"]; group?: s
         return groupList()[Math.max(0, index)]?.label ?? "All";
       };
       const width = () => {
-        const title = "Group:";
-        const value = label();
-        const context = sdfTextMetrics("24px Onest600");
-        return Math.min(
-          520,
-          76 +
-            Math.ceil(context.measureText(title).width) +
-            Math.ceil(context.measureText(value).width),
-        );
+        const valueWidth = Math.ceil(sdfTextMetrics("22px Onest600").measureText(label()).width);
+        return Math.min(520, 24 + titleWidth + 8 + valueWidth + 10 + 22 + 20) + 8;
       };
       return (
         <TvView shape="pill"
           x={LAYOUT.inset}
-          y={512}
-          w={width() + 6}
-          h={64}
-          color={
-            props.focused ? palette.text : "#2A2A2E"
-          }
+          y={160}
+          w={width()}
+          h={56}
+          color={props.focused ? palette.text : "#2A2A2E"}
         >
           <Label
             x={24}
-            centerY={32}
-            size={24}
+            centerY={28}
+            size={22}
             font="Onest600"
-            content="Group:"
-            color={
-              props.focused
-                ? "#4A4945"
-                : palette.muted
-            }
+            content={TITLE}
+            color={props.focused ? "#4A4945" : palette.muted}
           />
           <Label
-            x={24 + filterTitleWidth("Group:") + 6}
-            centerY={32}
-            size={24}
+            x={24 + titleWidth + 8}
+            centerY={28}
+            size={22}
             font="Onest600"
-            maxwidth={
-              width() -
-              74 -
-              filterTitleWidth("Group:")
-            }
+            maxwidth={width() - (24 + titleWidth + 8) - 56}
             maxlines={1}
             content={label()}
-            color={
-              props.focused
-                ? "#111113"
-                : palette.text
-            }
+            color={props.focused ? "#111113" : palette.text}
           />
           <TvView
             x={width() - 44}
-            y={20}
-            w={24}
-            h={24}
+            y={17}
+            w={22}
+            h={22}
             src={icon("down", props.focused)}
           />
         </TvView>

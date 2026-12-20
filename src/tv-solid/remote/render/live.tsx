@@ -6,7 +6,7 @@ import { LIVE_EMPTY_COPY, LIVE_FILTERED_LINE, liveKeepsToday, liveNoChannelsBody
 import { LiveAnswer, LiveNoSource } from "../liveEmptyViews";
 import { LiveGroupSelector } from "../live/LiveGroupSelector";
 import { LiveGuideGrid } from "../live/LiveGuideGrid";
-import { LiveHero } from "../live/LiveHero";
+import { LivePreview } from "../live/LivePreview";
 import type { Channel, LivePage, Program } from "../types";
 import type { LiveViewer } from "../liveEmpty";
 
@@ -66,15 +66,17 @@ export function LiveScreen(props: {
       </Show>
     </Show>
     <Show when={liveKeepsToday(props.spread)}>
-      <LiveHero channel={props.channels[props.channelIndex]} program={props.program} />
       <Show when={props.groups.length}>
         <LiveGroupSelector groups={props.groups} group={props.group} focused={props.zone === "live-groups"} />
+      </Show>
+      <Show when={props.channels.length}>
+        <LivePreview channel={props.channels[props.channelIndex]} program={props.program} now={props.guideNow} />
       </Show>
       <LiveGuideGrid channels={props.channels} programs={props.programs}
         window={{ row: () => props.guideRowStart, start: () => props.guideStart, now: () => props.guideNow }}
         selection={{ index: props.column, active: () => props.zone === "content", program: () => props.program?.id }} />
       <Show when={props.spread === "filtered"}>
-        <Label x={LAYOUT.inset} y={640} size={28} content={LIVE_FILTERED_LINE} />
+        <Label x={LAYOUT.inset} y={540} size={24} content={LIVE_FILTERED_LINE} />
       </Show>
     </Show>
   </>;

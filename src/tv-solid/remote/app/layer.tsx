@@ -124,7 +124,7 @@ export function createScreenLayer(options: {
     activateCatalog, catalogControlCount, activateSources, sourceProviders, visibleSources, focusedSource, sourceSpread,
     sources, sourcePage, sourceActions, sourceMenu, sourceMenuChoice, sourceMenuOptions, sourceFilterFocus, sourceFacet, sourceProviderFilter,
     sourceLoading, sourceChannel, setSourceActionChoice, setSourceActions, setSourceFacet, setSourceFilterFocus, setSourceMenu,
-    setSourceMenuChoice, countdown, dismissNext, advanceEpisode, revealEndedControls,
+    setSourceMenuChoice, countdown, dismissNext, advanceEpisode, revealEndedControls, livePlayback,
   } = scenes;
   const overlay = overlays.current;
   const overlayClosing = overlays.closing;
@@ -136,6 +136,9 @@ export function createScreenLayer(options: {
       blocked: () => pending() || loading(),
       onTimer: () => { (window as any).__holdPending = pending(); (window as any).__holdLoading = loading(); },
       hold: () => {
+        // On the player, long hold always asks for the active title's sources;
+        // never route an active live channel through the home/detail hero card.
+        if (screen() === "player" && !overlay()) { menu(); return; }
         const playCard = screen() === "detail" ? detailTarget()?.card ?? heroIntentCard() : heroIntentCard();
         if (!overlay() && zone() === "hero" && heroAction() === 0 && playCard) void playIntent(playCard, true).catch(fail);
         else menu();
@@ -421,6 +424,7 @@ export function createScreenLayer(options: {
     const move = inputScene.move, completeTextInput = keyboardScene.completeTextInput,
       keyboardActivate = keyboardScene.keyboardActivate;
     const activatePlayer = createPlayerActivation({player, snapshot, setPlaying: playerTransport.setPlaying, actions: playerActions, action: activeAction, channel: activeChannel, choice, buttons: playerButtons,
+      live: livePlayback,
       timeline: {value: seek, set: setSeek, seeking: setSeeking}, chrome: {visible: showControls, set: setShowControls, hide: hideControls},
       segments: {active: activeSegment, clear: segments.clear, refresh: refreshPlaybackSegments},
       skipEnabled: () => preferences()?.preferences.skip_intros !== false, next: advanceEpisode, tracks: openTracks, play: playIntent,
@@ -484,7 +488,7 @@ export function createScreenLayer(options: {
         sourceProviders: sourceProviders().map(([label]) => label).join(","),
         playerState: String(snapshot()?.state ?? ""), playbackError: playbackError(),
         showControls: showControls(), heroStarted: heroCycle.active() ? heroCycle.started() : undefined,
-        seeking: seeking(), snapshot: snapshot(), timelineFocused: timelineFocused(),
+        seeking: seeking(), snapshot: snapshot(), timelineFocused: timelineFocused(), playerLive: livePlayback(),
         playerTools: playerTools().map(tool => tool.id).join(","),
         playerAspect: tv.aspectMode(),
         sourcePhase: sourcePage()?.discovery_phase ?? "",

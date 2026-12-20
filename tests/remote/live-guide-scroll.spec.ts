@@ -22,7 +22,7 @@ test("fast guide scrolling keeps one stable row per slot and never stacks text",
   await expect.poll(() => page.evaluate(() => {
     let count = 0;
     const visit = (node: any) => {
-      if (node.isRenderable && node.viptvText && node.parent?.width === 300) count++;
+      if (node.isRenderable && node.viptvText && node.parent?.width === 276) count++;
       node.children?.forEach(visit);
     };
     visit((window as any).__viptvRenderer.stage.root);
@@ -31,7 +31,7 @@ test("fast guide scrolling keeps one stable row per slot and never stacks text",
   const labels = await page.evaluate(() => {
     const rows: { text: string; x: number; y: number }[] = [];
     const visit = (node: any) => {
-      if (node.isRenderable && node.viptvText && node.parent?.width === 300)
+      if (node.isRenderable && node.viptvText && node.parent?.width === 276)
         rows.push({ text: node.viptvText, x: node.absX, y: node.absY });
       node.children?.forEach(visit);
     };
@@ -40,7 +40,7 @@ test("fast guide scrolling keeps one stable row per slot and never stacks text",
   });
   const ys = labels.map((row) => Math.round(row.y)).sort((a, b) => a - b);
   expect(new Set(ys).size, JSON.stringify(labels)).toBeGreaterThanOrEqual(4);
-  expect(ys.every((y) => y >= 636 && y <= 1020), JSON.stringify(labels)).toBe(true);
+  expect(ys.every((y) => y >= 478 && y <= 1000), JSON.stringify(labels)).toBe(true);
   // Every visible label stays inside the guide's channel column.
   expect(labels.every((row) => row.x >= 96 && row.x < 400), JSON.stringify(labels)).toBe(true);
 });
