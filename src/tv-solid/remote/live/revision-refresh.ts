@@ -1,6 +1,7 @@
 import { batch, type Accessor } from "solid-js";
 import type { Channel, LivePage } from "../types";
 import type { NavigationFocus } from "../navigation/focus";
+import { withLiveFavorites } from "./favorites";
 
 export function createLiveRefresh(options: {
   channels: Accessor<Channel[]>; index: Accessor<number>; read: (signal: AbortSignal) => Promise<LivePage>;
@@ -16,13 +17,14 @@ export function createLiveRefresh(options: {
     // on the first row instead of leaving focus on the navigation
     // (LIVE-EMPTY-13).
     const arrived = !channels().length && !!value.channels.length;
+    const groups = withLiveFavorites(value.groups);
     batch(() => {
       adoptLiveSnapshot(value.snapshot_id);
       adoptChannelWindow([value]);
-      setGroups(value.groups);
+      setGroups(groups);
       setLiveFailure("");
       if (zone() === "live-groups")
-        setColumn(Math.min(column(), value.groups.length));
+        setColumn(Math.min(column(), groups.length));
       else if (zone() === "content")
         // Focus is the channel's index in the accumulated list, which
         // the refresh merges into — not its slot within the refreshed

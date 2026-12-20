@@ -1,4 +1,5 @@
 import { inScope } from "./operation-scope";
+import { LIVE_FAVORITES_GROUP } from "./live/favorites";
 import { runtimeObserver } from "../platform/runtime-observation";
 import {
   canAttemptAutoDirectPlay,
@@ -1044,9 +1045,17 @@ export class RemoteTvApi {
       limit: paging?.limit ?? 40,
       page_size: paging?.page_size ?? 40,
     };
+    const favorites = group === LIVE_FAVORITES_GROUP;
     const value = await this.call<LivePage>(
       this.scoped(
-        `/live/channels?${query({ offset: cursor, group_id: group, search, limit: request.limit, page_size: paging?.page_size })}`,
+        `/live/channels?${query({
+          offset: cursor,
+          group_id: favorites ? undefined : group,
+          search,
+          favorites: favorites ? true : undefined,
+          limit: request.limit,
+          page_size: paging?.page_size,
+        })}`,
       ),
       "GET",
       undefined,

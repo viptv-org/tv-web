@@ -256,6 +256,7 @@ export interface Channel {
   card: Card;
   group_id?: string;
   source_count?: number;
+  favorite?: boolean;
 }
 export interface LivePage {
   snapshot_id: string;

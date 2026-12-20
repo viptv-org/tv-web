@@ -467,7 +467,8 @@ export function createScreenLayer(options: {
     });
     const activate = activateScene.activate;
     const showLiveMenu = createLiveMenu({request: call, path: path => api.scoped(path),
-      dialogs: {open: openOverlay, close: closeOverlay}, play: playIntent, fail});
+      dialogs: {open: openOverlay, close: closeOverlay}, play: playIntent,
+      favoriteChanged: (id, favorite) => liveScene.setChannelFavorite(id, favorite)});
     const showCardMenu = createCardMenu({dialogs: {open: openOverlay, close: closeOverlay}, details: openDetail,
       play: playIntent, saved: isSaved, toggleSaved});
     const menuScene = createMenuScene({

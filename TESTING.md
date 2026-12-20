@@ -5045,3 +5045,17 @@ Browser simulation evidence: `npm run typecheck`; targeted Vitest
 live source flag, auto-direct refusal, prefer-direct override and single live
 attempt. Playwright `live-kmp-ux` asserts live admission sends
 `force_gateway: true`. Physical TV/device audio qualification remains separate.
+## Live TV favourites view and channel menu (#247)
+
+The Live group choice list includes `Favourites`, backed by the backend
+`?favorites=true` live-channel filter. Channel rows carry the backend
+`favorite` flag; the preview channel line marks a favourite and the long-hold
+menu opens immediately with Watch live, Sources when multi-source, and the
+correct add/remove favourite action, updating the channel state after the
+mutation.
+
+Browser simulation evidence: `npm run typecheck`; targeted Vitest
+`live-favorites` and `api/remote-tv` suites cover the Favourites group
+constant/helper, immediate menu open, add/remove action and query mapping;
+Playwright `live-favorites` covers toggling and opening the Favourites group.
+Backend filtering is owned by viptv-org/backend#538.
