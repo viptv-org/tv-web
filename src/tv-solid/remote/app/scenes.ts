@@ -73,7 +73,7 @@ export function createAppScenes(options: {
   cancelPlay: () => void;
   exitApp: () => void;
   more: () => Promise<void>;
-  adoptChannelWindow: (pages: LivePage[], searching?: boolean) => void;
+  adoptChannelWindow: (pages: LivePage[], searching?: boolean, replace?: boolean) => void;
   profileSetup: (value: Bootstrap) => Promise<(() => void) | undefined>;
 }) {
   const {
@@ -116,7 +116,7 @@ export function createAppScenes(options: {
       loadSettings: (tab, signal) => loadSettings(tab, signal),
       remember: () => remember(), history: () => history,
       resetScope: () => resetScope(), setPage,
-      adoptChannelWindow: (pages, searching) => adoptChannelWindow(pages, searching),
+      adoptChannelWindow: (pages, searching, replace) => adoptChannelWindow(pages, searching, replace),
       restartPaging: () => restartPaging(),
       edgeRequest: (pages, direction) => edgeRequest(pages, direction),
       refreshChannelPage: (searching, signal) => refreshChannelPage(searching, signal as AbortSignal),
@@ -395,7 +395,7 @@ export function createAppScenes(options: {
       mediaFocus: { current: () => searchMediaFocus, set: value => { searchMediaFocus = value; } },
       channelFocus: { current: () => searchChannelFocus, set: value => { searchChannelFocus = value; } },
       refreshChannelPage: (searching, signal) => refreshChannelPage(searching, signal as AbortSignal),
-      adoptChannelWindow: (pages, searching) => adoptChannelWindow(pages, searching),
+      adoptChannelWindow: (pages, searching, replace) => adoptChannelWindow(pages, searching, replace),
     });
     const { query: search, results: searchResults, rowIndex: searchRowIndex,
       error: searchError, channelError: searchChannelError, mediaPending: searchMediaPending,
@@ -512,7 +512,7 @@ export function createAppScenes(options: {
       },
       libraryControlCount, search, updateSearch, searchMediaPending, searchChannelsPending,
       liveScene: { loadFirstPage: signal => liveScene.loadFirstPage(signal) },
-      adoptChannelWindow: (pages, searching) => adoptChannelWindow(pages as never[], searching),
+      adoptChannelWindow: (pages, searching, replace) => adoptChannelWindow(pages as never[], searching, replace),
       setPrograms: (value) => setPrograms(value as never), setGuideInfo: (value) => setGuideInfo(value as never),
       loadSettings: (tab, signal) => loadSettings(tab, signal),
       player: { stop: () => player.stop() }, signal: () => scopeSignal(),
@@ -550,11 +550,12 @@ export function createAppScenes(options: {
     }
     const pageRequestOwner = {generation: paging.generation, busy: paging.busy, setBusy: paging.setBusy,
       signal: pageSignal, cancelFocus: paging.cancelFocus, settleFocus: settlePendingFocus, fail};
-    const channelPaging = {owner: pageRequestOwner, focus: {zone, column, setZone, setColumn}, screen, overlay: () => !!overlay(),
+    const liveGroupChip = () => Math.max(0, groups().findIndex((value) => value.id === liveGroup()) + 1);
+    const channelPaging = {owner: pageRequestOwner, focus: {zone, column, setZone, setColumn}, screen, overlay: () => !!overlay(), groupChip: liveGroupChip,
       windows: {pages: (searching: boolean) => searching ? searchChannelPages() : livePages(), values: (searching: boolean) => searching ? searchChannels() : channels(), adopt: adoptChannelWindow},
       search: {query: search, remembered: () => searchChannelFocus, remember: (index: number) => {searchChannelFocus = index;}, signal: () => searchSignal(),
         paging: searchScene.setChannelPaging, error: searchScene.setChannelError, refresh: (value: string) => updateSearch(value)},
-      live: {group: liveGroup, index: liveChannelIndex, retire: () => liveScene.retireGuides(), guides: () => liveScene.loadVisibleGuides(), reload: (group: string | undefined) => liveScene.loadGroup(group)},
+      live: {group: liveGroup, index: liveChannelIndex, retire: () => liveScene.retireGuides(), guides: () => liveScene.guides.schedule(), reload: (group: string | undefined) => liveScene.loadGroup(group, true)},
       pending: paging.channelPending,
       retry: paging.channelRetry.set, retryAction: (action: () => void) => {retry = action;},
       request: (...args: Parameters<RemoteTvApi["live"]>) => api.live(...args)};

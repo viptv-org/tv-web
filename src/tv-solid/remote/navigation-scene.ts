@@ -88,7 +88,7 @@ export function createNavigationScene(options: {
   liveScene: { loadFirstPage: (signal: AbortSignal) => Promise<void> };
   setPrograms: Setter<Record<string, unknown>>;
   setGuideInfo: Setter<Record<string, unknown>>;
-  adoptChannelWindow: (pages: never[], searching?: boolean) => void;
+  adoptChannelWindow: (pages: never[], searching?: boolean, replace?: boolean) => void;
   loadSettings: (tab: number, signal: AbortSignal) => Promise<void>;
   player: { stop: () => Promise<void> };
   signal: () => AbortSignal;

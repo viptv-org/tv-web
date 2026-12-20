@@ -1,0 +1,88 @@
+import { test, expect, type Page } from "@playwright/test";
+import { installRemoteBackend } from "../preview/remote-backend";
+import { openNavigation } from "./navigation-helpers";
+
+const state = (page: Page) => page.locator("html");
+
+async function openLive(page: Page, baseURL: string | undefined, options: Parameters<typeof installRemoteBackend>[2] = {}) {
+  const fixture = await installRemoteBackend(page, baseURL!, options);
+  await page.goto("/tv/?platform=vizio&focusdebug=1");
+  await expect(state(page)).toHaveAttribute("data-tv-ready", "true");
+  await openNavigation(page, "live");
+  await expect(state(page)).toHaveAttribute("data-tv-channel-id", "channel-0");
+  return fixture;
+}
+
+test("fast guide scrolling keeps one stable row per slot and never stacks text", async ({ page, baseURL }) => {
+  test.setTimeout(60000);
+  await openLive(page, baseURL, { liveChannels: 80, liveGuideWindows: true, liveGroups: 4 });
+  for (let i = 0; i < 35; i++) await page.keyboard.press("ArrowDown");
+  await expect(state(page)).toHaveAttribute("data-tv-channel-id", "channel-35");
+  await expect(state(page)).toHaveAttribute("data-tv-focus", /^content:35:/);
+  await expect.poll(() => page.evaluate(() => {
+    let count = 0;
+    const visit = (node: any) => {
+      if (node.isRenderable && node.viptvText && node.parent?.width === 300) count++;
+      node.children?.forEach(visit);
+    };
+    visit((window as any).__viptvRenderer.stage.root);
+    return count;
+  })).toBeGreaterThanOrEqual(4);
+  const labels = await page.evaluate(() => {
+    const rows: { text: string; x: number; y: number }[] = [];
+    const visit = (node: any) => {
+      if (node.isRenderable && node.viptvText && node.parent?.width === 300)
+        rows.push({ text: node.viptvText, x: node.absX, y: node.absY });
+      node.children?.forEach(visit);
+    };
+    visit((window as any).__viptvRenderer.stage.root);
+    return rows;
+  });
+  const ys = labels.map((row) => Math.round(row.y)).sort((a, b) => a - b);
+  expect(new Set(ys).size, JSON.stringify(labels)).toBeGreaterThanOrEqual(4);
+  expect(ys.every((y) => y >= 636 && y <= 1020), JSON.stringify(labels)).toBe(true);
+  // Every visible label stays inside the guide's channel column.
+  expect(labels.every((row) => row.x >= 96 && row.x < 400), JSON.stringify(labels)).toBe(true);
+});
+
+test("Back opens category chips without losing the guide position and chips stay usable", async ({ page, baseURL }) => {
+  await openLive(page, baseURL, { liveChannels: 20, liveGuideWindows: true, liveGroups: 4 });
+  const groupRequests: (string | null)[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname.endsWith("/live/channels")) groupRequests.push(url.searchParams.get("group_id"));
+  });
+  for (let i = 0; i < 7; i++) await page.keyboard.press("ArrowDown");
+  await expect(state(page)).toHaveAttribute("data-tv-channel-id", "channel-7");
+  await page.keyboard.press("Escape");
+  await expect(state(page)).toHaveAttribute("data-tv-focus", /^live-groups:0:/);
+  await page.keyboard.press("ArrowDown");
+  await expect(state(page)).toHaveAttribute("data-tv-focus", /^content:7:/);
+  await expect(state(page)).toHaveAttribute("data-tv-channel-id", "channel-7");
+
+  // Open the chips again, choose Group 1, and remain on the chip so another
+  // category can be chosen immediately; reselecting the current group does not
+  // flash/reload.
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+  await expect(state(page)).toHaveAttribute("data-tv-focus", /^live-groups:1:/);
+  await expect.poll(() => groupRequests.includes("group-1")).toBe(true);
+  const channelRequests = groupRequests.length;
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(80);
+  expect(groupRequests.length).toBe(channelRequests);
+  await page.keyboard.press("ArrowDown");
+  await expect(state(page)).toHaveAttribute("data-tv-focus", /^content:0:/);
+  await expect(state(page)).toHaveAttribute("data-tv-channel-id", "channel-0");
+});
+
+test("fast scrolling coalesces guide requests", async ({ page, baseURL }) => {
+  const fixture = await openLive(page, baseURL, { liveChannels: 80, liveGuideWindows: true });
+  const before = fixture.requests.filter((r) => r.path.startsWith("/live/")).length;
+  for (let i = 0; i < 24; i++) await page.keyboard.press("ArrowDown");
+  await expect(state(page)).toHaveAttribute("data-tv-channel-id", "channel-24");
+  await page.waitForTimeout(500);
+  const after = fixture.requests.filter((r) => r.path.startsWith("/live/")).length;
+  expect(after - before).toBeLessThan(18);
+});

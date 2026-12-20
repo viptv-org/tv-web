@@ -12,8 +12,9 @@ export interface ChannelPagingPorts {
   windows: {pages: (searching: boolean) => LivePage[]; values: (searching: boolean) => Channel[]; adopt: (pages: LivePage[], searching?: boolean) => void};
   search: {query: Accessor<string>; remembered: Accessor<number>; remember: (index: number) => void; signal: () => AbortSignal;
     paging: Setter<boolean>; error: Setter<string>; refresh: (query: string) => void};
-  live: {group: Accessor<string | undefined>; index: Accessor<number>; retire: () => void; guides: () => Promise<void>; reload: (group: string | undefined) => Promise<void>};
+  live: {group: Accessor<string | undefined>; index: Accessor<number>; retire: () => void; guides: () => void; reload: (group: string | undefined) => Promise<void>};
   pending: {current: Accessor<PendingChannelMove | undefined>; set: (value: PendingChannelMove | undefined) => void};
   retry: (direction: PageDirection | undefined) => void; retryAction: (action: () => void) => void;
+  groupChip: () => number;
   request: RemoteTvApi["live"];
 }

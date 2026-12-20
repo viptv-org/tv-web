@@ -31,10 +31,14 @@ test('Live names an empty category instead of a missing source and keeps the chi
   await expect(state).toHaveAttribute('data-tv-focus',new RegExp(`^nav:${liveIndex}:`));
   await page.keyboard.press('ArrowDown');
   await expect(state).toHaveAttribute('data-tv-focus',/^live-groups:2:/);
-  // Choosing a category that has channels returns the page and its row focus.
+  // Choosing a category that has channels keeps the category chip focused,
+  // so another category can be chosen without scrolling back up; Down enters
+  // the new guide from its first channel.
   await page.keyboard.press('ArrowLeft');
   await page.keyboard.press('Enter');
   await expect(state).toHaveAttribute('data-tv-live-spread','today');
+  await expect(state).toHaveAttribute('data-tv-focus',/^live-groups:1:/);
+  await page.keyboard.press('ArrowDown');
   await expect(state).toHaveAttribute('data-tv-focus',/^content:0:/);
   await expect(state).toHaveAttribute('data-tv-channel-id','channel-0');
 });

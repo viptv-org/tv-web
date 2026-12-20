@@ -1,4 +1,4 @@
-import { batch, createMemo, createSignal, onCleanup, onMount, type Accessor, type Setter } from "solid-js";
+import { batch, createEffect, createMemo, createSignal, onCleanup, onMount, type Accessor, type Setter } from "solid-js";
 import type { RemoteTvApi, RemoteError } from "./api";
 import { segment } from "./api";
 import { createLiveGuideController } from "./live/guide-controller";
@@ -43,7 +43,7 @@ export function createLiveScene(options: {
   history: Accessor<{ stale?: boolean }[]>;
   resetScope: () => AbortSignal;
   setPage: (page: { cards: never[]; complete: boolean }) => void;
-  adoptChannelWindow: (pages: LivePage[], searching?: boolean) => void;
+  adoptChannelWindow: (pages: LivePage[], searching?: boolean, replace?: boolean) => void;
   restartPaging: () => AbortSignal;
   /** Whether the list has a page before the first one. */
   edgeRequest: (pages: LivePage[], direction: "previous" | "next") => unknown;
@@ -56,6 +56,7 @@ export function createLiveScene(options: {
   const [groups, setGroups] = createSignal<{ id: string; label: string }[]>([]);
   const [liveGroup, setLiveGroup] = createSignal<string>();
   const [programs, setPrograms] = createSignal<Record<string, Program[]>>({});
+  const [contentIndex, setContentIndex] = createSignal(0);
   const [liveFailure, setLiveFailure] = createSignal("");
   const [liveIdentity, setLiveIdentity] = createSignal<AccountIdentity>();
   const [guideInfo, setGuideInfo] = createSignal<Record<string, Guide["view"]>>({});
@@ -87,7 +88,17 @@ export function createLiveScene(options: {
       id,
       label: id === "retry" ? LIVE_EMPTY_COPY.retry : LIVE_EMPTY_COPY.sourceIntegrations,
     })));
-  const channelIndex = () => (options.zone() === "live-groups" ? 0 : options.column());
+  // Focusing the group chips changes column to the chip index. Keep the
+  // guide's channel position separately so opening the chips (or leaving and
+  // re-entering Live) never jumps the viewer back to channel 0.
+  createEffect(() => {
+    if (options.screen() === "live" && options.zone() === "content")
+      setContentIndex(Math.max(0, options.column()));
+  });
+  const channelIndex = () =>
+    options.screen() === "live" && options.zone() === "content"
+      ? options.column()
+      : contentIndex();
   const rowStart = () => (options.edgeRequest(livePages(), "previous") ? channelIndex() - 2 : Math.max(0, channelIndex() - 2));
   const currentProgram = createMemo(() => programs()[channels()[channelIndex()]?.id]?.[programIndex()]);
   /**
@@ -152,8 +163,9 @@ export function createLiveScene(options: {
       return;
     }
     if (liveKeepsToday(spread())) {
+      const target = channelIndex();
       options.setZone("content");
-      options.setColumn(0);
+      options.setColumn(target);
       return;
     }
     options.setZone("nav");
@@ -206,7 +218,7 @@ export function createLiveScene(options: {
   /** **Try again**: the same query with the same filters, on the loading form. */
   function retry() {
     setLiveFailure("");
-    void loadGroup(liveGroup()).catch(e => {
+    void loadGroup(liveGroup(), true).catch(e => {
       if (e instanceof DOMException || (e instanceof Error && e.name === "AbortError")) return;
       if (isUnauthorized(e)) options.fail(e);
       else setLiveFailure(e instanceof Error ? e.message : "");
@@ -250,36 +262,48 @@ export function createLiveScene(options: {
     else if (action === "source-integrations") await openSettings(options.settingsTabIndex("Source integrations"));
   }
 
-  async function loadGroup(group: string | undefined): Promise<void> {
+  async function loadGroup(group: string | undefined, force = false): Promise<void> {
+    // Re-selecting the active category is a no-op, not a loading flash.
+    if (!force && group === liveGroup()) return;
     const signal = options.restartPaging();
-    retire();
-    setLiveGroup(group);
+    const owner = options.scope();
     options.setLoading(true);
-    options.adoptChannelWindow([]);
-    setPrograms({});
-    setGuideInfo({});
-    options.setPage({ cards: [], complete: true });
+    setLiveFailure("");
     try {
       const value = await options.api.live("0", group, signal);
+      if (signal.aborted || owner !== options.scope()) return;
+      const chip = group === undefined ? 0 : value.groups.findIndex((item) => item.id === group) + 1;
       batch(() => {
+        retire();
+        setLiveGroup(group);
         adoptSnapshot(value.snapshot_id);
-        options.adoptChannelWindow([value]);
+        setContentIndex(0);
+        options.adoptChannelWindow([value], false, true);
         setGroups(value.groups);
         setLiveFailure("");
-        options.setColumn(0);
-        options.setZone("content");
+        // A viewer-chosen category keeps the chip focused so switching
+        // categories never forces another scroll through the guide. Internal
+        // reloads (snapshot change, retry) keep the existing guide focus.
+        if (force) {
+          options.setZone("content");
+          options.setColumn(0);
+        } else {
+          options.setZone("live-groups");
+          options.setColumn(chip > 0 ? chip : 0);
+        }
       });
       // Nothing to focus in the list: the page's own state holds the focus.
       if (!value.channels.length) focusSpread();
-      void loadVisible();
+      else void loadVisible();
     } finally {
-      if (!signal.aborted) options.setLoading(false);
+      if (!signal.aborted && owner === options.scope()) options.setLoading(false);
     }
   }
 
   /** A new profile: the page, its groups, programs and guides are gone. */
   function reset() {
     retire();
+    setContentIndex(0);
     setLivePages([]); setChannels([]); setGroups([]); setLiveGroup(undefined); setPrograms({});
     setGuideInfo({}); setLiveFailure(""); setLiveIdentity(undefined);
   }

@@ -4,6 +4,7 @@ import type { NavigationFocus, IndexedFocus } from "./focus";
 export function createLiveNavigation(options: {
   focus: NavigationFocus; emptyActions: Accessor<number>; navIndex: Accessor<number>;
   channels: Accessor<number>; groups: Accessor<number>; programs: Pick<IndexedFocus, "set" | "count">;
+  rememberedChannel: Accessor<number>; groupChip: () => number;
   moveChannel: (step: number) => void;
 }) {
   const {zone, setZone, setColumn} = options.focus;
@@ -24,8 +25,9 @@ export function createLiveNavigation(options: {
         // A page that is empty only because of its filter has no row for the
         // focus to land on, so the chips stay the page's own stop.
         if (!options.channels()) return true;
+        const target = Math.max(0, Math.min(options.channels() - 1, options.rememberedChannel()));
         setZone("content");
-        setColumn(0);
+        setColumn(target);
       } else if (dy < 0) {
         setZone("nav");
         setColumn(options.navIndex());

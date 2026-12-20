@@ -77,6 +77,7 @@ export function createBackScene(options: {
   navIndex: (id: string) => number;
   hasProfile: () => boolean;
   setupBack: () => boolean;
+  live?: { channels: Accessor<number>; groupChip: () => number };
 }) {
   /** Leaving the player puts the viewer back on the page that asked for it. */
   async function leavePlayer(): Promise<void> {
@@ -208,6 +209,14 @@ export function createBackScene(options: {
     if (options.screen() === "pairing") {
       options.resetScope();
       options.setScreen("welcome");
+      return;
+    }
+    // Back from the guide opens the category chips without discarding the
+    // channel position; a second Back then returns to navigation as before.
+    if (options.screen() === "live" && options.zone() === "content" &&
+        (options.live?.channels() ?? 0) > 0) {
+      options.setZone("live-groups");
+      options.setColumn(options.live?.groupChip() ?? 0);
       return;
     }
     if (options.screen() === "settings") {

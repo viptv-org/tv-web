@@ -129,6 +129,7 @@ export function createScreenLayer(options: {
   const overlay = overlays.current;
   const overlayClosing = overlays.closing;
   const openOverlay = overlays.open;
+  const liveGroupChip = () => Math.max(0, groups().findIndex((value) => value.id === liveScene.group()) + 1);
     const heldSelect = createHeldSelect({
       target: () => menuScene.pressTarget(), layer: overlay,
       allowed: () => !overlay() || overlay()?.kind === "sources" || overlay()?.kind === "next",
@@ -195,6 +196,7 @@ export function createScreenLayer(options: {
       applyScreenInset: value => applyScreenInset(value),
       resetScope: () => resetScope(), navIndex, hasProfile: () => !!api.profile,
       setupBack: () => setup.back(),
+      live: { channels: () => channels().length, groupChip: liveGroupChip },
     });
     const back = backScene.back, leavePlayer = backScene.leavePlayer;
     createEffect(() => {
@@ -378,6 +380,7 @@ export function createScreenLayer(options: {
     const navigateLive = createLiveNavigation({focus: navigationFocus,
       emptyActions: () => liveSpread() === "no-source" ? liveNoSourceActions(liveViewer()).length : liveRecovery().length,
       navIndex: () => navIndex("live"), channels: () => channels().length, groups: () => groups().length,
+      rememberedChannel: () => liveScene.channelIndex(), groupChip: liveGroupChip,
       programs: {set: setProgramIndex, count: () => programs()[channels()[column()]?.id]?.length ?? 1}, moveChannel: step => moveChannel(step, false)});
     const navigateContent = createContentNavigation({screen, focus: navigationFocus, navIndex, libraryControls: libraryControlCount,
       catalogControls: catalogControlCount,
