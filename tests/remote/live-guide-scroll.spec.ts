@@ -84,12 +84,16 @@ test("Back opens category chips without losing the guide position and chips stay
   await expect(state(page)).toHaveAttribute("data-tv-channel-id", "channel-0");
 });
 
-test("fast scrolling coalesces guide requests", async ({ page, baseURL }) => {
+test("fast scrolling coalesces guide requests into one batched window", async ({ page, baseURL }) => {
   const fixture = await openLive(page, baseURL, { liveChannels: 80, liveGuideWindows: true });
-  const before = fixture.requests.filter((r) => r.path.startsWith("/live/")).length;
+  const batches = () => fixture.requests.filter((r) => r.path.endsWith("/live/guides"));
+  const before = batches().length;
   for (let i = 0; i < 24; i++) await page.keyboard.press("ArrowDown");
   await expect(state(page)).toHaveAttribute("data-tv-channel-id", "channel-24");
   await page.waitForTimeout(500);
-  const after = fixture.requests.filter((r) => r.path.startsWith("/live/")).length;
-  expect(after - before).toBeLessThan(18);
+  const added = batches().slice(before);
+  expect(added.length).toBeGreaterThanOrEqual(1);
+  expect(added.length).toBeLessThanOrEqual(2);
+  expect(added.every((r) => typeof r.body.from === "number" && typeof r.body.to === "number" && r.body.to > r.body.from)).toBe(true);
+  expect(fixture.requests.filter((r) => /\/live\/[^/]+\/guide$/.test(r.path))).toHaveLength(0);
 });

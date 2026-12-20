@@ -784,11 +784,11 @@ export class RemoteTvApi {
       signal,
     );
   }
-  async batchGuides(channelIds: string[], signal?: AbortSignal) {
-    return this.call<{ guides?: Record<string, { programs?: unknown[]; view?: unknown }> }>(
+  async batchGuides(channelIds: string[], from: number, to: number, signal?: AbortSignal) {
+    return this.call<{ guides?: { channel_id?: string; programs?: unknown[]; view?: unknown }[] }>(
       this.scoped("/live/guides"),
       "POST",
-      { channel_ids: channelIds },
+      { channel_ids: channelIds, from, to },
       signal,
     );
   }
