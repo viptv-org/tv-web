@@ -1,3 +1,27 @@
+# Vendored LG webOSTV.js (#278)
+
+The webOS host imports `vendor/webos/webOSTV.js` from LG's official
+`webOSTVjs-1.2.13.zip` release instead of the `webostvjs` npm package. The
+official archive's `webOSTV.js`, `webOSTV-dev.js` and license are byte-identical
+to the npm package 1.2.13 files. `vendor/webos/lock.json` pins the source URL,
+version, archive hash and each vendored file hash; `webos-host` verifies the
+vendored file hash and covers the SDK loading paths. Evidence: targeted Vitest
+`webos-host` and `webos`, `npm run typecheck`, `npm run build`. Physical webOS
+device qualification was not run.
+
+# LG webOS SDK capability probe (#265)
+
+The webOS host loads the pinned `webOSTV.js` library (1.2.13) before mounting
+and `probeWebOs` reads its UHD/HDR10/Dolby Vision panel answers, while keeping
+the 1080p SDR fallback when the SDK or `deviceInfo` callback is absent, throws
+or times out. Evidence: `tests/ui/webos-host.test.ts` (stubbed SDK loading,
+existing SDK, failed load and bundled module exposure), stubbed-SDK cases in
+`tests/ui/playback-capabilities.test.ts` (4K HDR, 1080p SDR, absent SDK,
+throwing and timed-out callback), `npm run typecheck`, `npm run build` and
+targeted Vitest. Physical webOS panel/HDR qualification remains unverified.
+
+---
+
 # Account setup and avatar catalog (#223)
 
 SETUP-001 on browser, webOS, Tizen and Vizio hosts. Welcome offers **Create
@@ -5084,3 +5108,31 @@ Browser simulation evidence: `npm run typecheck`; targeted Vitest
 `countdown-navigation-keys` and `tv-platform` passed. The Playwright
 `platform-playback` hide/restore cases were updated but not run on this host.
 Physical webOS/Tizen device and real-media qualification remain separate.
+
+## Roku deep links and shared TV contract (#270)
+
+`deep-link` unit tests cover the Roku launch/ECP movie examples, the Roku Search
+pipe-separated series example, lowercase runtime keys, season non-autoplay,
+episode IDs, search queries, malformed inputs, card construction, routing
+history and the host bridge. Roku native `deep-link-input` tests cover the
+launch/roInput queue, live delivery and the input-launch manifest entry.
+`npm run typecheck` passed. Physical Roku launch/ECP testing and the separate
+Roku Search feed submission were not performed.
+
+## Roku native embedded track selection
+
+Roku SceneGraph `Video` track callbacks now publish the stream's audio and
+subtitle tracks with the current native selection through `PlayerTracks`.
+Requested subtitle language or track id selection uses the native track list
+with the WebVTT-first fallback; audio language or track id selection uses the
+native `audioTrack` field. The shared track picker uses those native lists on
+Roku direct deliveries without server tracks, selects through the native player,
+and still uses server session replacement for prepared deliveries with server
+tracks. Clearing subtitles disables native captions and keeps the published
+list available for reselection.
+
+Injected evidence: `npm run typecheck`; shared Vitest
+`roku-tracks`, `roku-native-track-picker`, `remote-playback` and
+`provider-subtitle-picker`; Roku native Vitest `video-lifecycle` and
+`player-tracks` (106 native tests). Physical Roku playback and caption
+visibility were not exercised for this commit.

@@ -624,6 +624,7 @@ describe("calendar month switching, focus navigation, and opening episode detail
             navigate: nav.navigate,
             openDetail: async (card) => {
               openedDetails.push(card);
+              return true;
             },
             beginPairing: vi.fn(),
             activateWelcome: vi.fn(),

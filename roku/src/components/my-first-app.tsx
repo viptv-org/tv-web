@@ -1,5 +1,5 @@
 import { defineAnchorNode } from '@roku-sdk/rsg-ts';
-import { useLaunchConfig } from '@roku-sdk/rsg-ts/runtime';
+import { useInput, useLaunchConfig } from '@roku-sdk/rsg-ts/runtime';
 import { KeyHandler } from '@roku-sdk/components';
 import { createElement, setProp, insertNode, onMount, onCleanup } from '@roku-sdk/solid';
 import type { RendererFactory } from '@solidtv/solid';
@@ -10,6 +10,7 @@ import { loadBundledFonts, loadFace, measureWrapText, resolveFontUri } from '../
 import { postRokuTask } from '../roku/worker-task';
 import { installSolidHost } from '../roku/solid-host';
 import { createNativeTextEntry } from '../roku/native-text-entry';
+import { deliverRokuDeepLinkParams } from '../roku/deep-link-input';
 
 // Replaced by the host build with the shared demo entry point. Keeping it as
 // an identifier lets the host tsconfig stay scoped to this package while the
@@ -53,18 +54,14 @@ export default defineAnchorNode(
       family: string | undefined,
       size: number,
     ) => measureWrapText(family, undefined, Math.max(1, Number(size) || 32), String(text));
-    // Test/deep-link navigation: {"contentId":"/examples"} from an ECP input
-    // or launch parameter drives the shared hash router. No effect on normal
-    // remote-driven use.
-    const { launchParams } = useLaunchConfig<{ contentId?: string; workerTest?: string }>();
+    const { launchParams } = useLaunchConfig<Record<string, string>>();
+    const { inputParams } = useInput();
     createEffect(() => {
-      const raw = launchParams()?.contentId;
-      if (!raw) return;
-      const value = String(raw);
-      const route = value.charAt(0) === '#' ? value : '#/' + value.replace(/^\/+/, '');
-      const g = globalThis as any;
-      if (typeof g.__solidtvSetRoute === 'function') g.__solidtvSetRoute(route);
-      else g.__solidtvInitialRoute = route;
+      deliverRokuDeepLinkParams(launchParams());
+    });
+    createEffect(() => {
+      const params = inputParams();
+      if (params) deliverRokuDeepLinkParams(params);
     });
 
     // Device test hook: `workerTest=1` exercises the SceneGraph Task bridge

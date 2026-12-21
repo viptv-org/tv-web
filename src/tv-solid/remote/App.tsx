@@ -1,5 +1,5 @@
 /** @jsxImportSource @solidtv/solid */
-import { createEffect, createMemo, createSignal, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, Show } from "solid-js";
 import { installPerfDebug } from "./perf-debug";
 import { configureImageApiOrigin, reloadImages } from "./image-source";
 import { clearLogoCache, palette } from "./visuals";
@@ -30,6 +30,8 @@ export { ServerConnectScreen };
 import { channelKey } from "./channelWindow";
 import { createOverlayController } from "./overlay-controller";
 import { createScreenLayer } from "./app/layer";
+import { installDeepLinkHost, parseDeepLink, type DeepLink } from "./deep-link";
+import { createDeepLinkRouter } from "./deep-link-route";
 import {
   cardKey,
   type Bootstrap,
@@ -47,7 +49,7 @@ export function createRemoteTvApp(
   return () => {
     const tv = createTvState({ initialLoading: options.initialLoading });
     const {
-      setError, playbackError, pending,
+      setError, playbackError, pending, loading,
       screen, zone, setZone, column, setColumn, row, setRow, choice, setChoice,
       selected, snapshot, captionOverride,
     } = tv;
@@ -182,6 +184,41 @@ export function createRemoteTvApp(
       settingsTab, settingsTabs, updateSearch,
     } = layer;
     cancelHold = () => heldSelect.cancel();
+
+    const [deepLinkTarget, setDeepLinkTarget] = createSignal<DeepLink>();
+    const routeDeepLink = createDeepLinkRouter({
+      clearHistory: () => { scenes.history.length = 0; },
+      navigate: target => scenes.navigate(target),
+      openDetail: card => scenes.openDetail(card),
+      play: card => layer.playIntent(card),
+      detailTarget: () => scenes.detailTarget()?.card,
+      search: query => scenes.updateSearch(query, true),
+    });
+    function acceptDeepLink(params: Record<string, unknown> | URLSearchParams | string | undefined | null) {
+      const link = parseDeepLink(params);
+      if (link) setDeepLinkTarget(link);
+    }
+    onCleanup(installDeepLinkHost(acceptDeepLink));
+    if (typeof location !== "undefined") {
+      acceptDeepLink(location.search);
+      const readLocation = () => acceptDeepLink(location.search);
+      if (typeof window !== "undefined") {
+        window.addEventListener("hashchange", readLocation);
+        window.addEventListener("popstate", readLocation);
+        onCleanup(() => {
+          window.removeEventListener("hashchange", readLocation);
+          window.removeEventListener("popstate", readLocation);
+        });
+      }
+    }
+    createEffect(() => {
+      const link = deepLinkTarget();
+      const state = screen();
+      if (!link || !api.profile || loading() || pending() ||
+        ["welcome", "pairing", "signed-in", "setup"].includes(state)) return;
+      setDeepLinkTarget(undefined);
+      void routeDeepLink(link).catch(fail);
+    });
 
     createAppEffects({
       api, signal: () => scopeSignal(), screen, home, pending, overlay: () => overlay(), selected, seasonIndex,

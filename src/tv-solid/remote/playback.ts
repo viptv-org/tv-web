@@ -14,6 +14,7 @@ import type {
   Card,
   Delivery,
   Lease,
+  ServerTrack,
   Source,
   PlaybackActions,
   SourceReplacement,
@@ -535,12 +536,44 @@ export class RemotePlayback {
   }
   async adjustProviderSubtitle(seconds: number): Promise<void> { await this.providerCaption?.manual(seconds); }
   async resetProviderSubtitle(): Promise<void> { await this.providerCaption?.reset(); }
+  private nativeTrackSource(): boolean {
+    return this.platform === "roku" || this.player.capabilities.engine === "roku-native";
+  }
+  private nativePickerTracks(kind: "audio" | "text"): ServerTrack[] {
+    if (!this.nativeTrackSource()) return [];
+    const delivery = (this.lease ?? this.seekView?.lease)?.delivery;
+    const serverTracks = kind === "audio" ? delivery?.audio_tracks : delivery?.subtitle_tracks;
+    if (serverTracks?.length) return [];
+    const tracks = this.player.snapshot.tracks;
+    const nativeTracks = kind === "audio" ? tracks.audio : tracks.text;
+    if (!nativeTracks.length) return [];
+    const selectedId = kind === "audio" ? tracks.selectedAudioId : tracks.selectedTextId;
+    const selectable = kind === "audio"
+      ? this.player.capabilities.canSelectAudioTrack
+      : this.player.capabilities.canSelectTextTrack;
+    const suppressed = kind === "text" && (this.embeddedCaptionSuppressed || !!this.providerCaption);
+    return nativeTracks.map((track, index) => ({
+      input_index: index,
+      title: track.label,
+      ...(track.language ? { language: track.language } : {}),
+      selected: !suppressed && track.id === selectedId,
+      selectable: selectable && track.available,
+      supported: track.available,
+    }));
+  }
   get tracks() {
     const lease = this.lease ?? this.seekView?.lease;
+    const delivery = lease?.delivery;
+    const audio = delivery?.audio_tracks ?? [];
+    const serverText = this.embeddedCaptionSuppressed
+      ? (delivery?.subtitle_tracks ?? []).map(track => ({ ...track, selected: false }))
+      : delivery?.subtitle_tracks ?? [];
+    const nativeAudio = this.nativePickerTracks("audio");
+    const nativeText = this.nativePickerTracks("text");
     return {
-      audio: lease?.delivery?.audio_tracks ?? [],
-      text: this.embeddedCaptionSuppressed ? (lease?.delivery?.subtitle_tracks ?? []).map(track => ({ ...track, selected: false })) : lease?.delivery?.subtitle_tracks ?? [],
-      subtitlesSupported: lease?.delivery?.subtitles_supported === true,
+      audio: audio.length ? audio : nativeAudio,
+      text: serverText.length ? serverText : nativeText,
+      subtitlesSupported: delivery?.subtitles_supported === true || nativeText.length > 0,
     };
   }
   async selectTrack(kind: "audio" | "text", index: number | null) {
@@ -551,6 +584,31 @@ export class RemotePlayback {
     if (kind === "text" && this.providerCaption) {
       this.providerOperation++; this.providerCaption.dispose(); this.providerCaption = undefined;
       if (index === null) return;
+    }
+    const native = this.nativePickerTracks(kind);
+    if (native.length) {
+      const snapshotTracks = this.player.snapshot.tracks;
+      const tracks = kind === "audio" ? snapshotTracks.audio : snapshotTracks.text;
+      const selectedId = kind === "audio" ? snapshotTracks.selectedAudioId : snapshotTracks.selectedTextId;
+      if (index === null) {
+        if (kind === "audio") return;
+        if (selectedId === null && !this.embeddedCaptionSuppressed) return;
+        await this.player.selectTextTrack(null);
+        this.present({ ...this.player.snapshot });
+        return;
+      }
+      const track = tracks[index];
+      if (!track || !track.available) throw new Error("That track is not available for this playback.");
+      if (track.id === selectedId && !(kind === "text" && this.embeddedCaptionSuppressed)) return;
+      if (kind === "audio") {
+        if (!this.player.capabilities.canSelectAudioTrack) throw new Error("This player cannot select audio tracks.");
+        await this.player.selectAudioTrack(track.id);
+      } else {
+        if (!this.player.capabilities.canSelectTextTrack) throw new Error("This player cannot select subtitle tracks.");
+        await this.player.selectTextTrack(track.id);
+      }
+      this.present({ ...this.player.snapshot });
+      return;
     }
     const tracks = kind === "audio" ? this.tracks.audio : this.tracks.text;
     if (tracks.some(track => track.selected && track.input_index === index) ||

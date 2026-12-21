@@ -6,6 +6,7 @@ import { tvShaderName } from "./shaders";
 import { setRendererStart } from "./renderer-clock";
 import { configureImageApiOrigin, reloadImages } from "./remote/image-source";
 import { prepareTizenHost } from "./platform/tizen-host";
+import { prepareWebosHost } from "./platform/webos-host";
 import { startBrowserRenderer } from "./platform/renderer-startup";
 import { registerRendererLoop } from "./renderer-loop";
 import { installPs4Input } from "./platform/ps4-input";
@@ -46,7 +47,7 @@ const fixedApi = !serverConfigurable && initialOrigin ? createApi(initialOrigin)
 async function start() {
   const removePs4Input = installPs4Input();
   if (new URLSearchParams(location.search).has("perfdebug")) performance.mark("viptv:init-start");
-  const dependencies = Promise.all([import("./remote/App"), prepareTizenHost(platform)]);
+  const dependencies = Promise.all([import("./remote/App"), prepareTizenHost(platform), prepareWebosHost(platform)]);
   const styles = Promise.all(
     Array.from(
       document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"][media="print"]'),
