@@ -1,6 +1,7 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { createRequire } from 'node:module';
 import { installRemoteBackend, referenceRoot } from '../preview/remote-backend';
+import { heroBackdropDecode } from '../../src/tv-solid/remote/hero-layout';
 const { PNG } = createRequire(import.meta.url)('pngjs');
 const logo = new PNG({ width: 640, height: 190 });
 for (let i = 0; i < logo.data.length; i += 4) { logo.data[i] = 255; logo.data[i + 2] = 255; logo.data[i + 3] = 255; }
@@ -72,6 +73,9 @@ for (const canvas of [false, true]) for (const viewport of viewports) {
     await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter'); await expect(state(page)).toHaveAttribute('data-tv-screen', 'detail'); await expect(state(page)).toHaveAttribute('data-tv-ready', 'true');
     await loadedLogo(page); await pauseClock(page);
     const before = await paintedLogo(page, info, 'details-expanded'); expect(before).toBeDefined();
+    // Canvas 1.10.2 counts idle time on the wake frame; paint one frame first so the transition has a midpoint.
+    await page.evaluate(() => (window as any).__viptvRenderer.requestRender?.());
+    await page.clock.runFor(16);
     await page.keyboard.press('ArrowDown');
     await page.clock.runFor(70);
     const middle = await paintedLogo(page, info, 'details-moving'); expect(middle).toBeDefined();
@@ -114,12 +118,15 @@ for (const canvas of [false, true]) for (const viewport of viewports) {
     // the carousel title line plus a fifth of the poster row, and sharp.
     expect(sharp).toMatchObject({ w: 1920, h: 738, rightClip: false });
     const sharpUrl = new URL(sharp.src), stageScale = Math.min(viewport.width / 1920, viewport.height / 1080);
+    const sharpDecode = heroBackdropDecode(Math.ceil(1920 * stageScale), Math.ceil(738 * stageScale), 0, false);
     expect(sharpUrl.searchParams.get('fit')).toBe('cover'); expect(sharpUrl.searchParams.has('blur')).toBe(false);
-    expect(Number(sharpUrl.searchParams.get('w'))).toBe(Math.ceil(1920 * stageScale));
+    expect(Number(sharpUrl.searchParams.get('w'))).toBe(sharpDecode.width); expect(Number(sharpUrl.searchParams.get('h'))).toBe(sharpDecode.height);
     release(); await expect.poll(async () => { await page.clock.runFor(32); return (await scene(page)).texts.some(text => text.text === next.description); }).toBe(true); await page.clock.runFor(250);
     const portrait = (await scene(page)).images.find(image => image.w === 1920 && image.h === 622 && image.src.includes('133-subject'))!;
-    expect(portrait).toBeDefined(); const url = new URL(portrait.src); expect(url.searchParams.get('blur')).toBe('60'); expect(url.searchParams.get('fit')).toBe('cover');
-    const scale = Math.min(viewport.width / 1920, viewport.height / 1080); expect(Number(url.searchParams.get('w'))).toBe(Math.ceil(1920 * scale));
+    expect(portrait).toBeDefined(); const url = new URL(portrait.src);
+    const portraitDecode = heroBackdropDecode(Math.ceil(1920 * stageScale), Math.ceil(622 * stageScale), 60, false);
+    expect(url.searchParams.get('blur')).toBe(String(portraitDecode.blur)); expect(url.searchParams.get('fit')).toBe('cover');
+    expect(Number(url.searchParams.get('w'))).toBe(portraitDecode.width); expect(Number(url.searchParams.get('h'))).toBe(portraitDecode.height);
     expect(proxy.some(raw => new URL(raw).searchParams.get('url')?.includes('133-poster'))).toBe(true);
     await paintedLogo(page, info, 'portrait-ready-branding');
     await page.keyboard.press('ArrowUp'); await page.clock.runFor(70); await page.keyboard.press('ArrowDown'); await page.clock.runFor(300);
