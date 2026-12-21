@@ -463,9 +463,8 @@ export function installBrowserServices(): void {
 
   // Hash router state. The demo always runs from the app package root, so
   // pathname stays "/" and every route lives in the hash.
-  // Test/deep-link route hook: a launch/input parameter such as
-  // {"contentId":"/examples"} navigates the shared hash router. The matrix
-  // runner uses this to reach every page without a D-pad sequence.
+  // Test route hook used by preview matrix runners to reach every page
+  // without a D-pad sequence.
   let hash = (g.__solidtvInitialRoute as string) || '#/browse/all';
   const location: any = {
     protocol: 'https:',

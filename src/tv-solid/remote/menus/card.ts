@@ -3,7 +3,7 @@ import type { DialogActions } from "../feature-ports";
 import type { PlayIntent } from "../source-picker/intent-types";
 
 export function createCardMenu(options: {
-  dialogs: Pick<DialogActions, "open" | "close">; details: (card: Card) => Promise<void>;
+  dialogs: Pick<DialogActions, "open" | "close">; details: (card: Card) => Promise<unknown>;
   play: PlayIntent; saved: (card: Card) => boolean; toggleSaved: (card: Card) => Promise<void>;
 }) {
   const {details: openDetail, play: playIntent, saved: isSaved, toggleSaved} = options;
