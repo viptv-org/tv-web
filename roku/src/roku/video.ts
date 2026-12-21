@@ -10,6 +10,7 @@ import { createElement, insertNode, setProp, tmTransaction } from "@roku-sdk/sol
 import { DownloadedSegments, type BufferedRange } from "./buffered-segments";
 
 import { nativeCaptionStyle, type CaptionAppearance } from "./caption-style";
+import { chooseRokuTrack, normalizeRokuTracks, type RokuTrack } from "./tracks";
 import { postRokuTask } from "./worker-task";
 
 let captionAppearance: CaptionAppearance = {};
@@ -41,15 +42,39 @@ export const state = {
   playingState: false
 };
 
+export type VideoTracks = {
+  audio: readonly RokuTrack[];
+  text: readonly RokuTrack[];
+  selectedAudioId: string | null;
+  selectedTextId: string | null;
+};
 export type VideoEvent = {
   state: string;
   position: number;
   duration: number;
   audioFormat?: string;
   bufferedRanges?: BufferedRange[];
+  tracks?: VideoTracks;
   error?: string;
 };
 const listeners = new Set<(event: VideoEvent) => void>();
+function currentTracks(): VideoTracks {
+  const selectedText = selectedTextTrackName
+    ? availableTextTracks.find(track => track.name === selectedTextTrackName || track.id === selectedTextTrackName)?.id ?? selectedTextTrackName
+    : null;
+  const selectedAudio = selectedAudioTrackName
+    ? availableAudioTracks.find(track => track.name === selectedAudioTrackName || track.id === selectedAudioTrackName)?.id ?? selectedAudioTrackName
+    : null;
+  return {
+    audio: availableAudioTracks,
+    text: availableTextTracks,
+    selectedAudioId: selectedAudio,
+    selectedTextId: selectedText,
+  };
+}
+export function availableTracks(): VideoTracks {
+  return currentTracks();
+}
 export function subscribe(listener: (event: VideoEvent) => void): () => void {
   listeners.add(listener);
   listener({
@@ -58,6 +83,7 @@ export function subscribe(listener: (event: VideoEvent) => void): () => void {
     duration: currentDuration,
     audioFormat: currentAudioFormat,
     bufferedRanges: downloads.ranges().map(range => ({ ...range, start: Math.max(currentPosition, range.start) })).filter(range => range.end > range.start),
+    tracks: currentTracks(),
   });
   return () => listeners.delete(listener);
 }
@@ -68,6 +94,7 @@ function notify(error?: string) {
     duration: currentDuration,
     audioFormat: currentAudioFormat,
     bufferedRanges: downloads.ranges().map(range => ({ ...range, start: Math.max(currentPosition, range.start) })).filter(range => range.end > range.start),
+    tracks: currentTracks(),
     error,
   };
   listeners.forEach((listener) => {
@@ -92,6 +119,14 @@ let lastState = "none";
 let activeSession = false;
 let backdrop: any = null;
 let pendingAccept: (() => void) | null = null;
+let availableTextTracks: RokuTrack[] = [];
+let availableAudioTracks: RokuTrack[] = [];
+let selectedTextTrackName = "";
+let selectedAudioTrackName = "";
+let requestedTextTrackId: string | undefined;
+let requestedTextLanguage: string | undefined;
+let requestedAudioTrackId: string | undefined;
+let requestedAudioLanguage: string | undefined;
 
 /** Attach the Video node to an explicit SceneGraph group instead of the app root. */
 export function setVideoRoot(root: any): void {
@@ -154,19 +189,37 @@ function asScenegraphNode(element: any): any {
   return element && element.r !== undefined && typeof element.t === "string" ? element : null;
 }
 
-function captionTrackName(track: any): string {
-  const name = track?.TrackName ?? track?.trackName;
-  return typeof name === "string" ? name : "";
-}
-
-function preferCaptionTrack(tracks: any[]): any {
-  const isWebVtt = (track: any) => {
-    const kind = [track?.TrackType, track?.trackType, track?.Description, track?.description, captionTrackName(track)]
-      .filter(Boolean)
-      .join(" ");
+function preferCaptionTrack(tracks: readonly RokuTrack[]): RokuTrack | undefined {
+  const isWebVtt = (track: RokuTrack) => {
+    const kind = [track.type, track.description, track.name, track.label].filter(Boolean).join(" ");
     return /webvtt|\bvtt\b|\.vtt\b/i.test(kind);
   };
   return tracks.find(isWebVtt) ?? tracks[0];
+}
+
+function applySubtitleTracks(value: unknown): void {
+  availableTextTracks = normalizeRokuTracks(value, "text");
+  if (!captionsEnabled || availableTextTracks.length === 0) {
+    if (!captionsEnabled) selectedTextTrackName = "";
+    notify();
+    return;
+  }
+  const chosen = chooseRokuTrack(availableTextTracks, requestedTextTrackId, requestedTextLanguage, preferCaptionTrack);
+  if (chosen) {
+    selectedTextTrackName = chosen.name;
+    setProp(video, "subtitleTrack", chosen.name);
+  }
+  notify();
+}
+
+function applyAudioTracks(value: unknown): void {
+  availableAudioTracks = normalizeRokuTracks(value, "audio");
+  const chosen = chooseRokuTrack(availableAudioTracks, requestedAudioTrackId, requestedAudioLanguage);
+  if (chosen) {
+    selectedAudioTrackName = chosen.name;
+    setProp(video, "audioTrack", chosen.name);
+  }
+  notify();
 }
 
 export async function init(element?: any): Promise<void> {
@@ -202,11 +255,20 @@ export async function init(element?: any): Promise<void> {
     notify();
   }));
   setProp(video, "onAvailableSubtitleTracks", safe((tracks: any) => {
-    if (!captionsEnabled || !Array.isArray(tracks) || tracks.length === 0) return;
-    const chosen = preferCaptionTrack(tracks);
-    const name = captionTrackName(chosen);
-    if (typeof name === "string" && name) setProp(video, "subtitleTrack", name);
+    applySubtitleTracks(tracks);
   }));
+  setProp(video, "onCurrentSubtitleTrack", safe((value: any) => {
+    selectedTextTrackName = typeof value === "string" ? value : "";
+    notify();
+  }));
+  setProp(video, "onAvailableAudioTracks", safe((tracks: any) => {
+    applyAudioTracks(tracks);
+  }));
+  setProp(video, "onCurrentAudioTrack", safe((value: any) => {
+    selectedAudioTrackName = typeof value === "string" ? value : "";
+    notify();
+  }));
+  setProp(video, "seamlessAudioTrackSelection", true);
   setProp(video, "onAudioFormat", safe((value: any) => {
     currentAudioFormat = String(value ?? "").trim().toLowerCase();
     notify();
@@ -322,7 +384,18 @@ async function captureOriginalCaptionMode(owner: any): Promise<string | undefine
   return undefined;
 }
 
-export async function load(config: { streamUrl: string; streamFormat?: string; startAtSeconds?: number; captionsEnabled?: boolean; paused?: boolean; live?: boolean }): Promise<void> {
+export async function load(config: {
+  streamUrl: string;
+  streamFormat?: string;
+  startAtSeconds?: number;
+  captionsEnabled?: boolean;
+  paused?: boolean;
+  live?: boolean;
+  preferredSubtitleLanguage?: string;
+  textTrackId?: string | null;
+  preferredAudioLanguage?: string;
+  audioTrackId?: string;
+}): Promise<void> {
   const streamUrl = config && config.streamUrl;
   if (!streamUrl) {
     console.error(LOG + " load: missing streamUrl");
@@ -348,6 +421,14 @@ export async function load(config: { streamUrl: string; streamFormat?: string; s
   currentPosition = 0;
   currentDuration = 0;
   currentAudioFormat = "";
+  availableTextTracks = [];
+  availableAudioTracks = [];
+  selectedTextTrackName = "";
+  selectedAudioTrackName = "";
+  requestedTextTrackId = config.textTrackId ?? undefined;
+  requestedTextLanguage = config.preferredSubtitleLanguage;
+  requestedAudioTrackId = config.audioTrackId;
+  requestedAudioLanguage = config.preferredAudioLanguage;
   lastState = "loading";
   state.playingState = false;
   notify();
@@ -429,22 +510,44 @@ export async function selectTextTrack(name: string | null): Promise<void> {
   }
   if (video !== owner || !activeSession) return;
   if (name) {
+    const track = availableTextTracks.find(candidate => candidate.id === name || candidate.name === name);
+    const target = track?.name || name;
     captionsEnabled = true;
+    requestedTextTrackId = track?.id ?? name;
+    requestedTextLanguage = track?.language;
+    selectedTextTrackName = target;
     setProp(video, "suppressCaptions", false);
     if (original !== undefined) {
       setProp(video, "globalCaptionMode", "On");
       captionModeModified = true;
     }
-    setProp(video, "subtitleTrack", name);
+    setProp(video, "subtitleTrack", target);
+    notify();
     return;
   }
   captionsEnabled = false;
+  requestedTextTrackId = undefined;
+  requestedTextLanguage = undefined;
+  selectedTextTrackName = "";
   setProp(video, "subtitleTrack", "");
   setProp(video, "suppressCaptions", true);
   if (original !== undefined) {
     setProp(video, "globalCaptionMode", "Off");
     captionModeModified = true;
   }
+  notify();
+}
+
+export async function selectAudioTrack(id: string): Promise<void> {
+  if (!video) return;
+  const track = availableAudioTracks.find(candidate => candidate.id === id || candidate.name === id);
+  const target = track?.name || id;
+  if (!target) return;
+  requestedAudioTrackId = track?.id ?? id;
+  requestedAudioLanguage = track?.language;
+  selectedAudioTrackName = target;
+  setProp(video, "audioTrack", target);
+  notify();
 }
 
 export async function destroy(): Promise<void> {
@@ -452,6 +555,14 @@ export async function destroy(): Promise<void> {
   currentAudioFormat = "";
   pauseOnStart = false;
   warmingPaused = false;
+  availableTextTracks = [];
+  availableAudioTracks = [];
+  selectedTextTrackName = "";
+  selectedAudioTrackName = "";
+  requestedTextTrackId = undefined;
+  requestedTextLanguage = undefined;
+  requestedAudioTrackId = undefined;
+  requestedAudioLanguage = undefined;
   if (video && captionModeModified && originalCaptionMode !== undefined)
     setProp(video, "globalCaptionMode", originalCaptionMode);
   originalCaptionMode = undefined;
@@ -490,6 +601,7 @@ export default {
   pause,
   seek,
   selectTextTrack,
+  selectAudioTrack,
   state,
   destroy
 };

@@ -228,3 +228,105 @@ it("prefers a WebVTT caption track over embedded CEA-608", async () => {
   await video.destroy();
   delete (globalThis as any).__viptvVideoLayer;
 });
+
+it("selects the requested subtitle language and publishes native tracks", async () => {
+  (globalThis as any).__viptvVideoLayer = { r: {}, t: "group" };
+  await video.init();
+  await video.load({
+    streamUrl: "https://media.example/index.m3u8",
+    captionsEnabled: true,
+    preferredSubtitleLanguage: "spa",
+  });
+  const node = host.videos[host.videos.length - 1];
+  node.props.onAvailableSubtitleTracks([
+    { TrackName: "English.vtt", TrackType: "WebVTT", Language: "eng", Description: "English" },
+    { TrackName: "Spanish.vtt", TrackType: "WebVTT", Language: "spa", Description: "Spanish" },
+  ]);
+  expect(node.props.subtitleTrack).toBe("Spanish.vtt");
+  expect(video.availableTracks()).toMatchObject({
+    selectedTextId: "Spanish.vtt",
+    text: [
+      { id: "English.vtt", name: "English.vtt", label: "English", language: "eng" },
+      { id: "Spanish.vtt", name: "Spanish.vtt", label: "Spanish", language: "spa" },
+    ],
+  });
+  await video.destroy();
+  delete (globalThis as any).__viptvVideoLayer;
+});
+
+it("falls back to the first WebVTT track and honors an explicit subtitle id", async () => {
+  (globalThis as any).__viptvVideoLayer = { r: {}, t: "group" };
+  await video.init();
+  await video.load({
+    streamUrl: "https://media.example/index.m3u8",
+    captionsEnabled: true,
+    textTrackId: "Spanish.vtt",
+  });
+  const node = host.videos[host.videos.length - 1];
+  node.props.onAvailableSubtitleTracks([
+    { TrackName: "English.vtt", TrackType: "WebVTT", Language: "eng" },
+    { TrackName: "Spanish.vtt", TrackType: "WebVTT", Language: "spa" },
+  ]);
+  expect(node.props.subtitleTrack).toBe("Spanish.vtt");
+  await video.destroy();
+
+  await video.init();
+  await video.load({ streamUrl: "https://media.example/index.m3u8", captionsEnabled: true });
+  const second = host.videos[host.videos.length - 1];
+  second.props.onAvailableSubtitleTracks([
+    { TrackName: "eia608/1", TrackType: "CC608" },
+    { TrackName: "English.vtt", TrackType: "WebVTT" },
+  ]);
+  expect(second.props.subtitleTrack).toBe("English.vtt");
+  await video.destroy();
+  delete (globalThis as any).__viptvVideoLayer;
+});
+
+it("publishes and switches native audio tracks", async () => {
+  (globalThis as any).__viptvVideoLayer = { r: {}, t: "group" };
+  await video.init();
+  await video.load({
+    streamUrl: "https://media.example/index.m3u8",
+    preferredAudioLanguage: "jpn",
+  });
+  const node = host.videos[host.videos.length - 1];
+  node.props.onAvailableAudioTracks([
+    { Track: "eng-1", Language: "eng", Name: "English", Format: "AAC" },
+    { Track: "jpn-1", Language: "jpn", Name: "Japanese", Format: "AAC" },
+  ]);
+  expect(node.props.audioTrack).toBe("jpn-1");
+  expect(video.availableTracks()).toMatchObject({
+    selectedAudioId: "jpn-1",
+    audio: [
+      { id: "eng-1", name: "eng-1", label: "English", language: "eng" },
+      { id: "jpn-1", name: "jpn-1", label: "Japanese", language: "jpn" },
+    ],
+  });
+  await video.selectAudioTrack("eng-1");
+  expect(node.props.audioTrack).toBe("eng-1");
+  expect(video.availableTracks().selectedAudioId).toBe("eng-1");
+  await video.destroy();
+  delete (globalThis as any).__viptvVideoLayer;
+});
+
+it("clears native subtitles without dropping the published track list", async () => {
+  (globalThis as any).__viptvVideoLayer = { r: {}, t: "group" };
+  await video.init();
+  await video.load({
+    streamUrl: "https://media.example/index.m3u8",
+    captionsEnabled: true,
+    preferredSubtitleLanguage: "eng",
+  });
+  const node = host.videos[host.videos.length - 1];
+  node.props.onAvailableSubtitleTracks([
+    { TrackName: "English.vtt", TrackType: "WebVTT", Language: "eng" },
+  ]);
+  expect(node.props.subtitleTrack).toBe("English.vtt");
+  await video.selectTextTrack(null);
+  expect(node.props.suppressCaptions).toBe(true);
+  expect(node.props.subtitleTrack).toBe("");
+  expect(video.availableTracks().selectedTextId).toBeNull();
+  expect(video.availableTracks().text).toHaveLength(1);
+  await video.destroy();
+  delete (globalThis as any).__viptvVideoLayer;
+});

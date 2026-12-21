@@ -5066,3 +5066,21 @@ Backend filtering is owned by viptv-org/backend#538.
 `.github/workflows/build.yml` runs the `checks` job on pull requests: `npm run typecheck`, `npm test` (shared vitest plus Roku native hosts), `npm run build`, then the focused Playwright configs `playback`, `auth-recovery`, `episode-cards` and `visual-refinement` over disposable HTTPS with the pinned design assets. The `hosting`, `webos` and `tizen` packaging jobs and the full manual remote suite stay on main pushes and manual dispatch.
 
 Browser simulation evidence on a production bundle: `npm run typecheck`; `npm run build`; `npm test` (801 shared tests, 100 Roku native-host tests); `playwright.playback.config.ts` (35), `playwright.auth-recovery.config.ts` (7) and `playwright.episode-cards.config.ts` (4) passed in Chromium against the fixture backend. One earlier playback run failed a single `episode-autoplay` case with `data-tv-startup="failed"` on this shared host; the case and the full config passed on rerun. On the #257 fix, `npm run typecheck`, `tests/ui/hero-layout.test.ts` and `tests/ui/account-setup.test.ts` (24) and `playwright.visual-refinement.config.ts` (26) passed against the fixture backend. Physical TV, real media and device qualification remain unverified.
+
+## Roku native embedded track selection
+
+Roku SceneGraph `Video` track callbacks now publish the stream's audio and
+subtitle tracks with the current native selection through `PlayerTracks`.
+Requested subtitle language or track id selection uses the native track list
+with the WebVTT-first fallback; audio language or track id selection uses the
+native `audioTrack` field. The shared track picker uses those native lists on
+Roku direct deliveries without server tracks, selects through the native player,
+and still uses server session replacement for prepared deliveries with server
+tracks. Clearing subtitles disables native captions and keeps the published
+list available for reselection.
+
+Injected evidence: `npm run typecheck`; shared Vitest
+`roku-tracks`, `roku-native-track-picker`, `remote-playback` and
+`provider-subtitle-picker`; Roku native Vitest `video-lifecycle` and
+`player-tracks` (106 native tests). Physical Roku playback and caption
+visibility were not exercised for this commit.
