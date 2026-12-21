@@ -1,9 +1,10 @@
 # viptv TV web development
 
 Delivery policy (owner approved 2026-09-27): only Android, desktop, Roku and TV-web
-build workflows remain, triggered by main pushes and manual dispatch. No PR
-gates, automatic releases, image publishing or deployment. Retain local checks.
-This supersedes older automation/release-gate instructions below.
+build workflows remain. Pull requests run build, typecheck, unit tests and the
+focused browser configs as checks; packaging, automatic releases, image
+publishing and deployment stay on main pushes and manual dispatch. Retain
+local checks. This supersedes older automation/release-gate instructions below.
 
 ## Scope: this repository serves every web-based TV platform
 
@@ -44,7 +45,7 @@ Use GitHub issues in viptv-org/tv-web and design issue #4. Keep user data/secret
 
 The development host is shared with other agents and builds, so keep test runs to a single worker: `npx vitest run --pool=forks --poolOptions.forks.singleFork` for unit tests, and Playwright stays at its configured single worker. Prefer the targeted specs for a change over the full Playwright collection, and do not run a production build alongside a browser suite. Default heap settings are fine.
 
-CI (`.github/workflows/build.yml`) runs only on pushes to `main` and manual dispatch: unit tests, `npm run build`, and hosting/webOS/Tizen packaging uploaded as workflow artifacts. It does not run Playwright, gate pull requests or deploy; the Tizen job fails until the Samsung signing secrets exist. Record current evidence and unexecuted scenarios in TESTING.md; distinguish browser tests from physical TV qualification.
+CI (`.github/workflows/build.yml`) runs on pull requests, pushes to `main` and manual dispatch. Pull requests run the `checks` job: `npm run typecheck`, `npm test`, `npm run build` and the focused Playwright configs (playback, auth-recovery, episode-cards) over disposable HTTPS against the pinned design assets. The `hosting`, `webos` and `tizen` jobs, their hosting/webOS/Tizen packaging artifacts and the manual full remote suite stay on main pushes and dispatch. No job deploys; the Tizen job fails until the Samsung signing secrets exist. Record current evidence and unexecuted scenarios in TESTING.md; distinguish browser tests from physical TV qualification.
 
 TypeScript enforces `noUnusedLocals` in every `npm run typecheck` group; delete unused imports and locals rather than suppressing them.
 

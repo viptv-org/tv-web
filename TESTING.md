@@ -5060,3 +5060,9 @@ Browser simulation evidence: `npm run typecheck`; targeted Vitest
 constant/helper, immediate menu open, add/remove action and query mapping;
 Playwright `live-favorites` covers toggling and opening the Favourites group.
 Backend filtering is owned by viptv-org/backend#538.
+
+## Pull request CI checks (#259)
+
+`.github/workflows/build.yml` runs the `checks` job on pull requests: `npm run typecheck`, `npm test` (shared vitest plus Roku native hosts), `npm run build`, then the focused Playwright configs `playback`, `auth-recovery` and `episode-cards` over disposable HTTPS with the pinned design assets. `visual-refinement` joins those configs once #257 is fixed; it stays on the manual dispatch input until then. The `hosting`, `webos` and `tizen` packaging jobs and the full manual remote suite stay on main pushes and manual dispatch.
+
+Browser simulation evidence on a production bundle: `npm run typecheck`; `npm run build`; `npm test` (801 shared tests, 100 Roku native-host tests); `playwright.playback.config.ts` (35), `playwright.auth-recovery.config.ts` (7) and `playwright.episode-cards.config.ts` (4) passed in Chromium against the fixture backend. One earlier playback run failed a single `episode-autoplay` case with `data-tv-startup="failed"` on this shared host; the case and the full config passed on rerun. Physical TV, real media and device qualification remain unverified.
