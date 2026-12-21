@@ -8,6 +8,7 @@ import { renewWithinLease } from "./lease-renewal";
 import { ensureTizenSurface } from "../platform/tizen-host";
 import type { PlaybackClientCapabilities } from "../platform/playback-capabilities";
 import { bindVideoAspect, type VideoAspectController, type VideoAspectMode } from "./player/video-aspect";
+import { rememberedAudioTrackId } from "./player/remembered-audio";
 import type {
   Card,
   Delivery,
@@ -1133,6 +1134,13 @@ export class RemotePlayback {
         await this.dropIncoming(lease);
         throw new DOMException("Playback cancelled", "AbortError");
       }
+      if (delivery.kind === "direct" && selection.audio_track === undefined && source.reuse_audio_language) {
+        await this.applyRememberedAudio(source.reuse_audio_language);
+        if (generation !== this.generation || intent !== this.intentGeneration) {
+          await this.dropIncoming(lease);
+          throw new DOMException("Playback cancelled", "AbortError");
+        }
+      }
       if (paused) await this.player.pause();
       else await this.player.play();
       if (generation !== this.generation || intent !== this.intentGeneration) {
@@ -1211,6 +1219,16 @@ export class RemotePlayback {
         this.openingError = undefined;
         this.openingFailure = undefined;
       }
+    }
+  }
+  private async applyRememberedAudio(language: string): Promise<void> {
+    if (!this.player.capabilities.canSelectAudioTrack) return;
+    try {
+      await this.player.loadAudioTracks?.();
+      const id = rememberedAudioTrackId(this.player.snapshot.tracks, language);
+      if (id) await this.player.selectAudioTrack(id);
+    } catch {
+      return;
     }
   }
   /** Stop and release a decoder whose start a newer intent superseded. */

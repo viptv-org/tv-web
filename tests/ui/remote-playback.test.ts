@@ -1371,3 +1371,56 @@ describe("copied-HLS watchdog visibility", () => {
     }
   });
 });
+
+describe("remembered audio language on direct play", () => {
+  const directLease = (id: string, kind: "direct" | "gateway" = "direct"): Lease => ({
+    ...lease(id), delivery: { kind, url: "https://media.example/video.mkv", format: kind === "direct" ? "original" : "hls" },
+  });
+  function bilingual() {
+    const fixture = setup();
+    const audio = [
+      { id: "audio:0", label: "Spanish", language: "spa", available: true },
+      { id: "audio:1", label: "English", language: "eng", available: true },
+    ];
+    Object.assign(fixture.player, {
+      capabilities: { platform: "html5", canSelectAudioTrack: true },
+      loadAudioTracks: vi.fn(async () => {}),
+      selectAudioTrack: vi.fn(async (id: string) => {
+        fixture.player.snapshot = { ...fixture.player.snapshot, tracks: { ...fixture.player.snapshot.tracks, selectedAudioId: id } };
+      }),
+    });
+    fixture.player.snapshot = { ...fixture.player.snapshot, tracks: { audio, text: [], selectedAudioId: "audio:0", selectedTextId: null } };
+    return fixture as typeof fixture & { player: typeof fixture.player & { selectAudioTrack: ReturnType<typeof vi.fn>; loadAudioTracks: ReturnType<typeof vi.fn> } };
+  }
+
+  it("switches a direct start to the remembered language before playing", async () => {
+    const { controller, player, api } = bilingual();
+    api.admit.mockResolvedValueOnce(directLease("direct"));
+    const order: string[] = [];
+    player.selectAudioTrack.mockImplementationOnce(async (id: string) => { order.push(`select:${id}`); });
+    player.play.mockImplementationOnce(async () => { order.push("play"); });
+    await controller.start(card, { id: "source", reuse_audio_language: "en" }, false);
+    expect(order).toEqual(["select:audio:1", "play"]);
+  });
+
+  it("keeps an explicit audio track and gateway deliveries untouched", async () => {
+    const { controller, player, api } = bilingual();
+    api.admit.mockResolvedValueOnce(directLease("explicit"));
+    await controller.start(card, { id: "source", reuse_audio_language: "en" }, false, undefined, { audio_track: 0 });
+    api.admit.mockResolvedValueOnce(directLease("gateway", "gateway"));
+    await controller.start(card, { id: "source", reuse_audio_language: "en" }, false);
+    expect(player.selectAudioTrack).not.toHaveBeenCalled();
+  });
+
+  it("starts on the source default when the remembered language is missing or switching fails", async () => {
+    const { controller, player, api, failure } = bilingual();
+    api.admit.mockResolvedValueOnce(directLease("missing"));
+    await controller.start(card, { id: "source", reuse_audio_language: "fr" }, false);
+    expect(player.selectAudioTrack).not.toHaveBeenCalled();
+    player.selectAudioTrack.mockRejectedValueOnce(new Error("unavailable"));
+    api.admit.mockResolvedValueOnce(directLease("refused"));
+    await controller.start(card, { id: "source", reuse_audio_language: "en" }, false);
+    expect(player.play).toHaveBeenCalledTimes(2);
+    expect(failure).not.toHaveBeenCalled();
+  });
+});
