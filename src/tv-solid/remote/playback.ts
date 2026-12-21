@@ -117,6 +117,16 @@ export class RemotePlayback {
     selection: { audio_track?: number; subtitle_track?: number; subtitles_off?: boolean };
     paused: boolean;
   };
+  private suspended?: {
+    card: Card;
+    source: Source;
+    position: number;
+    selection: { audio_track?: number; subtitle_track?: number; subtitles_off?: boolean };
+    directMode: boolean;
+    forceGatewayMode: boolean;
+    conversionMode?: "video";
+    providerIntent?: ProviderSubtitleIntent;
+  };
   private fallbackInProgress = false;
   private openingActive = false;
   private openingError?: Error;
@@ -322,6 +332,54 @@ export class RemotePlayback {
     this.pausedForTransition = false;
     if (!resume) return;
     try { await this.player.play(); } catch { /* the retained lease may have ended */ }
+  }
+  get hasSuspended(): boolean {
+    return this.suspended !== undefined;
+  }
+  async suspend(): Promise<void> {
+    if (this.suspended || !this.lease || !this.card || !this.source) return;
+    const rawPosition = this.seekView?.time.positionSeconds ?? this.player.snapshot.time.positionSeconds;
+    const live = this.lease.delivery?.live === true;
+    const capture = {
+      card: this.card,
+      source: this.source,
+      position: live ? 0 : Math.max(0, Number.isFinite(rawPosition) ? rawPosition : this.startPosition),
+      selection: { ...this.selection },
+      directMode: this.directMode,
+      forceGatewayMode: this.forceGatewayMode,
+      conversionMode: this.conversionMode,
+      providerIntent: this.providerCaption?.intent,
+    };
+    this.suspended = capture;
+    try {
+      await this.stopPlayback(false);
+    } catch (error) {
+      if (this.suspended === capture) this.suspended = undefined;
+      throw error;
+    }
+  }
+  async restoreSuspended(): Promise<boolean> {
+    const suspended = this.suspended;
+    if (!suspended) return false;
+    this.suspended = undefined;
+    this.readmitUsed = false;
+    await this.startInternal(
+      suspended.card,
+      suspended.source,
+      false,
+      suspended.position,
+      suspended.selection,
+      undefined,
+      suspended.directMode,
+      true,
+      false,
+      false,
+      suspended.forceGatewayMode,
+      false,
+      suspended.conversionMode,
+      suspended.providerIntent,
+    );
+    return true;
   }
   /** Mute the decoder while an opaque preparation screen covers it. */
   setTransitionMute(active: boolean): void {
@@ -1381,6 +1439,10 @@ export class RemotePlayback {
   }
 
   async stop() {
+    await this.stopPlayback(true);
+  }
+  private async stopPlayback(clearSuspended: boolean) {
+    if (clearSuspended) this.suspended = undefined;
     this.providerIntentGeneration++;
     this.seekView = undefined;
     this.externalIntent++;

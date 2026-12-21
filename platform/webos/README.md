@@ -12,7 +12,9 @@ Build with `npm run build -- --base=./` and `node scripts/package-tv.mjs webos`,
 `VIPTV_WEBOS_HOSTED_URL` switches back to the thin hosted redirect launcher.
 `disableBackHistoryAPI:true` gives the shared focus controller keycode461.
 Root exit calls `webOS.platformBack()` or its `PalmSystem.platformBack()` host
-boundary; ordinary navigation and player controls remain shared.
+boundary. App hide pauses and releases playback while keeping the player screen;
+relaunch or visibility restores it paused at the same position. Media keys use
+the shared key handling.
 [LG's Back guide](https://webostv.developer.lge.com/develop/guides/back-button)
 defines the platform exit confirmation on webOS6 and newer.
 
