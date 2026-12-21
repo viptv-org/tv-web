@@ -311,6 +311,21 @@ for(const failed of [false,true])test(`provider-first reuse sends the stable pre
  expect(suppliers(stored),'a fallback that starts becomes this title\'s choice only').toEqual({device:'supplier-a',title:'supplier-b'});
 });
 
+test('remembered audio language selects the matching track on an automatic direct start',async({page,baseURL})=>{
+ const fixture=await installRemoteBackend(page,baseURL!,{media:true,episodeFlow:true,pendingContinuation:true,finding:true,preferredDiscovery:true,bilingualDirect:true});
+ const audio:string[]=[];page.on('request',request=>{const name=new URL(request.url()).pathname.split('/').pop()!;if(name.startsWith('audio-'))audio.push(name);});
+ await playFirst(page);const state=page.locator('html');await expect(state).toHaveAttribute('data-tv-player-state','playing');
+ const first=fixture.requests.filter(r=>r.path==='/api/playback'&&r.method==='POST').at(-1)!.body;
+ expect(first.force_gateway,'the fixture serves the bilingual source direct').toBe(false);
+ expect(audio,'a start without a remembered language keeps the source default').toContain('audio-spa.m3u8');expect(audio).not.toContain('audio-eng.m3u8');
+ audio.length=0;await page.reload();await expect(state).toHaveAttribute('data-tv-ready','true');await page.keyboard.press('Enter');
+ await expect.poll(()=>fixture.requests.filter(r=>r.path==='/api/playback'&&r.method==='POST').length,{timeout:12000}).toBe(2);
+ const admitted=fixture.requests.filter(r=>r.path==='/api/playback'&&r.method==='POST').at(-1)!.body;
+ expect(admitted.force_gateway).toBe(false);expect(admitted.audio_track).toBeUndefined();
+ await expect(state).toHaveAttribute('data-tv-player-state','playing');
+ await expect.poll(()=>audio).toContain('audio-eng.m3u8');
+});
+
 test('Back cancels a best-source start while ranking is pending and a hold still opens the picker',async({page,baseURL})=>{
  const fixture=await installRemoteBackend(page,baseURL!,{media:true,finding:true});let release!:()=>void;const gate=new Promise<void>(resolve=>{release=resolve;});
  await page.route('**/viewing-action',route=>route.fulfill({json:{card:fixture.card,label:'Play',resume:false,source_selection:'best'}}));await page.route('**/source-ranking',async route=>{await gate;await route.fallback();});
