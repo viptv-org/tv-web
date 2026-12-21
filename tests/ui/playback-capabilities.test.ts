@@ -130,7 +130,7 @@ describe("Roku hardware & live EDID probe", () => {
         display: { hdr10: true, hlg: true, dolbyvision: true },
         video: {
           h264: { supported: true, max_level: 42, ten_bit: false, disphres: 3840, dispvres: 2160 },
-          hevc: { supported: true, max_level: 153, ten_bit: true, disphres: 3840, dispvres: 2160 },
+          hevc: { supported: true, max_level: 153, ten_bit: true, dolby_vision: true, disphres: 3840, dispvres: 2160 },
           vp9: { supported: true, ten_bit: true },
           av1: { supported: false, ten_bit: false },
         },
@@ -149,6 +149,50 @@ describe("Roku hardware & live EDID probe", () => {
       ten_bit: true,
       hdr: ["hdr10", "hlg", "dolby_vision"],
     });
+  });
+
+  it("does not advertise Dolby Vision from the Roku display EDID without a DV decoder probe", async () => {
+    vi.stubGlobal(
+      "__viptvProbeRokuCapabilities",
+      vi.fn(async () => ({
+        videoMode: "2160p60",
+        display: { hdr10: true, hlg: true, dolbyVision: true },
+        video: {
+          h264: { supported: true, max_level: 51, ten_bit: false, disphres: 3840, dispvres: 2160 },
+          hevc: { supported: true, max_level: 153, ten_bit: true, disphres: 3840, dispvres: 2160 },
+          vp9: { supported: true, ten_bit: true },
+          av1: { supported: false, ten_bit: false },
+        },
+        audio: { aac: true, ac3: true, eac3: true },
+      })),
+    );
+
+    const caps = await probePlaybackCapabilities("roku", "auto");
+    const hevc = caps.video.find((v) => v.codec === "hevc");
+    expect(hevc?.hdr).toEqual(["hdr10", "hlg"]);
+    expect(toRankingDeviceCapability(caps, "roku").dolby_vision).toBe("unsupported");
+    expect(
+      canAttemptAutoDirectPlay(
+        "roku",
+        { delivery: "direct", video_codec: "hevc", dynamic_range: ["DV"] },
+        caps,
+      ),
+    ).toBe(false);
+
+    resetPlaybackCapabilitiesCache();
+    vi.stubGlobal(
+      "__viptvProbeRokuCapabilities",
+      vi.fn(async () => ({
+        videoMode: "2160p60",
+        display: { hdr10: true, hlg: true, dolbyVision: false },
+        video: {
+          hevc: { supported: true, max_level: 153, ten_bit: true, dolby_vision: true },
+        },
+        audio: { aac: true },
+      })),
+    );
+    const noDvDisplay = await probePlaybackCapabilities("roku", "auto");
+    expect(noDvDisplay.video.find((v) => v.codec === "hevc")?.hdr).toEqual(["hdr10", "hlg"]);
   });
 
   it("caps a 4K Roku Stick connected to a non-HDR 1080p TV via live HDMI EDID", async () => {
@@ -200,6 +244,7 @@ describe("LG webOS capability probe", () => {
       [
         'video/mp4; codecs="avc1.640033"',
         'video/mp4; codecs="hvc1.2.4.L150.B0"',
+        'video/mp4; codecs="dvh1.05.06"',
         'video/mp4; codecs="vp09.02.10.10"',
         'video/mp4; codecs="av01.0.08M.10"',
         'audio/mp4; codecs="mp4a.40.2"',
@@ -236,6 +281,61 @@ describe("LG webOS capability probe", () => {
     // "off" strips HDR from every codec.
     const offCaps = await probePlaybackCapabilities("webos", "off");
     expect(offCaps.video.every((v) => v.hdr.length === 0)).toBe(true);
+  });
+
+  it("does not advertise Dolby Vision from webOS deviceInfo alone when no DV decoder is reported", async () => {
+    vi.stubGlobal("webOS", {
+      deviceInfo: (cb: (info: Record<string, unknown>) => void) =>
+        cb({ uhd: true, hdr10: true, dolbyVision: true, hdr10Plus: false }),
+    });
+    stubMediaSource((mime) =>
+      [
+        'video/mp4; codecs="avc1.640033"',
+        'video/mp4; codecs="hvc1.2.4.L150.B0"',
+        'audio/mp4; codecs="mp4a.40.2"',
+      ].includes(mime),
+    );
+
+    const caps = await probePlaybackCapabilities("webos", "auto");
+    expect(caps.video.find((v) => v.codec === "hevc")?.hdr).toEqual(["hdr10"]);
+    expect(toRankingDeviceCapability(caps, "webos").dolby_vision).toBe("unsupported");
+    expect(
+      canAttemptAutoDirectPlay(
+        "webos",
+        { delivery: "direct", video_codec: "hevc", dynamic_range: ["DV"] },
+        caps,
+      ),
+    ).toBe(false);
+  });
+
+  it("advertises webOS Dolby Vision when the DV profile decoding query answers for the panel", async () => {
+    vi.stubGlobal("webOS", {
+      deviceInfo: (cb: (info: Record<string, unknown>) => void) =>
+        cb({ uhd: false, hdr10: true, dolbyVision: true }),
+    });
+    stubMediaSource((mime) =>
+      [
+        'video/mp4; codecs="hvc1.2.4.L150.B0"',
+        'audio/mp4; codecs="mp4a.40.2"',
+      ].includes(mime),
+    );
+    const decodingInfo = vi.fn(async (config: MediaDecodingConfiguration) => ({
+      supported: config.video?.contentType === 'video/mp4; codecs="dvh1.05.06"',
+      smooth: true,
+    }));
+    Object.defineProperty(navigator, "mediaCapabilities", {
+      configurable: true,
+      value: { decodingInfo },
+    });
+
+    const caps = await probePlaybackCapabilities("webos", "auto");
+    expect(caps.video.find((v) => v.codec === "hevc")?.hdr).toEqual(["hdr10", "dolby_vision"]);
+    expect(toRankingDeviceCapability(caps, "webos").dolby_vision).toBe("supported");
+    const dvCalls = decodingInfo.mock.calls.filter(
+      ([config]) => config.video?.contentType?.includes("dvh1.05.06"),
+    );
+    expect(dvCalls.length).toBeGreaterThan(0);
+    expect(dvCalls.every(([config]) => config.video?.height === 1080)).toBe(true);
   });
 });
 

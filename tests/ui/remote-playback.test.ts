@@ -54,6 +54,39 @@ function setup(presented = vi.fn()) {
 }
 
 describe("remote playback lease transitions", () => {
+  it("suspends by releasing the player and restores the same position paused without auto-play", async () => {
+    const { controller, player, api, emit, publish } = setup();
+    await controller.start(card, { id: "source" }, false, 0, { audio_track: 2 });
+    player.snapshot = { ...player.snapshot, state: "playing", time: { positionSeconds: 111, durationSeconds: 600 } };
+    emit();
+    api.admit.mockClear();
+    api.release.mockClear();
+    player.open.mockClear();
+    player.play.mockClear();
+    player.pause.mockClear();
+
+    await controller.suspend();
+
+    expect(player.stop).toHaveBeenCalled();
+    expect(api.release).toHaveBeenCalledWith("/api/playback/1");
+    expect(controller.leaseId).toBeUndefined();
+    expect(controller.hasSuspended).toBe(true);
+
+    api.admit.mockResolvedValueOnce({
+      ...lease("restored"),
+      delivery: { ...lease("restored").delivery!, position: 111 },
+    });
+    await controller.restoreSuspended();
+
+    expect(controller.hasSuspended).toBe(false);
+    expect(api.admit).toHaveBeenCalledOnce();
+    expect(api.admit.mock.calls[0].slice(1)).toEqual([false, expect.any(AbortSignal), 111, { audio_track: 2 }, undefined, false]);
+    expect(player.open).toHaveBeenLastCalledWith(expect.objectContaining({ startAtSeconds: 111, paused: true }));
+    expect(player.pause).toHaveBeenCalled();
+    expect(player.play).not.toHaveBeenCalled();
+    expect(controller.leaseId).toBe("restored");
+    expect(publish).toHaveBeenCalled();
+  });
   it("publishes newly admitted actions before decoder open resolves", async () => {
     const {controller,player,publish}=setup();
     let finish!:()=>void;

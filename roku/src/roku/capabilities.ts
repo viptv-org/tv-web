@@ -4,6 +4,7 @@ export interface RokuVideoCodecProbe {
   supported: boolean;
   max_level?: number;
   ten_bit?: boolean;
+  dolby_vision?: boolean;
   disphres?: number;
   dispvres?: number;
 }

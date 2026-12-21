@@ -35,6 +35,9 @@ import { createSourcePlayScene } from "../source-play-scene";
 import { createKeyboardInput } from "../input/keyboard";
 import { createPlayerMediaKeys } from "../input/player-media";
 import { installWindowInputs } from "../input/window-bindings";
+import { installWebosLifecycle } from "../../webos";
+import { installTizenLifecycle } from "../../platform/tizen-host";
+import { installVisibilityLifecycle } from "../../platform/host-lifecycle";
 import { createTextEntry } from "../text-entry";
 import { publishTestSurface } from "../debug-surface";
 import type { AppModel } from "./model";
@@ -524,6 +527,19 @@ export function createScreenLayer(options: {
     createEffect(() => {
       if (screen() !== "player") mediaKeys?.cancel();
     });
+    const suspendPlayback = async () => {
+      heldSelect.cancel();
+      playerNavigation.cancel();
+      countdown.cancel();
+      mediaKeys?.cancel();
+      if (screen() !== "player") return;
+      playerTransport.retire();
+      await player.suspend();
+    };
+    const resumePlayback = async () => {
+      if (screen() !== "player" || !player.hasSuspended) return;
+      try { await player.restoreSuspended(); } catch (error) { fail(error); }
+    };
     createEffect(() => {
       if (inputRequested) return;
       inputRequested = true;
@@ -536,7 +552,7 @@ export function createScreenLayer(options: {
         handleIdleInput: () => handleIdleInput(),
         pair: async () => { activateWelcome(); }, stop: leavePlayer, text: setText, query: search, search: updateSearch, fail,
         media: mediaKeys});
-      onCleanup(installWindowInputs({keyboard: input, screen, overlay, loading, error, pair: beginPairing, stop: leavePlayer,
+      onCleanup(installWindowInputs({keyboard: input, screen, overlay, loading, error, pair: beginPairing,
         create: () => { if (setup.registration()) setup.beginCreate(); },
         hasCreate: () => setup.registration(),
         changeServer: options.onChangeServer ? () => { void requestChangeServer().catch(fail); } : undefined,
@@ -544,6 +560,12 @@ export function createScreenLayer(options: {
         textInput,
         next: {advance: advanceEpisode, dismiss: dismissNext}, cancelHold: () => {heldSelect.cancel(); playerNavigation.cancel();}, cancelCountdown: () => countdown.cancel(),
         visible: setHeroVisible, wake: reloadIdleImages, fail}));
+      const lifecycle = { suspend: suspendPlayback, resume: resumePlayback };
+      onCleanup(platform === "webos"
+        ? installWebosLifecycle(lifecycle)
+        : platform === "tizen"
+          ? installTizenLifecycle(lifecycle)
+          : installVisibilityLifecycle(lifecycle));
     });
     onCleanup(() => {
       mediaKeys?.cancel();

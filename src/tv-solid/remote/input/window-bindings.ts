@@ -7,11 +7,11 @@ export function installWindowInputs(options: {
   keyboard: (event: KeyboardEvent) => void; screen: Accessor<Screen>; overlay: Accessor<Overlay | undefined>;
   handleIdleInput?: () => boolean;
   textInput?: (event: TvTextInputEvent) => void;
-  loading: Accessor<boolean>; error: Accessor<string>; pair: () => Promise<void>; create: () => void; changeServer?: () => void; hasCreate?: () => boolean; stop: () => Promise<void>;
+  loading: Accessor<boolean>; error: Accessor<string>; pair: () => Promise<void>; create: () => void; changeServer?: () => void; hasCreate?: () => boolean;
   next: {advance: () => Promise<void>; dismiss: () => void};
   cancelHold: () => void; cancelCountdown: () => void; visible: (value: boolean) => void; wake: () => void; fail: (error: unknown) => void;
 }) {
-  const {keyboard: input, screen, overlay, loading, error, pair: beginPairing, stop: leavePlayer, visible: setHeroVisible, wake: reloadIdleImages, fail} = options;
+  const {keyboard: input, screen, overlay, loading, error, pair: beginPairing, visible: setHeroVisible, wake: reloadIdleImages, fail} = options;
   const {advance: advanceEpisode, dismiss: dismissNext} = options.next;
   const cancelHold = options.cancelHold;
   const handleIdleInput = options.handleIdleInput ?? (() => false);
@@ -69,10 +69,6 @@ export function installWindowInputs(options: {
   window.addEventListener("pointerdown", pointer);
   window.addEventListener("click", welcomeClick);
   window.addEventListener("touchstart", cancelCountdown);
-  const suspend = () => {
-    cancelHold();
-    if (screen() === "player") void leavePlayer().catch(fail);
-  };
   let hiddenAt = 0,
     awayAt = Date.now();
   const visibility = () => {
@@ -80,7 +76,6 @@ export function installWindowInputs(options: {
     setHeroVisible(visible);
     if (!visible) {
       hiddenAt = Date.now();
-      suspend();
     } else if (hiddenAt && Date.now() - hiddenAt > 5_000) {
       hiddenAt = 0;
       reloadIdleImages();
@@ -93,15 +88,12 @@ export function installWindowInputs(options: {
     if (Date.now() - awayAt > 30_000) reloadIdleImages();
     awayAt = Date.now();
   };
-  const relaunch = () => window.focus();
   window.addEventListener("blur", cancelHold);
   window.addEventListener("blur", away);
   window.addEventListener("focus", back);
   window.addEventListener("keydown", input, true);
   window.addEventListener("viptvtextinput", textInput);
-  window.addEventListener("pagehide", suspend);
   document.addEventListener("visibilitychange", visibility);
-  document.addEventListener("webOSRelaunch", relaunch);
   return () => {
     window.removeEventListener("pointerdown", pointer);
     window.removeEventListener("click", welcomeClick);
@@ -111,9 +103,7 @@ export function installWindowInputs(options: {
     window.removeEventListener("blur", cancelHold);
     window.removeEventListener("blur", away);
     window.removeEventListener("focus", back);
-    window.removeEventListener("pagehide", suspend);
     document.removeEventListener("visibilitychange", visibility);
-    document.removeEventListener("webOSRelaunch", relaunch);
     cancelHold();
   };
 }

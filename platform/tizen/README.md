@@ -76,6 +76,8 @@ Mandatory arrows, Enter and Back remain unregistered. Home Return requires a
 confirmation before `exitTizen()`; long Return/Exit stays with the system. See
 Samsung's [remote input](https://developer.samsung.com/smarttv/develop/guides/user-interaction/remote-control.html)
 and [Return policy](https://developer.samsung.com/smarttv/develop/guides/fundamentals/terminating-applications.html).
+Hiding the page pauses and releases playback while keeping the player screen;
+returning restores it paused at the same position without auto-play.
 
 API transport uses the existing bearer device protocol with cookies omitted.
 No backend origin or authentication check is relaxed. File-origin CORS and
