@@ -80,8 +80,8 @@ export function MediaTile(props: {
         w={props.w}
         h={props.h}
       >
-        <Show when={!ready()}>
-          <TvView shape="catalogArt" w={props.w} h={props.h} color="#1A1A1C" />
+        <Show when={!isRokuUi || !ready()}>
+          <TvView shape="catalogArt" w={props.w} h={props.h} color="#1A1A1C" show={!ready()} />
         </Show>
         <Show
           when={imageSlot()}
