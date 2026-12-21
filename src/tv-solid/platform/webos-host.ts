@@ -7,7 +7,7 @@ type WebOsWindow = Window & {
 
 type WebOsSdkLoader = () => Promise<unknown>;
 
-const loadWebOsSdk: WebOsSdkLoader = () => import("webostvjs/webOSTV");
+const loadWebOsSdk: WebOsSdkLoader = () => import("../../../vendor/webos/webOSTV.js");
 
 export async function prepareWebosHost(
   platform: string,

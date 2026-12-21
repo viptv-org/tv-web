@@ -1,1 +1,0 @@
-declare module "webostvjs/webOSTV";
