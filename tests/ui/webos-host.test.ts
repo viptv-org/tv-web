@@ -1,3 +1,7 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, expect, it, vi } from "vitest";
 import { prepareWebosHost } from "../../src/tv-solid/platform/webos-host";
 
@@ -41,4 +45,13 @@ it("keeps the fallback path when the webOS SDK cannot load", async () => {
 it("exposes deviceInfo from the bundled webOSTV.js module when no SDK is present", async () => {
   await prepareWebosHost("webos");
   expect(typeof webOsWindow().webOS?.deviceInfo).toBe("function");
+});
+
+it("matches the hash-pinned LG webOSTV.js vendor manifest", () => {
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+  const manifest = JSON.parse(readFileSync(resolve(root, "vendor/webos/lock.json"), "utf8"));
+  expect(manifest.version).toBe("1.2.13");
+  expect(manifest.source_url).toBe("https://webostv.developer.lge.com/assets/library/webOSTVjs-1.2.13.zip");
+  for (const [path, expected] of Object.entries(manifest.files))
+    expect(createHash("sha256").update(readFileSync(resolve(root, path))).digest("hex"), path).toBe(expected);
 });

@@ -1,3 +1,14 @@
+# Vendored LG webOSTV.js (#278)
+
+The webOS host imports `vendor/webos/webOSTV.js` from LG's official
+`webOSTVjs-1.2.13.zip` release instead of the `webostvjs` npm package. The
+official archive's `webOSTV.js`, `webOSTV-dev.js` and license are byte-identical
+to the npm package 1.2.13 files. `vendor/webos/lock.json` pins the source URL,
+version, archive hash and each vendored file hash; `webos-host` verifies the
+vendored file hash and covers the SDK loading paths. Evidence: targeted Vitest
+`webos-host` and `webos`, `npm run typecheck`, `npm run build`. Physical webOS
+device qualification was not run.
+
 # LG webOS SDK capability probe (#265)
 
 The webOS host loads the pinned `webOSTV.js` library (1.2.13) before mounting
