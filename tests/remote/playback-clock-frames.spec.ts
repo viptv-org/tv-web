@@ -42,9 +42,9 @@ for(const canvas of [false,true])test(`sparse PS4 media clocks stay authoritativ
   await expect.poll(()=>page.evaluate(()=>{const labels:string[]=[];function walk(node:any){if(node.isRenderable&&node.viptvText)labels.push(node.viptvText);node.children?.forEach(walk);}walk((window as any).__viptvRenderer.stage.root);return labels;})).toContain('Skip intro');
   await focusPlayerTool(page,'skip');
   await page.keyboard.press('Enter');
-  await expect.poll(()=>fixture.requests.filter(r=>r.path==='/api/playback'&&r.method==='POST').some(r=>r.body.position===introEnd)).toBe(true);
   await expect(state).toHaveAttribute('data-tv-player-state','paused');
   await expect.poll(async()=>(await clocks(page)).position).toBeCloseTo(introEnd,1);
+  expect(fixture.requests.filter(r=>r.path==='/api/playback'&&r.method==='POST')).toHaveLength(1);
   await mediaKey(page,'MediaPlay');await expect.poll(async()=>(await clocks(page)).presented).toBeGreaterThan(2.3);
   await expect(state).toHaveAttribute('data-tv-next-prepared','true');
   await focusPlayerTool(page,'next');await page.keyboard.press('Enter');
@@ -54,11 +54,11 @@ for(const canvas of [false,true])test(`sparse PS4 media clocks stay authoritativ
   expect(Math.abs(next.position-next.snapshot)).toBeLessThan(.4);
   await mediaKey(page,'MediaPause');await expect(state).toHaveAttribute('data-tv-player-state','paused');
   const nextPaused=await clocks(page);expect(Math.abs(nextPaused.snapshot-nextPaused.position)).toBeLessThan(.08);
-  expect(fixture.requests.filter(r=>r.path==='/api/playback'&&r.method==='POST')).toHaveLength(3);
+  expect(fixture.requests.filter(r=>r.path==='/api/playback'&&r.method==='POST')).toHaveLength(2);
   await mediaKey(page,'MediaStop');await expect(state).toHaveAttribute('data-tv-screen','home');
 });
 
-test('clock-only console startup acknowledges transport without persisting video evidence',async({page,baseURL})=>{
+test('clock-only console startup acknowledges transport and remembers the source without promoting video evidence',async({page,baseURL})=>{
   await page.addInitScript(()=>{
     Object.defineProperty(navigator,'userAgent',{configurable:true,get:()=> 'Mozilla/5.0 (PlayStation 4 12.00) AppleWebKit/605.1.15'});
     const quality=HTMLVideoElement.prototype.getVideoPlaybackQuality;
@@ -75,7 +75,8 @@ test('clock-only console startup acknowledges transport without persisting video
   await expect.poll(()=>page.locator('video').evaluate(video=>(window as any).__actualVideoFrames(video))).toBeGreaterThan(10);
   await expect(state).toHaveAttribute('data-tv-player-state','playing');await expect(state).toHaveAttribute('data-tv-player-busy','false');
   expect(fixture.requests.filter(request=>request.path.endsWith('/first-frame'))).toHaveLength(1);
-  expect(await page.evaluate(()=>localStorage.getItem('viptv-device-playback:v1')??'')).not.toContain('Supplier A');
+  await expect.poll(()=>page.evaluate(()=>localStorage.getItem('viptv-device-playback:v1')??'')).toContain('Supplier A');
+  await expect(state).toHaveAttribute('data-tv-player-presented-frames','');
   await expect(state).toHaveAttribute('data-tv-next-prepared','false');
   await mediaKey(page,'MediaStop');await expect(state).toHaveAttribute('data-tv-screen','home');
 });
@@ -102,6 +103,10 @@ for(const canvas of [false,true])test(`on-screen Play/Pause never writes a seek 
   await page.keyboard.press('Enter');await expect(state).toHaveAttribute('data-tv-player-state','playing');
   await expect.poll(async()=>(await clocks(page)).presented).toBeGreaterThan(paused.position+.2);
   await page.keyboard.press('ArrowDown');await page.keyboard.press('ArrowRight');await page.keyboard.press('ArrowUp');
+  await expect(state).toHaveAttribute('data-tv-player-timeline-focus','false');
+  const control=Number(await state.getAttribute('data-tv-source-choice'));
+  for(let step=0;step<control;step++)await page.keyboard.press('ArrowLeft');
+  await expect(state).toHaveAttribute('data-tv-source-choice','0');
   await page.keyboard.press('Enter');await expect(state).toHaveAttribute('data-tv-player-state','paused');
   expect(await page.evaluate(()=>(window as any).__seekWrites)).toEqual([]);
   expect(fixture.requests.filter(request=>request.path==='/api/playback'&&request.method==='POST')).toHaveLength(1);

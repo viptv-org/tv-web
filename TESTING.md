@@ -4433,8 +4433,9 @@ Nineteen focused browser cases cover clocks, frame observations, subtitle output
 platform lifecycle, seek preview, paused replacement and source recovery.
 
 A separate real-HLS case hides every frame API from the application while retaining
-an independent native frame-counter observer. Clock-only startup remains usable,
-while source-choice persistence and automatic Next preparation remain absent.
+an independent native frame-counter observer. Clock-only startup remains usable
+and remembers a manual source choice once the playback clock advances, while no
+presented frame is promoted and automatic Next preparation remains absent.
 The legacy startup acknowledgement remains present because torrent runtime
 startup deadlines remain active independently of ordinary viewer heartbeats. Real video evidence may promote that lease once; a
 replacement starts with no carried video-success marker.
