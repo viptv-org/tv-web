@@ -5084,3 +5084,13 @@ Browser simulation evidence: `npm run typecheck`; targeted Vitest
 `countdown-navigation-keys` and `tv-platform` passed. The Playwright
 `platform-playback` hide/restore cases were updated but not run on this host.
 Physical webOS/Tizen device and real-media qualification remain separate.
+
+## Roku deep links and shared TV contract (#270)
+
+`deep-link` unit tests cover the Roku launch/ECP movie examples, the Roku Search
+pipe-separated series example, lowercase runtime keys, season non-autoplay,
+episode IDs, search queries, malformed inputs, card construction, routing
+history and the host bridge. Roku native `deep-link-input` tests cover the
+launch/roInput queue, live delivery and the input-launch manifest entry.
+`npm run typecheck` passed. Physical Roku launch/ECP testing and the separate
+Roku Search feed submission were not performed.
