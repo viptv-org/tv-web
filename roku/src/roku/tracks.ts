@@ -1,3 +1,5 @@
+import { mediaLanguage } from "../../../vendor/video/src/primitives";
+
 export type RokuTrackKind = "audio" | "text";
 
 export type RokuTrack = {
@@ -11,10 +13,6 @@ export type RokuTrack = {
 };
 
 const UNKNOWN_LANGUAGE = /^(und|unknown|undefined|audio|video|subtitle|text)$/i;
-const LANGUAGE_CODES: Record<string, string> = {
-  en: "eng", es: "spa", fr: "fra", de: "deu", it: "ita", pt: "por", ja: "jpn",
-  ko: "kor", zh: "zho", hi: "hin", ar: "ara",
-};
 
 function text(value: unknown): string {
   return typeof value === "string" ? value.trim() : typeof value === "number" ? String(value) : "";
@@ -66,11 +64,9 @@ export function normalizeRokuTracks(value: unknown, kind: RokuTrackKind): RokuTr
   return tracks;
 }
 
-export function normalizedLanguage(value: string | undefined): string {
+function normalizedLanguage(value: string | undefined): string {
   const raw = value?.trim().toLowerCase();
-  if (!raw) return "";
-  const base = raw.split(/[-_]/)[0];
-  return LANGUAGE_CODES[base] ?? base;
+  return raw ? mediaLanguage(raw.replace("_", "-")) : "";
 }
 
 export function chooseRokuTrack(

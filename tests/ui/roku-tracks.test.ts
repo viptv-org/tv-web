@@ -1,20 +1,22 @@
 import { describe, expect, it } from "vitest";
 import { chooseRokuTrack, normalizeRokuTracks } from "../../roku/src/roku/tracks";
-import { tracksFromRokuMetadata } from "../../src/tv-solid/platform/roku-tracks";
+import { tracksFromRokuTracks } from "../../src/tv-solid/platform/roku-tracks";
 
 describe("Roku track metadata mapping", () => {
   it("maps Roku audio and subtitle metadata into the shared picker model", () => {
-    const tracks = tracksFromRokuMetadata({
-      audio: [
-        { Track: "eng-1", Language: "eng", Name: "English", Format: "AAC" },
-        { Track: "spa-1", Language: "spa", Name: "Spanish", Format: "AAC" },
-      ],
-      text: [
-        { TrackName: "eia608/1", TrackType: "CC608", Language: "und" },
-        { TrackName: "English.vtt", TrackType: "WebVTT", Language: "eng", Description: "English" },
-      ],
-      selectedAudioId: "eng-1",
-      selectedTextId: "English.vtt",
+    const audio = normalizeRokuTracks([
+      { Track: "eng-1", Language: "eng", Name: "English", Format: "AAC" },
+      { Track: "spa-1", Language: "spa", Name: "Spanish", Format: "AAC" },
+    ], "audio");
+    const text = normalizeRokuTracks([
+      { TrackName: "eia608/1", TrackType: "CC608", Language: "und" },
+      { TrackName: "English.vtt", TrackType: "WebVTT", Language: "eng", Description: "English" },
+    ], "text");
+    const tracks = tracksFromRokuTracks({
+      audio,
+      text,
+      selectedAudioId: chooseRokuTrack(audio, "eng-1")?.id ?? null,
+      selectedTextId: chooseRokuTrack(text, "English.vtt")?.id ?? null,
     });
     expect(tracks).toEqual({
       audio: [
@@ -31,9 +33,11 @@ describe("Roku track metadata mapping", () => {
   });
 
   it("uses fallback labels and ignores selections missing from the native list", () => {
-    const tracks = tracksFromRokuMetadata({
-      audio: [{ Track: "track-1" }],
-      text: [{ TrackName: "track-2", Language: "und" }],
+    const audio = normalizeRokuTracks([{ Track: "track-1" }], "audio");
+    const text = normalizeRokuTracks([{ TrackName: "track-2", Language: "und" }], "text");
+    const tracks = tracksFromRokuTracks({
+      audio,
+      text,
       selectedAudioId: "missing",
       selectedTextId: "missing",
     });
