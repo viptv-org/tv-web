@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { formatDeliveryBadge, RemotePlayback } from "../../src/tv-solid/remote/playback";
 import { RemoteError, type RemoteTvApi } from "../../src/tv-solid/remote/api";
-import type { Card, Lease } from "../../src/tv-solid/remote/types";
+import type { Card, Lease, Source } from "../../src/tv-solid/remote/types";
 import { IDLE_SNAPSHOT, type Player } from "../../vendor/video/src/types";
 
 const card: Card = {
@@ -43,6 +43,7 @@ function setup(presented = vi.fn()) {
   const api = {
     admit: vi.fn(async (..._args: unknown[]) => lease(String(++nextId))),
     release: vi.fn(async () => {}), call: vi.fn(async (..._args: any[]) => ({})), serverNow: Date.now(),
+    sources: vi.fn(async (_card: Card, _publish: unknown, _signal: AbortSignal, _channel?: string, _quality?: () => number | undefined): Promise<Source[]> => []),
   };
   const publish = vi.fn();
   const video = document.createElement("video");
@@ -580,6 +581,82 @@ it.each([401, 403, 410, 500])("never retries terminal heartbeat HTTP%s", async s
   expect(api.release).toHaveBeenCalledWith("/api/playback/heartbeat");
   await vi.advanceTimersByTimeAsync(10_000);
   expect(api.call).toHaveBeenCalledTimes(1);
+});
+
+it("re-admits once at the current position when a heartbeat answers playback_not_found", async () => {
+  const { controller, api, player, failure, authorized } = heartbeatSetup();
+  const source = { id: "source-old", title: "Same source", source_addon_id: "addon:fixture", presentation: { source_id: "supplier-a" } };
+  api.sources.mockResolvedValueOnce([
+    { id: "source-other", title: "Other source", source_addon_id: "addon:fixture", presentation: { source_id: "supplier-b" } },
+    { id: "source-fresh", title: "Same source", source_addon_id: "addon:fixture", presentation: { source_id: "supplier-a" } },
+  ]);
+  api.call.mockRejectedValueOnce(new RemoteError(404, "playback_not_found", "This source or playback session is unavailable."));
+  api.admit.mockResolvedValueOnce({ ...authorized, id: "readmitted", expires_at: 120, renew_after_seconds: 20 });
+  await controller.start(card, source, false);
+  player.snapshot = { ...player.snapshot, state: "playing", time: { positionSeconds: 42, durationSeconds: 600 } };
+  await vi.advanceTimersByTimeAsync(20_000);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(api.sources).toHaveBeenCalledOnce();
+  expect(api.sources.mock.calls[0][0]).toEqual(card);
+  expect(api.admit).toHaveBeenCalledTimes(2);
+  expect(api.admit.mock.calls[1][0]).toEqual({ id: "source-fresh", title: "Same source", source_addon_id: "addon:fixture", presentation: { source_id: "supplier-a" } });
+  expect(api.admit.mock.calls[1][1]).toBe(false);
+  expect(api.admit.mock.calls[1][3]).toBe(42);
+  expect(failure).not.toHaveBeenCalled();
+  expect(controller.leaseId).toBe("readmitted");
+  expect(player.open).toHaveBeenCalledTimes(2);
+});
+
+it("fails without admitting when the re-resolved sources lack the same source", async () => {
+  const { controller, api, player, failure } = heartbeatSetup();
+  const source = { id: "source-old", title: "Same source", source_addon_id: "addon:fixture", presentation: { source_id: "supplier-a" } };
+  api.sources.mockResolvedValueOnce([
+    { id: "source-other", title: "Other source", source_addon_id: "addon:fixture", presentation: { source_id: "supplier-b" } },
+  ]);
+  api.call.mockRejectedValueOnce(new RemoteError(404, "playback_not_found", "This source or playback session is unavailable."));
+  await controller.start(card, source, false);
+  player.snapshot = { ...player.snapshot, state: "playing", time: { positionSeconds: 42, durationSeconds: 600 } };
+  await vi.advanceTimersByTimeAsync(20_000);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(api.sources).toHaveBeenCalledOnce();
+  expect(api.admit).toHaveBeenCalledOnce();
+  expect(player.open).toHaveBeenCalledOnce();
+  expect(failure).toHaveBeenCalledOnce();
+  expect(api.release).toHaveBeenCalledWith("/api/playback/heartbeat");
+});
+
+it("fails when a second heartbeat answers playback_not_found after one re-admission", async () => {
+  const { controller, api, player, failure, authorized } = heartbeatSetup();
+  api.sources.mockResolvedValue([{ id: "source-fresh", title: "Title" }]);
+  api.call.mockRejectedValue(new RemoteError(404, "playback_not_found", "This source or playback session is unavailable."));
+  api.admit.mockResolvedValueOnce({ ...authorized, id: "readmitted", expires_at: 80, renew_after_seconds: 20 });
+  await controller.start(card, { id: "source-old", title: "Title" }, false);
+  player.snapshot = { ...player.snapshot, state: "playing", time: { positionSeconds: 15, durationSeconds: 600 } };
+  await vi.advanceTimersByTimeAsync(20_000);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(controller.leaseId).toBe("readmitted");
+  expect(api.admit).toHaveBeenCalledTimes(2);
+  expect(failure).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(20_000);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(failure).toHaveBeenCalledOnce();
+  expect(api.sources).toHaveBeenCalledOnce();
+  expect(api.admit).toHaveBeenCalledTimes(2);
+  expect(api.release).toHaveBeenCalledWith("/api/playback/readmitted");
+});
+
+it.each([
+  new RemoteError(404, "source_not_found", "Unavailable"),
+  new RemoteError(410, "playback_expired", "Expired"),
+])("never re-admits on heartbeat error %s", async error => {
+  const { controller, api, failure } = heartbeatSetup();
+  api.call.mockRejectedValue(error);
+  await controller.start(card, { id: "source" }, false);
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(failure).toHaveBeenCalledOnce();
+  expect(api.sources).not.toHaveBeenCalled();
+  expect(api.admit).toHaveBeenCalledOnce();
+  expect(api.release).toHaveBeenCalledWith("/api/playback/heartbeat");
 });
 
 it.each([new Error("Unexpected failure"), new TypeError("Unknown type failure"), new RemoteError(502, "invalid_response", "Malformed")])(

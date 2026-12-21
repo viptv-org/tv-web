@@ -367,6 +367,37 @@ describe("server-only TV transport", () => {
     expect(request.client.native_torrent).toBeUndefined();
     expect(request.resume).toBe(true);
   });
+  it("mints a new request id for each playback admission", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    const api = new RemoteTvApi(
+      "https://example.test",
+      store(),
+      vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        const path = new URL(String(url)).pathname;
+        if (init?.method === "POST" && path === "/api/playback") {
+          bodies.push(JSON.parse(init.body as string));
+          return response({
+            id: `lease-${bodies.length}`,
+            status: "ready",
+            expires_at: Math.floor(Date.now() / 1000) + 60,
+            renew_after_seconds: 20,
+            delivery: {
+              kind: "gateway",
+              url: "https://media.example/video.m3u8",
+              format: "hls",
+            },
+          });
+        }
+        return response({});
+      }),
+    );
+    await api.admit({ id: "source" }, false, new AbortController().signal, 12);
+    await api.admit({ id: "source" }, false, new AbortController().signal, 42);
+    expect(bodies).toHaveLength(2);
+    expect(typeof bodies[0].request_id).toBe("string");
+    expect(bodies[1].request_id).not.toBe(bodies[0].request_id);
+    expect(bodies[1].position).toBe(42);
+  });
   it("never follows a media capability for lease control", async () => {
     const fetcher = vi.fn(
       async (_url: RequestInfo | URL, _init?: RequestInit) =>

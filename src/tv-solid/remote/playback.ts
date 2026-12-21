@@ -5,6 +5,7 @@ import { ProviderSubtitles, type ProviderSubtitle, type ProviderSubtitleIntent, 
 import { DeferredPlayer } from "./deferred-player";
 import { inScope } from "./operation-scope";
 import { renewWithinLease } from "./lease-renewal";
+import { streamFingerprint } from "./source-health";
 import { ensureTizenSurface } from "../platform/tizen-host";
 import type { PlaybackClientCapabilities } from "../platform/playback-capabilities";
 import { bindVideoAspect, type VideoAspectController, type VideoAspectMode } from "./player/video-aspect";
@@ -106,6 +107,7 @@ export class RemotePlayback {
   private frameStallTimer?: ReturnType<typeof setTimeout>;
   private bufferingStallTimer?: ReturnType<typeof setTimeout>;
   private failing = false;
+  private readmitUsed = false;
   private fallbackStage?: "gateway" | "baseline";
   private fallbackRetry?: {
     card: Card;
@@ -571,11 +573,76 @@ export class RemotePlayback {
       this.schedule();
       return current();
     }).catch(error => {
-      if (current() && !controller.signal.aborted) this.fail(error);
+      if (!current() || controller.signal.aborted) return false;
+      if (error instanceof RemoteError && error.code === "playback_not_found" && !this.readmitUsed && this.card && this.source)
+        return this.readmit(lease, generation, error);
+      this.fail(error);
       return false;
     }).finally(() => { if (this.renewal?.controller === controller) this.renewal = undefined; });
     this.renewal = { id: lease.id, generation, controller, promise };
     return promise;
+  }
+  private async readmit(lease: Lease, generation: number, failure: unknown): Promise<boolean> {
+    this.readmitUsed = true;
+    const card = this.card, source = this.source;
+    if (!card || !source) return false;
+    const epoch = this.api.scopeEpoch;
+    const retryExternal = this.externalIntent;
+    const live = source.live === true || this.lease?.delivery?.live === true;
+    const rawPosition = this.player.snapshot.time.positionSeconds;
+    const position = live ? 0 : Math.max(0, Number.isFinite(rawPosition) ? rawPosition : this.startPosition);
+    const paused = this.player.snapshot.state === "paused";
+    const selection = { ...this.selection };
+    const retainedProvider = this.providerCaption?.intent;
+    const directMode = this.directMode, forceGatewayMode = this.forceGatewayMode, conversionMode = this.conversionMode;
+    clearTimeout(this.heartbeat);
+    clearTimeout(this.expiry);
+    this.leaseDeadline = 0;
+    const resolution = new AbortController();
+    this.operation = resolution;
+    try {
+      const channel = source.live && card.identity.kind === "live" ? card.identity.id : undefined;
+      const streams = await this.api.sources(card, () => {}, resolution.signal, channel, () => undefined);
+      if (this.externalIntent !== retryExternal || this.generation !== generation || this.lease?.id !== lease.id || this.player.snapshot.state === "ended") return false;
+      if (this.api.scopeEpoch !== epoch || this.api.scopeEpoch !== this.leaseScopeEpoch) {
+        this.fail(new Error("Playback authorization changed."));
+        return false;
+      }
+      const fingerprint = streamFingerprint(source);
+      const next = streams.find(item => item.id === source.id)
+        ?? streams.find(item => streamFingerprint(item) === fingerprint);
+      if (!next) {
+        this.fail(failure instanceof Error ? failure : new Error(String(failure)));
+        return false;
+      }
+      await this.startInternal(
+        card,
+        next,
+        false,
+        position,
+        selection,
+        undefined,
+        directMode,
+        paused,
+        false,
+        false,
+        forceGatewayMode,
+        true,
+        conversionMode,
+        retainedProvider,
+      );
+      return true;
+    } catch (error) {
+      if (this.externalIntent !== retryExternal || isAbortError(error)) return false;
+      if (this.api.scopeEpoch !== epoch) {
+        this.fail(new Error("Playback authorization changed."));
+        return false;
+      }
+      this.fail(error instanceof Error ? error : new Error(String(error)));
+      return false;
+    } finally {
+      if (this.operation === resolution) this.operation = undefined;
+    }
   }
   private clearStallWatchdogs(): void {
     clearTimeout(this.frameStallTimer);
@@ -957,6 +1024,7 @@ export class RemotePlayback {
     safeBaseline = false,
     forceGateway = false,
   ): Promise<void> {
+    this.readmitUsed = false;
     return this.startInternal(
       card,
       source,
