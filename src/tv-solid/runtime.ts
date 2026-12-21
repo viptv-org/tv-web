@@ -538,7 +538,7 @@ function visualNode(
   }
   if (props.onError || props.onLoad)
     mapped.onEvent = ROKU ? { failed: () => props.onError?.() }
-      : { failed: () => props.onError?.(), loaded: () => props.onLoad?.() };
+      : { failed: (_node: unknown, event?: { error?: unknown }) => props.onError?.(event?.error), loaded: () => props.onLoad?.() };
   // The shared runtime uses `nodeRef` as a post-render callback, not the
   // Solid `ref` field. The core ignores it, so call it once the ElementNode
   // exists; text/native bridges and the screen focus scope depend on this.

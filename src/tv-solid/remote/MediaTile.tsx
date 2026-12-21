@@ -2,6 +2,7 @@
 import { createEffect, createMemo, createSignal, Show } from "solid-js";
 import missingPoster from "../../../roku/pkg/assets/fallback.png";
 import { TvView } from "../runtime";
+import { confirmImageFailure, imageFailed, imageLoaded } from "../platform/image-texture";
 import { imagePixels, imageSource } from "./image-source";
 import { sdfTextMetrics } from "./text-measure";
 import { cardOutline, icon, Label, Logo, palette } from "./visuals";
@@ -47,7 +48,15 @@ export function MediaTile(props: {
     identity(); source(); setFailed([]); setLoadedUri(undefined);
   });
   const request = createMemo(() =>
-    artwork().find(url => !failed().includes(url)) || (props.poster ? missingPoster : ""));
+    artwork().find(url => !failed().includes(url) && (isRokuUi || !imageFailed(url, props.w, props.h))) ||
+      (props.poster ? missingPoster : ""));
+  const ready = createMemo(() => {
+    const uri = request();
+    return !!uri && (loadedUri() === uri || !isRokuUi && imageLoaded(uri, props.w, props.h));
+  });
+  // Roku delivers a queued load status to whichever request its Poster holds, so each URI needs its own Poster.
+  const imageSlot = createMemo(() =>
+    isRokuUi ? request() : request() && (request().startsWith("data:image/svg+xml") ? "svg" : "bitmap"));
   const label = () =>
     props.card.view?.tile_badge?.label ??
     props.card.badges.find((badge) => !/simkl/i.test(badge)) ??
@@ -71,27 +80,33 @@ export function MediaTile(props: {
         w={props.w}
         h={props.h}
       >
-        <Show when={!request() || loadedUri() !== request()}>
+        <Show when={!ready()}>
           <TvView shape="catalogArt" w={props.w} h={props.h} color="#1A1A1C" />
         </Show>
         <Show
-          when={request()}
+          when={imageSlot()}
           keyed
         >
-        {uri => <TvView shape="catalogArt"
-          w={props.w}
-          h={props.h}
-          src={uri}
-          preload={props.preload}
-          fit="cover"
-          onLoad={() => {
-            if (request() === uri) setLoadedUri(uri);
-          }}
-          onError={() => {
-            if (request() !== uri) return;
-            if (uri !== missingPoster) setFailed(urls => [...urls, uri]);
-          }}
-        />}
+        {slot => {
+          const uri = () => isRokuUi ? slot : request();
+          return <TvView shape="catalogArt"
+            w={props.w}
+            h={props.h}
+            src={uri()}
+            color={isRokuUi || ready() ? "#FFFFFF" : "rgba(255,255,255,0)"}
+            preload={props.preload}
+            fit="cover"
+            onLoad={() => {
+              const loaded = uri();
+              if (request() === loaded && (isRokuUi || imageLoaded(loaded, props.w, props.h))) setLoadedUri(loaded);
+            }}
+            onError={(error?: unknown) => {
+              const lost = uri();
+              if (request() !== lost || lost === missingPoster) return;
+              if (isRokuUi || confirmImageFailure(lost, props.w, props.h, error)) setFailed(urls => [...urls, lost]);
+            }}
+          />;
+        }}
         </Show>
         <Show when={!request() && !props.poster && props.card.identity.episode}>
           <TvView x={(props.w - 48) / 2} y={(props.h - 48) / 2} w={48} h={48} alpha={.45} src={icon("episodes")} />
