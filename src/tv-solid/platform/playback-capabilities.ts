@@ -42,6 +42,7 @@ interface RokuVideoProbeResult {
   supported?: boolean;
   max_level?: number;
   ten_bit?: boolean;
+  dolby_vision?: boolean;
   disphres?: number;
   dispvres?: number;
 }
@@ -190,7 +191,7 @@ export function applyHdrPassthroughMode(
     return next;
   }
   // hdrMode === "on": on 10-bit HEVC (if supported), ensure at least HDR10 + HLG,
-  // preserving Dolby Vision only if hardware reported it.
+  // preserving Dolby Vision only if the probe reported it.
   for (const fact of next.video) {
     if (fact.codec === "hevc" && fact.ten_bit) {
       const formats: HdrFormat[] = ["hdr10", "hlg"];
@@ -333,8 +334,7 @@ async function probeRoku(): Promise<PlaybackClientCapabilities> {
   const displayHdr: HdrFormat[] = [];
   if (raw.display?.hdr10 === true) displayHdr.push("hdr10");
   if (raw.display?.hlg === true) displayHdr.push("hlg");
-  if (raw.display?.dolbyVision === true || raw.display?.dolbyvision === true) displayHdr.push("dolby_vision");
-  const nonDvHdr = displayHdr.filter((format) => format !== "dolby_vision");
+  const displayDv = raw.display?.dolbyVision === true || raw.display?.dolbyvision === true;
 
   const resolveDims = (
     entry: RokuVideoProbeResult,
@@ -378,13 +378,15 @@ async function probeRoku(): Promise<PlaybackClientCapabilities> {
     const maxLevel = Number(hevc.max_level) || undefined;
     const tenBit = hevc.ten_bit === true;
     const dims = resolveDims(hevc, modeDims);
+    const hdr: HdrFormat[] = tenBit ? [...displayHdr] : [];
+    if (tenBit && displayDv && hevc.dolby_vision === true) hdr.push("dolby_vision");
     video.push({
       codec: "hevc",
       max_width: dims.width,
       max_height: dims.height,
       ...(maxLevel ? { max_level: maxLevel } : {}),
       ten_bit: tenBit,
-      hdr: tenBit ? [...displayHdr] : [],
+      hdr,
     });
   }
 
@@ -397,7 +399,7 @@ async function probeRoku(): Promise<PlaybackClientCapabilities> {
       max_width: dims.width,
       max_height: dims.height,
       ten_bit: tenBit,
-      hdr: tenBit ? [...nonDvHdr] : [],
+      hdr: tenBit ? [...displayHdr] : [],
     });
   }
 
@@ -410,7 +412,7 @@ async function probeRoku(): Promise<PlaybackClientCapabilities> {
       max_width: dims.width,
       max_height: dims.height,
       ten_bit: tenBit,
-      hdr: tenBit ? [...nonDvHdr] : [],
+      hdr: tenBit ? [...displayHdr] : [],
     });
   }
 
@@ -457,6 +459,29 @@ async function queryWebOsDeviceInfo(): Promise<WebOsDeviceInfo | null> {
   );
 }
 
+const DOLBY_VISION_PROFILE_5_MIMES = [
+  'video/mp4; codecs="dvh1.05.06"',
+  'video/mp4; codecs="dvhe.05.06"',
+];
+
+async function probeDolbyVisionDecode(panel: { width: number; height: number }): Promise<boolean> {
+  if (DOLBY_VISION_PROFILE_5_MIMES.some((mime) => mseIsTypeSupported(mime))) return true;
+  for (const contentType of DOLBY_VISION_PROFILE_5_MIMES) {
+    const info = await boundedDecodingInfo({
+      type: "media-source",
+      video: {
+        contentType,
+        width: panel.width,
+        height: panel.height,
+        bitrate: panel.height >= 2160 ? 20_000_000 : 15_000_000,
+        framerate: 30,
+      },
+    });
+    if (info?.supported === true && info.smooth !== false) return true;
+  }
+  return false;
+}
+
 async function probeWebOs(): Promise<PlaybackClientCapabilities> {
   const info = await queryWebOsDeviceInfo();
   const isUhd = info?.uhd === true || (Number(info?.screenHeight) || 0) >= 2160;
@@ -465,8 +490,8 @@ async function probeWebOs(): Promise<PlaybackClientCapabilities> {
   const displayHdr: HdrFormat[] = [];
   if (info?.hdr10 === true || info?.hdr10Plus === true) displayHdr.push("hdr10");
   if (info?.hlg === true) displayHdr.push("hlg");
-  if (info?.dolbyVision === true) displayHdr.push("dolby_vision");
-  const nonDvHdr = displayHdr.filter((format) => format !== "dolby_vision");
+  const dvSupported =
+    info?.dolbyVision === true && (await probeDolbyVisionDecode(panel));
 
   const video: VideoCapabilityFact[] = [];
 
@@ -497,13 +522,15 @@ async function probeWebOs(): Promise<PlaybackClientCapabilities> {
   ]);
   if (hevc) {
     const tenBit = hevc.tenBit === true;
+    const hdr: HdrFormat[] = tenBit ? [...displayHdr] : [];
+    if (tenBit && dvSupported) hdr.push("dolby_vision");
     video.push({
       codec: "hevc",
       max_width: panel.width,
       max_height: panel.height,
       ...(hevc.level ? { max_level: hevc.level } : {}),
       ten_bit: tenBit,
-      hdr: tenBit ? [...displayHdr] : [],
+      hdr,
     });
   }
 
@@ -520,7 +547,7 @@ async function probeWebOs(): Promise<PlaybackClientCapabilities> {
       max_width: panel.width,
       max_height: panel.height,
       ten_bit: tenBit,
-      hdr: tenBit ? [...nonDvHdr] : [],
+      hdr: tenBit ? [...displayHdr] : [],
     });
   }
 
@@ -535,7 +562,7 @@ async function probeWebOs(): Promise<PlaybackClientCapabilities> {
       max_width: panel.width,
       max_height: panel.height,
       ten_bit: tenBit,
-      hdr: tenBit ? [...nonDvHdr] : [],
+      hdr: tenBit ? [...displayHdr] : [],
     });
   }
 
