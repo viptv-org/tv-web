@@ -80,7 +80,7 @@ test('Tizen SDK boundary keeps native output below controls and preserves paused
 });
 
 for (const platform of ['webos', 'tizen']) {
-  test(`${platform} retires playback and its lease when the host hides the page`, async ({ page, baseURL }) => {
+  test(`${platform} pauses and releases playback when hidden, then restores the player paused at the same position`, async ({ page, baseURL }) => {
     const fixture = await installRemoteBackend(page, baseURL!, { media: true });
     await page.goto(`/tv/?platform=${platform}`);
     const root = page.locator('html');
@@ -90,9 +90,22 @@ for (const platform of ['webos', 'tizen']) {
     await expect(root).toHaveAttribute('data-tv-ready', 'true');
     await page.keyboard.press('Enter');
     await expect.poll(() => page.locator('video').evaluate(video => (video as HTMLVideoElement).videoWidth)).toBe(160);
+    await expect(root).toHaveAttribute('data-tv-player-state', 'playing');
+    await page.waitForTimeout(250);
+    const position = await page.locator('video').evaluate(video => (video as HTMLVideoElement).currentTime);
     await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
-    await expect(root).toHaveAttribute('data-tv-screen', 'home');
+    await expect(root).toHaveAttribute('data-tv-screen', 'player');
     await expect.poll(() => page.locator('video').evaluate(video => video.getAttribute('src') ?? '')).toBe('');
     await expect.poll(() => fixture.requests.some(request => request.method === 'DELETE' && request.path === '/api/playback/fixture-playback')).toBe(true);
+    await page.evaluate(() => window.dispatchEvent(new Event('pageshow')));
+    await expect(root).toHaveAttribute('data-tv-screen', 'player');
+    await expect(root).toHaveAttribute('data-tv-player-state', 'paused');
+    await expect.poll(() => fixture.requests.filter(request => request.path === '/api/playback').length).toBe(2);
+    const restore = fixture.requests.filter(request => request.path === '/api/playback').at(-1)!;
+    expect(restore.body.position).toBeGreaterThan(position - 1);
+    await page.waitForTimeout(250);
+    await expect(root).toHaveAttribute('data-tv-player-state', 'paused');
+    await mediaKey(page, 'MediaPlay');
+    await expect(root).toHaveAttribute('data-tv-player-state', 'playing');
   });
 }

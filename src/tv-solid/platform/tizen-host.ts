@@ -1,3 +1,5 @@
+import { installVisibilityLifecycle, type HostLifecycle } from './host-lifecycle';
+
 /** Samsung's system SDK is available to packaged apps, not hosted pages. */
 export async function prepareTizenHost(platform: string): Promise<void> {
   if (platform !== 'tizen') return;
@@ -42,6 +44,10 @@ export function exitTizen(): void {
   const application = (window as TizenHost).tizen?.application;
   if (application) application.getCurrentApplication().exit();
   else window.close();
+}
+
+export function installTizenLifecycle(lifecycle: HostLifecycle): () => void {
+  return installVisibilityLifecycle(lifecycle);
 }
 
 function hasAvplay(): boolean {

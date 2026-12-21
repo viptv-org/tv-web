@@ -5066,3 +5066,21 @@ Backend filtering is owned by viptv-org/backend#538.
 `.github/workflows/build.yml` runs the `checks` job on pull requests: `npm run typecheck`, `npm test` (shared vitest plus Roku native hosts), `npm run build`, then the focused Playwright configs `playback`, `auth-recovery`, `episode-cards` and `visual-refinement` over disposable HTTPS with the pinned design assets. The `hosting`, `webos` and `tizen` packaging jobs and the full manual remote suite stay on main pushes and manual dispatch.
 
 Browser simulation evidence on a production bundle: `npm run typecheck`; `npm run build`; `npm test` (801 shared tests, 100 Roku native-host tests); `playwright.playback.config.ts` (35), `playwright.auth-recovery.config.ts` (7) and `playwright.episode-cards.config.ts` (4) passed in Chromium against the fixture backend. One earlier playback run failed a single `episode-autoplay` case with `data-tv-startup="failed"` on this shared host; the case and the full config passed on rerun. On the #257 fix, `npm run typecheck`, `tests/ui/hero-layout.test.ts` and `tests/ui/account-setup.test.ts` (24) and `playwright.visual-refinement.config.ts` (26) passed against the fixture backend. Physical TV, real media and device qualification remain unverified.
+
+## TV host suspend/resume and media keys (#266)
+
+webOS and Tizen now install one host lifecycle over visibilitychange, pagehide
+and pageshow; webOS also resumes on `webOSRelaunch`, and Tizen keeps its
+`tizen.application` exit path. Hidden playback pauses and releases its decoder and
+lease while keeping the player screen; showing restores the same source paused at
+the same position without auto-play. Platform media keys stay on the shared
+keyboard/player-media path (webOS numeric codes 415/19/10252/413/412/417 and
+Tizen registered Media* key names). Back and root exit remain on the platform
+APIs.
+
+Browser simulation evidence: `npm run typecheck`; targeted Vitest
+`webos`, `tizen-host`, `window-input-bindings`, `tv-host-lifecycle`,
+`player-pause`, `remote-playback`, `playback-audio-leaks`, `packaged-host`,
+`countdown-navigation-keys` and `tv-platform` passed. The Playwright
+`platform-playback` hide/restore cases were updated but not run on this host.
+Physical webOS/Tizen device and real-media qualification remain separate.
