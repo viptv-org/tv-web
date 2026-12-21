@@ -1,4 +1,5 @@
 import {test,expect,type Page} from "@playwright/test";
+import {crc32,deflateSync} from "node:zlib";
 import {installRemoteBackend,referenceRoot} from "../preview/remote-backend";
 
 const state=(page:Page)=>page.locator("html");
@@ -153,7 +154,7 @@ test("a prepared clearlogo keeps the same rendered node when its hero becomes vi
   await page.waitForTimeout(250);expect((await logo())?.id).toBe(before);
 });
 
-test.fixme("Home reuses bounded shelf and poster nodes across vertical reversals (#280)",async({page,baseURL})=>{
+test("Home reuses bounded shelf and poster nodes across vertical reversals",async({page,baseURL})=>{
   test.setTimeout(90000);
   await page.emulateMedia({reducedMotion:"no-preference"});await page.clock.install();
   const fixture=await installRemoteBackend(page,baseURL!),home=fixture.bootstrap().home!;
@@ -190,6 +191,124 @@ test.fixme("Home reuses bounded shelf and poster nodes across vertical reversals
     expect(current.visible).toEqual([home.rows[0].cards[column].poster]);
   }
   expect(fixture.requests.filter(request=>request.path.endsWith('/home')||request.path.endsWith('/library'))).toHaveLength(0);
+});
+
+const swatches={red:[200,30,30],green:[30,170,60],blue:[40,60,200],yellow:[210,190,40]} as const;
+type Swatch=keyof typeof swatches;
+function swatchPng(color:Swatch){
+  const chunk=(type:string,data:Buffer)=>{
+    const body=Buffer.concat([Buffer.from(type),data]),size=Buffer.alloc(4),sum=Buffer.alloc(4);
+    size.writeUInt32BE(data.length);sum.writeUInt32BE(crc32(body));return Buffer.concat([size,body,sum]);
+  };
+  const header=Buffer.alloc(13);header.writeUInt32BE(256,0);header.writeUInt32BE(384,4);header.set([8,2],8);
+  const row=Buffer.concat([Buffer.alloc(1),...Array.from({length:256},()=>Buffer.from(swatches[color]))]);
+  return Buffer.concat([Buffer.from("89504e470d0a1a0a","hex"),chunk("IHDR",header),
+    chunk("IDAT",deflateSync(Buffer.concat(Array.from({length:384},()=>row)))),chunk("IEND",Buffer.alloc(0))]);
+}
+
+for(const canvas of [false,true])test(`a recycled poster never paints or settles for its previous title (${canvas?"Canvas":"WebGL"})`,async({page,baseURL})=>{
+  test.setTimeout(90000);
+  await page.addInitScript(canvas=>{
+    if(!canvas)return;
+    const original=HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext=function(this:HTMLCanvasElement,type:string,...args:any[]){
+      return type.includes("webgl")?null:original.apply(this,[type,...args] as any);
+    } as typeof original;
+  },canvas);
+  await page.clock.install();
+  const fixture=await installRemoteBackend(page,baseURL!),home=fixture.bootstrap().home!;
+  const held=new Map<string,{gate:Promise<void>;release:()=>void}>();
+  await page.route("**/swatch/**",async route=>{
+    const [name,mode]=new URL(route.request().url()).pathname.split("/").slice(-2) as [Swatch,string];
+    if(mode.startsWith("held")){
+      if(!held.has(mode)){let release!:()=>void;const gate=new Promise<void>(resolve=>{release=resolve;});held.set(mode,{gate,release});}
+      await held.get(mode)!.gate;
+    }
+    if(/^(held-)?missing\.png$/.test(mode))return route.fulfill({status:404,body:"missing"});
+    return route.fulfill({contentType:"image/png",body:swatchPng(name)});
+  });
+  const swatch=(path:string)=>`${baseURL}/swatch/${path}`;
+  const anchor=fixture.cards[0];
+  let serial=0;
+  const show=async(poster:string,landscape:string|null=null)=>{
+    const id=`recycled-${++serial}`;
+    home.rows=[{...home.rows[0],id:"recycled",title:"Recycled",cards:[anchor,{...anchor,title:id,logo:null,
+      identity:{kind:"movie",id,ids:[]},poster:swatch(poster),landscape:landscape&&swatch(landscape)}]}];
+    fixture.reviseCatalog([serial%4]);
+  };
+  await show("red/a.png");
+  await page.goto("/tv/?focusdebug=1");await expect(state(page)).toHaveAttribute("data-tv-ready","true");
+  await page.keyboard.press("ArrowDown");await expect(state(page)).toHaveAttribute("data-tv-focus",/^rows:0:0:/);
+  await page.evaluate(swatches=>{
+    const exposed=(window as any).__viptvRenderer,renderer=exposed.rawRenderer??exposed,canvasMode=document.documentElement.dataset.rendererBackend==="canvas";
+    const surface=document.querySelector("#app canvas") as HTMLCanvasElement,scale=surface.width/1920;
+    const context:any=canvasMode?surface.getContext("2d"):surface.getContext("webgl")??surface.getContext("webgl2");
+    const frames:{id:number;src:string;color:string}[]=(window as any).__posterFrames=[];
+    const capture=()=>{
+      const posters:any[]=[];
+      const walk=(node:any)=>{
+        const src=node.props?.src;
+        if(node.worldAlpha>0&&node.props?.w===256&&node.props?.h===383&&typeof src==="string"&&!src.startsWith("data:"))posters.push(node);
+        node.children?.forEach(walk);
+      };
+      walk(exposed.stage.root);
+      const node=posters.sort((a,b)=>a.absX-b.absX)[1];
+      if(!node)return;
+      const x=Math.round((node.absX+128)*scale),y=Math.round((node.absY+200)*scale);
+      let pixel:any=new Uint8Array(4);
+      if(canvasMode)pixel=context.getImageData(x,y,1,1).data;
+      else context.readPixels(x,surface.height-y-1,1,1,context.RGBA,context.UNSIGNED_BYTE,pixel);
+      const color=Object.entries(swatches).find(([,rgb])=>rgb.every((value,index)=>Math.abs(value-pixel[index])<12))?.[0]??"none";
+      frames.push({id:node.id,src:node.props.src,color});
+    };
+    const owner=canvasMode?renderer.stage:renderer,method=canvasMode?"drawFrame":"frame",original=owner[method];
+    owner[method]=function(this:any,...args:any[]){
+      if(canvasMode){const result=original.apply(this,args);capture();return result;}
+      const backend=renderer.backend,draw=backend.draw;let drawn=false;
+      backend.draw=function(this:any,...values:any[]){drawn=true;return draw.apply(this,values);};
+      try{return original.apply(this,args);}finally{backend.draw=draw;if(drawn)capture();}
+    };
+  },swatches as Record<string,readonly number[]>);
+  const frames=async()=>{
+    await page.evaluate(()=>{const exposed=(window as any).__viptvRenderer;(exposed.rawRenderer??exposed.stage).requestRender();});
+    await page.clock.runFor(32);
+    return page.evaluate(()=>(window as any).__posterFrames as {id:number;src:string;color:string}[]);
+  };
+  const settles=(path:string,color:string)=>expect.poll(async()=>{
+    const last=(await frames()).at(-1);return last&&`${last.src} ${last.color}`;
+  }).toBe(`${swatch(path)} ${color}`);
+  const painted=async(path:string)=>[...new Set((await frames()).filter(frame=>frame.src===swatch(path)).map(frame=>frame.color))];
+  const replace=async(poster:string,landscape:string|null=null)=>{await show(poster,landscape);await page.clock.fastForward(15100);};
+  await settles("red/a.png","red");
+  const id=(await frames()).at(-1)!.id;
+
+  await replace("green/held-success.png");
+  await settles("green/held-success.png","none");
+  await expect.poll(()=>held.has("held-success.png")).toBe(true);
+  held.get("held-success.png")!.release();
+  await settles("green/held-success.png","green");
+  expect(await painted("green/held-success.png")).toEqual(["none","green"]);
+
+  await replace("yellow/missing.png","blue/fallback.png");
+  await settles("blue/fallback.png","blue");
+  expect(await painted("yellow/missing.png")).toEqual(["none"]);
+  expect(await painted("blue/fallback.png")).not.toContain("green");
+
+  for(const late of ["held-late.png","held-missing.png"]){
+    await replace(`green/${late}`,"red/a.png");
+    await settles(`green/${late}`,"none");
+    await expect.poll(()=>held.has(late)).toBe(true);
+    await replace(`yellow/next-${late}`,"red/a.png");
+    held.get(late)!.release();
+    await settles(`yellow/next-${late}`,"yellow");
+    for(let i=0;i<60;i++)await frames();
+    await settles(`yellow/next-${late}`,"yellow");
+    expect((await painted(`yellow/next-${late}`)).filter(color=>color!=="none")).toEqual(["yellow"]);
+  }
+
+  await replace("green/held-success.png");
+  await settles("green/held-success.png","green");
+  expect([...new Set((await frames()).map(frame=>frame.id))]).toEqual([id]);
 });
 
 test("focused hero poster aligns to the profile edge with clearance and blurs the proxy backdrop behind it",async({page,baseURL})=>{
