@@ -314,7 +314,7 @@ export function createNavigationScene(options: {
     }
   }
 
-  async function openDetail(card: Card): Promise<void> {
+  async function openDetail(card: Card): Promise<boolean> {
     // Opening a title from the player is an exit from playback.
     if (options.screen() === "player") void options.player.stop();
     options.remember();
@@ -334,7 +334,7 @@ export function createNavigationScene(options: {
       let loadRecsAsync = false;
       if (options.api.v4Supported) {
         const res = await options.api.detailV4(card, "0", signal);
-        if (signal.aborted) return;
+        if (signal.aborted) return false;
         value = res.detail;
         intent = res.viewingAction ?? (await options.api.titleAction(card, false, signal));
         loadRecsAsync = res.recommendationsDeferred;
@@ -344,7 +344,7 @@ export function createNavigationScene(options: {
           options.api.titleAction(card, false, signal),
         ]);
       }
-      if (signal.aborted) return;
+      if (signal.aborted) return false;
       const index = initialSeasonIndex(value, card, intent);
       const season = value.seasons[index];
       if (season && season.offset !== 0 &&
@@ -352,7 +352,7 @@ export function createNavigationScene(options: {
         value = options.api.v4Supported
           ? (await options.api.detailV4(card, String(season.offset), signal)).detail
           : await options.api.detail(card, String(season.offset), signal);
-      if (signal.aborted) return;
+      if (signal.aborted) return false;
       batch(() => {
         options.setDetail(value);
         options.setDetailAction(intent);
@@ -370,12 +370,14 @@ export function createNavigationScene(options: {
           () => {},
         );
       }
+      return true;
     } catch (e) {
-      if (signal.aborted) return;
+      if (signal.aborted) return false;
       const previous = history.pop();
       if (previous) await restore(previous);
       options.retry(() => void openDetail(card));
       options.fail(e);
+      return false;
     }
   }
 
