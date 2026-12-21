@@ -36,7 +36,7 @@ it('queries WorkerTask with device-capabilities and resolves hardware & EDID fac
     display: { hdr10: true, hlg: true, dolbyVision: false },
     video: {
       h264: { supported: true, max_level: 51, ten_bit: false, disphres: 3840, dispvres: 2160 },
-      hevc: { supported: true, max_level: 153, ten_bit: true, disphres: 3840, dispvres: 2160 },
+      hevc: { supported: true, max_level: 153, ten_bit: true, dolby_vision: true, disphres: 3840, dispvres: 2160 },
       vp9: { supported: true, ten_bit: true },
       av1: { supported: false, ten_bit: false },
     },
@@ -72,6 +72,8 @@ it('uses verified Roku BrightScript strings in WorkerTask.brs and avoids unsuppo
   expect(brs).toContain('Codec: "hevc", Profile: "main 10", Level: "4.1"');
   expect(brs).toContain('Codec: "hevc", Profile: "main", Level: "4.1"');
   expect(brs).toContain('Codec: "hevc", Profile: "main 10", Level: "4.0"');
+  expect(brs).toContain('Codec: "hevc", Profile: "dolby vision", Level: "5.1"');
+  expect(brs).toContain('hevc.dolby_vision = true');
   expect(brs).toContain('Codec: "hevc", Profile: "main", Level: "4.0"');
   expect(brs).toContain('Codec: "vp9", Profile: "profile 2"');
   expect(brs).toContain('Codec: "vp9", Profile: "profile 0"');

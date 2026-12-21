@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { ensureTizenSurface, exitTizen, prepareTizenHost, registerTizenMediaKeys } from '../../src/tv-solid/platform/tizen-host';
+import { ensureTizenSurface, exitTizen, installTizenLifecycle, prepareTizenHost, registerTizenMediaKeys } from '../../src/tv-solid/platform/tizen-host';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -47,4 +47,25 @@ it('creates one native surface beneath shared controls and hides the HTML surfac
   ensureTizenSurface();
   expect(document.querySelectorAll('#video-layer object[type="application/avplayer"]')).toHaveLength(1);
   expect(document.getElementById('tv-video')?.style.display).toBe('none');
+});
+
+it('suspends on hidden and resumes once visible with Tizen host events', () => {
+  const suspend = vi.fn(), resume = vi.fn();
+  const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+  try {
+    const dispose = installTizenLifecycle({ suspend, resume });
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(suspend).toHaveBeenCalledTimes(1);
+    window.dispatchEvent(new Event('pagehide'));
+    expect(suspend).toHaveBeenCalledTimes(1);
+    visibility.mockReturnValue('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(resume).toHaveBeenCalledTimes(1);
+    dispose();
+    document.dispatchEvent(new Event('visibilitychange'));
+    window.dispatchEvent(new Event('pageshow'));
+    expect(resume).toHaveBeenCalledTimes(1);
+  } finally {
+    visibility.mockRestore();
+  }
 });

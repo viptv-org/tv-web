@@ -239,7 +239,7 @@ function deviceCapabilitiesOperation() as Object
         readDecodeDims(res, h264)
     end if
 
-    hevc = { supported: false, max_level: 0, ten_bit: false }
+    hevc = { supported: false, max_level: 0, ten_bit: false, dolby_vision: false }
     res = di.CanDecodeVideo({ Codec: "hevc", Profile: "main 10", Level: "5.1" })
     if canDecodeOk(res) then
         hevc.supported = true
@@ -291,6 +291,8 @@ function deviceCapabilitiesOperation() as Object
     if hevc.supported then
         readDecodeDims(res, hevc)
     end if
+    res = di.CanDecodeVideo({ Codec: "hevc", Profile: "dolby vision", Level: "5.1" })
+    if canDecodeOk(res) then hevc.dolby_vision = true
 
     vp9 = { supported: false, ten_bit: false }
     res = di.CanDecodeVideo({ Codec: "vp9", Profile: "profile 2" })
