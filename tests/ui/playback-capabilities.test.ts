@@ -235,6 +235,64 @@ describe("Roku hardware & live EDID probe", () => {
 });
 
 describe("LG webOS capability probe", () => {
+  it("reports a 1080p SDR panel from stubbed SDK deviceInfo answers", async () => {
+    vi.stubGlobal("webOS", {
+      deviceInfo: (cb: (info: Record<string, unknown>) => void) =>
+        cb({ uhd: false, hdr10: false, dolbyVision: false, screenWidth: 1920, screenHeight: 1080 }),
+    });
+    stubMediaSource((mime) =>
+      [
+        'video/mp4; codecs="avc1.640033"',
+        'video/mp4; codecs="hvc1.2.4.L150.B0"',
+        'audio/mp4; codecs="mp4a.40.2"',
+        'audio/mp4; codecs="ac-3"',
+        'audio/mp4; codecs="ec-3"',
+      ].includes(mime),
+    );
+
+    const caps = await probePlaybackCapabilities("webos", "auto");
+    expect(caps.max_width).toBe(1920);
+    expect(caps.max_height).toBe(1080);
+    expect(caps.video).toEqual([
+      { codec: "h264", max_width: 1920, max_height: 1080, max_level: 51, ten_bit: false, hdr: [] },
+      { codec: "hevc", max_width: 1920, max_height: 1080, max_level: 150, ten_bit: true, hdr: [] },
+    ]);
+    expect(caps.audio_codecs).toEqual(["aac", "ac3", "eac3"]);
+  });
+
+  it("keeps the 1080p SDR fallback when the webOS SDK is absent", async () => {
+    stubMediaSource((mime) =>
+      ['video/mp4; codecs="avc1.640029"', 'audio/mp4; codecs="mp4a.40.2"'].includes(mime),
+    );
+
+    const caps = await probePlaybackCapabilities("webos", "auto");
+    expect(caps).toEqual(SAFE_BASELINE_CAPABILITIES);
+  });
+
+  it("keeps the 1080p SDR fallback when webOS.deviceInfo throws", async () => {
+    vi.stubGlobal("webOS", {
+      deviceInfo: () => { throw new Error("PalmServiceBridge unavailable"); },
+    });
+    stubMediaSource((mime) =>
+      ['video/mp4; codecs="avc1.640029"', 'audio/mp4; codecs="mp4a.40.2"'].includes(mime),
+    );
+
+    const caps = await probePlaybackCapabilities("webos", "auto");
+    expect(caps).toEqual(SAFE_BASELINE_CAPABILITIES);
+  });
+
+  it("keeps the 1080p SDR fallback when webOS.deviceInfo never answers", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("webOS", { deviceInfo: () => {} });
+    stubMediaSource((mime) =>
+      ['video/mp4; codecs="avc1.640029"', 'audio/mp4; codecs="mp4a.40.2"'].includes(mime),
+    );
+
+    const pending = probePlaybackCapabilities("webos", "auto");
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(await pending).toEqual(SAFE_BASELINE_CAPABILITIES);
+  });
+
   it("combines webOS.deviceInfo UHD + Dolby Vision + HDR10 with MSE codecs and respects HDR overrides", async () => {
     vi.stubGlobal("webOS", {
       deviceInfo: (cb: (info: Record<string, unknown>) => void) =>
