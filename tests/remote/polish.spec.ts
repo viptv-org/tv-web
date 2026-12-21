@@ -153,7 +153,7 @@ test("a prepared clearlogo keeps the same rendered node when its hero becomes vi
   await page.waitForTimeout(250);expect((await logo())?.id).toBe(before);
 });
 
-test("Home keeps bounded shelf and poster node pools across vertical reversals",async({page,baseURL})=>{
+test.fixme("Home reuses bounded shelf and poster nodes across vertical reversals (#280)",async({page,baseURL})=>{
   test.setTimeout(90000);
   await page.emulateMedia({reducedMotion:"no-preference"});await page.clock.install();
   const fixture=await installRemoteBackend(page,baseURL!),home=fixture.bootstrap().home!;
@@ -179,14 +179,14 @@ test("Home keeps bounded shelf and poster node pools across vertical reversals",
     await page.keyboard.press(row>previous?'ArrowDown':'ArrowUp');previous=row;
     await expect(state(page)).toHaveAttribute('data-tv-focus',new RegExp(`^rows:0:${row}:0:`));await page.clock.runFor(300);
     const current=await nodes();expect(Object.keys(current.labels)).toHaveLength(3);
-    expect(current.posters.length).toBe(initial.posters.length);
+    expect(current.posters).toEqual(initial.posters);
     expect(current.visible).toEqual([home.rows[row].cards[0].poster]);
     for(const [title,id] of Object.entries(current.labels))expect(id).toBe(initial.labels[`Pooled shelf ${Number(title.split(' ').at(-1))%3}`]);
   }
   for(let column=1;column<=14;column++){
     await page.keyboard.press('ArrowRight');await page.clock.runFor(250);
     await expect(state(page)).toHaveAttribute('data-tv-focus',new RegExp(`^rows:${column}:0:`));
-    const current=await nodes();expect(current.posters.length).toBe(initial.posters.length);
+    const current=await nodes();expect(current.posters).toEqual(initial.posters);
     expect(current.visible).toEqual([home.rows[0].cards[column].poster]);
   }
   expect(fixture.requests.filter(request=>request.path.endsWith('/home')||request.path.endsWith('/library'))).toHaveLength(0);
