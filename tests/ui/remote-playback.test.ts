@@ -607,6 +607,24 @@ it("re-admits once at the current position when a heartbeat answers playback_not
   expect(player.open).toHaveBeenCalledTimes(2);
 });
 
+it("fails without admitting when the re-resolved sources lack the same source", async () => {
+  const { controller, api, player, failure } = heartbeatSetup();
+  const source = { id: "source-old", title: "Same source", source_addon_id: "addon:fixture", presentation: { source_id: "supplier-a" } };
+  api.sources.mockResolvedValueOnce([
+    { id: "source-other", title: "Other source", source_addon_id: "addon:fixture", presentation: { source_id: "supplier-b" } },
+  ]);
+  api.call.mockRejectedValueOnce(new RemoteError(404, "playback_not_found", "This source or playback session is unavailable."));
+  await controller.start(card, source, false);
+  player.snapshot = { ...player.snapshot, state: "playing", time: { positionSeconds: 42, durationSeconds: 600 } };
+  await vi.advanceTimersByTimeAsync(20_000);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(api.sources).toHaveBeenCalledOnce();
+  expect(api.admit).toHaveBeenCalledOnce();
+  expect(player.open).toHaveBeenCalledOnce();
+  expect(failure).toHaveBeenCalledOnce();
+  expect(api.release).toHaveBeenCalledWith("/api/playback/heartbeat");
+});
+
 it("fails when a second heartbeat answers playback_not_found after one re-admission", async () => {
   const { controller, api, player, failure, authorized } = heartbeatSetup();
   api.sources.mockResolvedValue([{ id: "source-fresh", title: "Title" }]);

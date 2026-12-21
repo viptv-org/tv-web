@@ -607,14 +607,13 @@ export class RemotePlayback {
         this.fail(new Error("Playback authorization changed."));
         return false;
       }
-      if (!streams.length) {
+      const fingerprint = streamFingerprint(source);
+      const next = streams.find(item => item.id === source.id)
+        ?? streams.find(item => streamFingerprint(item) === fingerprint);
+      if (!next) {
         this.fail(failure instanceof Error ? failure : new Error(String(failure)));
         return false;
       }
-      const fingerprint = streamFingerprint(source);
-      const next = streams.find(item => item.id === source.id)
-        ?? streams.find(item => streamFingerprint(item) === fingerprint)
-        ?? streams[0];
       await this.startInternal(
         card,
         next,
