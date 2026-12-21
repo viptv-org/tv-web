@@ -15,7 +15,7 @@ Chromium69 baseline. This is an API-gap regression, not full firmware emulation.
 | Declared target | webOS TV22+, Chromium87 baseline | Tizen5.5+, Chromium69 baseline |
 | Shipping package | HTTPS redirect IPK; created and inspected with official CLI3.2.6 | Local TV closure staged/verified; signing unavailable |
 | Playback in hosted entry | HTML native HLS or hls.js/MSE | HTML native HLS or hls.js/MSE (explicit hosted alternative) |
-| Native SDK | platform Back when exposed | Optional AVPlay in packaged file context; transport keys registered when tvinputdevice exists |
+| Native SDK | Bundled `webOSTV.js` exposes `deviceInfo` and platform Back; missing SDK keeps 1080p SDR fallback | Optional AVPlay in packaged file context; transport keys registered when tvinputdevice exists |
 | Physical devices | Unavailable, unqualified | Unavailable, unqualified |
 | Store acceptance | Unqualified | Local package needs signing/native-runtime acceptance; hosted alternative needs separate approval |
 

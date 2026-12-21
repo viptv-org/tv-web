@@ -1,3 +1,16 @@
+# LG webOS SDK capability probe (#265)
+
+The webOS host loads the pinned `webOSTV.js` library (1.2.13) before mounting
+and `probeWebOs` reads its UHD/HDR10/Dolby Vision panel answers, while keeping
+the 1080p SDR fallback when the SDK or `deviceInfo` callback is absent, throws
+or times out. Evidence: `tests/ui/webos-host.test.ts` (stubbed SDK loading,
+existing SDK, failed load and bundled module exposure), stubbed-SDK cases in
+`tests/ui/playback-capabilities.test.ts` (4K HDR, 1080p SDR, absent SDK,
+throwing and timed-out callback), `npm run typecheck`, `npm run build` and
+targeted Vitest. Physical webOS panel/HDR qualification remains unverified.
+
+---
+
 # Account setup and avatar catalog (#223)
 
 SETUP-001 on browser, webOS, Tizen and Vizio hosts. Welcome offers **Create
