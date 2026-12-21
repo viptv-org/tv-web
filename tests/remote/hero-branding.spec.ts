@@ -72,25 +72,25 @@ for (const canvas of [false, true]) for (const viewport of viewports) {
     await page.goto('/tv/?focusdebug=1'); await expect(state(page)).toHaveAttribute('data-tv-ready', 'true');
     await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter'); await expect(state(page)).toHaveAttribute('data-tv-screen', 'detail'); await expect(state(page)).toHaveAttribute('data-tv-ready', 'true');
     await loadedLogo(page); await pauseClock(page);
-    const before = await paintedLogo(page, info, 'details-expanded'); expect(before).toBeDefined();
+    const before = await paintedLogoSoon(page, info, 'details-expanded'); expect(before).toBeDefined();
     // Canvas 1.10.2 counts idle time on the wake frame; paint one frame first so the transition has a midpoint.
     await page.evaluate(() => (window as any).__viptvRenderer.requestRender?.());
     await page.clock.runFor(16);
     await page.keyboard.press('ArrowDown');
     await page.clock.runFor(70);
-    const middle = await paintedLogo(page, info, 'details-moving'); expect(middle).toBeDefined();
+    const middle = await paintedLogoSoon(page, info, 'details-moving'); expect(middle).toBeDefined();
     if (!series) {
       const synopsis = (await scene(page)).texts.find(text => text.text === item.description)!;
       expect(middle!.bottom).toBeLessThan(synopsis.y - 16);
     }
     await page.clock.runFor(300);
-    const compact = await paintedLogo(page, info, 'details-compact'); expect(compact).toBeDefined();
+    const compact = await paintedLogoSoon(page, info, 'details-compact'); expect(compact).toBeDefined();
     expect(compact!.bottom).toBeLessThanOrEqual(123); expect(compact!.right - compact!.left).toBeLessThanOrEqual(221);
     if (reduced) expect(middle).toEqual(compact);
     else { expect(middle!.top).toBeLessThan(before!.top - 1); expect(middle!.top).toBeGreaterThan(compact!.top + 1); }
     if (series) { await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown'); await page.clock.runFor(250); expect((await scene(page)).texts.some(text => text.text === 'More Like This')).toBe(true); }
     for (let i = 0; i < 3 && !(await state(page).getAttribute('data-tv-focus'))?.startsWith('hero:'); i++) await page.keyboard.press('ArrowUp');
-    await page.clock.runFor(300); const restored = await paintedLogo(page, info, 'details-restored');
+    await page.clock.runFor(300); const restored = await paintedLogoSoon(page, info, 'details-restored');
     expect(restored!.top).toBeCloseTo(before!.top, 0); expect(restored!.bottom).toBeCloseTo(before!.bottom, 0);
   });
 
@@ -108,7 +108,7 @@ for (const canvas of [false, true]) for (const viewport of viewports) {
     await page.goto('/tv/?focusdebug=1'); await expect(state(page)).toHaveAttribute('data-tv-ready', 'true'); await page.keyboard.press('ArrowDown'); await loadedLogo(page);
     await expect.poll(async () => (await scene(page)).texts.some(text => text.text === 'Movie' && text.y < 600)).toBe(true);
     await pauseClock(page);
-    const before = await paintedLogo(page, info, 'continue-branding'); expect(before).toBeDefined();
+    const before = await paintedLogoSoon(page, info, 'continue-branding'); expect(before).toBeDefined();
     await page.keyboard.press('ArrowDown'); await page.clock.runFor(180);
     const moving = await paintedLogoSoon(page, info, 'portrait-pending-branding'); expect(moving).toBeDefined();
     const metadata = (await scene(page)).texts.find(text => text.text === 'Movie' && text.y < 600)!;
@@ -128,9 +128,9 @@ for (const canvas of [false, true]) for (const viewport of viewports) {
     expect(url.searchParams.get('blur')).toBe(String(portraitDecode.blur)); expect(url.searchParams.get('fit')).toBe('cover');
     expect(Number(url.searchParams.get('w'))).toBe(portraitDecode.width); expect(Number(url.searchParams.get('h'))).toBe(portraitDecode.height);
     expect(proxy.some(raw => new URL(raw).searchParams.get('url')?.includes('133-poster'))).toBe(true);
-    await paintedLogo(page, info, 'portrait-ready-branding');
+    await paintedLogoSoon(page, info, 'portrait-ready-branding');
     await page.keyboard.press('ArrowUp'); await page.clock.runFor(70); await page.keyboard.press('ArrowDown'); await page.clock.runFor(300);
-    const reversed = await paintedLogo(page, info, 'portrait-reversed-branding'); const after = (await scene(page)).texts.find(text => text.text === 'Movie' && text.y < 600)!;
+    const reversed = await paintedLogoSoon(page, info, 'portrait-reversed-branding'); const after = (await scene(page)).texts.find(text => text.text === 'Movie' && text.y < 600)!;
     expect(reversed!.bottom).toBeLessThan(after.y - 16);
   });
 
