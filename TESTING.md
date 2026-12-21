@@ -5107,3 +5107,21 @@ history and the host bridge. Roku native `deep-link-input` tests cover the
 launch/roInput queue, live delivery and the input-launch manifest entry.
 `npm run typecheck` passed. Physical Roku launch/ECP testing and the separate
 Roku Search feed submission were not performed.
+
+## Roku native embedded track selection
+
+Roku SceneGraph `Video` track callbacks now publish the stream's audio and
+subtitle tracks with the current native selection through `PlayerTracks`.
+Requested subtitle language or track id selection uses the native track list
+with the WebVTT-first fallback; audio language or track id selection uses the
+native `audioTrack` field. The shared track picker uses those native lists on
+Roku direct deliveries without server tracks, selects through the native player,
+and still uses server session replacement for prepared deliveries with server
+tracks. Clearing subtitles disables native captions and keeps the published
+list available for reselection.
+
+Injected evidence: `npm run typecheck`; shared Vitest
+`roku-tracks`, `roku-native-track-picker`, `remote-playback` and
+`provider-subtitle-picker`; Roku native Vitest `video-lifecycle` and
+`player-tracks` (106 native tests). Physical Roku playback and caption
+visibility were not exercised for this commit.

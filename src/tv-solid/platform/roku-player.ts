@@ -6,7 +6,9 @@
  * native Video node.
  */
 import {
+  EMPTY_TRACKS,
   IDLE_SNAPSHOT,
+  PlayerOperationError,
   type OpenPlayerRequest,
   type Player,
   type PlayerCapabilities,
@@ -15,6 +17,7 @@ import {
   type PlayerState,
 } from "../../../vendor/video/src/types";
 import * as nativeVideo from "../../../roku/src/roku/video";
+import { tracksFromRokuTracks } from "./roku-tracks";
 
 function mapState(value: string): PlayerState {
   switch (String(value || "")) {
@@ -66,12 +69,12 @@ export class RokuPlayer implements Player {
     drm: "unsupported",
     canPause: true,
     canSeek: true,
-    canSelectAudioTrack: false,
-    canSelectTextTrack: false,
-    canDisableTextTrack: false,
+    canSelectAudioTrack: true,
+    canSelectTextTrack: true,
+    canDisableTextTrack: true,
     canUseCookies: false,
     canUseUserAgent: false,
-    limitations: ["Native SceneGraph Video selects the stream's audio and subtitle tracks."],
+    limitations: [],
   };
 
   private listeners = new Set<PlayerListener>();
@@ -157,6 +160,7 @@ export class RokuPlayer implements Player {
           durationSeconds,
           bufferedRanges,
         },
+        ...(event.tracks ? { tracks: tracksFromRokuTracks(event.tracks) } : {}),
         diagnostics:
           state === "playing"
             ? {
@@ -234,6 +238,7 @@ export class RokuPlayer implements Player {
       ...this.latest,
       state: "opening",
       kind: request.kind,
+      tracks: EMPTY_TRACKS,
       error: null,
       time: {
         positionSeconds:
@@ -257,6 +262,10 @@ export class RokuPlayer implements Player {
         live: request.kind === "live",
         paused: request.paused,
         captionsEnabled: request.preferredSubtitleLanguage !== undefined && request.textTrackId !== null,
+        preferredSubtitleLanguage: request.preferredSubtitleLanguage,
+        textTrackId: request.textTrackId,
+        preferredAudioLanguage: request.preferredAudioLanguage,
+        audioTrackId: request.audioTrackId,
       });
       if (generation !== this.openGeneration)
         throw new DOMException("Playback replaced", "AbortError");
@@ -382,16 +391,39 @@ export class RokuPlayer implements Player {
     this.latest = { ...this.latest, state: "disposed" };
   }
 
-  async selectAudioTrack(): Promise<void> {
-    throw new Error("Native SceneGraph Video selects audio from the stream.");
+  async selectAudioTrack(id: string): Promise<void> {
+    const track = this.latest.tracks.audio.find(candidate => candidate.id === id);
+    if (!track || !track.available) {
+      throw new PlayerOperationError("unsupported-operation", "That audio track is not available in this stream.");
+    }
+    await nativeVideo.selectAudioTrack(track.id);
+    this.latest = {
+      ...this.latest,
+      tracks: { ...this.latest.tracks, selectedAudioId: track.id },
+    };
+    this.emit();
   }
 
   async selectTextTrack(id: string | null): Promise<void> {
     if (id === null) {
       await nativeVideo.selectTextTrack(null);
+      this.latest = {
+        ...this.latest,
+        tracks: { ...this.latest.tracks, selectedTextId: null },
+      };
+      this.emit();
       return;
     }
-    throw new Error("Native SceneGraph Video selects subtitles from the stream.");
+    const track = this.latest.tracks.text.find(candidate => candidate.id === id);
+    if (!track || !track.available) {
+      throw new PlayerOperationError("unsupported-operation", "That subtitle track is not available in this stream.");
+    }
+    await nativeVideo.selectTextTrack(track.id);
+    this.latest = {
+      ...this.latest,
+      tracks: { ...this.latest.tracks, selectedTextId: track.id },
+    };
+    this.emit();
   }
 }
 
