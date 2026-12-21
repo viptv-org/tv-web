@@ -51,9 +51,10 @@ for (const kind of ['intro', 'recap']) test(`server ${kind} shortcut respects it
   expect(before).toBe(1);
   await page.screenshot({ path: testInfo.outputPath(`skip-${kind}.png`) });
   await page.keyboard.press('Enter');
-  await expect.poll(() => fixture.requests.filter(request => request.path === '/api/playback' && request.method === 'POST').at(-1)?.body.position).toBe(2);
+  await expect.poll(() => page.locator('video').evaluate(video => (video as HTMLVideoElement).currentTime)).toBeCloseTo(2, 1);
   await expect(state(page)).toHaveAttribute('data-tv-player-seeking', 'false');
   await expect(state(page)).toHaveAttribute('data-tv-player-state', 'paused');
+  expect(fixture.requests.filter(request => request.path === '/api/playback' && request.method === 'POST')).toHaveLength(1);
 });
 
 for (const enabled of [true, false]) test(`invalid, credits and disabled markers do not expose Skip (enabled=${enabled})`, async ({ page, baseURL }) => {
@@ -71,7 +72,7 @@ for (const enabled of [true, false]) test(`invalid, credits and disabled markers
 });
 
 test('the offer withdraws after six seconds and returns with the controls', async ({ page, baseURL }) => {
-  await start(page, baseURL!, [{ kind: 'intro', start_ms: 1000, end_ms: 2000 }]);
+  const fixture = await start(page, baseURL!, [{ kind: 'intro', start_ms: 1000, end_ms: 2000 }]);
   await position(page, 1.25);
   await expect.poll(() => texts(page)).toContain('Skip intro');
   await page.waitForTimeout(6400);
@@ -84,6 +85,7 @@ test('the offer withdraws after six seconds and returns with the controls', asyn
   await expect(state(page)).toHaveAttribute('data-tv-player-controls', 'false');
   await page.keyboard.press('Enter');
   await expect.poll(() => page.locator('video').evaluate(video => (video as HTMLVideoElement).currentTime)).toBeGreaterThan(1.9);
+  expect(fixture.requests.filter(request => request.path === '/api/playback' && request.method === 'POST')).toHaveLength(1);
 });
 
 test('the remote play key skips while the pause key still pauses', async ({ page, baseURL }) => {
@@ -102,7 +104,7 @@ test('the remote play key skips while the pause key still pauses', async ({ page
     for (const type of ['keydown', 'keyup'])
       window.dispatchEvent(new KeyboardEvent(type, { key: 'MediaPlay', keyCode: 415, bubbles: true, cancelable: true }));
   });
-  await expect.poll(() => posts().length).toBe(2);
-  expect(posts().at(-1)?.body.position).toBe(2);
+  await expect.poll(() => page.locator('video').evaluate(video => (video as HTMLVideoElement).currentTime)).toBeCloseTo(2, 1);
+  expect(posts()).toHaveLength(1);
   await expect(state(page)).toHaveAttribute('data-tv-player-state', 'paused');
 });

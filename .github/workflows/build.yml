@@ -44,6 +44,27 @@ jobs:
         if: github.event_name != 'workflow_dispatch' || !(inputs.episode_card_ui || inputs.visual_refinement_ui)
       - run: npm run build
         id: build
+      - name: Read pinned design revision
+        id: designref
+        run: echo "ref=$(cat DESIGN_REF)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: viptv-org/design
+          ref: ${{ steps.designref.outputs.ref }}
+          path: design
+          sparse-checkout: viptv-design-system/reference/assets
+      - name: Run playback browser regressions over disposable HTTPS
+        timeout-minutes: 15
+        run: |
+          npx playwright install --with-deps chromium
+          mkdir -p "$RUNNER_TEMP/playback-tls"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=127.0.0.1 -keyout "$RUNNER_TEMP/playback-tls/viptv.local.test.key" -out "$RUNNER_TEMP/playback-tls/viptv.local.test.crt"
+          ln -sfn "$GITHUB_WORKSPACE/design" "$GITHUB_WORKSPACE/../design"
+          node tests/preview/https-static.mjs "$RUNNER_TEMP/playback-tls" 18562 > "$RUNNER_TEMP/playback-server.log" 2>&1 &
+          fixture_pid=$!
+          trap 'kill "$fixture_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do curl --insecure --silent --fail https://127.0.0.1:18562/tv/solid.html >/dev/null && break; sleep 1; done
+          npx playwright test --config playwright.playback.config.ts --reporter=line
       - name: Qualify requested UI regressions over disposable HTTPS
         if: github.event_name == 'workflow_dispatch' && (inputs.auth_recovery_ui || inputs.episode_card_ui || inputs.visual_refinement_ui)
         timeout-minutes: 8
