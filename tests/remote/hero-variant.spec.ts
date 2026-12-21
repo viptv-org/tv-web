@@ -28,7 +28,9 @@ async function setup(page: Page, origin: string, canvas: boolean, avatarImage: b
   bootstrap.home!.hero = card; bootstrap.home!.featured = [card];
   bootstrap.home!.rows = [{...bootstrap.home!.rows[0], id: 'poster-preview', view: {card_shape: 'poster'}, cards: [card]}];
   const profile = bootstrap.profile_management.profiles.find(value => value.id === bootstrap.identity.profile_id)!;
-  Object.assign(profile, {name: 'Aster', avatar_id: null, avatar_url: avatarImage ? origin + '/avatar-contract.png' : null});
+  Object.assign(profile, avatarImage
+    ? {name: 'Aster', avatar_id: null, avatar_url: null, avatar_style: 'critters', avatar_choice: 2}
+    : {name: 'Aster', avatar_id: 'initial-pink', avatar_url: null, avatar_style: null, avatar_choice: null});
   await page.route('**/api/bootstrap', route => route.fulfill({json: bootstrap}));
   const requests: string[] = [];
   await page.route('https://wsrv.nl/**', route => {
@@ -36,7 +38,6 @@ async function setup(page: Page, origin: string, canvas: boolean, avatarImage: b
     return route.fulfill({body: solidPng([180, 100, 60]), contentType: 'image/png'});
   });
   await page.route('**/portrait-poster.png', route => route.fulfill({body: solidPng([0, 220, 80]), contentType: 'image/png'}));
-  await page.route('**/avatar-contract.png', route => route.fulfill({body: solidPng([0, 220, 80]), contentType: 'image/png'}));
   await page.goto('/tv/?focusdebug=1');
   await expect(page.locator('html')).toHaveAttribute('data-tv-ready', 'true');
   await expect(page.locator('html')).toHaveAttribute('data-renderer-backend', canvas ? 'canvas' : 'webgl');
@@ -76,7 +77,7 @@ for (const canvas of [false, true]) {
     for (let channel = 0; channel < 3; channel++) expect(Math.abs(actual[channel] - [180, 100, 60][channel])).toBeLessThan(8);
     expect(await pixel(page, 1704, 324)).toEqual([0, 220, 80]);
     const requested = fixture.requests.map(value => new URL(value));
-    expect(requested.some(value => value.searchParams.get('blur') === '60' && value.searchParams.get('w') === '1920' && value.searchParams.get('h') === '622')).toBe(true);
+    expect(requested.some(value => value.searchParams.get('blur') === '15' && value.searchParams.get('w') === '480' && value.searchParams.get('h') === '156')).toBe(true);
     writeFileSync(info.outputPath('portrait-scene.json'), JSON.stringify({portrait, requests: fixture.requests}, null, 2));
     await page.screenshot({path: info.outputPath('poster-full-width.png')});
     await page.keyboard.press('ArrowUp');
@@ -90,7 +91,7 @@ for (const canvas of [false, true]) {
 
   test(`actual avatar has no initial overlay while a missing avatar retains its fallback (${mode})`, async ({page, baseURL}, info) => {
     await setup(page, baseURL!, canvas, true);
-    await expect.poll(async () => (await scene(page)).images.some(image => image.src.endsWith('/avatar-contract.png') && image.w === 56)).toBe(true);
+    await expect.poll(async () => (await scene(page)).images.some(image => image.src.endsWith('/assets/avatar-catalog/critters-2.png') && image.w === 56)).toBe(true);
     expect((await scene(page)).letters).toEqual([]);
     await page.screenshot({path: info.outputPath('avatar-photo-no-letter.png')});
     await setup(page, baseURL!, canvas, false);
