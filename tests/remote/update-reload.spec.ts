@@ -24,13 +24,17 @@ test("a pending deploy does not reload the title page after Back from the player
   await expect.poll(() => buildReads).toBeGreaterThan(0);
   await page.waitForTimeout(150);
   await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Enter");
   await expect(state).toHaveAttribute("data-tv-screen", "detail");
   await expect(state).toHaveAttribute("data-tv-ready", "true");
   await page.keyboard.press("Enter");
   await expect(state).toHaveAttribute("data-tv-overlay", "sources");
+  await expect(state).toHaveAttribute("data-tv-sources", "8");
+  await expect(state).toHaveAttribute("data-tv-ready", "true");
   await page.keyboard.press("Enter");
   await expect(state).toHaveAttribute("data-tv-screen", "player");
+  await expect(state).toHaveAttribute("data-tv-overlay", "");
   await expect(state).toHaveAttribute("data-tv-player-state", "playing", { timeout: 15000 });
   for (let attempt = 0; attempt < 2 && (await state.getAttribute("data-tv-screen")) === "player"; attempt++) {
     await page.keyboard.press("Escape");

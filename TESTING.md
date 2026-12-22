@@ -5217,9 +5217,9 @@ while a build is pending, no timer or request on Roku and disabled hosts),
 `tests/build/remote-boundary.test.ts` (`build.json` in the TV manifest),
 `tests/build/tv-package-check.test.ts` and `tests/api/remote-tv.test.ts`.
 
-Browser: `tests/remote/update-reload.spec.ts` (Playwright polish config over
-disposable HTTPS with a changed `build.json`; plays from the title page and
-backs out to it without reloading), run by CI, not locally here.
+Browser: `tests/remote/update-reload.spec.ts` (Playwright over disposable HTTPS
+with a changed `build.json`; plays from the title page and backs out to it
+without reloading), run in CI and passed locally over disposable HTTPS.
 
 Production build: `npm run build` writes `dist/build.json`, adds the
 `viptv-build-id` meta tag to `index.html`, `solid.html` and `lightning.html`, and
