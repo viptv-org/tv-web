@@ -8,6 +8,7 @@ type Node = {
   children: Node[];
   lng?: AnimationSpy;
   animated?: AnimationSpy;
+  x?: number;
 };
 
 type AnimationCall = { name: string; value: number; settings: Record<string, any> };
