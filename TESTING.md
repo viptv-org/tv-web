@@ -1,3 +1,20 @@
+# Player state before the engine loads (#307)
+
+`DeferredPlayer` state is readable at any time: until the engine chunk arrives
+its snapshot is idle and its capabilities offer nothing, so the Live and VOD
+chrome shows the tracks, provider subtitles, seek and pause the lease
+advertises. The engine replays its snapshot when it arrives, which recomputes
+the controls that depend on it.
+
+Evidence: Vitest `deferred-engine-readers` starts a live and a VOD lease with
+the engine still loading, reads every `RemotePlayback` getter on each snapshot,
+and covers tracks, provider subtitles, lease actions, a track chosen before the
+engine arrives and the remembered audio language; `deferred-player` covers the
+capabilities before load, after load and after dispose. Playwright
+`deferred-engine.spec.ts` (in the playback config) holds the `hls-engine` chunk
+and expects one admission, no release and playback once the chunk arrives.
+Browser simulation only; no physical TV was used.
+
 # Names read in full on TV (#298, #299)
 
 `NameLabel` draws a single-line name in a clipped box: a name that fits draws

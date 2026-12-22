@@ -51,6 +51,7 @@ export function createPlayerNavigation(options: {
   controls: {
     count: Accessor<number>;
     bounds?: Accessor<readonly ButtonBound[]>;
+    ids?: Accessor<readonly string[]>;
     show: () => void;
     activity: () => void;
   };
@@ -58,21 +59,38 @@ export function createPlayerNavigation(options: {
 }) {
   const { selection, timeline, controls } = options;
   let lastTool = 0;
-  let returnTool: number | undefined;
+  let returnTool: { index: number; id?: string; x?: number } | undefined;
   const held = createHeldSeek({
     scope: () => selection.timeline() && timeline.allowed() && !timeline.seeking() ? options.scope() : undefined,
     step: seconds => {
       controls.show(); controls.activity();
-      returnTool = undefined;
       const duration = Number(timeline.duration());
       const target = (timeline.preview() ?? timeline.position()) + seconds;
       timeline.setPreview(Math.max(0, Number.isFinite(duration) && duration > 0 ? Math.min(duration, target) : target));
     },
   });
+  function rememberControl(): void {
+    const count = controls.count();
+    if (count <= 0) { returnTool = { index: 0 }; return; }
+    const index = Math.max(0, Math.min(count - 1, selection.index()));
+    const id = controls.ids?.()[index];
+    const rect = controls.bounds?.()[index];
+    returnTool = { index, id, x: rect ? rect.x + rect.width / 2 : undefined };
+  }
   function targetControlIndex(): number {
     const count = controls.count();
     if (count <= 0) return 0;
-    if (returnTool !== undefined) return Math.min(returnTool, count - 1);
+    if (returnTool) {
+      const ids = controls.ids?.();
+      if (returnTool.id !== undefined && ids) {
+        const same = ids.indexOf(returnTool.id);
+        if (same >= 0) return Math.min(same, count - 1);
+      }
+      const bounds = controls.bounds?.();
+      if (returnTool.x !== undefined && bounds?.length)
+        return Math.min(spatialControlIndex(returnTool.x, bounds), count - 1);
+      return Math.min(returnTool.index, count - 1);
+    }
     const bounds = controls.bounds?.();
     const duration = Number(timeline.duration());
     if (bounds?.length && Number.isFinite(duration) && duration > 0) {
@@ -91,7 +109,6 @@ export function createPlayerNavigation(options: {
       selection.set(index => Math.max(0, Math.min(controls.count() - 1, index + dx)));
       lastTool = selection.index();
     } else if (dx && timeline.allowed()) {
-      returnTool = undefined;
       return held.press(dx);
     }
     if (dy < 0 && selection.timeline()) {
@@ -102,8 +119,8 @@ export function createPlayerNavigation(options: {
       lastTool = next;
     }
     if (dy > 0 && !selection.timeline() && timeline.allowed()) {
+      rememberControl();
       lastTool = selection.index();
-      returnTool = lastTool;
       selection.setTimeline(true); selection.set(0);
     }
   }
