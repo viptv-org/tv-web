@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { installRemoteBackend } from '../preview/remote-backend';
+import { pauseClock } from '../preview/pause-clock';
 
 const state=(page:Page)=>page.locator('html');
 async function press(page:Page,...keys:string[]){for(const key of keys)await page.keyboard.press(key);}
@@ -55,7 +56,7 @@ for(const renderer of ['webgl','canvas']) test(`${renderer}: a recycled shelf re
   await page.emulateMedia({reducedMotion:'no-preference'});await page.clock.install();
   await fixture(page,baseURL!,2,renderer);await page.clock.runFor(500);
   if(renderer==='canvas')await expect(state(page)).toHaveAttribute('data-renderer-backend','canvas');
-  await page.clock.pauseAt(new Date(await page.evaluate(()=>Date.now()+1000)));
+  await pauseClock(page);
   await press(page,...Array(5).fill('ArrowRight'));await page.clock.runFor(250);
   const position=()=>page.evaluate(()=>{
     let x:number|undefined;function walk(n:any){if(n.props.w===424&&n.props.h===238&&n.texture?.props?.src?.includes('a5729872fdf6d97950dabed6371ef4d6.jpg'))x=n.absX;n.children?.forEach(walk);}

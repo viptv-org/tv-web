@@ -1,3 +1,30 @@
+# Hero browser spec clock readiness (#294, #293, #292)
+
+Browser specs that stop the page clock call `pauseClock` from
+`tests/preview/pause-clock.ts`. It waits for the visible image textures needed
+by the test to finish uploading (with optional source include/exclude filters
+for deliberately held artwork), requests and waits for one drawn frame, then
+pauses the clock at plus one second and optionally advances the settle time.
+The WebGL renderer compatibility view exposes the real content-ready and
+in-viewport state for that check. `hero-branding` matches the hero logo above
+the row cards before pausing, so a fast row-card logo cannot stop the clock
+before the delayed hero background and logo are committed. `polish` pauses the
+clock after the second featured hero is ready and before entering Continue
+Watching, so the retiring frame cannot expire during a slow round trip before
+the first transition sample. `hero-variant` waits for the 1920x622 backdrop
+node after focusing the poster row before taking its scene snapshot; it does
+not stop the clock and does not share the clock cause. The app requests a frame
+when an image uploads, so no app change was needed.
+
+Evidence: forcing a delayed hero background response made the old hero-branding
+test time out blank at `continue-branding` before the fix; a forced 250 ms
+round trip reproduced the old polish Continue Watching failure (missing the
+outgoing featured image); after the fix the same delayed-background case
+painted the hero logo. Targeted runs passed: hero-branding + hero-variant +
+polish 30 tests, `npx tsc -p tsconfig.json --noEmit`, and the three previously
+failing tests 20 repeats each with CPU load (60 passed). Physical hardware and
+real provider streams were not run.
+
 # Long names in settings rows (#291)
 
 `SettingsView` draws every Settings row: the title and the description take

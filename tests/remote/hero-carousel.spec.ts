@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { createRequire } from 'node:module';
 import { writeFileSync } from 'node:fs';
 import { installRemoteBackend } from '../preview/remote-backend';
+import { pauseClock } from '../preview/pause-clock';
 import type { Card } from '../../src/tv-solid/remote/types';
 
 const {PNG} = createRequire(import.meta.url)('pngjs');
@@ -122,7 +123,7 @@ async function setup(page: Page, origin: string, canvas: boolean, saver=false, r
   await expect(html(page)).toHaveAttribute('data-renderer-backend',canvas?'canvas':'webgl');
   if(logos) await expect.poll(async()=>(await logoBounds(page))!==undefined).toBe(true);
   else await expect.poll(async()=>(await scene(page)).titles).toContain('Featured 0');
-  await page.clock.pauseAt(new Date(await page.evaluate(()=>Date.now()+1000)));await page.clock.runFor(400);
+  await pauseClock(page, { settle: 400 });
   return {cards,actions,details,saved,waiting,requests:fixture.requests,
     hold(index:number){let release!:()=>void;const promise=new Promise<void>(resolve=>{release=resolve;});gates.set(index,{promise,release});return release;},
     release(){gates.forEach(gate=>gate.release());}};
@@ -246,7 +247,7 @@ for(const canvas of [false,true]) {
     await page.goto('/tv/?focusdebug=1');
     await expect(html(page)).toHaveAttribute('data-tv-ready','true');
     await expect(html(page)).toHaveAttribute('data-tv-screen','welcome');
-    await page.clock.pauseAt(new Date(await page.evaluate(()=>Date.now()+1000)));await page.clock.runFor(400);
+    await pauseClock(page, { settle: 400 });
     await page.clock.fastForward(5*60*1000+20000);
     await expect(html(page)).toHaveAttribute('data-tv-saver','true');
     await page.clock.runFor(500);
