@@ -1,3 +1,39 @@
+# Names read in full on TV (#298, #299)
+
+`NameLabel` draws a single-line name in a clipped box: a name that fits draws
+the same ellipsized one-line label as before; a name that is cut and whose
+element is focused scrolls inside the box after a 1.2 s dwell at 30 px per
+second (`name-scroll.ts`, the KMP app's basicMarquee values), holds 1.2 s at
+the end, then starts again, and resets on blur. Reduced motion keeps the
+ellipsized line and schedules nothing. Only the focused name animates, only
+one at a time, and only while the x track runs: the renderer sleeps during the
+dwell and after blur. Used by settings rows, choice panel rows, profile tiles,
+source rows, the source and provider filter labels, the provider option list,
+the edit-profile name value, catalog captions and audio/subtitle track rows.
+The profile name field shows the end of a value wider than the field.
+The VOD player title wraps to two lines inside the safe area with the subtitle
+and delivery badge moved below it, and the signed-in welcome and username wrap
+inside the safe area with the progress bar below them.
+
+Evidence: targeted Vitest `names-read-in-full` (each focusable surface scrolls
+a 110-character spaced name and an unbroken word when focused, draws a fitting
+name with no clip and no timer, stays still under reduced motion, stops on
+blur, one scroll at a time, 1.2 s dwell and 30 px/s leg, the text field tail,
+the player title and the signed-in splash), `settings-long-names`,
+`choice-panel-names` (including the panel row window with 1 to 7 visible rows),
+`media-tile`, `subtitle-line-centering`, `notice-pill`; `npm run typecheck`,
+`npm run build`, the full Vitest suite (1019 tests; the six `tests/ui/roku-*`
+files need `pnpm install` in `roku/`); Playwright `name-scroll.spec.ts`
+(3 passed: zero frames while idle on Settings, 1.2 s dwell, scroll during
+focus, asleep after blur, profile tile and source row scroll, reduced motion
+stays asleep), `settings-display`, `profiles-overflow`, `playback-settings`,
+`signout`, `notice-pill`. Renders at 1280x720 of the start, middle and end of
+the scroll for the settings row, profile tile and source row, reduced motion,
+the two-line player title and the signed-in splash were reviewed under
+`/tmp/tv-web-298/renders`. Physical Roku rendering is unverified: the shared
+`NameLabel` clips the native Label and animates its x through the host's
+animation bridge; the native label itself only ellipsizes.
+
 # Transient startup failure recovery and diagnostics (#262)
 
 A start that fails before mount — a failed script or stylesheet, a failed
