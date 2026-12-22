@@ -4,7 +4,7 @@ What the big TV apps do, why, and what I took:
 
 1. Top text tabs (Netflix 2025, Disney+ 2025, Hulu). Words are faster to read than icons from the couch, and a top bar costs no width, so rows get the full screen. It hides once you move into rows.
 
-2. The art is the headline (all of them). Title logos instead of typed titles; one quiet UI typeface (Onest) so the posters carry the personality. Bricolage is kept for the wordmark only.
+2. The art is the headline (all of them). Title logos alongside typed titles; cards always carry text names; one quiet UI typeface (Onest) so the posters carry the personality. Bricolage is kept for the wordmark only.
 
 3. First row peeks above the fold (Netflix shrank its billboard so you see what you were watching without scrolling).
 

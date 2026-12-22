@@ -47,10 +47,9 @@ async function fixture(page: Page, baseURL: string, canvas: boolean, position: n
       return type.includes('webgl') ? null : original.apply(this, [type, ...args] as any);
     } as typeof original;
   });
-  const backend = await installRemoteBackend(page, baseURL, { media: true });
+  const backend = await installRemoteBackend(page, baseURL, { media: true, mediaDurationSeconds: null });
   if (large) backend.bootstrap().preferences!.display!.text_size = 'large';
-  const card = { ...backend.card, subtitle: null, progress: .3125,
-    metadata: { ...backend.card.metadata!, runtime_minutes: 2 } };
+  const card = { ...backend.card, subtitle: null, progress: .3125 };
   const home = backend.bootstrap().home!;
   home.hero = card; home.featured = [card];
   home.rows = [{ ...home.rows[0], id: 'continue', cards: [{ ...card, view: { ...card.view!,

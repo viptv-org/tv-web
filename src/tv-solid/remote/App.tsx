@@ -106,6 +106,7 @@ export function createRemoteTvApp(
       more: () => more(), adoptChannelWindow: (pages, searching, replace) => adoptChannelWindow(pages, searching, replace),
       cancelPlay: () => layer.cancelPlay(), exitApp: () => (platform === "webos" ? exitWebos() : exitTizen()),
       profileSetup: value => layer.profileSetup(value as never),
+      onAutomaticStandIn: refusal => layer.resumeAutomaticStandIn(refusal),
     });
     const {
       applyBootstrap, browseQuery, channels, countdown, catalogPager, detailPager, interruptHero, invalidateHistory,
@@ -241,6 +242,7 @@ export function createRemoteTvApp(
         !tv.loading() &&
         !tv.seeking() &&
         !tv.error() &&
+        !tv.notReady() &&
         !screenSaver() &&
         !(overlay()?.kind === "next" || tv.countdownState().remaining !== null) &&
         snapshot()?.state === "playing",

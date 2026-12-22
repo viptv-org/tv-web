@@ -24,7 +24,7 @@ const scene = (page: Page) => page.evaluate(() => {
   return result;
 });
 
-test("a long settings refusal notice wraps in full instead of clipping to one line", async ({ page, baseURL }) => {
+test("a long settings refusal notice fits in full inside the settings safe area", async ({ page, baseURL }) => {
   await installRemoteBackend(page, baseURL!, { addons: 1 });
   await page.route("**/api/auth/me", route => route.fulfill({ json: { role: "member", capabilities: { manage_account: false } } }));
   await page.goto("/tv/?platform=vizio&focusdebug=1");
@@ -48,8 +48,10 @@ test("a long settings refusal notice wraps in full instead of clipping to one li
       maxLines: notice.maxLines,
       h: notice.h,
       parentH: notice.parent.h,
+      left: notice.parent.x,
+      right: notice.parent.x + notice.parent.w,
       bottom: notice.parent.y + notice.parent.h,
       center: notice.parent.x + notice.parent.w / 2,
     };
-  }).toEqual({ maxLines: 0, h: 56, parentH: 84, bottom: 1032, center: 1232 });
+  }).toEqual({ maxLines: 0, h: 28, parentH: 56, left: 682, right: 1782, bottom: 1032, center: 1232 });
 });

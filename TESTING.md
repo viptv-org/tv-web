@@ -1,3 +1,56 @@
+# Stand-in clip detection (#283)
+
+SRC-STAND-IN-001, imported from design
+`a58690a5ba3cc7470f3042038dc71e348aed862f`. `stand-in-clip.ts` ports the
+thresholds and the full table from the app's accepted `StandInClip.kt`.
+RemotePlayback refuses a stand-in clip from the delivery's known length before
+`player.open` (so before the resume seek, the first progress write and the
+ended state), and otherwise from the player snapshot or the HTML video's own
+length once metadata arrives during open or playback began. Live playback and a
+gateway/HLS playlist with no server-known length are never judged. A refused
+clip releases its lease, writes no progress, first-frame, ended or tracker
+event, remembers no source and starts no next-episode countdown. Automatic
+starts count the clip as an attempt and show **This source isn't ready yet.
+Trying the next best source…** before the next source opens at the viewer's
+position. A late automatic refusal (length known after playback began) runs the
+same automatic fallback with the refused source already counted as one of the
+session's attempts; when every automatic source is refused the picker opens
+over the originating page with **This source isn't ready yet. Choose another
+source.** and Back closes it onto that page. Refused rows are marked `Didn't
+start` without recording a source-health failure. A picked clip shows the TV
+failure page with **This source isn't ready yet**, the preparation line with
+`to continue from [time]` when above 0, and **Try again** (first focus) /
+**Choose another source** / **Back**; Back closes an open picker first and
+otherwise leaves the player through the normal path. The shared notice pill
+sizes every notice to its widest line plus padding inside the safe area (1728,
+or 1184 on Settings), so the longest notices fit on one line and a line break
+or a long wrapped notice keeps the pill centred on each line. The not-ready page is part of the shared TV UI
+and `RokuPlayer` exposes the same host duration, so Roku uses the same detection
+and page; its host dependencies and a physical device were not run locally.
+
+Browser evidence: `tests/ui/stand-in-clip.test.ts` ports the app's threshold
+table; `tests/ui/stand-in-playback.test.ts` covers admission refusal, duration
+reported during open, direct video length, a late refusal with no ended event,
+live, growing and known-length playlists, real short titles, specials, the
+not-cached mark and declared size; `tests/ui/notice-pill.test.ts` checks every
+notify message and the longest existing notice inside both safe areas.
+Playwright `stand-in-clip.spec.ts` runs the acceptance lines over local HTTPS
+against synthetic clips committed under `tests/fixtures/stand-in` (a short
+repeated segment and a 30-second MP4, with regeneration commands in its
+README) served by the fixture backend: picked and automatic
+30 s clips for a 24-minute episode resumed at 7:47 and from 0, Try again and
+another source keeping 7:47, Back order through an open picker, a real generated
+3-minute episode playing to its end, saving and offering the next episode, no
+runtime with no other sign, a growing playlist, a 30 s special, the exhausted
+automatic picker over the originating page, an automatic late stand-in moving
+on and counting as one attempt, and a manual late stand-in keeping the page.
+`notice-pill.spec.ts` verifies the long settings refusal notice in full inside
+the settings safe area; a wrapped notice was rendered and inspected after the
+per-line centring change. Renders of the notice, exhausted picker and not-ready
+page at 1920×1080 and 1280×720 were reviewed locally and kept out of the
+repository. Physical webOS/Tizen/Roku hardware and real provider streams were
+not tested.
+
 # Roku cue line breaks (#288)
 
 `wrapRokuText` in `src/tv-solid/platform/roku-text-wrap.ts` owns the Roku

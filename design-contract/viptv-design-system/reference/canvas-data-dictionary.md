@@ -26,7 +26,7 @@ How the boards draw it (`Tv3CardStates`, `D3CardStates`):
 - **Missing values draw nothing.** There is no empty bar, no blank star and no dangling "·". Separators sit only between values that are present.
 - **Meta line order:** year · runtime (`1h 48m`) · `★ 7.4`, then the certification as a bordered chip. Genres appear on the billboard and detail pages, not on cards. `rating_votes` appears only on detail pages.
 - **No art:** a dark tile with the title and year, the same size as the art, so grids never shift.
-- **Logo vs text:** if `logo` exists on a landscape card, it sits on the art and the text title is dropped. Otherwise the title goes under the art.
+- **Logo vs text:** if `logo` exists on a landscape card, the logo is decoration on the art; the text title always goes under the art.
 - **Badges:**
   - At most one text label on the art, in priority order New episode › Returning › Ended. Ended and Returning use the dark label.
   - Watched is a check in the corner, and the art is not dimmed.

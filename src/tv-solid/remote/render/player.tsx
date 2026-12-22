@@ -6,6 +6,9 @@ import { LAYOUT } from "../layout";
 import { BusySpinner, BusySurface } from "../BusySurface";
 import { PlayerControlsView, SkipIntroButton } from "../PlayerControlsView";
 import { SKIP_FADE, skipLabel, type SkipOffer } from "../player/skip-intro";
+import { PlayerFailurePage, NOT_READY_ACTIONS } from "../PlayerFailurePage";
+import { NOT_READY_HEADLINE, notReadyDescription, type NotReadyPlayback } from "../stand-in-clip";
+import { sourceFailureName } from "../source-presentation";
 import type { PlaybackSegment, TitleAction } from "../types";
 import type { PlayerSnapshot } from "../../../../vendor/video/src/types";
 import { overlayCaptionStyle } from "../player/caption-backing";
@@ -45,6 +48,7 @@ export function PlayerChrome(props: {
   choice: Accessor<number>;
   timelineFocused: Accessor<boolean>;
   preview: Accessor<number | undefined>;
+  notReady?: NotReadyPlayback;
 }) {
   const player = () => props.screen === "player" && !props.overlay;
   const preparing = () => props.openingSource || !!props.initialBuffering;
@@ -62,7 +66,16 @@ export function PlayerChrome(props: {
   const cueBoxHeight = () => Math.round(cueLines() * cueFontSize() * 1.32 + 28);
   const cueBoxY = () => (props.overlay ? 516 : props.showControls ? 820 : 1012) - cueBoxHeight();
   const presentedLive = () => props.live === true && props.hasPresentedFrame === true;
+  const notReady = () => props.screen === "player" && props.notReady;
   return <>
+    <Show when={notReady()}>
+      {(value) => (
+        <PlayerFailurePage headline={NOT_READY_HEADLINE}
+          description={notReadyDescription(sourceFailureName(value().source), value().positionMillis)}
+          actions={NOT_READY_ACTIONS} selected={props.choice()} />
+      )}
+    </Show>
+    <Show when={!notReady()}>
     <Show when={props.screen === "player" && !preparing() && props.subtitleCue?.trim()}>
       <TvView shape="dense"
         x={220}
@@ -113,6 +126,7 @@ export function PlayerChrome(props: {
       <PlayerControlsView
         playback={{ snapshot: props.snapshot, card: () => props.action?.card, live: () => props.live === true, canSeek: props.canSeek, tools: props.tools, segments: props.segments, deliveryBadge: () => props.deliveryBadge ?? "" }}
         focus={{ selected: props.choice, timeline: props.timelineFocused, preview: props.preview }} />
+    </Show>
     </Show>
   </>;
 }

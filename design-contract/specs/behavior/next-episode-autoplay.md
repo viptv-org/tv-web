@@ -328,10 +328,16 @@ no panel, ring or prompt is drawn in it.
   At the cap nothing plays; expanding the window shows the prompt.
 - Expanding the window during a countdown shows the panel with the time that
   is left; it does not restart the countdown.
-- While a next episode is known, the window offers a **Next episode** action
-  when the device allows one more action than the ones it already shows
-  (Back 10 seconds, Play or Pause, Forward 10 seconds). It is the Next control:
-  the next episode starts at once and counts as input.
+- While a next episode is known, the window offers a **Next episode** action.
+  It is the Next control: the next episode starts at once and counts as input.
+  - A device that allows 4 or more actions shows Back 10 seconds, Play or
+    Pause, Forward 10 seconds and Next episode the whole time.
+  - A device that allows 3 shows Back 10 seconds, Play or Pause and Forward
+    10 seconds. While up next is open (the credits or the end is reached and
+    not dismissed), Next episode takes Forward 10 seconds' place. Forward
+    returns when up next closes: the viewer dismisses it, seeks back before
+    the credits, or the next episode starts.
+  - A stream that can't seek shows Play or Pause and Next episode.
 
 ## Are you still watching?
 
@@ -554,6 +560,13 @@ reduced motion the visible number is the only progress.
     nothing plays and expanding shows the panel; at the still-watching cap,
     nothing plays and expanding shows the prompt. Full screen behaves as in
     PLAY-NEXT-AUTOPLAY-01 to 17.
+19. **PLAY-NEXT-AUTOPLAY-19:** on an Android phone that allows 3
+    picture-in-picture actions, a seekable series episode with a known next
+    episode shows Back 10 seconds, Play or Pause and Forward 10 seconds. At
+    the credits the window shows Back 10 seconds, Play or Pause and Next
+    episode; dismissing up next, seeking back before the credits or starting
+    the next episode brings Forward 10 seconds back. A device that allows 4
+    shows all four actions throughout.
 
 ## Unknowns
 

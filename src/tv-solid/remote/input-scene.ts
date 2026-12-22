@@ -20,6 +20,9 @@ export function createMoveScene(options: {
   overlay: Accessor<Overlay | undefined>;
   overlayClosing: Accessor<boolean>;
   openingSource: Accessor<unknown>;
+  notReady: Accessor<boolean>;
+  choice: Accessor<number>;
+  setChoice: (value: number | ((value: number) => number)) => void;
   error: Accessor<string>;
   loading: Accessor<boolean>;
   countdown: { cancel: () => void };
@@ -80,7 +83,13 @@ export function createMoveScene(options: {
       return;
     }
     if (options.screen() === "setup") { options.navigateSetup(dx, dy); return; }
-    if (options.screen() === "player") { options.playerNavigation.move(dx, dy); return; }
+    if (options.screen() === "player") {
+      if (options.notReady()) {
+        if (dx) options.setChoice(i => Math.max(0, Math.min(2, i + dx)));
+        return;
+      }
+      options.playerNavigation.move(dx, dy); return;
+    }
     if (options.screen() === "profiles") { options.navigateProfiles(dx, dy); return; }
     if (options.zone() === "nav") {
       options.setColumn(i => Math.max(0, Math.min(options.navs().length - 1, i + dx)));

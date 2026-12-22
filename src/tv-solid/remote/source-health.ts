@@ -44,7 +44,7 @@ const defaultStorage = (): SourceHealthStorage => ({
   },
 });
 
-const UNCACHED_DOWNLOAD_PATTERN = /\[(?:RD|TB)\s+download\]/i;
+const UNCACHED_DOWNLOAD_PATTERN = /\[(?:RD|TB)\s+download\]|\[RD⬇\uFE0F?\]|⏳|\[uncached\]|not cached/i;
 
 export function isUncachedDebridSource(
   source: Pick<Source, "title" | "name" | "detail" | "view">,

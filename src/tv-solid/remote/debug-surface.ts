@@ -53,6 +53,7 @@ export function publishTestSurface(view: Accessor<{
   sourceProviders: string;
   playerState: string;
   playbackError: string;
+  notReady: string;
   showControls: boolean;
   heroStarted: number | undefined;
   seeking: boolean;
@@ -104,6 +105,7 @@ export function publishTestSurface(view: Accessor<{
   writeDataset(root, "tvSourceChoice", String(value.choice));
   writeDataset(root, "tvPlayerState", value.playerState);
   writeDataset(root, "tvPlaybackError", value.playbackError);
+  writeDataset(root, "tvNotReady", value.notReady);
   writeDataset(root, "tvPlayerControls", String(value.showControls));
   writeDataset(root, "tvHeroCycle", value.heroStarted === undefined ? "" : String(value.heroStarted));
   writeDataset(root, "tvPlayerSeeking", String(value.seeking));

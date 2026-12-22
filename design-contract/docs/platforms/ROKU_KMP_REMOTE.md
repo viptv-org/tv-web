@@ -113,8 +113,8 @@ start[96,668]; series actions[96,648]. Logos fit their existing bounding box but
 align to its left, using decoded bitmap dimensions rather than centering a
 letterboxed Poster. Missing/failed art keeps the server title readable.
 
-TvRecommendationShelf uses232x348 poster art,16px gaps,12px corners,3px focus
-outline and no labels. Heading is `More Like This` at the existing y836 shelf
+TvRecommendationShelf uses232x348 poster art,16px gaps,10px corners,3px focus
+outline and the shared TV caption block (TvCatalogCard). Heading is `More Like This` at the existing y836 shelf
 origin (poster top888). Episode cards are448px wide with252px landscape art,
 24px gaps,12px corners and3px focus outline. Captions24/29 semibold, subtitles
 20/26, descriptions20/28 up to2lines. Use the server's episode identity and
@@ -1024,8 +1024,9 @@ box[96,96,1000,120],48/58 bold, bottom aligned; optional logo[96,96,420,120];
 metadata[96,240]; description[96,290,700,114],26/38, at most3lines. Do not add
 another caption/progress panel absent from TvBrowseSummary. Landscape artwork
 is[760,0,1160,620], with the existing560px horizontal fade and vertical fade
-from y380 to620. Landscape shelf heading y691, art y743,422.4x237.6, gap20;
-poster heading y545, art y597,255.2x382.8, gap16. Preserve server row.card_shape
+from y380 to620. Landscape shelf heading y660, art y712,422.4x237.6, gap20;
+poster heading y515, art y567,255.2x382.8, gap16, caption to y1026. Every
+shelf card carries its caption; TvBrowseSummary adds detail. Preserve server row.card_shape
 and card order, even when row names or IDs disagree with KMP's local policies.
 
 Poster focus adds a sharp supplied poster at[1520,96,280,420],radius12.

@@ -259,7 +259,7 @@ first frame leaves the stored provider in place, so the entry follows the source
 that actually played. (The [remembered source](#remembered-source) differs: only
 a manual pick writes it.)
 
-**Read** by ranking as the tie-breaker of key 7: rows from that provider win
+**Read** by ranking as the tie-breaker of key 8: rows from that provider win
 ties within their tier. It cannot lift a row over a better language tier,
 quality cap class, resolution or HDR answer, cannot subvert a hard filter and
 never decides the target on its own. For an episode the series-memory key still
@@ -333,36 +333,39 @@ other row:
 
 ### Order (each key breaks ties of the previous one)
 
-The shipped order is this list without keys 1, 4 and 7, which are proposed
+The shipped order is this list without keys 1, 2, 5 and 8, which are proposed
 ([core#32](https://github.com/viptv-org/core/issues/32),
 [design#142](https://github.com/viptv-org/design/issues/142)).
 
-1. **Decode class:** supported, unknown, risky. *Risky* is a Dolby Vision
+1. **Can be followed** (below): a release known to have neither audio nor
+   subtitles the profile understands ranks after every other one that passes the
+   hard filters.
+2. **Decode class:** supported, unknown, risky. *Risky* is a Dolby Vision
    release without an HDR10/SDR base layer on a device without a Dolby Vision
    decoder, or a codec the device decodes only in software at this resolution.
-2. **Language tier** (below).
-3. **Quality cap class:** within cap, unknown height, over cap. With no profile
+3. **Language tier** (below).
+4. **Quality cap class:** within cap, unknown height, over cap. With no profile
    cap the device's maximum decodable height is the cap.
-4. **Series memory:** for an episode, a row from the same add-on binge group as
+5. **Series memory:** for an episode, a row from the same add-on binge group as
    the last successfully started episode of this series on this profile ranks
    first within its tier.
-5. **Resolution:** highest first, within the cap.
-6. **HDR/Dolby Vision preference:** applies only if the profile changed it from
+6. **Resolution:** highest first, within the cap.
+7. **HDR/Dolby Vision preference:** applies only if the profile changed it from
    **No preference**. *Prefer* ranks HDR10, HDR10+, HLG and decodable Dolby
    Vision first; *Avoid* ranks SDR first.
-7. **Provider affinity:** rows from the provider, add-on or debrid service, of
+8. **Provider affinity:** rows from the provider, add-on or debrid service, of
    the last start on this profile that reached a presented frame rank first
    within their tier (see [Provider affinity](#provider-affinity-proposed)).
-8. **Release type:** WEB-DL and BluRay encodes; WEBRip; unknown; BluRay remux;
+9. **Release type:** WEB-DL and BluRay encodes; WEBRip; unknown; BluRay remux;
    HDTV, DVD and other rips. Remux sits below because its size makes starts
    slow; it is not filtered.
-9. **Delivery:** direct HTTP(s) (including debrid) before torrents; among
-   torrents, more seeders first.
-10. Provider order, then arrival order (stable).
+10. **Delivery:** direct HTTP(s) (including debrid) before torrents; among
+    torrents, more seeders first.
+11. Provider order, then arrival order (stable).
 
 Owner decision 2026-11-06 ([design#142](https://github.com/viptv-org/design/issues/142))
 puts affinity after the quality, audio and HDR keys and before release type:
-HDR/Dolby Vision preference therefore outranks release type from key 6 on,
+HDR/Dolby Vision preference therefore outranks release type from key 7 on,
 where it used to sit below it. Affinity and that move are proposed, not
 implemented.
 
@@ -387,6 +390,30 @@ original-language evidence only through the tier 3 rule. Some add-ons hide
 English when it is the only language, and Torrentio removes Japanese from
 anime language lines, which is why dual/multi audio never falls to tier 4.
 Subtitle languages are never audio evidence.
+
+### Can be followed
+
+A release fails this key only when both parts are known:
+
+- **Subtitles:** its name or source lists every subtitle language it has, and
+  none is understood.
+- **Audio:** its listed languages are not understood, or it lists none and the
+  original language is not understood. With no known original, unlisted audio
+  counts as not understood, as in tier 3. Dual audio, multi audio and a dub
+  without a language are unknown, so the release passes.
+
+*Understood* is the **Subtitle language**, or the **Audio language** when that is
+unset, or English when both are. The **Audio language** is understood too, except
+with **Subtitles** set to `Always`, where the viewer reads along with it. With
+`Never` the key does nothing.
+
+An unnamed subtitle language is unknown, never missing: a plain release stays
+above one marked with Chinese subtitles only. The key sits above series memory
+and the remembered source skips failing rows, so a release picked once cannot
+keep winning. A failing row stays in the list under **All sources** and can be
+picked by hand. It joins **Best matches** only when no other row passes the hard
+filters, starts by itself only after every other row, and never counts as meeting
+the preferences.
 
 After the source opens, the player selects the audio track in the preferred
 language when the file has one (existing behaviour). If the file's actual
@@ -523,6 +550,7 @@ fixture tests drawn from real add-on responses:
 | `dv_base_layer` (proposed) | `hdr10`, `sdr`, `none`, `unknown` |
 | `audio_languages` | BCP-47 tags (existing field), audio evidence only |
 | `audio_flags` | any of `dual`, `multi`, `dubbed` |
+| `subtitle_languages` | BCP-47 tags when the release names every subtitle language it has; empty means unknown |
 | `seeders` | integer or absent |
 | `delivery` | `direct` or `torrent` (from the stream's transport, not text) |
 | `binge_group` (proposed) | the add-on's `behaviorHints.bingeGroup`, add-on scoped |
@@ -530,7 +558,11 @@ fixture tests drawn from real add-on responses:
 Rules: `Dual Audio`, `Dual`, `Multi`, `Multi Audio`, `Tri Audio`, `Dubbed`,
 `Dub`, `Dubs`, `Dublado` and Torrentio's `Dubbed`/`Dual Audio`/`Multi Audio`
 markers set flags; `Multi Subs`, `VOSTFR`, `Subbed` and hardsub markers are
-subtitle evidence only. Flag emoji map to languages as today. Seeders come from
+subtitle evidence only. `简`, `繁`, `中字`, `CHS`, `CHT`, `BIG5`, bracketed `GB`
+and `Baha` name Chinese subtitles, `VOSTFR` and `SUBFRENCH` French, and a language
+beside a subtitle word (`KORSUB`, `ESubs`, `SUB ITA`) that language. `Multi Subs`,
+a bare `双语`, a flag line and a name that also mentions another spoken language
+leave `subtitle_languages` empty. Flag emoji map to languages as today. Seeders come from
 a declared field or Torrentio's `👤 N` marker.
 
 Source rows show the add-on's own text and the fixed tag set
@@ -564,9 +596,10 @@ prepared handoff or the successor start — never after a manual row activation;
 every start failure shows the existing failure screen.
 
 1. A start failure is: a player error before the first frame, the
-   undecodable state (clock advances with no frame), or no first frame within
-   the startup deadline (20 s for direct sources; for torrents, the native
-   torrent runtime's own startup errors and deadlines).
+   undecodable state (clock advances with no frame), a
+   [stand-in clip](stand-in-clip.md) served instead of the title, or no first
+   frame within the startup deadline (20 s for direct sources; for torrents, the
+   native torrent runtime's own startup errors and deadlines).
 2. On a start failure the player shows
    `[reason]. Trying the next best source…` with the next target's facts and a
    **Stop** button, for 2 s, then opens the next ranked row that survives hard
@@ -667,7 +700,10 @@ preparation has its own timers in
 12. A manually activated row that fails shows the existing failure screen and
     never auto-advances.
 13. (proposed) Next episode of a series started from binge group G: a G row
-    ranks first within its language tier and decode class.
+    ranks first within its language tier and decode class, unless it is known
+    to have neither audio nor subtitles the profile understands: with English
+    audio and subtitles, a remembered `简日双语` release ranks below an unmarked
+    one.
 14. Always ask, no remembered source, and no successor: nothing starts on its
     own; the list is grouped exactly as in Best match mode and the first Best
     matches row carries the Best match marker.
