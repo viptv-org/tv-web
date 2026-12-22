@@ -4,20 +4,28 @@ The recovery screen probes quietly: after 5 s, then after 10, 20, 40 and
 60 s, capped at 60 s, each probe a single `reachable()` XHR, and at once on
 the window `online` event. A quiet probe changes nothing on screen and never
 moves focus, does not probe while `document.hidden`, and the timer resumes on
-`visibilitychange` when the page becomes visible again. It reloads only while
-the one-reload `sessionStorage` guard is unused; once the guard is spent (the
-document answers but the app fails again) it keeps probing at the capped
-interval without reloading, so there is no reload loop, and a reload resets the
-backoff. **Try again** starts its own probe while a quiet one is running and
-shows the busy state on the button.
+`visibilitychange` when the page becomes visible again.
 
-**Try again** keeps its width in the busy state: the spinner slot is always
-laid out (hidden until busy) and a hidden **Checking…** sizer is stacked in the
-same grid cell as the visible label, so the button measures the same at
-1920×1080 (261×72) and 1280×720 (176×48) idle and busy; renders of idle and
-busy over `Palette.background` were reviewed at both sizes in
-`/tmp/tv-web-302/renders/{before,after}/` (not committed) and the label and
-spinner stay centred without wrap.
+An automatic reload happens only when a probe answers: the first one once per
+start as before, then only when 1, 2 and 5 minutes and then every 10 minutes
+have passed since the last automatic reload. The guard `viptv-startup-retry`
+and the count/timestamp `viptv-startup-auto` live in `sessionStorage` and are
+cleared by `viptv:startup-ready`; without working storage there is no
+automatic reload, and a stored timestamp in the future counts as now (written
+back so the pause runs from there). The `online` event probes at once but
+keeps those pauses. A reload resets the quiet-probe backoff, and the fast
+in-start retry (fail -> one reload) stays once per start. **Try again** starts
+its own probe while a quiet one is running and shows the busy state on the
+button; an automatic reload never runs while it is checking.
+
+**Try again** keeps its width in the busy state and centres the visible
+content: the idle label and the busy spinner-plus-label row are stacked in
+one grid cell with a hidden **Checking…** sizer, so the button measures the
+same at 1920×1080 (261×72) and 1280×720 (176×48) idle and busy, the idle label
+is centred alone, and spinner plus label are centred together when busy.
+Renders of idle and busy over `Palette.background`, before and after, were
+reviewed at both sizes in `/tmp/tv-web-302/renders-review/{before,after}/`
+(not committed).
 
 `tests/remote/startup.spec.ts` now asserts the current startup shell (loader
 brand and spinner while the entry module, stylesheet, font atlas or bootstrap
@@ -28,10 +36,10 @@ the recovery-on-failure loops (covered per resource by `startup-retry.spec.ts`)
 and the stuck-entry timeout (covered with `data-tv-startup-reason` there). It
 runs in `playwright.playback.config.ts`.
 
-Evidence: `npm run typecheck`; `npm test` (973 shared, 109 Roku native);
-`npm run build`; `startup-retry.spec.ts` 17/17, of which the 7 new #302 cases
-failed before the change (6) or on the button width (1); `startup.spec.ts`
-18/18; `playwright.playback.config.ts` 84/84, `auth-recovery` 7/7,
+Evidence: `npm run typecheck`; `npm test`; `npm run build`;
+`startup-retry.spec.ts` 23/23, of which the new pause/clock/online/centring
+cases failed against the previous shell (6 of the 9 checked); `startup.spec.ts`
+18/18; `playwright.playback.config.ts` 90/90, `auth-recovery` 7/7,
 `episode-cards` 4/4, `visual-refinement` 26/26, `polish` 27/27 in Chromium
 against the fixture backend. Physical TV startup remains unverified.
 

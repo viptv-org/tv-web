@@ -193,7 +193,9 @@ test('a stuck entry shows recovery at the startup timeout without reloading', as
 
 type ProbeMode = 'abort' | 'continue' | 'hold';
 
-async function stuckStartup(page: Page, baseURL: string) {
+type EntryMode = 'hang-first' | 'fail' | (() => boolean);
+
+async function startupFixture(page: Page, baseURL: string, entry: EntryMode = 'hang-first') {
   await installRemoteBackend(page, baseURL);
   await page.clock.install();
   const documents: string[] = [];
@@ -203,12 +205,15 @@ async function stuckStartup(page: Page, baseURL: string) {
   let probes = 0;
   let mode: ProbeMode = 'abort';
   const gates: ((ok: boolean) => void)[] = [];
-  await page.route('**/assets/*.js', route => (documents.length === 1 ? new Promise<void>(() => {}) : route.continue()));
+  await page.route('**/assets/*.js', route => {
+    if (entry === 'hang-first') return documents.length === 1 ? new Promise<void>(() => {}) : route.continue();
+    if (entry === 'fail') return route.abort();
+    return entry() ? route.continue() : route.abort();
+  });
   await page.route('**/tv/**', async route => {
     if (!route.request().url().includes('viptv-probe=')) return route.fallback();
     probes++;
-    const hold = mode === 'hold';
-    if (hold) {
+    if (mode === 'hold') {
       const ok = await new Promise<boolean>(resolve => gates.push(resolve));
       return ok ? route.continue() : route.abort();
     }
@@ -220,6 +225,7 @@ async function stuckStartup(page: Page, baseURL: string) {
     gates,
     state: page.locator('html'),
     button: page.locator('#solid-startup-recovery button'),
+    row: page.locator('#solid-startup-recovery-row'),
     label: page.locator('#solid-startup-recovery-label'),
     probes: () => probes,
     answer: (next: ProbeMode) => { mode = next; },
@@ -227,7 +233,7 @@ async function stuckStartup(page: Page, baseURL: string) {
 }
 
 async function stuckRecovery(page: Page, baseURL: string) {
-  const fixture = await stuckStartup(page, baseURL);
+  const fixture = await startupFixture(page, baseURL, 'hang-first');
   await page.goto('/tv/?focusdebug=1', { waitUntil: 'commit' });
   await expect(page.locator('#solid-startup')).toBeVisible();
   await expect(fixture.state).toHaveAttribute('data-tv-startup', 'loading');
@@ -236,7 +242,19 @@ async function stuckRecovery(page: Page, baseURL: string) {
   return fixture;
 }
 
-const settle = (page: Page) => page.waitForTimeout(150);
+async function autoRecovery(page: Page, baseURL: string, entry: EntryMode) {
+  const fixture = await startupFixture(page, baseURL, entry);
+  fixture.answer('continue');
+  await page.goto('/tv/?focusdebug=1', { waitUntil: 'commit' });
+  await expect.poll(() => fixture.documents.length, { timeout: 10000 }).toBe(2);
+  await expect(fixture.state).toHaveAttribute('data-tv-startup', 'failed');
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 50)));
+  return fixture;
+}
+
+const settle = (page: Page, ms = 150) => page.waitForTimeout(ms);
+
+const autoState = (page: Page) => page.evaluate(() => JSON.parse(sessionStorage.getItem('viptv-startup-auto') || 'null'));
 
 test('the recovery screen probes quietly after five seconds and reloads when the document answers', async ({ page, baseURL }) => {
   const fixture = await stuckRecovery(page, baseURL!);
@@ -261,34 +279,136 @@ test('the recovery screen probes quietly after five seconds and reloads when the
   fixture.gates[0]!(true);
   await expectTvReady(page);
   expect(fixture.documents).toHaveLength(2);
+  expect(await page.evaluate(() => sessionStorage.getItem('viptv-startup-retry'))).toBeNull();
+  expect(await autoState(page)).toBeNull();
 });
 
-test('a document that answers while the app fails again backs off to a minute without a reload loop', async ({ page, baseURL }) => {
+test('unanswered quiet probes back off to once a minute without reloading', async ({ page, baseURL }) => {
   const fixture = await stuckRecovery(page, baseURL!);
-  await page.route('**/assets/*.js', route => route.abort());
-  fixture.answer('continue');
-  await page.clock.runFor(4000);
-  await settle(page);
-  expect(fixture.probes()).toBe(0);
-  await page.clock.runFor(1000);
-  await expect.poll(() => fixture.probes()).toBe(1);
-  await expect.poll(() => fixture.documents.length).toBe(2);
-  await expect(fixture.state).toHaveAttribute('data-tv-startup', 'failed');
-  await expect(fixture.state).toHaveAttribute('data-tv-startup-reason', /^script /);
-  let probes = fixture.probes();
+  let probes = 0;
   for (const delay of [5000, 10000, 20000, 40000, 60000, 60000]) {
     await page.clock.runFor(delay - 500);
     await settle(page);
-    expect(fixture.probes(), `no probe before ${delay} ms`).toBe(probes);
+    expect(fixture.probes(), `no quiet probe before ${delay} ms`).toBe(probes);
     await page.clock.runFor(500);
-    await expect.poll(() => fixture.probes(), { timeout: 10000 }).toBe(probes + 1);
     probes++;
+    await expect.poll(() => fixture.probes(), { timeout: 10000 }).toBe(probes);
     await settle(page);
-    expect(fixture.documents, `one reload per tab session at ${delay} ms`).toHaveLength(2);
+    expect(fixture.documents, `no reload while the document is unreachable at ${delay} ms`).toHaveLength(1);
     await expect(fixture.state).toHaveAttribute('data-tv-startup', 'failed');
     await expect(fixture.label).toHaveText('Try again');
     await expect(fixture.button).toBeFocused();
   }
+});
+
+test('an answering document with a failing entry reloads after 1, 2, 5 and then every 10 minutes', async ({ page, baseURL }) => {
+  const fixture = await autoRecovery(page, baseURL!, 'fail');
+  expect(await autoState(page)).toMatchObject({ count: 1 });
+  const startAt = await page.evaluate(() => Date.now());
+  while ((await page.evaluate(() => Date.now())) - startAt < 1800000) {
+    await page.clock.runFor(60000);
+    await settle(page, 200);
+  }
+  expect(fixture.documents, 'initial load plus six automatic reloads in 30 minutes').toHaveLength(7);
+  expect(await autoState(page)).toMatchObject({ count: 6 });
+  await expect(fixture.state).toHaveAttribute('data-tv-startup', 'failed');
+  await expect(fixture.label).toHaveText('Try again');
+});
+
+test('the app starts by itself when the entry answers again after three minutes', async ({ page, baseURL }) => {
+  let entryBack = false;
+  const fixture = await autoRecovery(page, baseURL!, () => entryBack);
+  const startAt = await page.evaluate(() => Date.now());
+  while ((await page.evaluate(() => Date.now())) - startAt < 180000) {
+    await page.clock.runFor(10000);
+    await settle(page, 80);
+  }
+  expect(fixture.documents.length).toBeLessThanOrEqual(4);
+  entryBack = true;
+  const loaded = fixture.documents.length;
+  for (let step = 0; step < 60 && fixture.documents.length === loaded; step++) {
+    await page.clock.runFor(10000);
+    await settle(page, 80);
+  }
+  expect(fixture.documents.length).toBeGreaterThan(loaded);
+  await page.clock.resume();
+  await expectTvReady(page);
+  expect(await page.evaluate(() => sessionStorage.getItem('viptv-startup-retry'))).toBeNull();
+  expect(await autoState(page)).toBeNull();
+});
+
+test('no automatic reload happens when sessionStorage throws', async ({ page, baseURL }) => {
+  await page.addInitScript(() => {
+    Storage.prototype.getItem = function () { throw new Error('storage blocked'); };
+    Storage.prototype.setItem = function () { throw new Error('storage blocked'); };
+    Storage.prototype.removeItem = function () { throw new Error('storage blocked'); };
+  });
+  const fixture = await startupFixture(page, baseURL!, 'fail');
+  fixture.answer('continue');
+  await page.goto('/tv/?focusdebug=1', { waitUntil: 'commit' });
+  await expect(fixture.state).toHaveAttribute('data-tv-startup', 'failed', { timeout: 10000 });
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 50)));
+  for (let step = 0; step < 10; step++) {
+    await page.clock.runFor(60000);
+    await settle(page, 100);
+  }
+  expect(fixture.documents).toHaveLength(1);
+  await expect(fixture.state).toHaveAttribute('data-tv-startup', 'failed');
+  await expect(fixture.state).toHaveAttribute('data-tv-startup-reason', /^script /);
+});
+
+test('a clock that jumps back waits one pause, and a jump ahead reloads at once', async ({ page, baseURL }) => {
+  const fixture = await autoRecovery(page, baseURL!, 'fail');
+  const stored = await autoState(page);
+  expect(stored.count).toBe(1);
+  await page.clock.setSystemTime(new Date(stored.at - 600000));
+  await page.clock.runFor(5000);
+  await settle(page);
+  expect(fixture.documents, 'a future timestamp counts as now, not an overdue reload').toHaveLength(2);
+  const clamped = await autoState(page);
+  expect(clamped.at).toBeGreaterThan(stored.at - 600000);
+  let steps = 0;
+  while (fixture.documents.length === 2 && steps++ < 10) {
+    await page.clock.runFor(10000);
+    await settle(page);
+  }
+  expect(fixture.documents, 'one full pause after the jump back').toHaveLength(3);
+  const afterBack = await autoState(page);
+  expect(afterBack.count).toBe(2);
+  await page.clock.setSystemTime(new Date(afterBack.at + 600000));
+  await page.clock.runFor(5000);
+  await expect.poll(() => fixture.documents.length, { timeout: 10000 }).toBe(4);
+  expect((await autoState(page)).count).toBe(3);
+});
+
+test('the online event probes at once but keeps the reload pauses', async ({ page, baseURL }) => {
+  const fixture = await autoRecovery(page, baseURL!, 'fail');
+  const before = fixture.probes();
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect.poll(() => fixture.probes(), { timeout: 10000 }).toBe(before + 1);
+  await settle(page);
+  expect(fixture.documents, 'no reload before the one-minute pause').toHaveLength(2);
+  await page.clock.runFor(60000);
+  await settle(page, 300);
+  expect(fixture.documents.length).toBeGreaterThan(2);
+});
+
+test('an automatic reload is not performed while Try again is checking', async ({ page, baseURL }) => {
+  const fixture = await autoRecovery(page, baseURL!, 'fail');
+  const stored = await autoState(page);
+  await page.clock.setSystemTime(new Date(stored.at + 600000));
+  fixture.answer('hold');
+  await page.clock.runFor(5000);
+  await expect.poll(() => fixture.probes(), { timeout: 10000 }).toBe(2);
+  await page.keyboard.press('Enter');
+  await expect.poll(() => fixture.probes(), { timeout: 10000 }).toBe(3);
+  expect(await fixture.button.getAttribute('data-busy')).toBe('true');
+  fixture.gates[0]!(true);
+  await settle(page, 300);
+  expect(fixture.documents, 'the answering quiet probe must not reload under a press').toHaveLength(2);
+  expect(await fixture.button.getAttribute('data-busy')).toBe('true');
+  fixture.gates[1]!(true);
+  await expect.poll(() => fixture.documents.length, { timeout: 10000 }).toBe(3);
 });
 
 test('a hidden recovery page does not probe until it is visible again', async ({ page, baseURL }) => {
@@ -361,18 +481,24 @@ test('Try again works the same while a quiet probe is running', async ({ page, b
 });
 
 for (const [width, height] of [[1920, 1080], [1280, 720]]) {
-  test(`Try again keeps its width when it changes to Checking at ${width}x${height}`, async ({ page, baseURL }) => {
+  test(`Try again keeps its width and centres the visible content at ${width}x${height}`, async ({ page, baseURL }) => {
     await page.setViewportSize({ width, height });
     const fixture = await stuckRecovery(page, baseURL!);
-    const idle = await fixture.button.boundingBox();
+    const centre = (box: { x: number; width: number }) => box.x + box.width / 2;
+    const measure = async () => ({
+      button: (await fixture.button.boundingBox())!,
+      content: (await fixture.row.boundingBox())!,
+    });
+    const idle = await measure();
+    expect(Math.abs(centre(idle.content) - centre(idle.button))).toBeLessThanOrEqual(1);
     fixture.answer('hold');
     await page.keyboard.press('Enter');
     await expect(fixture.label).toHaveText('Checking…');
-    const busy = await fixture.button.boundingBox();
-    expect(idle).not.toBeNull();
-    expect(busy).not.toBeNull();
-    expect(Math.abs(busy!.width - idle!.width)).toBeLessThanOrEqual(0.5);
-    expect(Math.abs(busy!.height - idle!.height)).toBeLessThanOrEqual(0.5);
-    expect(Math.abs(busy!.x - idle!.x)).toBeLessThanOrEqual(0.5);
+    const busy = await measure();
+    expect(Math.abs(busy.button.width - idle.button.width)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(busy.button.height - idle.button.height)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(busy.button.x - idle.button.x)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(centre(busy.content) - centre(busy.button))).toBeLessThanOrEqual(1);
+    expect(busy.content.width).toBeGreaterThan(idle.content.width);
   });
 }
