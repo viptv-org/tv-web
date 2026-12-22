@@ -96,6 +96,19 @@ and installation limits. Physical TV qualification remains separate.
 
 For the backend, build the TV distribution first, then set `VIPTV_TV_DIST` to its `dist` directory. See the backend README’s TV hosting section. Deploy the Vizio bundle under `/tv/` at that same HTTPS origin and keep the server-side SPA fallback.
 
+### Reload on a new deploy
+
+The build writes `build.json` (`{"id":"<bundle hash>"}`) next to `index.html` and
+a matching `viptv-build-id` meta tag into each HTML shell. A hosted client
+checks it at launch, hourly while open and on resume once ten minutes have
+passed, and reloads when the served id differs. It never reloads during
+playback, while a source is opening, while a text field is open or on the
+sign-in screens, and never twice for the same build id. A `409
+client_update_required` response reloads outside those blocked states. Reload
+opens the entry screen; deep-link query parameters in the URL remain. Packaged
+`file:` apps and Roku do not check. The backend serves the unhashed `build.json`
+with `Cache-Control: no-cache`; hashed assets keep immutable caching.
+
 ## Design synchronization
 
 The canonical UI and UX contract lives in [viptv-org/design](https://github.com/viptv-org/design). Read the pinned [sync workflow](design-contract/docs/process/DESIGN_SYNC.md) and [VIPTV design system](design-contract/viptv-design-system/README.md). `DESIGN_REF` identifies the immutable revision, and the build checks the imported specification and asset hashes. Update design first, then explicitly import its committed revision; visual and behavior evidence remain separate from the mechanical integrity check.

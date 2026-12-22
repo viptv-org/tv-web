@@ -11,6 +11,8 @@ import { startBrowserRenderer } from "./platform/renderer-startup";
 import { registerRendererLoop } from "./renderer-loop";
 import { installPs4Input } from "./platform/ps4-input";
 import { resolveTvPlatform } from "./platform/tv-platform";
+import { tvUpdateHost } from "./platform/update-host";
+import { readBuildId } from "./remote/updates";
 import {
   clearServerOrigin,
   isServerConfigurable,
@@ -27,6 +29,14 @@ document.documentElement.dataset.renderer = "solid";
 const packageHost = packagedTvHost();
 const platform = packageHost?.platform ?? resolveTvPlatform(location.search, navigator.userAgent);
 document.documentElement.dataset.tvPlatform = platform;
+const updates = tvUpdateHost({
+  platform,
+  protocol: location.protocol,
+  buildId: readBuildId(document),
+  baseUrl: import.meta.env.BASE_URL,
+  href: location.href,
+  reload: () => location.reload(),
+});
 const serverConfigurable = isServerConfigurable(packageHost);
 const initialOrigin = tvApiOrigin();
 if (initialOrigin) configureImageApiOrigin(initialOrigin);
@@ -117,7 +127,7 @@ async function start() {
       const dispose = render(() => {
         if (!serverConfigurable) {
           const api = fixedApi ?? createApi(tvApiOrigin());
-          return createComponent(appModule.createRemoteTvApp(api, platform), {});
+          return createComponent(appModule.createRemoteTvApp(api, platform, { updates }), {});
         }
         return createComponent(
           appModule.createStandaloneTvApp({
@@ -126,6 +136,7 @@ async function start() {
             createApi,
             onSaveOrigin: (nextOrigin) => saveServerOrigin(nextOrigin),
             onClearOrigin: () => clearServerOrigin(),
+            updates,
           }),
           {},
         );

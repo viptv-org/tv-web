@@ -5200,3 +5200,17 @@ Injected evidence: `npm run typecheck`; shared Vitest
 `provider-subtitle-picker`; Roku native Vitest `video-lifecycle` and
 `player-tracks` (106 native tests). Physical Roku playback and caption
 visibility were not exercised for this commit.
+
+## Reload on a new deploy
+
+Unit tests: `tests/ui/update-watcher.test.ts` (build-id file, hourly and resume
+intervals, playback/source/text/sign-in guards, `client_update_required`,
+cached-bundle loop guard, no timer or request on Roku and disabled hosts),
+`tests/ui/update-host.test.ts`, `tests/build/build-id.test.ts`,
+`tests/build/remote-boundary.test.ts` (`build.json` in the TV manifest),
+`tests/build/tv-package-check.test.ts` and `tests/api/remote-tv.test.ts`.
+
+Production build: `npm run build` writes `dist/build.json`, adds the
+`viptv-build-id` meta tag to `index.html`, `solid.html` and `lightning.html`, and
+lists `build.json` in `artifacts/tv-assets.json`. Browser and physical TV
+reloads were not run.

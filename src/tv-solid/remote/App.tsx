@@ -32,6 +32,8 @@ import { createOverlayController } from "./overlay-controller";
 import { createScreenLayer } from "./app/layer";
 import { installDeepLinkHost, parseDeepLink, type DeepLink } from "./deep-link";
 import { createDeepLinkRouter } from "./deep-link-route";
+import { createUpdateWatcher, reloadSafe } from "./updates";
+import type { TvUpdateHost } from "../platform/update-host";
 import {
   cardKey,
   type Bootstrap,
@@ -44,7 +46,7 @@ const available = (value?: { availability: string }) =>
 export function createRemoteTvApp(
   api: RemoteTvApi,
   platform: string,
-  options: { autoStart?: boolean; initialLoading?: boolean; onChangeServer?: () => Promise<void> | void } = {},
+  options: { autoStart?: boolean; initialLoading?: boolean; onChangeServer?: () => Promise<void> | void; updates?: TvUpdateHost } = {},
 ) {
   return () => {
     const tv = createTvState({ initialLoading: options.initialLoading });
@@ -185,6 +187,38 @@ export function createRemoteTvApp(
     } = layer;
     cancelHold = () => heldSelect.cancel();
 
+    if (options.updates) {
+      const updates = options.updates;
+      const watcher = createUpdateWatcher({
+        platform,
+        currentBuildId: updates.currentBuildId,
+        buildUrl: updates.buildUrl,
+        reload: updates.reload,
+        canReload: () => reloadSafe({
+          screen: screen(),
+          overlayKind: overlay()?.kind,
+          zone: zone(),
+          openingSource: Boolean(tv.openingSource()),
+          sourceLoading: scenes.sourceLoading(),
+        }),
+      });
+      const onRequired = () => watcher.required();
+      api.onClientUpdateRequired = onRequired;
+      createEffect(() => {
+        screen();
+        overlay()?.kind;
+        zone();
+        tv.openingSource();
+        scenes.sourceLoading();
+        watcher.attempt();
+      });
+      watcher.start();
+      onCleanup(() => {
+        watcher.stop();
+        if (api.onClientUpdateRequired === onRequired) api.onClientUpdateRequired = undefined;
+      });
+    }
+
     const [deepLinkTarget, setDeepLinkTarget] = createSignal<DeepLink>();
     const routeDeepLink = createDeepLinkRouter({
       clearHistory: () => { scenes.history.length = 0; },
@@ -295,6 +329,7 @@ export function createStandaloneTvApp(options: {
   createApi: (origin: string) => RemoteTvApi;
   onSaveOrigin: (origin: string) => string;
   onClearOrigin: () => void;
+  updates?: TvUpdateHost;
 }) {
   return () => {
     const [activeOrigin, setActiveOrigin] = createSignal(options.initialOrigin);
@@ -319,6 +354,7 @@ export function createStandaloneTvApp(options: {
         {(currentOrigin) => {
           const api = options.createApi(currentOrigin);
           const App = createRemoteTvApp(api, options.platform, {
+            updates: options.updates,
             onChangeServer: async () => {
               await api.clearSession();
               options.onClearOrigin();

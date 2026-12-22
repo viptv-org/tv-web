@@ -38,6 +38,7 @@ import type {
 } from "./types";
 import { validateChannelPage } from "./channelWindow";
 import { refusalMessage } from "./refusals";
+import { isClientUpdateRequired } from "./updates";
 import { configureImageDelivery } from "./image-source";
 import { isIptvProvider } from "./direct-play";
 import {
@@ -267,6 +268,7 @@ export class RemoteTvApi {
   private v4ShowRatings = true;
   private v4SavedIds = new Set<string>();
   private v4ControlsCache = new Map<string, { etag: string; value: Controls }>();
+  onClientUpdateRequired?: () => void;
   constructor(
     origin: string,
     private readonly store: SessionStore,
@@ -363,6 +365,7 @@ export class RemoteTvApi {
     observe?.({phase:"http-json",at:performance.now(),request:observation});
     if (!response.ok) {
       const code = String(value.error_code ?? value.code ?? value.error ?? "request_failed");
+      if (isClientUpdateRequired(response.status, code)) this.onClientUpdateRequired?.();
       throw new RemoteError(
         response.status,
         code,
