@@ -1617,6 +1617,101 @@ describe("viewer play intent across replacements", () => {
   });
 });
 
+describe("viewer play intent belongs to its stream", () => {
+  const nextCard: Card = { ...card, identity: { ...card.identity, id: "next-episode" } };
+  const nextSource: Source = { id: "next-source" };
+
+  async function holdNextAdmission(paused = false) {
+    const { controller, player, api } = setup();
+    await controller.start(card, { id: "source-1" }, false);
+    if (paused) await controller.setPlaying(false);
+    let finish!: (value: Lease) => void;
+    api.admit.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const admitting = controller.start(nextCard, nextSource, false).catch(error => error);
+    await vi.waitFor(() => expect(finish).toBeTypeOf("function"));
+    return { controller, player, api, finish, admitting };
+  }
+
+  it("paused, next, back keeps the outgoing episode paused", async () => {
+    const { controller, player } = await holdNextAdmission(true);
+    player.play.mockClear();
+    expect(controller.cancelPendingStart()).toBe(true);
+    await controller.resumeFromCancelledTransition();
+    expect(player.play).not.toHaveBeenCalled();
+    expect(controller.leaseId).toBe("1");
+    expect(player.snapshot.state).toBe("paused");
+  });
+
+  it("paused, next, admission fails keeps the outgoing episode paused", async () => {
+    const { controller, player, api } = setup();
+    await controller.start(card, { id: "source-1" }, false);
+    await controller.setPlaying(false);
+    player.play.mockClear();
+    api.admit.mockRejectedValueOnce(new Error("Source unavailable"));
+    await expect(controller.start(nextCard, nextSource, false)).rejects.toThrow("Source unavailable");
+    await controller.resumeFromCancelledTransition();
+    expect(player.play).not.toHaveBeenCalled();
+    expect(controller.leaseId).toBe("1");
+    expect(player.snapshot.state).toBe("paused");
+  });
+
+  it("playing, next, back plays the outgoing episode again", async () => {
+    const { controller, player, finish, admitting } = await holdNextAdmission();
+    player.play.mockClear();
+    expect(controller.cancelPendingStart()).toBe(true);
+    await controller.resumeFromCancelledTransition();
+    expect(player.play).toHaveBeenCalledOnce();
+    finish(lease("late"));
+    expect(await admitting).toMatchObject({ name: "AbortError" });
+    expect(controller.leaseId).toBe("1");
+    expect(player.snapshot.state).toBe("playing");
+  });
+
+  it("paused, next, completion starts playing", async () => {
+    const { controller, player, api } = setup();
+    await controller.start(card, { id: "source-1" }, false);
+    await controller.setPlaying(false);
+    api.admit.mockResolvedValueOnce(lease("next"));
+    player.open.mockClear();
+    player.play.mockClear();
+    await controller.start(nextCard, nextSource, false);
+    expect(player.open).toHaveBeenLastCalledWith(expect.objectContaining({ paused: false }));
+    expect(player.play).toHaveBeenCalled();
+    expect(controller.leaseId).toBe("next");
+    expect(player.snapshot.state).toBe("playing");
+  });
+
+  it("a pause during next admission does not leak into the outgoing episode after back", async () => {
+    const { controller, player, finish, admitting } = await holdNextAdmission();
+    await controller.setPlaying(false);
+    player.play.mockClear();
+    expect(controller.cancelPendingStart()).toBe(true);
+    await controller.resumeFromCancelledTransition();
+    expect(player.play).toHaveBeenCalledOnce();
+    finish(lease("late"));
+    expect(await admitting).toMatchObject({ name: "AbortError" });
+    expect(player.snapshot.state).toBe("playing");
+  });
+
+  it("a play during next admission carries into the new episode", async () => {
+    const { controller, player, api } = setup();
+    await controller.start(card, { id: "source-1" }, false);
+    await controller.setPlaying(false);
+    let finish!: (value: Lease) => void;
+    api.admit.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const admitting = controller.start(nextCard, nextSource, false);
+    await vi.waitFor(() => expect(finish).toBeTypeOf("function"));
+    await controller.setPlaying(true);
+    player.open.mockClear();
+    player.play.mockClear();
+    finish(lease("next"));
+    await admitting;
+    expect(player.open).toHaveBeenLastCalledWith(expect.objectContaining({ paused: false }));
+    expect(player.play).toHaveBeenCalled();
+    expect(player.snapshot.state).toBe("playing");
+  });
+});
+
 describe("remembered audio language on direct play", () => {
   const directLease = (id: string, kind: "direct" | "gateway" = "direct"): Lease => ({
     ...lease(id), delivery: { kind, url: "https://media.example/video.mkv", format: kind === "direct" ? "original" : "hls" },

@@ -118,6 +118,8 @@ export class RemotePlayback {
   private presentedNotified = false;
   private videoEvidence?: VideoEvidence;
   private wantedPlaying = true;
+  private pendingPlaying?: boolean;
+  private pendingIntent?: number;
   private transitionMuted = false;
   private mutedBeforeTransition = false;
   private awaitingFirstFrame = false;
@@ -390,10 +392,19 @@ export class RemotePlayback {
     }, fallbackDelayMs);
   };
   async setPlaying(playing: boolean): Promise<void> {
+    if (this.pendingIntent !== undefined) {
+      this.pendingPlaying = playing;
+      return;
+    }
     this.wantedPlaying = playing;
     if (!this.lease || this.admitting || this.openingActive || this.fallbackInProgress) return;
     if (playing) await this.player.play();
     else await this.player.pause();
+  }
+  private discardPending(intent: number): void {
+    if (this.pendingIntent !== intent) return;
+    this.pendingIntent = undefined;
+    this.pendingPlaying = undefined;
   }
   private async applyPlaybackIntent(current: () => boolean): Promise<void> {
     for (;;) {
@@ -1261,7 +1272,6 @@ export class RemotePlayback {
     preservedProvider?: ProviderSubtitleIntent,
     preserveIntent = false,
   ): Promise<void> {
-    if (!preserveIntent) this.wantedPlaying = !paused;
     this.pendingStandIn = undefined;
     this.seekView = undefined;
     const previousProviderContext = retireForSeek ? this.providerContext() : undefined;
@@ -1274,6 +1284,10 @@ export class RemotePlayback {
       this.fallbackInProgress = false;
     }
     const intent = ++this.intentGeneration;
+    this.pendingIntent = intent;
+    this.pendingPlaying = preserveIntent
+      ? (this.pendingPlaying ?? this.wantedPlaying)
+      : !paused;
     if (!replacement) this.sourceRetry = undefined;
     this.failing = false;
     // Admit the replacement while the current picture is still playing. A
@@ -1284,14 +1298,19 @@ export class RemotePlayback {
     if (retireForSeek && this.lease) {
       // Hold the paused decoder picture while freeing the old gateway slot.
       // Managed seeks need a new producer; overlapping leases can exhaust it.
-      if (this.player.snapshot.state !== "paused") await this.player.pause();
-      if (intent !== this.intentGeneration) throw new DOMException("Playback cancelled", "AbortError");
-      const outgoing = this.lease;
-      this.event("stop");
-      this.retireHeartbeat();
-      this.lease = undefined;
-      if (outgoing) await this.api.release(`/api/playback/${segment(outgoing.id)}`);
-      if (intent !== this.intentGeneration) throw new DOMException("Playback cancelled", "AbortError");
+      try {
+        if (this.player.snapshot.state !== "paused") await this.player.pause();
+        if (intent !== this.intentGeneration) throw new DOMException("Playback cancelled", "AbortError");
+        const outgoing = this.lease;
+        this.event("stop");
+        this.retireHeartbeat();
+        this.lease = undefined;
+        if (outgoing) await this.api.release(`/api/playback/${segment(outgoing.id)}`);
+        if (intent !== this.intentGeneration) throw new DOMException("Playback cancelled", "AbortError");
+      } catch (error) {
+        this.discardPending(intent);
+        throw error;
+      }
     }
     const admitScope = new AbortController();
     this.operation = admitScope;
@@ -1322,11 +1341,15 @@ export class RemotePlayback {
       lease = admitOptions
         ? await this.api.admit(source, resume, admitScope.signal, position, selection, replacement, directMode, admitOptions)
         : await this.api.admit(source, resume, admitScope.signal, position, selection, replacement, directMode);
+    } catch (error) {
+      this.discardPending(intent);
+      throw error;
     } finally {
       if (this.operation === admitScope) this.admitting = false;
     }
     if (intent !== this.intentGeneration) {
       void this.api.release(`/api/playback/${segment(lease.id)}`);
+      this.discardPending(intent);
       throw new DOMException("Playback cancelled", "AbortError");
     }
     const admittedDelivery = lease.delivery!;
@@ -1338,6 +1361,7 @@ export class RemotePlayback {
       if (admittedLength !== null &&
           standInClip(admittedLength, this.expectedTitle(card, source, admittedPositionMillis))) {
         await this.api.release(`/api/playback/${segment(lease.id)}`).catch(() => {});
+        this.discardPending(intent);
         throw new StandInClipError({ card, source, positionMillis: admittedPositionMillis });
       }
     }
@@ -1353,9 +1377,15 @@ export class RemotePlayback {
         throw new DOMException("Playback cancelled", "AbortError");
     } catch (error) {
       void this.api.release(`/api/playback/${segment(lease.id)}`);
+      this.discardPending(intent);
       throw error;
     } finally {
       if (this.operation === handoff) this.admitting = false;
+    }
+    if (this.pendingIntent === intent) {
+      this.wantedPlaying = this.pendingPlaying!;
+      this.pendingIntent = undefined;
+      this.pendingPlaying = undefined;
     }
     const generation = ++this.generation,
       scope = new AbortController();
@@ -1622,6 +1652,8 @@ export class RemotePlayback {
     this.pendingStandIn = undefined;
     this.externalIntent++;
     this.fallbackInProgress = false;
+    this.pendingIntent = undefined;
+    this.pendingPlaying = undefined;
     this.intentGeneration++;
     this.sourceRetry = undefined;
     this.directMode = false;
@@ -1639,6 +1671,8 @@ export class RemotePlayback {
   /** Cancel an incoming admission without stopping its outgoing picture. */
   cancelPendingStart(): boolean {
     if (!this.admitting) return false;
+    this.pendingIntent = undefined;
+    this.pendingPlaying = undefined;
     this.intentGeneration++;
     this.operation?.abort();
     return true;
