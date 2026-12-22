@@ -1,6 +1,6 @@
 /** @jsxImportSource @solidtv/solid */
-import { For, Index, Show, type Accessor } from "solid-js";
-import { TvView } from "../runtime";
+import { For, Index, Show, createMemo, type Accessor } from "solid-js";
+import { TvView, measureTvText } from "../runtime";
 import { Button, Label, palette } from "./visuals";
 import { bufferedSegments, timelineSegments } from "./playerTimeline";
 import { clockTime as clock } from "./time";
@@ -32,9 +32,33 @@ export function SkipIntroButton(props: { label: string; focused: boolean }) {
   </TvView>;
 }
 
+const CHROME_TITLE_Y = 64;
+const CHROME_LINE_SIZE = 30;
+const CHROME_SUBTITLE_Y = 110;
+const CHROME_RIGHT_WIDTH = 360;
+
 export function PlayerControlsView(props: { playback: PlaybackChrome; focus: PlayerFocus }) {
   const timelineFraction = () => Math.max(0, Math.min(1,
     (props.focus.preview() ?? props.playback.snapshot()?.time.positionSeconds ?? 0) / (props.playback.snapshot()?.time.durationSeconds || 1)));
+  const titleText = () => props.playback.card()?.title ?? "";
+  const titleX = () => (props.playback.live?.() ? LAYOUT.inset + 78 : LAYOUT.inset);
+  const titleWidth = () =>
+    props.playback.live?.() ? CONTENT_WIDTH - 78 : CONTENT_WIDTH;
+  const subtitleWidth = () =>
+    props.playback.live?.() || props.playback.deliveryBadge?.()
+      ? CONTENT_WIDTH - CHROME_RIGHT_WIDTH
+      : CONTENT_WIDTH;
+  const titleHeight = (maxlines: number) =>
+    measureTvText({
+      content: titleText(),
+      font: "Onest700",
+      size: CHROME_LINE_SIZE,
+      maxwidth: titleWidth(),
+      maxlines,
+    }).h;
+  const subtitleY = createMemo(
+    () => CHROME_SUBTITLE_Y + Math.max(0, titleHeight(2) - titleHeight(1)),
+  );
   return <>
     <TvView nativePaintBand="scrim" w={1920} h={1080} src={playerScrimSource()} preload />
     <Show when={props.playback.live?.()}>
@@ -43,19 +67,19 @@ export function PlayerControlsView(props: { playback: PlaybackChrome; focus: Pla
       </TvView>
     </Show>
     <Label
-      x={props.playback.live?.() ? LAYOUT.inset + 78 : LAYOUT.inset}
-      y={64}
-      size={30}
-      maxwidth={props.playback.live?.() ? CONTENT_WIDTH - 78 : undefined}
-      maxlines={1}
+      x={titleX()}
+      y={CHROME_TITLE_Y}
+      size={CHROME_LINE_SIZE}
+      maxwidth={titleWidth()}
+      maxlines={2}
       font="Onest700"
-      content={props.playback.card()?.title ?? ""}
+      content={titleText()}
     />
     <Label
       x={LAYOUT.inset}
-      y={110}
+      y={subtitleY()}
       size={24}
-      maxwidth={props.playback.live?.() ? CONTENT_WIDTH - 360 : undefined}
+      maxwidth={subtitleWidth()}
       maxlines={1}
       content={
         props.playback.card()?.subtitle?.trim() ||
@@ -65,9 +89,10 @@ export function PlayerControlsView(props: { playback: PlaybackChrome; focus: Pla
     />
     <Show when={props.playback.deliveryBadge?.()}>
       <Label
-        x={LAYOUT.rightEdge - 360}
-        y={110}
-        w={360}
+        x={LAYOUT.rightEdge - CHROME_RIGHT_WIDTH}
+        y={subtitleY()}
+        w={CHROME_RIGHT_WIDTH}
+        maxlines={1}
         align="right"
         size={22}
         content={props.playback.deliveryBadge!()}

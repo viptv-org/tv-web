@@ -1,9 +1,21 @@
 /** @jsxImportSource @solidtv/solid */
 import { TvView } from "../../runtime";
 import { icon, Label, palette } from "../visuals";
+import { NameLabel } from "../NameLabel";
 import { filterPillWidth as sourceFilterPillWidth, filterTitleWidth as sourceFilterTitleWidth } from "../filter-pill-layout";
 
+const CHIP_ROW_RIGHT = 864;
+
 export function SourceFilters(props: { quality: string; provider: string; focused?: number }) {
+  const qualityWidth = () => sourceFilterPillWidth("Quality:", props.quality) + 6;
+  const sourceX = () => 64 + qualityWidth() + 14;
+  const sourceWidth = () =>
+    Math.min(
+      sourceFilterPillWidth("Source:", props.provider) + 6,
+      CHIP_ROW_RIGHT - sourceX(),
+    );
+  const sourceValueWidth = () =>
+    Math.max(80, sourceWidth() - 74 - sourceFilterTitleWidth("Source:"));
   return <>
     <Label
       x={64}
@@ -81,21 +93,9 @@ export function SourceFilters(props: { quality: string; provider: string; focuse
       />
     </TvView>
     <TvView shape="pill"
-      x={
-        64 +
-        sourceFilterPillWidth(
-          "Quality:",
-          props.quality,
-        ) +
-        14
-      }
+      x={sourceX()}
       y={216}
-      w={
-        sourceFilterPillWidth(
-          "Source:",
-          props.provider,
-        ) + 6
-      }
+      w={sourceWidth()}
       h={56}
       color={
         props.focused === 1
@@ -115,35 +115,22 @@ export function SourceFilters(props: { quality: string; provider: string; focuse
             : palette.muted
         }
       />
-      <Label
+      <NameLabel
         x={24 + sourceFilterTitleWidth("Source:") + 6}
         centerY={28}
         size={24}
         font="Onest600"
-        maxwidth={
-          sourceFilterPillWidth(
-            "Source:",
-            props.provider,
-          ) -
-          74 -
-          sourceFilterTitleWidth("Source:")
-        }
-        maxlines={1}
+        maxwidth={sourceValueWidth()}
         content={props.provider}
         color={
           props.focused === 1
             ? "#111113"
             : palette.text
         }
+        focused={props.focused === 1}
       />
       <TvView
-        x={
-          sourceFilterPillWidth(
-            "Source:",
-            props.provider,
-          ) -
-          44
-        }
+        x={sourceWidth() - 44}
         y={16}
         w={24}
         h={24}

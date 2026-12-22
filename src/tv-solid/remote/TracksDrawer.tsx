@@ -2,6 +2,7 @@
 import { For, Show } from "solid-js";
 import { TvView } from "../runtime";
 import { icon, Label, palette } from "./visuals";
+import { NameLabel } from "./NameLabel";
 import type { Overlay } from "./app-types";
 
 export function TracksDrawer(props: { columns: Extract<Overlay, { kind: "tracks" }>["columns"]; column: number; selected: number }) {
@@ -52,15 +53,15 @@ export function TracksDrawer(props: { columns: Extract<Overlay, { kind: "tracks"
                     <Show when={item.value === "✓"}>
                       <TvView x={20} y={16} w={24} h={24} src={icon("check", focused())} />
                     </Show>
-                    <Label
+                    <NameLabel
                       x={item.value === "✓" ? 60 : 24}
                       centerY={28}
                       size={24}
                       font={focused() ? "Onest600" : "Onest500"}
                       maxwidth={badgeText() ? 310 : item.value === "✓" ? 456 : 492}
-                      maxlines={1}
                       content={item.label}
                       color={focused() ? "#111113" : palette.text}
+                      focused={focused()}
                     />
                     <Show when={badgeText()}>
                       <Label

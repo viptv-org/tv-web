@@ -28,6 +28,11 @@ vi.mock("../../src/tv-solid/runtime", async () => {
       get each() { return props.each; },
       children: (value: any, index: () => number) => props.children(() => value, index),
     }),
+    textScale: () => 1,
+    measureTvText: (props: Record<string, any>) => ({
+      w: Array.from(String(props.content ?? "")).length * Number(props.size ?? 32) * 0.55,
+      h: Number(props.size ?? 32) * 1.25,
+    }),
   };
 });
 vi.mock("../../src/tv-solid/remote/visuals", () => ({

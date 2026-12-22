@@ -2,6 +2,7 @@
 import { For, Show } from "solid-js";
 import { TvView } from "../runtime";
 import { Button, Label, palette } from "./visuals";
+import { NameLabel } from "./NameLabel";
 import { profileAvatar, profileAvatarColor } from "./setup/avatar-catalog";
 import type { Profile } from "./types";
 import type { Item } from "./app-types";
@@ -91,13 +92,13 @@ export function ProfileEditorView(props: { profile: Profile; items: readonly Ite
                     : palette.text
               }
             />
-            <Label
+            <NameLabel
               x={720}
               centerY={48}
-              w={430}
-              maxlines={1}
+              maxwidth={430}
               align="right"
               size={26}
+              font="Onest"
               content={
                 item.id === "rename"
                   ? props.profile.name + "  ›"
@@ -107,6 +108,10 @@ export function ProfileEditorView(props: { profile: Profile; items: readonly Ite
                 props.items[props.selected]?.id === item.id
                   ? "#444444"
                   : palette.muted
+              }
+              focused={
+                item.id === "rename" &&
+                props.items[props.selected]?.id === item.id
               }
             />
           </TvView>

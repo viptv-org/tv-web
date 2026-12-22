@@ -6,7 +6,7 @@ type Node = {
   kind: string;
   props: Record<string, any>;
   children: Node[];
-  lng?: { animateProp: AnimationSpy };
+  lng?: AnimationSpy;
   animated?: AnimationSpy;
 };
 
@@ -135,11 +135,12 @@ vi.mock("../../src/tv-solid/remote/visuals", () => ({
   Label: (props: Record<string, any>) => {
     const node = graphics.create("label", props);
     node.animated = graphics.animation();
-    node.lng = { animateProp: node.animated.animateProp };
+    node.lng = node.animated;
     props.nodeRef?.(node);
     return node;
   },
   Logo: (props: Record<string, any>) => graphics.create("logo", props),
+  Button: (props: Record<string, any>) => graphics.create("button", props),
   icon: () => "/icon.svg",
   navIcon: () => "/nav.svg",
   outline: () => "/outline.svg",
@@ -152,6 +153,7 @@ vi.mock("../../src/tv-solid/remote/text-measure", () => ({
   }),
 }));
 
+import { createSignal } from "solid-js";
 import { setMotionOverride } from "../../src/tv-solid/remote/motion";
 import { SettingsView } from "../../src/tv-solid/remote/SettingsView";
 import { ChoiceDrawer } from "../../src/tv-solid/remote/ChoiceDrawer";
@@ -162,6 +164,9 @@ import { SourceOptionsMenu } from "../../src/tv-solid/remote/source-picker/Sourc
 import { ProfileEditorView } from "../../src/tv-solid/remote/ProfileEditorView";
 import { MediaTile } from "../../src/tv-solid/remote/MediaTile";
 import { TracksDrawer } from "../../src/tv-solid/remote/TracksDrawer";
+import { TextEntryPanel } from "../../src/tv-solid/remote/TextEntryPanel";
+import { PlayerControlsView } from "../../src/tv-solid/remote/PlayerControlsView";
+import { SignedIn } from "../../src/tv-solid/remote/SignedIn";
 
 const SPACED_NAME =
   "Aunt Marguerite and Uncle Theo's Seaside Cottage Household Account for Everyone We Know and Love Best 2026 Now";
@@ -418,4 +423,226 @@ describe("focusable names read in full", () => {
       expect(label!.animated!.calls).toHaveLength(1);
     });
   }
+});
+
+describe("name scroll cost and handoff", () => {
+  const settingsRow = (zone: () => string, name: string) =>
+    createComponent(SettingsView, {
+      tabs: ["Profiles", "Source integrations"],
+      tab: 1,
+      items: [{ id: "iptv:1", label: name, value: "Active" }],
+      get zone() {
+        return zone();
+      },
+      column: 0,
+      loading: false,
+    });
+
+  it("stops the scroll and resets the text when the row loses focus", async () => {
+    const [zone, setZone] = createSignal("settings-content");
+    createRoot(dispose => {
+      disposals.push(dispose);
+      settingsRow(zone, SPACED_NAME);
+    });
+    const label = labelNodes().find(node => node.props.content === SPACED_NAME)!;
+    expect(label.animated!.calls).toHaveLength(1 - 1);
+    vi.advanceTimersByTime(1200);
+    await Promise.resolve();
+    expect(label.animated!.calls).toHaveLength(1);
+    setZone("settings-nav");
+    await Promise.resolve();
+    expect(label.animated!.stops).toBe(1);
+    expect(label.x ?? 0).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+    vi.advanceTimersByTime(5000);
+    expect(label.animated!.calls).toHaveLength(1);
+  });
+
+  it("runs at most one scroll at a time", async () => {
+    createRoot(dispose => {
+      disposals.push(dispose);
+      mount(ChoiceDrawer, {
+        dialog: {
+          kind: "choices",
+          title: "First",
+          items: [{ id: "a", label: SPACED_NAME, run: () => {} }],
+        },
+        selected: 0,
+        entered: true,
+        closing: false,
+      });
+    });
+    const first = labelNodes().find(node => node.props.content === SPACED_NAME)!;
+    vi.advanceTimersByTime(1200);
+    await Promise.resolve();
+    expect(first.animated!.calls).toHaveLength(1);
+    createRoot(dispose => {
+      disposals.push(dispose);
+      mount(ChoiceDrawer, {
+        dialog: {
+          kind: "choices",
+          title: "Second",
+          items: [{ id: "b", label: SPACED_NAME, run: () => {} }],
+        },
+        selected: 0,
+        entered: true,
+        closing: false,
+      });
+    });
+    const second = labelNodes().filter(node => node.props.content === SPACED_NAME)[1];
+    vi.advanceTimersByTime(1200);
+    await Promise.resolve();
+    expect(second.animated!.calls).toHaveLength(1);
+    expect(first.animated!.stops).toBe(1);
+    expect(first.x ?? 0).toBe(0);
+  });
+
+  it("does no work and schedules nothing for a name that fits", () => {
+    createRoot(dispose => {
+      disposals.push(dispose);
+      mount(SettingsView, {
+        tabs: ["Profiles"],
+        tab: 0,
+        items: [{ id: "p1", label: "Zayne", value: "Watching" }],
+        zone: "settings-content",
+        column: 0,
+        loading: false,
+      });
+    });
+    const label = labelNodes().find(node => node.props.content === "Zayne")!;
+    expect(vi.getTimerCount()).toBe(0);
+    vi.advanceTimersByTime(10000);
+    expect(label.animated!.calls).toHaveLength(0);
+    expect(label.animated!.stops).toBe(0);
+  });
+
+  it("keeps the scroll cadence to the app: dwell 1.2 s, 30 px per second, dwell at the end, then again", async () => {
+    createRoot(dispose => {
+      disposals.push(dispose);
+      mount(SettingsView, {
+        tabs: ["Profiles"],
+        tab: 0,
+        items: [{ id: "p1", label: SPACED_NAME, value: "Watching" }],
+        zone: "settings-content",
+        column: 0,
+        loading: false,
+      });
+    });
+    const label = labelNodes().find(node => node.props.content === SPACED_NAME)!;
+    const natural = naturalWidthOf({ content: SPACED_NAME, size: 26 });
+    const distance = Math.ceil(natural - 730);
+    vi.advanceTimersByTime(1200);
+    await Promise.resolve();
+    expect(label.animated!.calls).toHaveLength(1);
+    expect(label.animated!.calls[0].value).toBe(-distance);
+    expect(label.animated!.calls[0].settings).toEqual({
+      duration: Math.round((distance / 30) * 1000),
+      easing: "linear",
+    });
+    expect(vi.getTimerCount()).toBe(0);
+    vi.advanceTimersByTime(10000);
+    expect(label.animated!.calls).toHaveLength(1);
+  });
+});
+
+describe("text fields show the end of a long value", () => {
+  it("shifts the profile name field so the end of the value stays visible while typing", () => {
+    mount(TextEntryPanel, {
+      title: "Profile name",
+      numeric: false,
+      secret: false,
+      text: SPACED_NAME,
+      children: null,
+    });
+    const label = labelNodes().find(node => node.props.content === SPACED_NAME)!;
+    expect(label, "field label").toBeTruthy();
+    const natural = naturalWidthOf({ content: SPACED_NAME, size: 32 });
+    expect(Number(label.props.x)).toBe(24 - (natural - 1680));
+    expect(Number(label.props.maxwidth)).toBeGreaterThanOrEqual(natural);
+    expect(parentOf(label)?.props.clipping).toBe(true);
+  });
+
+  it("keeps a short value at the field's left inset", () => {
+    mount(TextEntryPanel, {
+      title: "Profile name",
+      numeric: false,
+      secret: false,
+      text: "Zayne",
+      children: null,
+    });
+    const label = labelNodes().find(node => node.props.content === "Zayne")!;
+    expect(Number(label.props.x)).toBe(24);
+    expect(Number(label.props.maxwidth)).toBe(1680);
+  });
+});
+
+describe("player title and signed-in splash stay inside the safe area", () => {
+  const card = (title: string) => ({
+    identity: { kind: "movie", id: "m1", ids: [] },
+    provider_id: "p",
+    title,
+    badges: [],
+    poster: null,
+    logo: null,
+    landscape: null,
+    progress: null,
+    view: { saved: false, progress: null },
+  });
+
+  it("wraps a long VOD player title to two lines inside the safe area and moves the subtitle down", () => {
+    mount(PlayerControlsView, {
+      playback: {
+        snapshot: () => undefined,
+        card: () => card(UNBROKEN_NAME),
+        live: () => false,
+        canSeek: () => true,
+        tools: () => [],
+        deliveryBadge: () => "Gateway",
+      },
+      focus: { selected: () => 0, timeline: () => false, preview: () => undefined },
+    });
+    const title = labelNodes().find(node => node.props.content === UNBROKEN_NAME)!;
+    expect(title, "title").toBeTruthy();
+    expect(Number(title.props.x)).toBe(96);
+    expect(Number(title.props.maxwidth)).toBe(1728);
+    expect(Number(title.props.maxlines)).toBe(2);
+    const badge = labelNodes().find(node => node.props.content === "Gateway")!;
+    expect(badge, "delivery badge").toBeTruthy();
+    expect(Number(badge.props.x) + Number(badge.props.w)).toBe(1824);
+    expect(Number(badge.props.y)).toBeGreaterThanOrEqual(148);
+  });
+
+  it("wraps the signed-in welcome inside the safe area and keeps the progress bar below it", () => {
+    mount(SignedIn, {
+      bootstrap: {
+        identity: {
+          profile_id: null,
+          account: { id: "1", name: UNBROKEN_NAME, username: SPACED_NAME },
+        },
+        profile_management: { profiles: [] },
+      },
+      onComplete: () => {},
+    });
+    const welcome = labelNodes().find(node =>
+      String(node.props.content ?? "").startsWith("Welcome back, "),
+    )!;
+    const username = labelNodes().find(node =>
+      String(node.props.content ?? "").startsWith("Signed in as "),
+    )!;
+    expect(welcome, "welcome").toBeTruthy();
+    expect(username, "username").toBeTruthy();
+    expect(Number(welcome.props.x)).toBe(96);
+    expect(Number(welcome.props.maxwidth)).toBe(1728);
+    expect(Number(welcome.props.maxlines)).toBe(2);
+    expect(Number(username.props.x)).toBe(96);
+    expect(Number(username.props.maxwidth)).toBe(1728);
+    expect(Number(username.props.maxlines)).toBe(2);
+    const bar = graphics.nodes.find(
+      node => node.kind === "view" && node.props.w === 200 && node.props.h === 4,
+    )!;
+    expect(bar, "progress bar").toBeTruthy();
+    const usernameParent = parentOf(username)!;
+    const usernameY = Number(usernameParent.props.y);
+    expect(Number(bar.props.y)).toBeGreaterThan(usernameY);
+  });
 });

@@ -2,6 +2,7 @@
 import { createMemo, For, Show } from "solid-js";
 import { TvView } from "../runtime";
 import { icon, Label, navIcon, outline, palette } from "./visuals";
+import { NameLabel } from "./NameLabel";
 import { LAYOUT } from "./layout";
 import { SETTINGS_RAIL, settingsRailLayout } from "./settings/groups";
 import { tokens } from "../../theme/viptv-tokens.generated";
@@ -26,6 +27,8 @@ type SettingsViewProps = {
 
 export function SettingsView(props: SettingsViewProps) {
   const rail = createMemo(() => settingsRailLayout(props.tabs));
+  const windowStart = () =>
+    props.zone === "settings-content" ? Math.max(0, props.column - 5) : 0;
   return <>
     <TvView shape="drawerLeft" w={560} h={1080} color={palette.surface} />
     <Label
@@ -117,40 +120,29 @@ export function SettingsView(props: SettingsViewProps) {
       </For>
     </Show>
     <For
-      each={props.items.slice(
-        props.zone === "settings-content" ? Math.max(0, props.column - 5) : 0,
-        (props.zone === "settings-content"
-          ? Math.max(0, props.column - 5)
-          : 0) + 7,
-      )}
+      each={props.items.slice(windowStart(), windowStart() + 7)}
     >
-      {(item, i) => (
+      {(item, i) => {
+        const focused = () =>
+          props.zone === "settings-content" &&
+          props.column === i() + windowStart();
+        return (
         <TvView shape="settingsRow"
           x={640}
           y={220 + i() * 108}
           w={1184}
           h={96}
-          color={
-            props.zone === "settings-content" &&
-            props.column === i() + Math.max(0, props.column - 5)
-              ? palette.text
-              : palette.surface
-          }
+          color={focused() ? palette.text : palette.surface}
         >
-          <Label
+          <NameLabel
             x={28}
             centerY={item.description ? 32 : 48}
             size={26}
             font="Onest600"
             maxwidth={730}
-            maxlines={1}
             content={item.label}
-            color={
-              props.zone === "settings-content" &&
-              props.column === i() + Math.max(0, props.column - 5)
-                ? "#111113"
-                : palette.text
-            }
+            color={focused() ? "#111113" : palette.text}
+            focused={focused()}
           />
           <Label
             x={28}
@@ -162,12 +154,7 @@ export function SettingsView(props: SettingsViewProps) {
               /^★\s*/,
               "e.g. ",
             )}
-            color={
-              props.zone === "settings-content" &&
-              props.column === i() + Math.max(0, props.column - 5)
-                ? "#4A4945"
-                : palette.muted
-            }
+            color={focused() ? "#4A4945" : palette.muted}
           />
           <Show when={item.toggle !== undefined}>
             <TvView shape="pill"
@@ -197,13 +184,7 @@ export function SettingsView(props: SettingsViewProps) {
                     h={44}
                     color={swatch}
                   >
-                    <Show
-                      when={
-                        swatch === item.value &&
-                        props.zone === "settings-content" &&
-                        props.column === i() + Math.max(0, props.column - 5)
-                      }
-                    >
+                    <Show when={swatch === item.value && focused()}>
                       <TvView
                         x={-6}
                         y={-6}
@@ -233,12 +214,7 @@ export function SettingsView(props: SettingsViewProps) {
               size={24}
               maxlines={1}
               content={item.value ?? (item.chevron ? "" : "›")}
-              color={
-                props.zone === "settings-content" &&
-                props.column === i() + Math.max(0, props.column - 5)
-                  ? "#111113"
-                  : palette.muted
-              }
+              color={focused() ? "#111113" : palette.muted}
             />
             <Show when={item.chevron}>
               <TvView
@@ -248,19 +224,16 @@ export function SettingsView(props: SettingsViewProps) {
                 h={24}
                 src={icon(
                   "chevron",
-                  props.zone === "settings-content" &&
-                    props.column === i() + Math.max(0, props.column - 5),
+                  focused(),
                   2.2,
-                  props.zone === "settings-content" &&
-                    props.column === i() + Math.max(0, props.column - 5)
-                    ? "#4A4945"
-                    : "#B6B4AF",
+                  focused() ? "#4A4945" : "#B6B4AF",
                 )}
               />
             </Show>
           </Show>
         </TvView>
-      )}
+        );
+      }}
     </For>
   </>;
 }
