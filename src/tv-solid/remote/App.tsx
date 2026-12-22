@@ -32,7 +32,7 @@ import { createOverlayController } from "./overlay-controller";
 import { createScreenLayer } from "./app/layer";
 import { installDeepLinkHost, parseDeepLink, type DeepLink } from "./deep-link";
 import { createDeepLinkRouter } from "./deep-link-route";
-import { createUpdateWatcher, reloadSafe } from "./updates";
+import { createUpdateWatcher, type UpdateWatcher } from "./updates";
 import type { TvUpdateHost } from "../platform/update-host";
 import {
   cardKey,
@@ -72,7 +72,7 @@ export function createRemoteTvApp(
       clearLogoCache();
       reloadImages();
     }
-    const { active: screenSaver, dismiss: dismissIdleSaver, touch: touchIdleSaver } = createIdleScreenSaver({
+    const { active: screenSaver, dismiss: dismissIdleSaver, touch: touchIdleSaver, lastActivity } = createIdleScreenSaver({
       minutes: screenSaverMinutes,
       playing: () => screen() === "player" && snapshot()?.state === "playing",
       onWake: reloadIdleImages,
@@ -80,15 +80,21 @@ export function createRemoteTvApp(
     // A pause or a departure from the player is deliberate input: start the
     // idle window there instead of letting the next timer tick jump straight
     // to the saver.
+    let updateWatcher: UpdateWatcher | undefined;
     let wasPlaying = false;
     createEffect(() => {
       const playing = screen() === "player" && snapshot()?.state === "playing";
-      if (wasPlaying && !playing) touchIdleSaver();
+      if (wasPlaying && !playing) {
+        touchIdleSaver();
+        updateWatcher?.activity();
+      }
       wasPlaying = playing;
     });
     function handleIdleInput() {
       interruptHero();
-      return dismissIdleSaver();
+      const dismissed = dismissIdleSaver();
+      updateWatcher?.activity();
+      return dismissed;
     }
     // Created near the end of the closure, where the things a revision
     // re-requests all exist; the shell only holds a reference to it.
@@ -194,26 +200,29 @@ export function createRemoteTvApp(
         currentBuildId: updates.currentBuildId,
         buildUrl: updates.buildUrl,
         reload: updates.reload,
-        canReload: () => reloadSafe({
+        lastActivity,
+        state: () => ({
           screen: screen(),
-          overlayKind: overlay()?.kind,
           zone: zone(),
+          overlayKind: overlay()?.kind,
           openingSource: Boolean(tv.openingSource()),
           sourceLoading: scenes.sourceLoading(),
         }),
       });
+      updateWatcher = watcher;
       const onRequired = () => watcher.required();
       api.onClientUpdateRequired = onRequired;
       createEffect(() => {
         screen();
-        overlay()?.kind;
+        overlay();
         zone();
         tv.openingSource();
         scenes.sourceLoading();
-        watcher.attempt();
+        watcher.state();
       });
       watcher.start();
       onCleanup(() => {
+        if (updateWatcher === watcher) updateWatcher = undefined;
         watcher.stop();
         if (api.onClientUpdateRequired === onRequired) api.onClientUpdateRequired = undefined;
       });

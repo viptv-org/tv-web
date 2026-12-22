@@ -101,13 +101,31 @@ For the backend, build the TV distribution first, then set `VIPTV_TV_DIST` to it
 The build writes `build.json` (`{"id":"<bundle hash>"}`) next to `index.html` and
 a matching `viptv-build-id` meta tag into each HTML shell. A hosted client
 checks it at launch, hourly while open and on resume once ten minutes have
-passed, and reloads when the served id differs. It never reloads during
-playback, while a source is opening, while a text field is open or on the
-sign-in screens, and never twice for the same build id. A `409
-client_update_required` response reloads outside those blocked states. Reload
-opens the entry screen; deep-link query parameters in the URL remain. Packaged
-`file:` apps and Roku do not check. The backend serves the unhashed `build.json`
-with `Cache-Control: no-cache`; hashed assets keep immutable caching.
+passed.
+
+A new build reloads only when nobody is using the app: after no key or pointer
+input for five minutes on a screen that is not blocked, or when the app returns
+after being hidden for at least five minutes outside the player. It never
+reloads directly on a screen change or a key press. Blocked for this routine
+reload:
+
+- the player, playing or paused;
+- welcome, pairing, signed-in and setup, so no code or half-finished sign-in is
+  lost;
+- opening or loading a source;
+- Search text entry and the text field;
+- any open overlay or dialog: `choices`, `confirm`, `calibration`, `text`,
+  `sources`, `avatar`, `next`, `tracks`.
+
+The profile picker is allowed. The idle wait reuses the screen saver's
+last-activity clock (`createIdleScreenSaver`); its single timer exists only
+while a build is pending and is restarted by input.
+
+A `409 client_update_required` response reloads at once outside the player,
+source opening and text entry. Reload opens the entry screen; deep-link query
+parameters in the URL remain. Packaged `file:` apps and Roku do not check. The
+backend serves the unhashed `build.json` with `Cache-Control: no-cache`; hashed
+assets keep immutable caching.
 
 ## Design synchronization
 
