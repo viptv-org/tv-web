@@ -397,7 +397,7 @@ export class RemotePlayback {
       return;
     }
     this.wantedPlaying = playing;
-    if (!this.lease || this.admitting || this.openingActive || this.fallbackInProgress) return;
+    if (!this.lease || this.admitting || this.fallbackInProgress) return;
     if (playing) await this.player.play();
     else await this.player.pause();
   }
