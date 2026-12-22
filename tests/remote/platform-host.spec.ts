@@ -34,12 +34,13 @@ test('legacy Tizen Search retains successful provider results without Promise.al
     Object.defineProperty(Promise, 'allSettled', { value: undefined, configurable: true, writable: true });
   });
   const queries: string[] = [];
-  await page.route('**/api/discover?**', route => {
+  await page.route('**/api/search?**', route => {
     const url = new URL(route.request().url());
-    queries.push(url.searchParams.get('type')!);
-    return url.searchParams.get('type') === 'series'
-      ? route.fulfill({ status: 503, json: { error: 'Unavailable provider' } })
-      : route.fulfill({ json: { cards: [{ ...fixture.card, title: 'Available movie result' }], complete: true } });
+    queries.push(url.searchParams.get('query')!);
+    return route.fulfill({ json: { rows: [
+      { id: 'addon:1:movie:popular', title: 'Popular Movies', provider_id: 'stremio', addon_id: 1, state: 'Ready', cards: [{ ...fixture.card, title: 'Available movie result' }] },
+      { id: 'addon:2:series:popular', title: 'Popular Series', provider_id: 'stremio', addon_id: 2, state: 'Failed', message: 'Unavailable provider', cards: [] },
+    ], complete: true } });
   });
   await page.goto('/tv/?platform=tizen&focusdebug=1');
   const root = page.locator('html');
@@ -47,7 +48,7 @@ test('legacy Tizen Search retains successful provider results without Promise.al
   for (const key of ['ArrowUp', 'ArrowLeft', 'Enter']) await page.keyboard.press(key);
   await expect(root).toHaveAttribute('data-tv-screen', 'search');
   await page.keyboard.press('a');
-  await expect.poll(() => [...new Set(queries)].sort()).toEqual(['movie', 'series']);
+  await expect.poll(() => [...new Set(queries)]).toEqual(['a']);
   await expect(root).toHaveAttribute('data-tv-ready', 'true');
   await expect.poll(() => page.evaluate(() => {
     const texts: string[] = [];
@@ -57,5 +58,5 @@ test('legacy Tizen Search retains successful provider results without Promise.al
     };
     visit((window as any).__viptvRenderer.stage.root);
     return texts;
-  })).toContain('Available movie result');
+  })).toEqual(expect.arrayContaining(['Available movie result', 'Popular Series', 'Unavailable provider']));
 });

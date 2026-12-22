@@ -52,6 +52,13 @@ export async function pauseClock(page: Page, options: PauseClockOptions = {}) {
   const include = patterns(options.include), exclude = patterns(options.exclude);
   await expect.poll(() => pendingTextures(page, include, exclude)).toEqual([]);
   await drawnFrame(page);
-  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 1000)));
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 1000)));
+      break;
+    } catch (error) {
+      if (attempt >= 4 || !/past/.test(String(error))) throw error;
+    }
+  }
   if (options.settle) await page.clock.runFor(options.settle);
 }

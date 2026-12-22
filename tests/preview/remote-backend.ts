@@ -203,6 +203,7 @@ export async function installRemoteBackend(page:Page,origin:string,options:{
     holdGuides?: string[];
     media?: boolean;
     mediaDurationSeconds?: number | null;
+    mediaPlaylistRepeats?: number;
     mediaSearch?: boolean;
     misleadingLiveCursor?: boolean;
     navigation?: string[];
@@ -271,9 +272,10 @@ export async function installRemoteBackend(page:Page,origin:string,options:{
  ],preferences:{source_selection:'ask',max_quality_height:null,preferred_audio_language:null,preferred_subtitle_language:null,subtitle_mode:'never',subtitles_enabled:false,subtitle_font_scale:1,subtitle_text_color:'#ffffff',subtitle_background_color:'#000000',hdr_preference:'any',next_episode_button:true,skip_intros:false,match_frame_rate:true},display:{accent_color:'#F5C542',show_ratings:true,text_size:'default',reduce_motion:'follow',screen_saver_minutes:5,screen_inset:0}};
  if (options.episodeFlow) { preferences.preferences.skip_intros = true; preferences.preferences.remembered_source_reuse = true; }
  const home={hero:options.episodeFlow ? {...seriesCard,progress:0,subtitle:"S1 E1",view:{...seriesCard.view!,preview:{...seriesCard.view!.preview!,action:"play" as const}}} : card,featured:[options.episodeFlow ? {...seriesCard,progress:0} : card,...cards.slice(0,4)],rows:[{id:'continue',title:'Continue Watching',state:'Ready' as const,cards:options.empty?[]:cards},{id:'popular',title:'Popular movies',state:'Ready' as const,cards}],complete:true,revision:0};
-  let navigationIds = options.navigation ?? ["search", "home", "movie", "series", "live", "library", "profiles"];
+  let navigationIds = options.navigation ?? ["search", "home", "movie", "series", "anime", "live", "library", "profiles"];
   const navigationLabels: Record<string, string> = { search:"Search", home:"Home", movie:"Movies", series:"Series", live:"Live", calendar:"Calendar", library:"My List", profiles:"Profile" };
- const bootstrap=():Bootstrap=>({contract_version:3,...(options.preferredDiscovery ? {preferred_source_discovery_supported:true} : {}),navigation: options.omitNavigation ? undefined : (options.navigationByProfile?.[profile ?? ""] ?? navigationIds).map(id => ({id,label:navigationLabels[id] ?? id,...(id === "search" ? {media_search:options.mediaSearch !== false,channel_search:options.channelSearch === true} : {})})),identity:{profile_id:profile},profile_management:management,home,preferences,library:{cards:library,complete:true},integrations:[],revisions:{library:revision,...(options.episodeFlow ? {configuration:configurationRevision} : {})}});
+ const activeNavigation = () => options.navigationByProfile?.[profile ?? ""] ?? navigationIds;
+ const bootstrap=():Bootstrap=>({contract_version:3,...(options.preferredDiscovery ? {preferred_source_discovery_supported:true} : {}),navigation: options.omitNavigation ? undefined : activeNavigation().map(id => ({id,label:navigationLabels[id] ?? id,...(id === "search" ? {media_search:options.mediaSearch !== false,channel_search:options.channelSearch === true} : {})})),identity:{profile_id:profile},profile_management:management,home,preferences,library:{cards:library,complete:true},integrations:[],revisions:{library:revision,...(options.episodeFlow ? {configuration:configurationRevision} : {})}});
  await page.addInitScript(({origin,session})=>{if(session)localStorage.setItem(`viptv-device:${origin}`,JSON.stringify({accessToken:'fixture-access',refreshToken:'fixture-refresh'}));},{origin,session:options.session!==false});
   const addonStates = new Map<string, boolean>();
   for (let i = 1; i <= (options.addons ?? 0); i++) addonStates.set(`addon:${i}`, true);
@@ -306,6 +308,11 @@ export async function installRemoteBackend(page:Page,origin:string,options:{
   if (options.bilingualDirect) {
    if (name === 'index.m3u8') return route.fulfill({ contentType:'application/vnd.apple.mpegurl', body:'#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="Español",LANGUAGE="spa",DEFAULT=YES,AUTOSELECT=YES,URI="audio-spa.m3u8"\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="English",LANGUAGE="eng",DEFAULT=NO,AUTOSELECT=YES,URI="audio-eng.m3u8"\n#EXT-X-STREAM-INF:BANDWIDTH=180000,CODECS="avc1.640029,mp4a.40.2",AUDIO="aud"\nvideo.m3u8\n' });
    if (['video.m3u8','audio-spa.m3u8','audio-eng.m3u8'].includes(name)) return route.fulfill({contentType:'application/vnd.apple.mpegurl',body:readFileSync(resolve('tests/fixtures/hls/index.m3u8'))});
+  }
+  if (name === 'index.m3u8' && options.mediaPlaylistRepeats) {
+   const body = '#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:1\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:VOD\n' +
+    Array.from({length: options.mediaPlaylistRepeats}, () => '#EXTINF:1.000000,\nsegment0.ts\n#EXT-X-DISCONTINUITY\n').join('') + '#EXT-X-ENDLIST\n';
+   return route.fulfill({contentType:'application/vnd.apple.mpegurl',body});
   }
   const file=name==='index.m3u8'?'index.m3u8':/^segment\d+\.ts$/.test(name)?name.replace(/\.ts$/,'.bin'):null;
   if(!file)return route.abort();
@@ -374,7 +381,7 @@ export async function installRemoteBackend(page:Page,origin:string,options:{
         ],
       });
     }
-  if(path==='/api/discovery-controls')return send({catalogs:[{id:'popular',name:'Popular',type:url.searchParams.get('type'),controls:[{id:'genre',label:'Genres',kind:'SingleChoice',choices:[{value:'action',label:'Action'}],required:false}]}],controls:[],discovery:{availability:'Available'},search:{availability:'Available'}});
+  if(path==='/api/discovery-controls'){const mediaTypes=options.omitNavigation?['anime']:activeNavigation().filter(id=>['movie','series','anime'].includes(id));return send({media_types:mediaTypes,catalogs:[{id:'popular',name:'Popular',type:url.searchParams.get('type'),controls:[{id:'genre',label:'Genres',kind:'SingleChoice',choices:[{value:'action',label:'Action'}],required:false}]}],controls:[],discovery:{availability:'Available'},search:{availability:'Available'}});}
   if(path==='/api/search')return send({rows:[{id:'addon:1:movie:popular',title:'Popular Movies',provider_id:'stremio',addon_id:1,state:'Ready',cards:options.empty?[]:catalogView}],complete:true});
   if(path==='/api/discover')return send({cards:options.empty?[]:catalogView,complete:true});
   if(path.startsWith('/api/meta/')){

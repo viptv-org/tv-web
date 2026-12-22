@@ -10,7 +10,7 @@ const inspect=(page:Page)=>page.evaluate(()=>{
  function visit(n:any){
   if(n.isRenderable){
    if(n.viptvText)texts.push(n.viptvText);
-   if(n.props.w===1920&&(n.props.h===824||n.props.h===690||n.props.h===545)&&n.texture?.state==='loaded'&&typeof n.texture.props.src==='string'&&n.texture.props.src.includes('/fixture/'))photos.push({key:'static',zoom:1,src:n.texture.props.src,alpha:n.worldAlpha});
+   if(n.props.w===1920&&(n.props.h===901||n.props.h===738||n.props.h===622)&&n.texture?.state==='loaded'&&typeof n.texture.props.src==='string'&&n.texture.props.src.includes('/fixture/'))photos.push({key:'static',zoom:1,src:n.texture.props.src,alpha:n.worldAlpha});
   }
   n.children?.forEach(visit);
  }
@@ -33,10 +33,10 @@ async function advanceSlide(page:Page,current:string,next:string){
  await beforeCycle(page);expect((await inspect(page)).texts).toContain(current);
  await page.clock.fastForward(40);await expect.poll(async()=>{await page.clock.runFor(32);return (await inspect(page)).texts;}).toContain(next);
 }
-async function expectParked(page:Page,title:string){
- await expect.poll(async()=>(await inspect(page)).cycle).toBeUndefined();
- await page.clock.fastForward(30000);await page.clock.runFor(32);
- const settled=await inspect(page);expect(settled.texts).toContain(title);expect(settled.cycle).toBeUndefined();
+async function expectLooping(page:Page,title:string){
+ await expect.poll(async()=>(await inspect(page)).cycle).toBeDefined();
+ for(let pass=0;pass<3;pass++)await page.clock.fastForward(9010);await page.clock.runFor(32);
+ const settled=await inspect(page);expect(settled.texts).toContain(title);expect(settled.cycle).toBeDefined();
 }
 async function expectFreshCycle(page:Page){
  const view=await inspect(page);expect(view.cycle).toBeDefined();expect(view.now-view.cycle!).toBeGreaterThanOrEqual(0);expect(view.now-view.cycle!).toBeLessThan(1000);
@@ -45,11 +45,12 @@ function expectNoPlayback(fixture:RemoteFixture){
  expect(fixture.requests.some(r=>r.path.includes('/viewing-action')||r.path==='/api/playback'||r.path==='/api/streams')).toBe(false);
 }
 
-test('uninterrupted Home presents the server featured order once and parks',async({page,baseURL})=>{
+test('uninterrupted Home presents the server featured order and wraps',async({page,baseURL})=>{
  const fixture=await open(page,baseURL!,false,3);
  await advanceSlide(page,'First server choice','Second server choice');
  await advanceSlide(page,'Second server choice','Third server choice');
- await expectParked(page,'Third server choice');
+ await advanceSlide(page,'Third server choice','First server choice');
+ await expectLooping(page,'First server choice');
  expectNoPlayback(fixture);
 });
 
@@ -62,7 +63,7 @@ test('Home pauses for a menu and completes a fresh featured pass after it closes
  await page.clock.runFor(32);await expectFreshCycle(page);await advanceSlide(page,'Second server choice','Third server choice');
  expect((await inspect(page)).cycle).toBeDefined();
  await advanceSlide(page,'Third server choice','First server choice');
- await expectParked(page,'First server choice');
+ await expectLooping(page,'First server choice');
  expectNoPlayback(fixture);
 });
 
@@ -77,14 +78,14 @@ test('Home pauses while hidden and restarts complete passes on visibility and re
  await advanceSlide(page,'Second server choice','Third server choice');
  expect((await inspect(page)).cycle).toBeDefined();
  await advanceSlide(page,'Third server choice','First server choice');
- await expectParked(page,'First server choice');
+ await expectLooping(page,'First server choice');
  await page.keyboard.press('ArrowRight');
  await page.clock.runFor(32);
  await expectFreshCycle(page);
  await advanceSlide(page,'First server choice','Second server choice');
  expect((await inspect(page)).cycle).toBeDefined();
  await advanceSlide(page,'Second server choice','Third server choice');
- await expectParked(page,'Third server choice');
+ await expectLooping(page,'Third server choice');
  expectNoPlayback(fixture);
 });
 

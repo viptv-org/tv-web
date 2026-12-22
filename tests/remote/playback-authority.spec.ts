@@ -1,6 +1,7 @@
 import { remoteTvEntry } from "../preview/platform-entry";
 import { test, expect, type Page } from "@playwright/test";
 import { installRemoteBackend } from "../preview/remote-backend";
+import { focusPlayerTool } from "./navigation-helpers";
 const screen = (page: Page) => page.locator("html");
 async function navigateToLive(page: Page) {
   await page.keyboard.press("ArrowUp");
@@ -139,7 +140,7 @@ test("definitive authentication loss during a player mutation stops media and cl
     expireOnPreference: true,
   });
   await play(page);
-  await page.keyboard.press("ArrowUp");
+  await focusPlayerTool(page, "tracks");
   await page.keyboard.press("Enter");
   await expect(screen(page)).toHaveAttribute("data-tv-overlay", "tracks");
   await page.keyboard.press("ArrowRight");
@@ -191,7 +192,8 @@ test("queued playback observations cannot run under a newly paired session", asy
       page.locator("video").evaluate((v) => (v as HTMLVideoElement).paused),
     )
     .toBe(true);
-  for (const key of ["ArrowUp", "Enter", "ArrowRight", "Enter"])
+  await focusPlayerTool(page, "tracks");
+  for (const key of ["Enter", "ArrowRight", "Enter"])
     await page.keyboard.press(key);
   await expect(screen(page)).toHaveAttribute("data-tv-screen", "welcome");
   await expect(screen(page)).toHaveAttribute("data-tv-ready", "true");
@@ -216,7 +218,7 @@ test("track focus follows server selection and confirmed subtitle size changes t
     captionTracks: true,
   });
   await play(page);
-  await page.keyboard.press("ArrowUp");
+  await focusPlayerTool(page, "tracks");
   await page.keyboard.press("Enter");
   await expect(screen(page)).toHaveAttribute("data-tv-overlay", "tracks");
   await expect(screen(page)).toHaveAttribute("data-tv-focus", /:1$/);
@@ -247,7 +249,7 @@ test("a failed source replacement retains its server-bound intent for a later ex
     failReplacementOnce: true,
   });
   await play(page);
-  await page.keyboard.press("ArrowUp");
+  await focusPlayerTool(page, "sources");
   await page.keyboard.press("Enter");
   await expect(screen(page)).toHaveAttribute("data-tv-sources", "8");
   await expect(screen(page)).toHaveAttribute("data-tv-ready", "true");
@@ -371,7 +373,7 @@ test("manual replacement reports the admitted clock and executes the server-retu
         .evaluate((video) => (video as HTMLVideoElement).currentTime),
     )
     .toBeGreaterThan(1);
-  await page.keyboard.press("ArrowUp");
+  await focusPlayerTool(page, "sources");
   await page.keyboard.press("Enter");
   await expect(screen(page)).toHaveAttribute("data-tv-sources", "8");
   await expect(screen(page)).toHaveAttribute("data-tv-ready", "true");
@@ -403,20 +405,23 @@ test("manual replacement reports the admitted clock and executes the server-retu
 });
 
 for (const paused of [false, true]) test(`media seek preserves paused=${paused} and ignores repeats`, async ({ page, baseURL }) => {
-  const fixture = await installRemoteBackend(page, baseURL!, { media: true });
+  const fixture = await installRemoteBackend(page, baseURL!, { media: true, mediaDurationSeconds: 1440, mediaPlaylistRepeats: 200 });
   await play(page);
+  await expect(screen(page)).toHaveAttribute("data-tv-player-state", "playing");
   if (paused) {
     await page.evaluate(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "MediaPause", bubbles: true })));
     await expect.poll(() => page.locator("video").evaluate((v) => (v as HTMLVideoElement).paused)).toBe(true);
   }
   await page.evaluate(() => {
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "MediaFastForward", bubbles: true }));
+    for (let i = 0; i < 10; i++)
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "MediaFastForward", bubbles: true }));
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "MediaFastForward", repeat: true, bubbles: true }));
   });
-  await expect.poll(() => fixture.requests.filter((r) => r.path === "/api/playback").length).toBe(2);
-  await expect(screen(page)).toHaveAttribute("data-tv-ready", "true");
-  await expect.poll(() => page.locator("video").evaluate((v) => (v as HTMLVideoElement).paused)).toBe(paused);
+  await expect.poll(() => fixture.requests.filter((r) => r.path === "/api/playback").length, { timeout: 20000 }).toBe(2);
+  await expect(screen(page)).toHaveAttribute("data-tv-ready", "true", { timeout: 20000 });
+  await expect.poll(() => page.locator("video").evaluate((v) => (v as HTMLVideoElement).paused), { timeout: 20000 }).toBe(paused);
   expect(fixture.requests.filter((r) => r.path === "/api/playback")[1].body.position).toBeGreaterThan(0);
+  expect(fixture.requests.filter((r) => r.path === "/api/playback")[1].body.position).toBeLessThan(105);
 });
 
 test("a VOD decoder also obeys explicit server refusal of pause and seek", async ({
