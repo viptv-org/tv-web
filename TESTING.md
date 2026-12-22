@@ -34,6 +34,37 @@ a 30 s special. Renders of the notice and the not-ready page at 1920×1080 and
 1280×720 were reviewed locally and kept out of the repository. Physical
 webOS/Tizen/Roku hardware and real provider streams were not tested.
 
+# Subtitle outline when the background is None (#282)
+
+`caption-backing.ts` owns the single caption look decision: a readable
+background with any alpha is a box; a fully transparent or unreadable
+background is an outline of 5 % of the text size on every side. The same
+decision drives the browser `#tv-video::cue` rule (16 unblurred black
+`text-shadow` offsets at `0.05em`, with no text stroke), the SolidTV player
+overlay (8 black outline labels behind the text on a stable layer list, so cue
+changes update the existing labels in place), the native
+`__viptvApplyCaptionAppearance` handoff, and Roku `captionStyle`. Chrome 69's
+`VTTCue` applies `text-shadow` on the cue box, so the `::cue` ring works on
+the Tizen and webOS targets. Roku `captionStyle` exposes `Text/Effect: Uniform`
+but no edge-colour key: the app requests the uniform edge and Roku chooses its
+colour. Tizen AVPlay draws embedded captions itself; its subtitle appearance
+has no app-facing style API.
+
+Evidence: targeted Vitest `caption-backing` and `roku-caption-style` plus
+provider subtitle suites; `npm run typecheck`; `npm run test:native`;
+`npm run build`. Chromium screenshots over local synthetic white and busy
+bright HLS frames, at Small and Extra large, 1920×1080 and 1280×720, with and
+without the change, cover both the browser `::cue` rule and the drawn provider
+overlay: white text over a white frame is invisible before and outlined after,
+and glyph edges, maxlines and the cue box edge stay clean. Under 6× CPU
+throttling, three-line cue changes in the drawn overlay measured a median
+cue-change draw frame of 6.1 ms without outline labels, 12.9 ms with the
+17-label rebuilding overlay, and 14.3 ms on the shared 6×-loaded host with the
+8-label reused layer list; the layer change also cut renderer draws while a
+cue is displayed from 113–156 to 47–66 per 12-second run. Physical Roku edge
+colour/rendering, physical Tizen AVPlay captions and physical webOS/Vizio
+caption rendering remain unverified.
+
 # Vendored LG webOSTV.js (#278)
 
 The webOS host imports `vendor/webos/webOSTV.js` from LG's official
