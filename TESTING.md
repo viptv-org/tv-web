@@ -5253,3 +5253,28 @@ Injected evidence: `npm run typecheck`; shared Vitest
 `provider-subtitle-picker`; Roku native Vitest `video-lifecycle` and
 `player-tracks` (106 native tests). Physical Roku playback and caption
 visibility were not exercised for this commit.
+
+## Reload on a new deploy
+
+Reload rules are one pure decision function (`updateReloadDecision`) with a
+table test covering the blocked screens, all eight overlay kinds, playback,
+source opening, sign-in, Search text entry, idle and hidden-resume durations,
+`client_update_required`, and the idle wait.
+
+Unit tests: `tests/ui/update-watcher.test.ts` (build-id file, hourly and resume
+intervals, pure decision table, 5-minute idle timer reset on input, Back from the
+player, profile picker, hidden 1 minute vs 10 minutes, paused player for an
+hour, required reload on Home, cached-bundle loop guard, one idle timer only
+while a build is pending, no timer or request on Roku and disabled hosts),
+`tests/ui/update-host.test.ts`, `tests/build/build-id.test.ts`,
+`tests/build/remote-boundary.test.ts` (`build.json` in the TV manifest),
+`tests/build/tv-package-check.test.ts` and `tests/api/remote-tv.test.ts`.
+
+Browser: `tests/remote/update-reload.spec.ts` (Playwright over disposable HTTPS
+with a changed `build.json`; plays from the title page and backs out to it
+without reloading), run in CI and passed locally over disposable HTTPS.
+
+Production build: `npm run build` writes `dist/build.json`, adds the
+`viptv-build-id` meta tag to `index.html`, `solid.html` and `lightning.html`, and
+lists `build.json` in `artifacts/tv-assets.json`. Physical TV reloads were not
+run.

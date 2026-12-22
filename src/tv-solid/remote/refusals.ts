@@ -1,3 +1,5 @@
+import { UPDATE_REQUIRED_MESSAGE } from "./updates";
+
 /**
  * A paired TV holds a `device` session. The server's household guard refuses
  * every write from one with `account_session_required`, and no parent PIN
@@ -71,6 +73,8 @@ export function refusalMessage(status: number, code: string): string {
     if (parentPinCodes.includes(code)) return PARENT_PIN_REQUIRED;
     return NOT_AVAILABLE;
   }
+  if (status === 409 && code === "client_update_required")
+    return UPDATE_REQUIRED_MESSAGE;
   if (status === 409)
     return "This changed on another device. Refresh and try again.";
   if (status === 422 && code === "calendar_unavailable")

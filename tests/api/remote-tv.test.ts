@@ -1736,3 +1736,35 @@ it("forwards IPTV provider origins and direct-play markers across search, discov
   });
   expect(fetcher).toHaveBeenCalledTimes(5);
 });
+
+it("notifies the update host on client_update_required with the server wording", async () => {
+  const fetcher = vi.fn(async () =>
+    response(
+      {
+        error: "Update VIPTV to use this server's current playback and catalog APIs.",
+        error_code: "client_update_required",
+      },
+      409,
+    ),
+  );
+  const api = new RemoteTvApi("https://example.test", store(), fetcher);
+  const required = vi.fn();
+  api.onClientUpdateRequired = required;
+  await expect(api.call("/api/bootstrap")).rejects.toMatchObject({
+    status: 409,
+    code: "client_update_required",
+    message: "Update VIPTV to use this server's current catalog and playback APIs.",
+  });
+  expect(required).toHaveBeenCalledOnce();
+});
+
+it("keeps an ordinary conflict apart from a client update requirement", async () => {
+  const fetcher = vi.fn(async () =>
+    response({ error: "conflict", error_code: "profile_policy_changed" }, 409),
+  );
+  const api = new RemoteTvApi("https://example.test", store(), fetcher);
+  const required = vi.fn();
+  api.onClientUpdateRequired = required;
+  await expect(api.call("/api/bootstrap")).rejects.toMatchObject({ status: 409, code: "profile_policy_changed" });
+  expect(required).not.toHaveBeenCalled();
+});
