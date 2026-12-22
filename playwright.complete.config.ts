@@ -14,6 +14,7 @@ export const REMOTE_SPECS = [
     "channel-window.spec.ts",
     "content-focus.spec.ts",
     "continue-preview.spec.ts",
+    "deferred-engine.spec.ts",
     "detail-focus.spec.ts",
     "entry.spec.ts",
     "episode-autoplay.spec.ts",
