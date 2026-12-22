@@ -139,6 +139,7 @@ describe("The shipped TV entry runs this code (#34)", () => {
     readFileSync(resolve(root, "src/tv-solid/remote/state.ts"), "utf8"),
     readFileSync(resolve(root, "src/tv-solid/remote/render/root.tsx"), "utf8"),
     readFileSync(resolve(root, "src/tv-solid/remote/render/overlays.tsx"), "utf8"),
+    readFileSync(resolve(root, "src/tv-solid/remote/source-picker/SourcePicker.tsx"), "utf8"),
     readFileSync(resolve(root, "src/tv-solid/remote/source-picker-scene.ts"), "utf8"),
     readFileSync(resolve(root, "src/tv-solid/remote/source-play-scene.ts"), "utf8"),
   ].join("\n");
@@ -154,8 +155,8 @@ describe("The shipped TV entry runs this code (#34)", () => {
     expect(projection).toContain("pickSourceSpread({");
     // The picker only treats itself as open while the drawer is the overlay.
     expect(entry).toContain('drawerOpen: () => overlay()?.kind === "sources"');
-    expect(entry).toContain("sourceStatusCopy(props.sourceSpread)");
-    expect(entry).toContain("sourceEmptyCopy(props.sourceSpread)");
+    expect(entry).toContain("sourceStatusCopy(props.spread)");
+    expect(entry).toContain("sourceEmptyCopy(props.spread)");
     expect(entry).toContain("<SourceFooter");
     expect(footer).toContain("<BusySpinner x={64} y={964} size={SOURCE_SPINNER_SIZE}");
   });

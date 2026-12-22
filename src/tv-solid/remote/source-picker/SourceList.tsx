@@ -2,6 +2,7 @@
 import { For, Show } from "solid-js";
 import { TvView } from "../../runtime";
 import { icon, Label, palette } from "../visuals";
+import { NameLabel } from "../NameLabel";
 import { sdfTextMetrics } from "../text-measure";
 import {
   sourceAudioSubs,
@@ -112,17 +113,17 @@ export function SourceList(props: { sources: readonly Source[]; selected: number
                 rowFocused() ? "#444444" : palette.muted
               }
             />
-            <Label
+            <NameLabel
               x={164}
               y={14}
               size={26}
               font="Onest600"
               maxwidth={maxTitleWidth()}
-              maxlines={1}
               content={title()}
               color={
                 rowFocused() ? "#111113" : palette.text
               }
+              focused={rowFocused()}
             />
             <Show when={isBest()}>
               <TvView shape="bestMatch"

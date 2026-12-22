@@ -1,10 +1,19 @@
 /** @jsxImportSource @solidtv/solid */
-import { For, Show, type JSX } from "solid-js";
-import { TvView } from "../runtime";
+import { For, Show, createMemo, type JSX } from "solid-js";
+import { TvView, measureTvText } from "../runtime";
 import { icon, Label, palette } from "./visuals";
 import { CONTENT_WIDTH, LAYOUT } from "./layout";
 
+const FIELD_INSET = 24;
+const FIELD_TEXT_WIDTH = 1680;
+
 export function TextEntryPanel(props: { title: string; numeric: boolean; secret: boolean; text: string; children: JSX.Element }) {
+  const value = () =>
+    props.secret ? "•".repeat(props.text.length) : props.text;
+  const width = createMemo(() =>
+    measureTvText({ font: "Onest", size: 32, content: value() }).w,
+  );
+  const tail = () => width() > FIELD_TEXT_WIDTH;
   return <>
     <TvView w={1920} h={1080} color={palette.bg}>
       <Show
@@ -102,19 +111,20 @@ export function TextEntryPanel(props: { title: string; numeric: boolean; secret:
         y={195}
         w={CONTENT_WIDTH}
         h={88}
+        clipping
         color={palette.surface}
       >
         <Label
-          x={24}
+          x={
+            tail()
+              ? FIELD_INSET - (width() - FIELD_TEXT_WIDTH)
+              : FIELD_INSET
+          }
           centerY={44}
           size={32}
-          maxwidth={1680}
+          maxwidth={tail() ? Math.ceil(width()) + 2 : FIELD_TEXT_WIDTH}
           maxlines={1}
-          content={
-            props.secret
-              ? "•".repeat(props.text.length)
-              : props.text
-          }
+          content={value()}
         />
       </TvView>
       {props.children}

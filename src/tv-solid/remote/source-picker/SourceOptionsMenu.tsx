@@ -2,9 +2,10 @@
 import { For, Show } from "solid-js";
 import { TvView } from "../../runtime";
 import { icon, Label, palette } from "../visuals";
+import { NameLabel } from "../NameLabel";
 import type { SourceMenuOption } from "./options";
 
-export function SourceOptionsMenu(props: { kind: "quality" | "provider"; options: readonly SourceMenuOption[]; selected: number; matches: (option: SourceMenuOption) => boolean }) {
+export function SourceOptionsMenu(props: { kind: "quality" | "provider"; options: readonly SourceMenuOption[]; selected: number; matches: (option: SourceMenuOption) => boolean; offset?: number }) {
   return <>
     <TvView
       w={960}
@@ -13,7 +14,7 @@ export function SourceOptionsMenu(props: { kind: "quality" | "provider"; options
     />
     <TvView shape="panel"
       x={64}
-      y={170}
+      y={170 + (props.offset ?? 0)}
       w={800}
       h={560}
       color={palette.surface}
@@ -50,17 +51,17 @@ export function SourceOptionsMenu(props: { kind: "quality" | "provider"; options
                 focused() ? palette.text : "#222222"
               }
             >
-              <Label
+              <NameLabel
                 x={20}
                 centerY={26}
                 size={24}
                 font="Onest600"
                 maxwidth={520}
-                maxlines={1}
                 content={option.label}
                 color={
                   focused() ? "#111113" : palette.text
                 }
+                focused={focused()}
               />
               <Label
                 x={580}
