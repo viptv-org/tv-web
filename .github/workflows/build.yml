@@ -54,8 +54,6 @@ jobs:
           ref: ${{ steps.designref.outputs.ref }}
           path: design
           sparse-checkout: viptv-design-system/reference/assets
-      - name: Install ffmpeg for generated playback fixtures
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - name: Run focused browser regressions over disposable HTTPS
         timeout-minutes: 10
         run: |
@@ -104,8 +102,6 @@ jobs:
           ref: ${{ steps.designref.outputs.ref }}
           path: design
           sparse-checkout: viptv-design-system/reference/assets
-      - name: Install ffmpeg for generated playback fixtures
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - name: Run playback browser regressions over disposable HTTPS
         timeout-minutes: 15
         run: |

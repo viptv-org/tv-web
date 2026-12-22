@@ -35,8 +35,9 @@ live, growing and known-length playlists, real short titles, specials, the
 not-cached mark and declared size; `tests/ui/notice-pill.test.ts` checks every
 notify message and the longest existing notice inside both safe areas.
 Playwright `stand-in-clip.spec.ts` runs the acceptance lines over local HTTPS
-against generated clips (the fixture generates them with `ffmpeg`, which the
-browser CI jobs install) served by the fixture backend: picked and automatic
+against synthetic clips committed under `tests/fixtures/stand-in` (a short
+repeated segment and a 30-second MP4, with regeneration commands in its
+README) served by the fixture backend: picked and automatic
 30 s clips for a 24-minute episode resumed at 7:47 and from 0, Try again and
 another source keeping 7:47, Back order through an open picker, a real generated
 3-minute episode playing to its end, saving and offering the next episode, no

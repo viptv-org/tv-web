@@ -1,61 +1,9 @@
 import type { Page } from "@playwright/test";
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { installRemoteBackend } from "./remote-backend";
 
-export const STAND_IN_CLIP_ROOT = "/tmp/tv-web-283-clips";
-
-function generateHls(directory: string, seconds: number, rate: number, segmentSeconds: number) {
-  mkdirSync(directory, { recursive: true });
-  execFileSync("ffmpeg", [
-    "-y", "-v", "error",
-    "-f", "lavfi", "-i", `testsrc2=size=160x90:rate=${rate}`,
-    "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=8000",
-    "-t", String(seconds),
-    "-c:v", "libx264", "-threads", "1", "-preset", "ultrafast", "-profile:v", "baseline",
-    "-pix_fmt", "yuv420p", "-g", String(rate * segmentSeconds), "-keyint_min", String(rate * segmentSeconds),
-    "-sc_threshold", "0", "-b:v", "24k", "-c:a", "aac", "-ac", "1", "-b:a", "12k",
-    "-f", "hls", "-hls_time", String(segmentSeconds), "-hls_playlist_type", "vod",
-    "-hls_segment_filename", resolve(directory, "segment%d.ts"), resolve(directory, "index.m3u8"),
-  ], { timeout: 120_000, stdio: "pipe" });
-  for (const name of ["index.m3u8"]) {
-    const playlist = readFileSync(resolve(directory, name), "utf8");
-    writeFileSync(resolve(directory, name), playlist);
-  }
-}
-
-function generateMp4(path: string, seconds: number) {
-  execFileSync("ffmpeg", [
-    "-y", "-v", "error",
-    "-f", "lavfi", "-i", "testsrc2=size=160x90:rate=10",
-    "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=8000",
-    "-t", String(seconds),
-    "-c:v", "libx264", "-threads", "1", "-preset", "ultrafast", "-profile:v", "baseline",
-    "-pix_fmt", "yuv420p", "-g", "20", "-b:v", "80k", "-c:a", "aac", "-ac", "2", "-b:a", "32k",
-    "-movflags", "+faststart", path,
-  ], { timeout: 120_000, stdio: "pipe" });
-}
-
-export function ensureStandInClips(): string {
-  const ready = resolve(STAND_IN_CLIP_ROOT, ".ready");
-  const required = [
-    ready,
-    resolve(STAND_IN_CLIP_ROOT, "clip30/index.m3u8"),
-    resolve(STAND_IN_CLIP_ROOT, "episode180/index.m3u8"),
-    resolve(STAND_IN_CLIP_ROOT, "episode1440/index.m3u8"),
-    resolve(STAND_IN_CLIP_ROOT, "clip30.mp4"),
-  ];
-  if (required.every(existsSync)) return STAND_IN_CLIP_ROOT;
-  rmSync(STAND_IN_CLIP_ROOT, { recursive: true, force: true });
-  mkdirSync(STAND_IN_CLIP_ROOT, { recursive: true });
-  generateHls(resolve(STAND_IN_CLIP_ROOT, "clip30"), 30, 10, 2);
-  generateHls(resolve(STAND_IN_CLIP_ROOT, "episode180"), 180, 2, 2);
-  generateHls(resolve(STAND_IN_CLIP_ROOT, "episode1440"), 1440, 1, 30);
-  generateMp4(resolve(STAND_IN_CLIP_ROOT, "clip30.mp4"), 30);
-  writeFileSync(ready, "ready\n");
-  return STAND_IN_CLIP_ROOT;
-}
+export const STAND_IN_FIXTURE_ROOT = resolve("tests/fixtures/stand-in");
 
 export interface StandInFixtureOptions {
   savedPositionMillis?: number;
@@ -73,7 +21,7 @@ export interface StandInFixtureOptions {
 }
 
 export async function installStandInBackend(page: Page, origin: string, options: StandInFixtureOptions = {}) {
-  const clips = ensureStandInClips();
+  const clips = STAND_IN_FIXTURE_ROOT;
   const fixture = await installRemoteBackend(page, origin, { media: true, episodeFlow: true });
   const savedPositionMillis = options.savedPositionMillis ?? 0;
   const runtimeMinutes = options.runtimeMinutes === undefined ? 24 : options.runtimeMinutes;
@@ -127,7 +75,9 @@ export async function installStandInBackend(page: Page, origin: string, options:
     const url = new URL(route.request().url());
     const relative = decodeURIComponent(url.pathname.split("/media/standin/")[1] ?? "");
     if (!relative || relative.includes("..")) return route.abort();
-    const file = resolve(clips, relative);
+    const file = relative.endsWith("segment.ts")
+      ? resolve(clips, "segment.bin")
+      : resolve(clips, relative);
     if (!existsSync(file)) return route.abort();
     await route.fulfill({
       body: readFileSync(file),
