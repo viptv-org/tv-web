@@ -8,8 +8,11 @@ html[data-tv-startup] #solid-startup{display:flex}
 @media (prefers-reduced-motion:reduce){#solid-startup-spinner,#solid-startup-recovery-progress{animation-duration:3s}}
 #solid-startup-recovery{display:none;position:absolute;left:5%;top:43.5%;font-size:1.3542vw}
 #solid-startup-recovery p{margin:0 0 2.5vw}
-#solid-startup-recovery button{display:inline-flex;align-items:center;justify-content:center;gap:.6vw;height:3.75vw;min-width:12.5vw;padding:0 1.875vw;border:0;border-radius:.8333vw;background:#212124;color:#F4F2EE;font:700 1.3542vw Onest,sans-serif}
+#solid-startup-recovery button{display:inline-grid;align-items:center;justify-items:center;height:3.75vw;min-width:12.5vw;padding:0 1.875vw;border:0;border-radius:.8333vw;background:#212124;color:#F4F2EE;font:700 1.3542vw Onest,sans-serif}
 #solid-startup-recovery button:focus{outline:none;background:#F4F2EE;color:#111113}
+#solid-startup-recovery-row,#solid-startup-recovery-sizer{grid-area:1/1;display:inline-flex;align-items:center;justify-content:center;gap:.6vw}
+#solid-startup-recovery-sizer{visibility:hidden}
+#solid-startup-recovery-sizer-dot{width:1.5vw;height:1.5vw;border:3px solid transparent}
 #solid-startup-recovery-progress{display:none;width:1.5vw;height:1.5vw;border:3px solid rgba(128,128,128,.4);border-top-color:currentColor;border-radius:50%;animation:solid-startup-spin 1s linear infinite}
 #solid-startup-recovery button[aria-busy="true"] #solid-startup-recovery-progress{display:block}
 html[data-tv-startup="failed"] #solid-startup-brand,
@@ -19,7 +22,7 @@ html[data-tv-startup="failed"] #solid-startup-recovery{display:block}
 <div id="solid-startup">
 <div id="solid-startup-brand" aria-hidden="true"><span id="solid-startup-mark">V</span><span>VIPTV</span></div>
 <div id="solid-startup-spinner" aria-hidden="true"></div>
-<div id="solid-startup-recovery" role="alert"><p>VIPTV could not start.</p><button type="button"><span id="solid-startup-recovery-progress" aria-hidden="true"></span><span id="solid-startup-recovery-label">Try again</span></button></div>
+<div id="solid-startup-recovery" role="alert"><p>VIPTV could not start.</p><button type="button"><span id="solid-startup-recovery-row"><span id="solid-startup-recovery-progress" aria-hidden="true"></span><span id="solid-startup-recovery-label">Try again</span></span><span id="solid-startup-recovery-sizer" aria-hidden="true"><span id="solid-startup-recovery-sizer-dot"></span><span>Checking…</span></span></button></div>
 </div>
 <script>
 (function () {
@@ -37,13 +40,20 @@ html[data-tv-startup="failed"] #solid-startup-recovery{display:block}
   var PROBE_TIMEOUT = 1200;
   var PROBE_PAUSE = 400;
   var PROBE_TRIES = 3;
+  var QUIET_FIRST = 5000;
+  var QUIET_MAX = 60000;
+  var AUTO_PAUSES = [60000, 120000, 300000, 600000];
   var root = document.documentElement;
   var retryKey = 'viptv-startup-retry';
+  var autoKey = 'viptv-startup-auto';
   var button = document.querySelector('#solid-startup-recovery button');
   var label = document.getElementById('solid-startup-recovery-label');
   var timer = setTimeout(function () { fail('timeout', false); }, 30000);
   var failed = false;
   var probing = false;
+  var quiet = false;
+  var quietTimer = null;
+  var quietDelay = QUIET_FIRST;
   var reloading = false;
   var ready = false;
   root.dataset.tvStartup = 'loading';
@@ -61,7 +71,50 @@ html[data-tv-startup="failed"] #solid-startup-recovery{display:block}
     }
   }
   function markRetry() {
-    try { sessionStorage.setItem(retryKey, '1'); } catch (error) {}
+    try { sessionStorage.setItem(retryKey, '1'); return true; } catch (error) { return false; }
+  }
+  function readAuto() {
+    try {
+      var raw = sessionStorage.getItem(autoKey);
+      if (!raw) return { count: 0, at: 0 };
+      var value = JSON.parse(raw);
+      if (!value || typeof value !== 'object') return null;
+      var count = typeof value.count === 'number' && isFinite(value.count) && value.count > 0 ? Math.floor(value.count) : 0;
+      var at = typeof value.at === 'number' && isFinite(value.at) ? value.at : 0;
+      return { count: count, at: at };
+    } catch (error) {
+      return null;
+    }
+  }
+  function writeAuto(state) {
+    try { sessionStorage.setItem(autoKey, JSON.stringify(state)); return true; } catch (error) { return false; }
+  }
+  function autoState() {
+    var state = readAuto();
+    if (state === null) return null;
+    var now = Date.now();
+    if (state.at > now) {
+      state.at = now;
+      writeAuto(state);
+    }
+    return state;
+  }
+  function automaticReload() {
+    if (ready || reloading || probing) return false;
+    if (usedRetry()) {
+      var state = autoState();
+      if (state === null) return false;
+      var pause = AUTO_PAUSES[Math.min(Math.max(state.count - 1, 0), AUTO_PAUSES.length - 1)];
+      if (Date.now() - state.at < pause) return false;
+      state.count = state.count + 1;
+      state.at = Date.now();
+      if (!writeAuto(state)) return false;
+    } else {
+      if (!markRetry()) return false;
+      if (!writeAuto({ count: 1, at: Date.now() })) return false;
+    }
+    reload();
+    return true;
   }
   // Packaged Tizen/webOS entries load the document from the package itself, so
   // a reload there never reaches the browser's offline page.
@@ -72,8 +125,9 @@ html[data-tv-startup="failed"] #solid-startup-recovery{display:block}
     var url = location.href.split('#')[0];
     return url + (url.indexOf('?') === -1 ? '?' : '&') + 'viptv-probe=' + Date.now() + '-' + Math.floor(Math.random() * 1000000);
   }
-  function reachable(done) {
+  function reachable(done, tries) {
     if (localDocument()) { done(true); return; }
+    var limit = tries || PROBE_TRIES;
     var attempt = 0;
     function next() {
       attempt++;
@@ -83,7 +137,7 @@ html[data-tv-startup="failed"] #solid-startup-recovery{display:block}
         if (settled) return;
         settled = true;
         if (ok) { done(true); return; }
-        if (attempt >= PROBE_TRIES) { done(false); return; }
+        if (attempt >= limit) { done(false); return; }
         setTimeout(next, PROBE_PAUSE);
       }
       xhr.open('GET', probeUrl(), true);
@@ -111,20 +165,57 @@ html[data-tv-startup="failed"] #solid-startup-recovery{display:block}
   function reload() {
     if (ready || reloading || !shell.isConnected) return;
     reloading = true;
-    markRetry();
     location.reload();
+  }
+  function stopQuiet() {
+    if (quietTimer === null) return;
+    clearTimeout(quietTimer);
+    quietTimer = null;
+  }
+  function scheduleQuiet() {
+    stopQuiet();
+    if (!failed || ready || reloading || document.hidden) return;
+    quietTimer = setTimeout(quietProbe, quietDelay);
+  }
+  function quietProbe() {
+    quietTimer = null;
+    if (!failed || ready || reloading || document.hidden) return;
+    if (probing || quiet) { quietTimer = setTimeout(quietProbe, quietDelay); return; }
+    quiet = true;
+    reachable(function (ok) {
+      quiet = false;
+      if (ready || reloading) return;
+      quietDelay = Math.min(quietDelay * 2, QUIET_MAX);
+      if (ok && !probing && automaticReload()) return;
+      scheduleQuiet();
+    }, 1);
+  }
+  function online() {
+    if (!failed || ready || reloading || document.hidden || probing || quiet) return;
+    stopQuiet();
+    quietProbe();
+  }
+  function visibility() {
+    if (document.hidden) { stopQuiet(); return; }
+    if (failed && !ready && !reloading && !quiet && !probing && quietTimer === null) scheduleQuiet();
   }
   function showRecovery() {
     failed = true;
     root.dataset.tvStartup = 'failed';
     button.focus();
+    quietDelay = QUIET_FIRST;
+    scheduleQuiet();
   }
-  function startProbe() {
+  function startProbe(manual) {
     probing = true;
     reachable(function (ok) {
       probing = false;
-      if (ready) return;
-      if (ok) { reload(); return; }
+      if (ready || reloading) return;
+      if (ok) {
+        if (manual) { markRetry(); reload(); return; }
+        if (!automaticReload() && !reloading) showRecovery();
+        return;
+      }
       if (failed) { buttonBusy(false); return; }
       showRecovery();
     });
@@ -133,13 +224,13 @@ html[data-tv-startup="failed"] #solid-startup-recovery{display:block}
     if (ready || reloading || probing || failed || !shell.isConnected) return;
     clearTimeout(timer);
     root.dataset.tvStartupReason = String(reason).slice(0, 300);
-    if (retry && !usedRetry()) { startProbe(); return; }
+    if (retry && !usedRetry()) { startProbe(false); return; }
     showRecovery();
   }
   function tryAgain() {
     if (ready || reloading || probing) return;
     buttonBusy(true);
-    startProbe();
+    startProbe(true);
   }
   function error(event) {
     var target = event.target;
@@ -163,9 +254,12 @@ html[data-tv-startup="failed"] #solid-startup-recovery{display:block}
   function startupReady() {
     ready = true;
     clearTimeout(timer);
-    try { sessionStorage.removeItem(retryKey); } catch (error) {}
+    stopQuiet();
+    try { sessionStorage.removeItem(retryKey); sessionStorage.removeItem(autoKey); } catch (error) {}
     root.dataset.tvStartup = 'ready';
     shell.remove();
+    document.removeEventListener('visibilitychange', visibility);
+    window.removeEventListener('online', online);
     window.removeEventListener('error', error, true);
     window.removeEventListener('unhandledrejection', rejection);
     window.removeEventListener('viptv:startup-failed', startupFailed);
@@ -173,6 +267,8 @@ html[data-tv-startup="failed"] #solid-startup-recovery{display:block}
     window.removeEventListener('keydown', key, true);
   }
   button.addEventListener('click', click);
+  document.addEventListener('visibilitychange', visibility);
+  window.addEventListener('online', online);
   window.addEventListener('keydown', key, true);
   window.addEventListener('error', error, true);
   window.addEventListener('unhandledrejection', rejection);

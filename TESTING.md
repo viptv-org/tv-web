@@ -46,6 +46,51 @@ signed-in splash in `/tmp/tv-web-298/renders`; the Next episode panel and the
 source picker heading with short and long titles in
 `/tmp/tv-web-298/renders-2`. Physical Roku rendering is unverified.
 
+# Startup self-recovery and startup spec alignment (#302, #295)
+
+The recovery screen probes quietly: after 5 s, then after 10, 20, 40 and
+60 s, capped at 60 s, each probe a single `reachable()` XHR, and at once on
+the window `online` event. A quiet probe changes nothing on screen and never
+moves focus, does not probe while `document.hidden`, and the timer resumes on
+`visibilitychange` when the page becomes visible again.
+
+An automatic reload happens only when a probe answers: the first one once per
+start as before, then only when 1, 2 and 5 minutes and then every 10 minutes
+have passed since the last automatic reload. The guard `viptv-startup-retry`
+and the count/timestamp `viptv-startup-auto` live in `sessionStorage` and are
+cleared by `viptv:startup-ready`; without working storage there is no
+automatic reload, and a stored timestamp in the future counts as now (written
+back so the pause runs from there). The `online` event probes at once but
+keeps those pauses. A reload resets the quiet-probe backoff, and the fast
+in-start retry (fail -> one reload) stays once per start. **Try again** starts
+its own probe while a quiet one is running and shows the busy state on the
+button; an automatic reload never runs while it is checking.
+
+**Try again** keeps its width in the busy state and centres the visible
+content: the idle label and the busy spinner-plus-label row are stacked in
+one grid cell with a hidden **Checking…** sizer, so the button measures the
+same at 1920×1080 (261×72) and 1280×720 (176×48) idle and busy, the idle label
+is centred alone, and spinner plus label are centred together when busy.
+Renders of idle and busy over `Palette.background`, before and after, were
+reviewed at both sizes in `/tmp/tv-web-302/renders-review/{before,after}/`
+(not committed).
+
+`tests/remote/startup.spec.ts` now asserts the current startup shell (loader
+brand and spinner while the entry module, stylesheet, font atlas or bootstrap
+is delayed, the recovery screen when a resource fails, `data-tv-startup`
+states), and keeps the entry, resource-delay, browser Back and Back-out-of-
+playback cases. Cases deleted as superseded: the old SVG placeholder geometry,
+the recovery-on-failure loops (covered per resource by `startup-retry.spec.ts`)
+and the stuck-entry timeout (covered with `data-tv-startup-reason` there). It
+runs in `playwright.playback.config.ts`.
+
+Evidence: `npm run typecheck`; `npm test`; `npm run build`;
+`startup-retry.spec.ts` 23/23, of which the new pause/clock/online/centring
+cases failed against the previous shell (6 of the 9 checked); `startup.spec.ts`
+18/18; `playwright.playback.config.ts` 90/90, `auth-recovery` 7/7,
+`episode-cards` 4/4, `visual-refinement` 26/26, `polish` 27/27 in Chromium
+against the fixture backend. Physical TV startup remains unverified.
+
 # Transient startup failure recovery and diagnostics (#262)
 
 A start that fails before mount — a failed script or stylesheet, a failed
