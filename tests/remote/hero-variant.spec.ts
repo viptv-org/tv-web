@@ -63,6 +63,7 @@ for (const canvas of [false, true]) {
     await page.keyboard.press('ArrowDown');
     await expect(page.locator('html')).toHaveAttribute('data-tv-focus', /^rows:/);
     await expect.poll(async () => (await scene(page)).images.some(image => image.w === 240 && image.h === 360 && image.src.endsWith('/portrait-poster.png'))).toBe(true);
+    await expect.poll(async () => (await scene(page)).images.some(image => image.src.startsWith('https://wsrv.nl/') && image.w === 1920 && image.h === 622)).toBe(true);
     const portrait = await scene(page);
     // The poster row's band ends on its own title line and keeps its own scrim;
     // no full-screen mask covers the frame any more.

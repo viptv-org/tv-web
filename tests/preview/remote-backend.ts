@@ -42,9 +42,12 @@ async function installRendererCompat(page: Page): Promise<void> {
     // A node showing `src` builds its texture internally in 2.0, so the handle
     // and its upload state are not exposed. The app sets `src` only after the
     // image decoded (createBillboardArt, imageTexture, ...), which is the
-    // readiness point the 1.x specs waited for.
+    // readiness point the 1.x specs waited for. The real upload readiness is
+    // exposed separately as `contentReady`.
     const srcTexture = (node: any) =>
       node.src ? { state: 'loaded', props: { src: node.src } } : null;
+    const rawState = (node: any, renderer: any) =>
+      renderer?.nodes?.u32 && typeof node.id === 'number' ? renderer.nodes.u32[node.id * 32 + 1] ?? 0 : 0;
 
     const compatNode = (node: any, inheritedAlpha: number, renderer: any, parent: any = null): any => {
       const ownAlpha = typeof node.alpha === "number" ? node.alpha : 1;
@@ -68,6 +71,8 @@ async function installRendererCompat(page: Page): Promise<void> {
       const texture = node.texture
         ? { state: node.texture.state, props: node.texture.props }
         : srcTexture(node);
+      const state = rawState(node, renderer);
+      const visibility = (state >>> 14) & 3;
       if (texture) props.src = texture.props?.src;
       const compat: any = {
         id: node.id,
@@ -79,6 +84,8 @@ async function installRendererCompat(page: Page): Promise<void> {
         props,
         absX: node.absX,
         absY: node.absY,
+        renderState: visibility === 3 ? 8 : visibility === 2 ? 4 : visibility === 1 ? 2 : 0,
+        contentReady: (state & 16) !== 0,
         width: node.width,
         height: node.height,
         parent,

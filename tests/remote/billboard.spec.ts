@@ -1,6 +1,7 @@
 import {test,expect,type Page} from '@playwright/test';
 import {createRequire} from 'node:module';
 import {installRemoteBackend} from '../preview/remote-backend';
+import {pauseClock} from '../preview/pause-clock';
 const {PNG}=createRequire(import.meta.url)('pngjs');
 type RemoteFixture=Awaited<ReturnType<typeof installRemoteBackend>>;
 const state=(page:Page)=>page.locator('html');
@@ -24,7 +25,7 @@ async function open(page:Page,baseURL:string,reduced:boolean,count=2){
  home.featured=[{...fixture.card,title:'First server choice',logo:null},{...fixture.cards[2],title:'Second server choice',logo:null},{...fixture.cards[3],title:'Third server choice',logo:null}].slice(0,count);home.hero=home.featured[0];
  await page.goto('/tv/?platform=vizio&focusdebug=1');await expect(state(page)).toHaveAttribute('data-tv-ready','true');
  await expect.poll(async()=>(await inspect(page)).photos.length).toBe(1);
- await page.clock.pauseAt(new Date(await page.evaluate(()=>Date.now()+1000)));
+ await pauseClock(page);
  return fixture;
 }
 async function beforeCycle(page:Page){const view=await inspect(page);expect(view.cycle).toBeDefined();await page.clock.fastForward(Math.max(1,Math.floor(9000-(view.now-view.cycle!)-20)));}
