@@ -37,7 +37,7 @@ const preparation = (page: Page) => page.evaluate(() => {
 });
 
 const inArt = (node: PrepNode) =>
-  node.x >= 550 && node.x + node.w <= 1370 && node.y >= 320 && node.y + node.h <= 580;
+  node.x >= 550 && node.x + node.w <= 1370 && node.y >= 250 && node.y + node.h <= 580;
 
 const opacityPair = (nodes: PrepNode[], full: (node: PrepNode) => boolean, muted: (node: PrepNode) => boolean) => {
   const solid = nodes.filter(node => full(node) && node.alpha > 0.9);

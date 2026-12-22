@@ -15,6 +15,13 @@ capabilities before load, after load and after dispose. Playwright
 and expects one admission, no release and playback once the chunk arrives.
 Browser simulation only; no physical TV was used.
 
+# Complete remote browser suite
+
+`playwright.complete.config.ts` lists every spec under `tests/remote`; `tests/build/playwright-remote-coverage.test.ts` fails when a spec belongs to neither a focused PR-check config nor the complete suite, when the complete list misses one, or when a config names a missing spec.
+`.github/workflows/remote-suite.yml` runs the complete suite in four Linux shards daily at 05:17 UTC and on `workflow_dispatch` over the disposable HTTPS fixture server and pinned design assets.
+The report job runs `scripts/ci/remote-suite-issues.py` to file or comment on one open `bug` + `needs-triage` issue titled "Remote browser suite failed"; `issues: write` is limited to that job.
+Run locally with `REMOTE_PREVIEW_ORIGIN=https://127.0.0.1:<port> npx playwright test --config playwright.complete.config.ts [--shard N/4]` after building and starting `tests/preview/https-static.mjs`.
+
 # Names read in full on TV (#298, #299)
 
 `NameLabel` draws a single-line name in a clipped box: a name that fits draws

@@ -187,7 +187,7 @@ test("Live buffering after the first frame uses a compact spinner instead of the
     const play = HTMLMediaElement.prototype.play;
     HTMLMediaElement.prototype.play = function () { this.loop = true; return play.call(this); };
   });
-  const fixture = await installRemoteBackend(page, baseURL!, { media: true, best: true });
+  const fixture = await installRemoteBackend(page, baseURL!, { media: true, best: true, captionTracks: true });
   await startLive(page, fixture);
   await page.locator("video").evaluate((video) => {
     video.addEventListener("pause", () => video.dispatchEvent(new Event("waiting")), { once: true });

@@ -9,7 +9,7 @@ async function press(page: Page, ...keys: string[]) {
 const posters = (page: Page) => page.evaluate(() => {
   const result: { src: string; x: number; y: number }[] = [];
   function walk(node: any) {
-    if (node.isRenderable && node.props.w === 232 && node.props.h === 348 && node.texture?.props?.src?.includes('/fixture/'))
+    if (node.isRenderable && node.props.w === 232 && node.props.h === 324 && node.texture?.props?.src?.includes('/fixture/'))
       result.push({ src: node.texture.props.src, x: node.absX, y: node.absY });
     node.children?.forEach(walk);
   }

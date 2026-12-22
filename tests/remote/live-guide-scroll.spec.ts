@@ -68,15 +68,16 @@ test("Back opens category chips without losing the guide position and chips stay
   await page.keyboard.press("Enter");
   await expect(state(page)).toHaveAttribute("data-tv-overlay", "choices");
   await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
-  await expect(state(page)).toHaveAttribute("data-tv-focus", /^live-groups:1:/);
+  await expect(state(page)).toHaveAttribute("data-tv-focus", /^live-groups:2:/);
   await expect.poll(() => groupRequests.includes("group-1")).toBe(true);
   const channelRequests = groupRequests.length;
   await page.keyboard.press("Enter");
   await expect(state(page)).toHaveAttribute("data-tv-overlay", "choices");
   await page.keyboard.press("Enter");
   await expect.poll(() => state(page).getAttribute("data-tv-overlay")).toBe("");
-  await expect(state(page)).toHaveAttribute("data-tv-focus", /^live-groups:1:/);
+  await expect(state(page)).toHaveAttribute("data-tv-focus", /^live-groups:2:/);
   await page.waitForTimeout(80);
   expect(groupRequests.length).toBe(channelRequests);
   await page.keyboard.press("ArrowDown");

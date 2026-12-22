@@ -72,7 +72,7 @@ for (const viewport of [{ width: 1920, height: 1080 }, { width: 1540, height: 75
     await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter');
     await expect(state).toHaveAttribute('data-tv-screen', 'detail');
     await expect(state).toHaveAttribute('data-tv-ready', 'true');
-    await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter');
+    await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowUp'); await page.keyboard.press('Enter');
     await expect(state).toHaveAttribute('data-tv-overlay', 'choices');
     await expect.poll(() => page.evaluate(() => {
       let found = false;

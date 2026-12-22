@@ -254,7 +254,16 @@ async function autoRecovery(page: Page, baseURL: string, entry: EntryMode) {
 
 const settle = (page: Page, ms = 150) => page.waitForTimeout(ms);
 
-const autoState = (page: Page) => page.evaluate(() => JSON.parse(sessionStorage.getItem('viptv-startup-auto') || 'null'));
+async function autoState(page: Page) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await page.evaluate(() => JSON.parse(sessionStorage.getItem('viptv-startup-auto') || 'null'));
+    } catch (error) {
+      if (attempt >= 5) throw error;
+      await page.waitForTimeout(100);
+    }
+  }
+}
 
 test('the recovery screen probes quietly after five seconds and reloads when the document answers', async ({ page, baseURL }) => {
   const fixture = await stuckRecovery(page, baseURL!);
@@ -278,6 +287,7 @@ test('the recovery screen probes quietly after five seconds and reloads when the
   await page.clock.resume();
   fixture.gates[0]!(true);
   await expectTvReady(page);
+  await expect(fixture.state).toHaveAttribute('data-tv-startup', 'ready');
   expect(fixture.documents).toHaveLength(2);
   expect(await page.evaluate(() => sessionStorage.getItem('viptv-startup-retry'))).toBeNull();
   expect(await autoState(page)).toBeNull();
@@ -318,8 +328,12 @@ test('an answering document with a failing entry reloads after 1, 2, 5 and then 
 test('the app starts by itself when the entry answers again after three minutes', async ({ page, baseURL }) => {
   let entryBack = false;
   const fixture = await autoRecovery(page, baseURL!, () => entryBack);
-  const startAt = await page.evaluate(() => Date.now());
-  while ((await page.evaluate(() => Date.now())) - startAt < 180000) {
+  const now = () => page.evaluate(() => Date.now()).catch(async () => {
+    await page.waitForTimeout(100);
+    return page.evaluate(() => Date.now());
+  });
+  const startAt = await now();
+  while ((await now()) - startAt < 180000) {
     await page.clock.runFor(10000);
     await settle(page, 80);
   }
@@ -333,6 +347,7 @@ test('the app starts by itself when the entry answers again after three minutes'
   expect(fixture.documents.length).toBeGreaterThan(loaded);
   await page.clock.resume();
   await expectTvReady(page);
+  await expect(fixture.state).toHaveAttribute('data-tv-startup', 'ready');
   expect(await page.evaluate(() => sessionStorage.getItem('viptv-startup-retry'))).toBeNull();
   expect(await autoState(page)).toBeNull();
 });

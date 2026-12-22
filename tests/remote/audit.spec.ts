@@ -108,11 +108,11 @@ test("all 200 server Live groups remain visible and selectable in a bounded focu
   expect(chooserRows).toBeGreaterThan(0);
   expect(chooserRows).toBeLessThanOrEqual(7);
   expect(groupRequests).toEqual(["all"]);
-  for (let i = 0; i < 200; i++) await page.keyboard.press("ArrowDown");
+  for (let i = 0; i < 201; i++) await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await expect.poll(() => groupRequests.at(-1)).toBe("group-200");
   await expect(screen(page)).toHaveAttribute("data-tv-overlay", "");
-  await expect(screen(page)).toHaveAttribute("data-tv-focus", /^live-groups:200:/);
+  await expect(screen(page)).toHaveAttribute("data-tv-focus", /^live-groups:201:/);
   await page.keyboard.press("ArrowDown");
   await expect(screen(page)).toHaveAttribute("data-tv-focus", /^content:0:/);
   expect(groupRequests).toEqual(["all", "group-200"]);

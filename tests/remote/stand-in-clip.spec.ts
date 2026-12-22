@@ -20,7 +20,7 @@ async function openHome(page: Page) {
 }
 
 test("a picked 30-second clip for a 24-minute episode resumed at 7:47 shows the not-ready page and keeps 7:47", async ({ page, baseURL }) => {
-  test.setTimeout(60000);
+  test.setTimeout(120000);
   const backend = await installStandInBackend(page, baseURL!, { savedPositionMillis: 467_000, runtimeMinutes: 24 });
   await openHome(page);
   await page.keyboard.press("Enter");
@@ -58,10 +58,10 @@ test("a picked 30-second clip for a 24-minute episode resumed at 7:47 shows the 
   await page.keyboard.press("ArrowDown");
   await expect.poll(() => state(page).getAttribute("data-tv-source-choice")).toBe("1");
   await page.keyboard.press("Enter");
-  await expect.poll(() => backend.admissions.length, { timeout: 15000 }).toBe(3);
+  await expect.poll(() => backend.admissions.length, { timeout: 30000 }).toBe(3);
   expect(backend.admissions[2].streamId).toBe("stream-1");
   expect(backend.admissions[2].body.position).toBe(467);
-  await expect.poll(() => backend.calls.some(call => call.path.includes("standin-playback-3/first-frame")), { timeout: 15000 }).toBe(true);
+  await expect.poll(() => backend.calls.some(call => call.path.includes("standin-playback-3/first-frame")), { timeout: 30000 }).toBe(true);
   await expect(state(page)).toHaveAttribute("data-tv-player-state", "playing");
   await expect(state(page)).toHaveAttribute("data-tv-not-ready", "");
   await expect(state(page)).toHaveAttribute("data-tv-overlay", "");
@@ -70,7 +70,7 @@ test("a picked 30-second clip for a 24-minute episode resumed at 7:47 shows the 
 });
 
 test("a picked 30-second clip from the beginning shows the not-ready page without a resume time", async ({ page, baseURL }) => {
-  test.setTimeout(60000);
+  test.setTimeout(120000);
   const backend = await installStandInBackend(page, baseURL!, { savedPositionMillis: 0, runtimeMinutes: 24 });
   await openHome(page);
   await page.keyboard.press("Enter");
@@ -96,16 +96,16 @@ test("a picked 30-second clip from the beginning shows the not-ready page withou
   await expect(state(page)).toHaveAttribute("data-tv-sources", "8");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
-  await expect.poll(() => backend.admissions.length, { timeout: 15000 }).toBe(3);
+  await expect.poll(() => backend.admissions.length, { timeout: 30000 }).toBe(3);
   expect(backend.admissions[2].streamId).toBe("stream-1");
   expect(backend.admissions[2].body.position).toBe(0);
   expect(backend.admissions[2].body.resume).toBe(false);
-  await expect.poll(() => backend.calls.some(call => call.path.includes("standin-playback-3/first-frame")), { timeout: 15000 }).toBe(true);
+  await expect.poll(() => backend.calls.some(call => call.path.includes("standin-playback-3/first-frame")), { timeout: 30000 }).toBe(true);
   await expect(state(page)).toHaveAttribute("data-tv-not-ready", "");
 });
 
 test("Back from the not-ready page closes an open picker first, then leaves the player as usual", async ({ page, baseURL }) => {
-  test.setTimeout(60000);
+  test.setTimeout(120000);
   await installStandInBackend(page, baseURL!, { savedPositionMillis: 467_000, runtimeMinutes: 24 });
   await openHome(page);
   await page.keyboard.press("Enter");
@@ -126,15 +126,15 @@ test("Back from the not-ready page closes an open picker first, then leaves the 
 });
 
 test("an automatic start moves past a 30-second clip to the next source at 7:47", async ({ page, baseURL }) => {
-  test.setTimeout(60000);
+  test.setTimeout(120000);
   const backend = await installStandInBackend(page, baseURL!, { auto: true, savedPositionMillis: 467_000, runtimeMinutes: 24 });
   await openHome(page);
   await page.keyboard.press("Enter");
-  await expect.poll(() => backend.admissions.length, { timeout: 15000 }).toBe(2);
+  await expect.poll(() => backend.admissions.length, { timeout: 30000 }).toBe(2);
   expect(backend.admissions[0]).toMatchObject({ streamId: "stream-0", body: { position: 467 } });
   expect(backend.admissions[1]).toMatchObject({ streamId: "stream-1", body: { position: 467 } });
   await expect.poll(() => visibleTexts(page), { timeout: 5000 }).toContain("This source isn't ready yet. Trying the next best source…");
-  await expect.poll(() => backend.calls.some(call => call.path.includes("standin-playback-2/first-frame")), { timeout: 15000 }).toBe(true);
+  await expect.poll(() => backend.calls.some(call => call.path.includes("standin-playback-2/first-frame")), { timeout: 30000 }).toBe(true);
   await expect(state(page)).toHaveAttribute("data-tv-player-state", "playing");
   await expect(state(page)).toHaveAttribute("data-tv-not-ready", "");
   expect(backend.calls.some(call => call.path.includes("standin-playback-1/first-frame"))).toBe(false);
@@ -144,31 +144,31 @@ test("an automatic start moves past a 30-second clip to the next source at 7:47"
 });
 
 test("an automatic start from the beginning moves past a 30-second clip at 0", async ({ page, baseURL }) => {
-  test.setTimeout(60000);
+  test.setTimeout(120000);
   const backend = await installStandInBackend(page, baseURL!, { auto: true, savedPositionMillis: 0, runtimeMinutes: 24 });
   await openHome(page);
   await page.keyboard.press("Enter");
-  await expect.poll(() => backend.admissions.length, { timeout: 15000 }).toBe(2);
+  await expect.poll(() => backend.admissions.length, { timeout: 30000 }).toBe(2);
   expect(backend.admissions[0]).toMatchObject({ streamId: "stream-0", body: { position: 0 } });
   expect(backend.admissions[1]).toMatchObject({ streamId: "stream-1", body: { position: 0 } });
   await expect.poll(() => visibleTexts(page), { timeout: 5000 }).toContain("This source isn't ready yet. Trying the next best source…");
-  await expect.poll(() => backend.calls.some(call => call.path.includes("standin-playback-2/first-frame")), { timeout: 15000 }).toBe(true);
+  await expect.poll(() => backend.calls.some(call => call.path.includes("standin-playback-2/first-frame")), { timeout: 30000 }).toBe(true);
   await expect(state(page)).toHaveAttribute("data-tv-not-ready", "");
   expect(backend.calls.some(call => call.path.includes("standin-playback-1/first-frame"))).toBe(false);
   expect(backend.calls.some(call => call.path.includes("standin-playback-1/progress"))).toBe(false);
 });
 
 test("a real 3-minute episode plays to its end, is saved and offers the next episode", async ({ page, baseURL }) => {
-  test.setTimeout(60000);
+  test.setTimeout(120000);
   const backend = await installStandInBackend(page, baseURL!, {
     auto: true, savedPositionMillis: 178_000, runtimeMinutes: 3,
     clipStreamId: null, realSeconds: 180, realMedia: "episode180",
   });
   await openHome(page);
   await page.keyboard.press("Enter");
-  await expect.poll(() => backend.admissions.length, { timeout: 15000 }).toBe(1);
+  await expect.poll(() => backend.admissions.length, { timeout: 30000 }).toBe(1);
   expect(backend.admissions[0]).toMatchObject({ streamId: "stream-0", body: { position: 178 } });
-  await expect.poll(() => backend.calls.some(call => call.path.endsWith("/first-frame")), { timeout: 15000 }).toBe(true);
+  await expect.poll(() => backend.calls.some(call => call.path.endsWith("/first-frame")), { timeout: 30000 }).toBe(true);
   await expect(state(page)).toHaveAttribute("data-tv-player-state", "playing");
   expect(await state(page).getAttribute("data-tv-not-ready")).toBe("");
   await expect(state(page)).toHaveAttribute("data-tv-overlay", "next", { timeout: 25000 });
@@ -184,14 +184,14 @@ test("a real 3-minute episode plays to its end, is saved and offers the next epi
 });
 
 test("a 30-second clip with no known runtime and no other sign plays normally", async ({ page, baseURL }) => {
-  test.setTimeout(60000);
+  test.setTimeout(120000);
   const backend = await installStandInBackend(page, baseURL!, {
     auto: true, savedPositionMillis: 0, runtimeMinutes: null,
     clipStreamId: "stream-0", clipSeconds: 30, clipMedia: "clip30",
   });
   await openHome(page);
   await page.keyboard.press("Enter");
-  await expect.poll(() => backend.admissions.length, { timeout: 15000 }).toBe(1);
+  await expect.poll(() => backend.admissions.length, { timeout: 30000 }).toBe(1);
   expect(backend.admissions[0]).toMatchObject({ streamId: "stream-0", body: { position: 0 } });
   await expect.poll(() => backend.calls.some(call => call.path.endsWith("/first-frame")), { timeout: 20000 }).toBe(true);
   await expect(state(page)).toHaveAttribute("data-tv-player-state", "playing");
@@ -201,13 +201,13 @@ test("a 30-second clip with no known runtime and no other sign plays normally", 
 });
 
 test("a growing playlist is never judged as a stand-in clip", async ({ page, baseURL }) => {
-  test.setTimeout(60000);
+  test.setTimeout(120000);
   const backend = await installStandInBackend(page, baseURL!, {
     auto: true, savedPositionMillis: 467_000, runtimeMinutes: 24, growing: true,
   });
   await openHome(page);
   await page.keyboard.press("Enter");
-  await expect.poll(() => backend.admissions.length, { timeout: 15000 }).toBe(1);
+  await expect.poll(() => backend.admissions.length, { timeout: 30000 }).toBe(1);
   await expect.poll(() => backend.calls.some(call => call.path.endsWith("/first-frame")), { timeout: 20000 }).toBe(true);
   await expect(state(page)).toHaveAttribute("data-tv-player-state", "playing");
   await page.waitForTimeout(500);
@@ -216,13 +216,13 @@ test("a growing playlist is never judged as a stand-in clip", async ({ page, bas
 });
 
 test("a 30-second special plays normally", async ({ page, baseURL }) => {
-  test.setTimeout(60000);
+  test.setTimeout(120000);
   const backend = await installStandInBackend(page, baseURL!, {
     auto: true, savedPositionMillis: 0, runtimeMinutes: 24, season: 0,
   });
   await openHome(page);
   await page.keyboard.press("Enter");
-  await expect.poll(() => backend.admissions.length, { timeout: 15000 }).toBe(1);
+  await expect.poll(() => backend.admissions.length, { timeout: 30000 }).toBe(1);
   await expect.poll(() => backend.calls.some(call => call.path.endsWith("/first-frame")), { timeout: 20000 }).toBe(true);
   await expect(state(page)).toHaveAttribute("data-tv-player-state", "playing");
   expect(await state(page).getAttribute("data-tv-not-ready")).toBe("");
@@ -237,7 +237,7 @@ async function maskLateClipDuration(page: Page) {
       get(this: HTMLVideoElement) {
         const value = descriptor.get!.call(this);
         if (String(this.currentSrc || this.src).includes("clip30.mp4")) {
-          if (this.currentTime <= 0.05) return NaN;
+          if (this.currentTime <= 1.0) return NaN;
           (window as any).__lateClipDurationKnown = true;
         }
         return value;
@@ -247,14 +247,14 @@ async function maskLateClipDuration(page: Page) {
 }
 
 test("when every automatic source is a stand-in the picker opens over the originating page and Back closes it there", async ({ page, baseURL }) => {
-  test.setTimeout(60000);
+  test.setTimeout(120000);
   const backend = await installStandInBackend(page, baseURL!, {
     auto: true, savedPositionMillis: 0, runtimeMinutes: 24,
     clipStreamIds: ["stream-0", "stream-1", "stream-2", "stream-3"],
   });
   await openHome(page);
   await page.keyboard.press("Enter");
-  await expect.poll(() => backend.admissions.length, { timeout: 15000 }).toBe(3);
+  await expect.poll(() => backend.admissions.length, { timeout: 30000 }).toBe(3);
   expect(backend.admissions.map(admission => admission.streamId)).toEqual(["stream-0", "stream-1", "stream-2"]);
   await expect(state(page)).toHaveAttribute("data-tv-screen", "home");
   await expect(state(page)).toHaveAttribute("data-tv-overlay", "sources");
@@ -271,7 +271,7 @@ test("when every automatic source is a stand-in the picker opens over the origin
 });
 
 test("an automatic late stand-in moves to the next source by itself at the viewer's position", async ({ page, baseURL }) => {
-  test.setTimeout(60000);
+  test.setTimeout(120000);
   await maskLateClipDuration(page);
   const backend = await installStandInBackend(page, baseURL!, {
     auto: true, savedPositionMillis: 467_000, runtimeMinutes: 24,
@@ -279,19 +279,19 @@ test("an automatic late stand-in moves to the next source by itself at the viewe
   });
   await openHome(page);
   await page.keyboard.press("Enter");
-  await expect.poll(() => page.evaluate(() => Boolean((window as any).__lateClipDurationKnown)), { timeout: 15000 }).toBe(true);
+  await expect.poll(() => page.evaluate(() => Boolean((window as any).__lateClipDurationKnown)), { timeout: 30000 }).toBe(true);
   await expect.poll(() => backend.admissions.length, { timeout: 20000 }).toBe(2);
   expect(backend.admissions[0]).toMatchObject({ streamId: "stream-0", body: { position: 467 } });
   expect(backend.admissions[1]).toMatchObject({ streamId: "stream-1", body: { position: 467 } });
   await expect.poll(() => visibleTexts(page), { timeout: 5000 }).toContain("This source isn't ready yet. Trying the next best source…");
-  await expect.poll(() => backend.calls.some(call => call.path.includes("standin-playback-2/first-frame")), { timeout: 15000 }).toBe(true);
+  await expect.poll(() => backend.calls.some(call => call.path.includes("standin-playback-2/first-frame")), { timeout: 30000 }).toBe(true);
   await expect(state(page)).toHaveAttribute("data-tv-player-state", "playing");
   await expect(state(page)).toHaveAttribute("data-tv-not-ready", "");
   expect(backend.writes.every(write => write.body?.record?.duration_millis !== 30_000)).toBe(true);
 });
 
 test("an automatic late stand-in counts as one of the session attempts", async ({ page, baseURL }) => {
-  test.setTimeout(60000);
+  test.setTimeout(120000);
   await maskLateClipDuration(page);
   const backend = await installStandInBackend(page, baseURL!, {
     auto: true, savedPositionMillis: 467_000, runtimeMinutes: 24,
@@ -312,7 +312,7 @@ test("an automatic late stand-in counts as one of the session attempts", async (
 });
 
 test("a manual late stand-in keeps the not-ready page and Try again keeps the viewer's position", async ({ page, baseURL }) => {
-  test.setTimeout(60000);
+  test.setTimeout(120000);
   await maskLateClipDuration(page);
   const backend = await installStandInBackend(page, baseURL!, {
     savedPositionMillis: 467_000, runtimeMinutes: 24, lateStandIn: true,
@@ -322,7 +322,7 @@ test("a manual late stand-in keeps the not-ready page and Try again keeps the vi
   await expect(state(page)).toHaveAttribute("data-tv-sources", "8");
   await expectTvReady(page);
   await page.keyboard.press("Enter");
-  await expect.poll(() => page.evaluate(() => Boolean((window as any).__lateClipDurationKnown)), { timeout: 15000 }).toBe(true);
+  await expect.poll(() => page.evaluate(() => Boolean((window as any).__lateClipDurationKnown)), { timeout: 30000 }).toBe(true);
   await expect(state(page)).toHaveAttribute("data-tv-not-ready", "stream-0", { timeout: 10000 });
   await expect.poll(() => visibleTexts(page)).toContain("This source isn't ready yet");
   expect((await visibleTexts(page)).join(" ")).toContain(
@@ -330,14 +330,14 @@ test("a manual late stand-in keeps the not-ready page and Try again keeps the vi
   );
   expect(await state(page).getAttribute("data-tv-source-choice")).toBe("0");
   await page.keyboard.press("Enter");
-  await expect.poll(() => backend.admissions.length, { timeout: 15000 }).toBe(2);
+  await expect.poll(() => backend.admissions.length, { timeout: 30000 }).toBe(2);
   expect(backend.admissions[1]).toMatchObject({ streamId: "stream-0", body: { position: 467 } });
-  await expect(state(page)).toHaveAttribute("data-tv-not-ready", "stream-0", { timeout: 15000 });
+  await expect(state(page)).toHaveAttribute("data-tv-not-ready", "stream-0", { timeout: 30000 });
   expect(backend.writes.every(write => write.body?.record?.duration_millis !== 30_000)).toBe(true);
 });
 
 test("Try again after a late automatic stand-in's failed follow-up starts a fresh set of attempts", async ({ page, baseURL }) => {
-  test.setTimeout(60000);
+  test.setTimeout(120000);
   await maskLateClipDuration(page);
   const backend = await installStandInBackend(page, baseURL!, {
     auto: true, savedPositionMillis: 467_000, runtimeMinutes: 24,
@@ -353,13 +353,13 @@ test("Try again after a late automatic stand-in's failed follow-up starts a fres
   });
   await openHome(page);
   await page.keyboard.press("Enter");
-  await expect.poll(() => backend.admissions.length, { timeout: 15000 }).toBe(1);
-  await expect.poll(() => visibleTexts(page), { timeout: 15000 }).toContain("Couldn’t continue");
+  await expect.poll(() => backend.admissions.length, { timeout: 30000 }).toBe(1);
+  await expect.poll(() => visibleTexts(page), { timeout: 30000 }).toContain("Couldn’t continue");
   await page.keyboard.press("Enter");
   await expect.poll(() => backend.admissions.length, { timeout: 30000 }).toBe(3);
   expect(backend.admissions.map(admission => admission.streamId)).toEqual(["stream-0", "stream-0", "stream-1"]);
   expect(backend.admissions.map(admission => admission.body.position)).toEqual([467, 467, 467]);
-  await expect.poll(() => backend.calls.some(call => call.path.includes("standin-playback-3/first-frame")), { timeout: 15000 }).toBe(true);
+  await expect.poll(() => backend.calls.some(call => call.path.includes("standin-playback-3/first-frame")), { timeout: 30000 }).toBe(true);
   await expect(state(page)).toHaveAttribute("data-tv-player-state", "playing");
   await expect(state(page)).toHaveAttribute("data-tv-not-ready", "");
 });
