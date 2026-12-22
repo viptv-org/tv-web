@@ -8,7 +8,7 @@ Stale assertions were corrected against the design specs and the owner-approved 
 
 App faults found while checking the failing assertions are recorded as their own `bug` + `needs-triage` issues, with the tests kept as `test.fixme` evidence: #305 (a pending pause intent is dropped when replacing the source; `pause-controls.spec.ts`), #306 (a timeline seek forgets the remembered control-row button; `playback-recovery.spec.ts`) and #307 (the Live player with advertised tracks can read deferred-player capabilities before the engine resolves; `live-kmp-ux.spec.ts`).
 
-Local verification over the disposable HTTPS fixture server on the final tree: four shards of the complete configuration passed (shards 1-3: 108, 112 plus 2 skips and 110 plus 1 skip passed in 560, 517 and 503 s; shard 4: 98 passed in 231 s after the final Viewing wait fix). `npm test` passed (root 134 files/976 tests; Roku native 15 files/109 tests), `npm run typecheck` passed, and `npm run build` passed. Physical TV/browser hardware and real provider streams remain unverified.
+Local verification over the disposable HTTPS fixture server on the merged tree (67 remote specs): four shards of the complete configuration passed in 503, 434, 415 and 289 s (112, 111 plus 2 skips, 110 plus 1 skip, and 98 passed; 431 passed and 3 skipped as `test.fixme` evidence for #305-#307). `npm run typecheck`, `npm test` and `npm run build` passed in PR CI. Physical TV/browser hardware and real provider streams remain unverified.
 
 # Names read in full on TV (#298, #299)
 
