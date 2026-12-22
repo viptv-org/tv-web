@@ -24,6 +24,7 @@ import { createPagingScene } from "../paging-scene";
 import { createPlayerChrome, isLivePlayback } from "../player-chrome";
 import { createPlaybackSegments } from "../player/segments";
 import { formatSubtitleOffset, type SubtitleSyncUiState } from "../player/provider-subtitles";
+import { captionCssColor, resolveCaptionAppearance } from "../player/caption-backing";
 import { createTrackPicker } from "../player/tracks";
 import { SourceHealth } from "../source-health";
 import { createPlayerScene } from "../player-scene";
@@ -267,13 +268,11 @@ export function createAppScenes(options: {
       const override = tv.captionOverride();
       const prefs = preferences()?.preferences;
       const leaseAppearance = override && override.leaseId === player.leaseId ? override.appearance : player.subtitleAppearance;
-      const fontScale = Number(leaseAppearance?.font_scale ?? prefs?.subtitle_font_scale ?? 1);
-      const textColor = String(leaseAppearance?.text_color ?? prefs?.subtitle_text_color ?? "#FFFFFF");
-      const backgroundColor = String(leaseAppearance?.background_color ?? prefs?.subtitle_background_color ?? "rgba(11,11,12,.78)");
+      const resolved = resolveCaptionAppearance(leaseAppearance, prefs);
       return {
-        fontScale: Number.isFinite(fontScale) && fontScale > 0 ? fontScale : 1,
-        textColor,
-        backgroundColor,
+        fontScale: resolved.fontScale,
+        textColor: captionCssColor(resolved.textColor),
+        backgroundColor: resolved.backing.kind === "box" ? captionCssColor(resolved.backing.color) : "transparent",
       };
     });
     // The engine's own presentation fact is not a Solid signal. Snapshot
