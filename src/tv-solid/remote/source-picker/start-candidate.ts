@@ -3,7 +3,7 @@ import type { Source, TitleAction } from "../types";
 
 export async function startSourceCandidate(options: {
   player: Pick<RemotePlayback, "replaceSource" | "start" | "stop" | "hasPlaybackProgress" | "leaseId"> & { isRetrying?: boolean };
-  source: Source; action: TitleAction; direct: boolean; manual: boolean; replacing: boolean; position: () => number;
+  source: Source; action: TitleAction; direct: boolean; manual: boolean; replacing: boolean; preserveIntent?: boolean; position: () => number;
   positionIsAuthoritative?: () => boolean;
   forceGateway?: boolean;
   current: () => boolean; notify: (message: string) => void;
@@ -33,6 +33,7 @@ export async function startSourceCandidate(options: {
         false,
         false,
         true,
+        true,
       );
     }
   } else if (options.replacing) await player.replaceSource(source, forceGateway, false);
@@ -46,6 +47,11 @@ export async function startSourceCandidate(options: {
         {},
         undefined,
         true,
+        false,
+        false,
+        false,
+        false,
+        options.preserveIntent === true,
       );
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError")
@@ -66,6 +72,7 @@ export async function startSourceCandidate(options: {
         false,
         false,
         true,
+        true,
       );
     }
   } else if (forceGateway)
@@ -81,6 +88,7 @@ export async function startSourceCandidate(options: {
       false,
       false,
       true,
+      options.preserveIntent === true,
     );
   else
     await player.start(
@@ -88,6 +96,14 @@ export async function startSourceCandidate(options: {
       source,
       resume(),
       options.position(),
+      {},
+      undefined,
+      false,
+      false,
+      false,
+      false,
+      false,
+      options.preserveIntent === true,
     );
   const progressDeadline = Date.now() + 20000;
   while (!manual && !player.hasPlaybackProgress && (player.leaseId || player.isRetrying) && options.current() && Date.now() < progressDeadline)

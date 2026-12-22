@@ -93,7 +93,7 @@ describe("transition pause", () => {
   it("keeps a pause the viewer made before the transition", async () => {
     const { controller, player } = setup();
     await controller.start(card, { id: "source" }, false);
-    player.snapshot = { ...player.snapshot, state: "paused" };
+    await controller.setPlaying(false);
     player.play.mockClear();
 
     controller.pauseForTransition();
@@ -206,6 +206,61 @@ describe("source start cleanup", () => {
     expect(player.resumeFromCancelledTransition).not.toHaveBeenCalled();
     expect(player.setTransitionMute).toHaveBeenNthCalledWith(1, true);
     expect(player.setTransitionMute).toHaveBeenLastCalledWith(false);
+  });
+
+  it("a same-card retry keeps viewer intent while a different episode starts playing", async () => {
+    const sameCard = { ...card, identity: { ...card.identity, id: "retry-title" } };
+    const nextCard = { ...card, identity: { ...card.identity, id: "next-title" } };
+    let currentAction: TitleAction = { ...action, card: sameCard };
+    let activeActionValue: TitleAction = currentAction;
+    const player = {
+      leaseId: "old",
+      canReplaceSource: false,
+      replaceSource: vi.fn(),
+      start: vi.fn(async (..._args: unknown[]) => {}),
+      stop: vi.fn(async () => {}),
+      hasPlaybackProgress: true,
+      pauseForTransition: vi.fn(),
+      resumeFromCancelledTransition: vi.fn(async () => {}),
+      setTransitionMute: vi.fn(),
+    };
+    const input = createSourcePlayScene({
+      api: { scopeEpoch: 0 } as unknown as RemoteTvApi,
+      picker: {
+        action: () => currentAction, replacing: () => false,
+        startPosition: { begin: vi.fn(), adopt: vi.fn(), current: () => 0, authoritative: () => false },
+        operation: { get: () => undefined }, beginSession: vi.fn(), manual: { get: () => false },
+        setFailure: vi.fn(), setFailed: vi.fn(), setSourceLoading: vi.fn(),
+        failure: () => "", rows: () => [], sourceRows: { reconcile: vi.fn() },
+        publish: vi.fn(), setPage: vi.fn(), setIds: vi.fn(),
+      },
+      player,
+      playerScene: { manual: { clear: vi.fn(), set: vi.fn() }, automatic: { set: vi.fn(), get: () => false } },
+      transport: { retire: vi.fn() },
+      segments: { clear: vi.fn(), refresh: vi.fn(async () => {}) },
+      screen: () => "player", setScreen: vi.fn(), zone: () => "content", setZone: vi.fn(),
+      column: () => 0, setColumn: vi.fn(), row: () => 0, setRow: vi.fn(),
+      setPlaybackError: vi.fn(), setError: vi.fn(), setLoading: vi.fn(),
+      activeAction: () => activeActionValue, setActiveAction: vi.fn(),
+      activeChannel: () => undefined, setActiveChannel: vi.fn(),
+      activeSource: () => source, setActiveSource: vi.fn(),
+      openingSource: () => undefined, setOpeningSource: vi.fn(), setNotReady: vi.fn(),
+      overlays: { captureOrigin: vi.fn(), hide: vi.fn(), origin: () => ({ zone: "hero", column: 0, row: 0 }) },
+      overlay: () => undefined, notify: vi.fn(), fail: vi.fn(), retry: vi.fn(),
+      searchRequests: {}, playerNavigation: { reset: vi.fn() },
+      setTimelineFocused: vi.fn(), setShowControls: vi.fn(), setChoice: vi.fn(), hideControls: vi.fn(),
+      chrome: {}, countdown: { cancel: vi.fn() }, snapshot: () => undefined,
+      deviceScope: () => "scope", deviceTitleKey: () => "key",
+      sourceChannel: () => undefined, signal: () => new AbortController().signal,
+    } as unknown as Parameters<typeof createSourcePlayScene>[0]);
+
+    expect(await input.playSource(source, false, true)).toBe(true);
+    activeActionValue = currentAction;
+    currentAction = { ...action, card: nextCard };
+    expect(await input.playSource(source, false, true)).toBe(true);
+    expect(player.start).toHaveBeenCalledTimes(2);
+    expect(player.start.mock.calls[0][11]).toBe(true);
+    expect(player.start.mock.calls[1][11]).toBe(false);
   });
 });
 

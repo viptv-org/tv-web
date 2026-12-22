@@ -119,5 +119,40 @@ it("passes direct=true to replaceSource and falls back to gateway when direct re
     false,
     false,
     true,
+    true,
   );
+});
+
+it("a direct-to-gateway retry preserves viewer intent while the replacement opens", async () => {
+  const calls: unknown[][] = [];
+  const player = {
+    start: vi.fn(async (...args: unknown[]) => {
+      calls.push(args);
+      if (calls.length === 1) throw new Error("direct unavailable");
+    }),
+    stop: vi.fn(async () => {}),
+    replaceSource: vi.fn(),
+    hasPlaybackProgress: true,
+    leaseId: "fixture",
+  };
+  await startSourceCandidate({
+    player,
+    source: { id: "fixture" },
+    action: {
+      card: { identity: { kind: "movie", id: "fixture", ids: [] }, provider_id: "fixture", title: "Fixture", badges: [] },
+      resume: false,
+      label: "Play",
+      source_selection: "ask",
+    },
+    direct: true,
+    manual: true,
+    replacing: false,
+    preserveIntent: false,
+    position: () => 0,
+    current: () => true,
+    notify: vi.fn(),
+  });
+  expect(calls).toHaveLength(2);
+  expect(calls[0][11]).toBe(false);
+  expect(calls[1][11]).toBe(true);
 });

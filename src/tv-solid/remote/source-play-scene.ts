@@ -180,6 +180,8 @@ export function createSourcePlayScene(options: {
       lease: options.player.leaseId, action: options.activeAction(), source: options.activeSource(),
       channel: options.activeChannel(),
     };
+    const preserveIntent = options.screen() === "player" && !!outgoing.action &&
+      episodeKey(outgoing.action.card) === episodeKey(current.card);
     if (manual)
       options.playerScene.manual.set({
         source: source.id, card: episodeKey(current.card), scope: options.deviceScope(),
@@ -223,7 +225,7 @@ export function createSourcePlayScene(options: {
     try {
       await startSourceCandidate({
         player: options.player, source, action: current, direct: resolvedDirect, manual, replacing: options.picker.replacing(),
-        position: options.picker.startPosition.current,
+        preserveIntent, position: options.picker.startPosition.current,
         positionIsAuthoritative: options.picker.startPosition.authoritative,
         forceGateway,
         current: () => attempt === sourceAttempt, notify: options.notify,
