@@ -1,5 +1,70 @@
 # Design changes
 
+## 2026-12-22 — Subtitles without a box always have a black outline
+
+[PLAY-TRACKS-001 § Caption look](specs/behavior/player-audio-subtitles-panel.md#caption-look), [components.md § Player](viptv-design-system/components.md) and [copy.md](viptv-design-system/copy.md): Background **None** is text with an even black outline, 5 % of the text size on each side, on every platform; **Box** is a box and no outline. The TV Settings page offers **None** and **Box** only, and the Settings previews draw what the player draws. Refs [app#1754](https://github.com/viptv-org/app/issues/1754).
+
+## 2026-12-22 — Sources and downloads the profile can follow
+
+[Best match § Can be followed](specs/behavior/source-best-match.md#can-be-followed), [Downloads § Language check](specs/behavior/downloads.md#language-check) and [copy.md § Downloads](viptv-design-system/copy.md#downloads): a source known to have neither audio nor subtitles the profile understands ranks after every other one, also when its release group is remembered. A saved file is checked the same way: one chosen by Best match is replaced by the next source while it stays playable, and a file that stays shows **No [English] subtitles**. A picked source and earlier downloads are never replaced. Anything unnamed is unknown and passes. Refs [app#1755](https://github.com/viptv-org/app/issues/1755).
+
+## 2026-12-22 — A clip served instead of the title
+
+[SRC-STAND-IN-001](specs/behavior/stand-in-clip.md), [copy.md § Errors](viptv-design-system/copy.md#errors), [components.md § Player controls](viptv-design-system/components.md#10-player-controls), [Best match § Fallback](specs/behavior/source-best-match.md#fallback) and [Downloads § Failure](specs/behavior/downloads.md#failure): a "torrent is being prepared" clip never counts as the title. An automatic start moves on to the next source; a picked source shows **This source isn't ready yet** with **Try again** and **Choose another source**, at the viewer's own position. Refs [app#1756](https://github.com/viptv-org/app/issues/1756).
+
+## 2026-12-21 — Desktop in-app updates
+
+[AND-APP-UPDATE-001 § Desktop](specs/behavior/app-updates.md#desktop) and [copy.md](viptv-design-system/copy.md): the desktop app checks `<server origin>/updates/desktop/<os>-<arch>/update.json`, offers the update with the same prompt and About row, and installs with no permission step. The Updating screen's body, restart line and failure line follow the install (Linux user install, `.deb`, Windows MSI, macOS app), a Linux build that doesn't start is rolled back with its own notice, and **Update required** opens the updater on desktop. Refs [app#1579](https://github.com/viptv-org/app/issues/1579).
+
+## 2026-12-21 — A title is watched at 90 %
+
+[Downloads § Watched downloads expire](specs/behavior/downloads.md#watched-downloads-expire) and [Roku § Server-owned queue](specs/behavior/roku-ux-contract.md#server-owned-queue-and-next-episode-eligibility): a title counts as watched at 90 % of a known duration, when playback ends, or when it reaches its marked credits. The server, the engine and every client share this one rule, so stopping in the end credits of an episode marks it watched on every surface. Refs [app#1635](https://github.com/viptv-org/app/issues/1635).
+
+## 2026-12-21 — Silver default accent, Purple option, focus lift, Display on every platform
+
+[tokens.json](viptv-design-system/tokens/tokens.json), [README.md](viptv-design-system/README.md), [components.md](viptv-design-system/components.md), [copy.md § Settings](viptv-design-system/copy.md#settings) and [ACCT-SPLIT-001 § Display](specs/behavior/account-and-profile-settings.md#display): the default accent is Silver `#D4D4D8`; the choices are Silver, Amber, Coral, Mint, Periwinkle and Purple `#C8A0FF`, each at least 8.5:1 on `bg`. Focus rings stay white; the Live guide selection ring (TV rows and blocks, the phone chosen row) follows the accent at 2.5; and a focused image card lifts with a shadow and a 1.03 scale. **Display › Accent colour** is on every platform and applies in the same frame. The player timeline's track and buffered range are darker so the played part stays distinct with every accent. Refs [app#1628](https://github.com/viptv-org/app/issues/1628).
+
+## 2026-12-19 — TV Details always shows its text title and names its hero actions
+
+[TV-DETAILS-001](specs/behavior/tv-details.md), [components.md § Cards and tiles](viptv-design-system/components.md#6-cards-and-tiles) and [copy.md § Details](viptv-design-system/copy.md#details): the TV Details hero keeps the title logo as decoration and always draws the title as text under it; a pinned Episodes or More Like This row repeats the page title in the shared section header, with pinned More Like This at least the viewport minus 96; and Save and Restart always show **Add to My List** / **Remove from My List** (pending **Saving…**) and **Play from the beginning** beside their icons, with focus changing only colours. Refs [app#1574](https://github.com/viptv-org/app/issues/1574).
+
+## 2026-12-19 — TV top bar at large text and TV names read in full
+
+[components.md § Navigation](viptv-design-system/components.md): on TV at large text the wordmark hides once it no longer clears the tab row; the row starts at the 96 gutter, ends 16 before the avatar and scrolls horizontally only if it still overflows, and 1× and 1.3× text are unchanged. [components.md § Cards and tiles](viptv-design-system/components.md): a single-line name that does not fit scrolls while its element is focused so it is never left as an ellipsis, stays still under reduced motion, and a non-focusable surface such as the channel banner scrolls while shown. Refs [app#1584](https://github.com/viptv-org/app/issues/1584), [app#1572](https://github.com/viptv-org/app/issues/1572).
+
+## 2026-12-15 — TV Live channel column scales with TV type
+
+[components.md § Live guide](viptv-design-system/components.md): on TV the Live channel column is 276 wide at web type and grows with the TV name type (16/13 × the TV text size, about 340 at 1×), so full channel names fit; row height stays 60. Refs [app#1531](https://github.com/viptv-org/app/issues/1531).
+
+## 2026-12-15 — Allow new accounts and unsupported passkey copy
+
+[ACCT-SEC-001](specs/behavior/account-and-profile-settings.md#allow-new-accounts) and [copy.md § Settings](viptv-design-system/copy.md#settings): the server owner's **Allow new accounts** switch in **Account & security › Server** reads "Anyone who can reach this server can create an account." when on and "Nobody can create a new account on this server." when off; it flips in the same frame and reverts on failure, and TV shows it read-only. A passkey route answering `404` reads "This server doesn't support passkeys yet." Refs [app#1515](https://github.com/viptv-org/app/issues/1515), [app#1501](https://github.com/viptv-org/app/issues/1501).
+
+## 2026-12-15 — Proposed: Consent and status for add-ons that receive watch activity
+
+[TRACK-CONSENT-001](specs/behavior/tracking-addon-consent.md) defines tracking
+add-ons (`player`/`library` resources): install and upgrade consent with an
+unchecked required checkbox and disabled **Install**/**Allow again**, per-profile
+consent and immediate revocation without uninstalling other capabilities, the
+**Receives your watch activity** status badge/label in the add-on list and
+details, kids profiles that never send events and show **Off for kids profiles**,
+and the Simkl native-overlap warning that keeps tracking dispatch off until an
+explicit opt-in. Phone, tablet, desktop, web and TV controls, exact copy in
+[copy.md](viptv-design-system/copy.md#watch-activity-tracking-add-ons-track-consent-001)
+and component rules in [components.md](viptv-design-system/components.md) are
+updated. Blocks [backend#418](https://github.com/viptv-org/backend/issues/418),
+[backend#419](https://github.com/viptv-org/backend/issues/419) and
+[app#1438](https://github.com/viptv-org/app/issues/1438). Refs
+[design#272](https://github.com/viptv-org/design/issues/272).
+
+## 2026-12-15 — Picture-in-picture Next replaces Forward on 3-action devices
+
+[PLAY-NEXT-AUTOPLAY-001 § Picture-in-picture](specs/behavior/next-episode-autoplay.md#picture-in-picture): on a device that allows 3 picture-in-picture actions, **Next episode** takes Forward 10 seconds' place while up next is open; Forward returns when up next is dismissed, the viewer seeks back before the credits, or the next episode starts. Devices that allow 4 keep all four actions. Scenario PLAY-NEXT-AUTOPLAY-19. Refs [app#1506](https://github.com/viptv-org/app/issues/1506).
+
+## 2026-12-15 — Minute-aware account lockout copy
+
+[ACCT-SEC-001](specs/behavior/account-and-profile-settings.md#account-lockout-copy) and [copy.md § Sign-in and entry](viptv-design-system/copy.md#sign-in-and-entry): every `429` from the shared account lockout bucket reads **"Too many attempts. Wait 1 minute and try again."** for `Retry-After` up to 60 s, or **"Too many attempts. Wait [n] minutes and try again."** with `n = ceil(Retry-After / 60)` (minimum 1), on password sign-in, device sign-in, password step-up, the sign-in TOTP code step and the step-up TOTP factor; change password uses the same minute-aware line. Refs [backend#506](https://github.com/viptv-org/backend/issues/506).
+
 ## 2026-12-15 — Proposed: Account and profile setup on every device
 
 [SETUP-001](specs/behavior/account-setup.md) gives every device one guided flow:

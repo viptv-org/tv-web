@@ -84,6 +84,7 @@ Every row below is one setting or one action, with its real owner. "Account",
 | VOD match overrides | Account | `GET/PUT /iptv/matches` |
 | Playback gateways and their grants | The account that registered the gateway | `GET/POST /gateways`, `PATCH/PUT/DELETE /gateways/:id`, `GET/PUT /gateways/:id/grants`, `POST /gateways/:id/check` |
 | Share a gateway with all server accounts | Server owner, on a gateway it registered | `share_with_all_accounts` on `POST /gateways`, `PATCH/PUT /gateways/:id` |
+| Allow new accounts | Server owner | proposed `GET /auth/admin/settings`; `PATCH /auth/admin/settings {registration_enabled}` (backend#501) |
 | Devices and sessions | Account | `GET /account/devices`, `GET /auth/sessions`; `DELETE /account/devices`, `DELETE /account/devices/:id`, `DELETE /auth/sessions`, `POST /auth/device/revoke`, `DELETE /devices/:id`; proposed: `PATCH /account/devices/:id` (rename) and signing out every session but the current one (backend#463) |
 | Server administration: account directory, any account's devices, audit log | Server owner | `GET /auth/accounts`, `GET /admin/devices`, `DELETE /admin/devices/:id`, `GET /auth/events` |
 | Add a device (pairing code approval) | Account | `POST /auth/device/lookup|approve|deny` for any session |
@@ -97,7 +98,7 @@ Every row below is one setting or one action, with its real owner. "Account",
 | Linked services (Simkl — watch tracking/sync and "More like this" enrichment) | Profile | `GET/DELETE /profiles/:id/simkl`, `POST /profiles/:id/simkl/authorize` |
 | Import from Stremio | Profile | `POST /profiles/:id/imports/stremio/preview|…/review|…/apply` |
 | Autoplay next episode | Device | app-local; `PLAY-NEXT-AUTOPLAY-001` |
-| Display (accent, text size, reduce motion, screen saver, fit) | Device | TV local store |
+| Display (accent on every platform; text size, reduce motion, screen saver and fit on TV) | Device | device-local display store |
 | App updates, diagnostics, licences | Device | app updates: the signed-in server's `/updates/android/update.json` and the APK it names |
 
 ### Roles
@@ -113,8 +114,9 @@ Proposed ([design#287](https://github.com/viptv-org/design/issues/287)).
   **Server owner** rows: the account directory, listing and revoking any
   account's devices, the audit log, the last-owner guard on
   `DELETE /auth/account` (`409 last_owner`, "Other accounts still need an
-  owner. Have them delete their accounts first."), and sharing its own gateway
-  with all server accounts. A member calling one answers `403 owner_required`.
+  owner. Have them delete their accounts first."), sharing its own gateway
+  with all server accounts, and turning **Allow new accounts** on or off. A
+  member calling one answers `403 owner_required`.
   The app has no page for the directory, cross-account devices or the audit
   log.
 - **Only kids profiles are restricted.** Every non-kids profile watches,
@@ -133,7 +135,7 @@ Proposed ([design#287](https://github.com/viptv-org/design/issues/287)).
 
 | Capability | True when | Gates |
 |---|---|---|
-| `manage_account` | `role == "owner"` | Server administration and **Share with all server accounts** |
+| `manage_account` | `role == "owner"` | Server administration, **Allow new accounts** and **Share with all server accounts** |
 | `manage_own_account` | an `owner` or `member` account session whose active profile passes the parent check | Household PIN, device rename and sign-outs, **Register gateway** |
 | `manage_integrations` | the same condition as `manage_own_account` | Add-ons, source integrations, VOD matches ([ACCOUNT-INTEGRATIONS-01](integration-permissions.md)) |
 
@@ -174,7 +176,7 @@ it, and a group with no rows on a platform is left out together with its label.
 | 1 | **Profile** | Profile · Switch profile (TV only) · Linked services · Parental controls · Import from Stremio |
 | 2 | **Playback** | Playback · Subtitles & audio |
 | 3 | **Account** | Account & security · Household PIN · Devices & sessions · Add a device · Add-ons · Source integrations · VOD matches · Playback gateways · Sign out · Delete account |
-| 4 | **This device** | Display (TV) · Downloads (where the platform has downloads) · Watch on TV (Android phone and tablet) · Notifications (only where implemented) |
+| 4 | **This device** | Display · Downloads (where the platform has downloads) · Watch on TV (Android phone and tablet) · Notifications (only where implemented) |
 | 5 | **About & Help** | About · Help |
 
 - **About & Help** is always the last group, and **About** and **Help** are the
@@ -185,10 +187,8 @@ it, and a group with no rows on a platform is left out together with its label.
   device and About & Help. They are never pinned to the bottom of a rail or
   list, and never moved below About & Help. On TV, where Delete account is
   absent, Sign out is the Account group's last row.
-- Web, desktop and iOS have no This device rows today (Downloads, Watch on TV
-  and Display are absent there), so their Settings shows four groups:
-  Profile, Playback, Account, About & Help. No **This device** label is drawn
-  over an empty group.
+- Every platform shows **This device** with at least **Display**, so Settings
+  always has five groups. No **This device** label is drawn over an empty group.
 
 - **Profile** opens the page in [Profile](#profile): the current profile's name,
   avatar, kids flag, maturity limit, approved titles, lock, language, linked
@@ -202,7 +202,8 @@ it, and a group with no rows on a platform is left out together with its label.
   `PLAY-NEXT-AUTOPLAY-001` and `PLAY-SUBTITLE-MODE-001` define them. **Autoplay
   next episode** keeps its note **"Plays the next episode after a 10-second
   countdown. Applies to this device."**
-- **This device** holds what changes this machine only. **Display** exists on TV;
+- **This device** holds what changes this machine only. **Display** exists on every
+  platform (see [Display](#display)); off TV it holds only **Accent colour**;
   **Downloads** where the platform downloads (`DOWNLOADS-001`).
   **Notifications** appears only once it has a real page (app#243); until then no
   layout shows the row, because a row that opens "not available on this
@@ -321,6 +322,31 @@ when current; content column at x 640, 1184 wide, page title 40/700, rows
   household PIN's last row (**PIN to leave [name]'s profile**) opens the PIN
   dialog from there, so TV needs no separate Household PIN page.
 
+## Display
+
+Device-local, stored with the rest of the display record on this device; it
+never syncs to the account or the profile.
+
+- **Accent colour**, note **"Progress bars, marks and toggles"**, value the
+  current name. Choices in order: **Silver** (default), **Amber**, **Coral**,
+  **Mint**, **Periwinkle**, **Purple**, as `accent.options` in `tokens.json`.
+- Phone, tablet, desktop and web: Settings › This device › **Display** opens a
+  page titled **Display** with one preference group holding the **Accent
+  colour** row (current name at its end) and a row of six round swatches, the
+  current one ringed white (`components.md` accent swatches). Tap or click a
+  swatch to choose it; keyboard focus moves along the swatches with Left and
+  Right, and Enter or Space chooses.
+- TV: Settings › Display keeps its rows; OK on **Accent colour** cycles to the
+  next choice, wrapping from Purple to Silver.
+- A choice repaints every accent surface in the same frame (toggles, progress,
+  selected chips, marks); nothing waits on storage.
+- A device that never chose a colour shows Silver. A stored choice is kept,
+  except that a stored Amber reads as the old default and becomes Silver.
+- Focus rings stay white on every platform, so the focus contrast is the
+  same for every choice. The Live guide selection ring (TV rows and blocks,
+  the phone chosen row) is the exception: it draws 2.5 in the accent, and
+  every choice keeps at least 8.5:1 on `bg`.
+
 ## Profile
 
 One page, the current profile, title **Profile** (phone, tablet, desktop, web)
@@ -384,7 +410,11 @@ Title **Account**. Rows, in order, each its own page or dialog:
 5. **Add-ons** — the existing inventory page. Add-ons belong to the account;
    any account session with `manage_integrations` installs, enables, disables
    or removes one. The switch
-   on a row enables one for the current profile and the page says so. A source's
+   on a row enables one for the current profile and the page says so. An add-on
+   declaring `player`/`library` also carries its per-profile watch-activity
+   status badge and consent details ([TRACK-CONSENT-001](tracking-addon-consent.md));
+   its row body opens add-on details on phone, tablet, desktop and web, and the
+   TV hold-OK panel carries the status and tracking action. A source's
    **Configure [add-on]** (`components.md` §6, SRC-ROW-MENU-001) opens this page
    on that add-on: its row is scrolled into view, focused and drawn with the
    row's focus fill plus a 2 dp accent ring, on phone, tablet, desktop, web and
@@ -433,8 +463,10 @@ there; its **Account & security** page is read-only
 devices but has no **Sign out of all devices**.
 
 A member account session has the same Account rows and the same write actions
-as the server owner's; [Roles](#roles) is the rule. The only owner-only control
-on these pages is **Share with all server accounts** on Playback gateways.
+as the server owner's, except the server owner's **Allow new accounts** switch
+on **Account & security**; [Roles](#roles) is the rule. The other owner-only
+control on these pages is **Share with all server accounts** on Playback
+gateways.
 
 Account-level provider pages sit after **Add-ons** and before **Sign out**:
 **Source integrations**, **VOD matches** and **Playback gateways**. There is no
@@ -726,12 +758,28 @@ The page reads one summary from the server: `GET /auth/me` gains
 
 The page draws from this summary; it never infers state from a failed request.
 
+### Account lockout copy
+
+The shared account lockout covers password sign-in, device sign-in, password
+step-up, the sign-in TOTP code step and the step-up TOTP second factor (see
+[Step-up](#step-up-confirm-its-you) and [Sign-in with two-factor
+authentication](#sign-in-with-two-factor-authentication)). Every `429` from the
+shared bucket carries `Retry-After`, and the error line reads the remaining wait
+from it with `n = max(1, ceil(Retry-After / 60))`:
+
+- `n = 1` (`Retry-After` up to 60 s): **"Too many attempts. Wait 1 minute and
+  try again."**
+- `n >= 2`: **"Too many attempts. Wait [n] minutes and try again."**
+
+The same minute-aware line is used on the change-password form.
+
 ### Page
 
 Title **Account & security**. Lead line, `text-secondary`: **"Your name,
 username and the ways you sign in. Nothing here changes your profiles."**
-Four groups, in order, each a settings group card with a group label (the
-eyebrow role used for Settings group labels on that layout):
+Four groups on every account, in order, each a settings group card with a
+group label (the eyebrow role used for Settings group labels on that layout).
+The server owner also gets a fifth group, **Server**, after Recovery:
 
 | Group | Row | Value | Note | Opens |
 |---|---|---|---|---|
@@ -743,6 +791,7 @@ eyebrow role used for Settings group labels on that layout):
 | | Passkey-only sign-in | switch | See [Passkey-only sign-in](#passkey-only-sign-in) | The switch |
 | **Two-factor authentication** | Authenticator app | **On** / **Off** | Off: **"Ask for a code from an app after your password."** On: **"Codes from your authenticator app."** | Off: [2FA setup](#two-factor-setup). On: [Turn off 2FA](#turn-off-two-factor-authentication) |
 | **Recovery** | Recovery code | **Saved** / **Not set** | **"Made [date]. Resets your password if you can't sign in."**; without a date **"Resets your password if you can't sign in."** | [New recovery code](#recovery-code) |
+| **Server** (server owner only) | Allow new accounts | switch | On: **"Anyone who can reach this server can create an account."** Off: **"Nobody can create a new account on this server."** | The switch |
 
 - **Role** has no chevron and no pressed state; on TV it is not a focus stop.
 - The **Passkeys** row and the **Passkey-only sign-in** row are absent on a
@@ -750,6 +799,9 @@ eyebrow role used for Settings group labels on that layout):
   **Authenticator app** group is absent on a server without `/auth/totp`
   (404). A server that predates `PATCH /auth/account` draws Display name and
   Username without chevrons. Absent, never disabled.
+- The **Server** group and its **Allow new accounts** row appear only when
+  `role == "owner"`; a member never sees them. The switch state and write are
+  the [Allow new accounts](#allow-new-accounts) rules.
 - Every write on this page is an own-account write under [Roles](#roles),
   gated by `manage_own_account`. A refused `parent_required` opens the
   household PIN step (Settings › Household PIN step) titled for the write
@@ -787,13 +839,16 @@ current password) do not.
   flag fails as a wrong method.
 - Errors: wrong password **"That password is not correct."** (field cleared);
   wrong code **"That code is not correct. Try again."** (code cleared,
-  password kept); rate limited **"Too many attempts. Wait a minute and try
-  again."**; passkey cancelled: no message, dialog stays; passkey failure
-  **"That passkey didn't work. Try again or use another."**; other failure
-  **"Could not confirm it's you. Try again."**
+  password kept); rate limited the [shared account lockout
+  line](#account-lockout-copy) **"Too many attempts. Wait 1 minute and try
+  again."** or **"Too many attempts. Wait [n] minutes and try again."**;
+  passkey cancelled: no message, dialog stays; passkey failure **"That
+  passkey didn't work. Try again or use another."**; other failure **"Could
+  not confirm it's you. Try again."**
 - The step-up shares the login brute-force limits for the account: 5 wrong
   passwords or codes in 15 minutes lock step-up for 15 minutes for that
-  account.
+  account, with the wait read from `Retry-After` (`ceil(Retry-After / 60)`
+  minutes, minimum 1).
 - Cancel, Back and Escape close the dialog and change nothing; the action that
   opened it is not sent.
 
@@ -939,7 +994,9 @@ screen lock instead of a password. You can add one on each device you use."**
   **"You have 20 passkeys, the most an account can have. Remove one to add
   another."**
 - Loading: two 68-high skeleton rows. Failure: **"Could not load your
-  passkeys."** with **Retry**.
+  passkeys."** with **Retry**; when `GET /auth/passkeys` answers `404`, the
+  failure reads **"This server doesn't support passkeys yet."** with no
+  **Retry**.
 
 **Add a passkey.** Step-up, then `POST /auth/passkeys/register/start`, then
 `navigator.credentials.create` with `residentKey: required`,
@@ -1007,6 +1064,30 @@ passkeys and your recovery code can sign in."**
   is disabled there with **"Confirm with a passkey on the web to change
   this."**; the same holds for turning it on.
 
+### Allow new accounts
+
+The server owner's switch for `registration_enabled`. The server reads it with
+`GET /auth/admin/settings` (default on) and writes it with
+`PATCH /auth/admin/settings {registration_enabled}`. It is owner only: a
+member does not see the **Server** group or the row, and a member's request
+answers `403 owner_required`.
+
+- Label **Allow new accounts**. The note reads **"Anyone who can reach this
+  server can create an account."** while on and **"Nobody can create a new
+  account on this server."** while off.
+- Phone, tablet, desktop and web: the switch is editable in **Account &
+  security › Server**. TV shows it as a read-only row in **Account &
+  security**.
+- Flipping the switch moves it in the same frame and sends the write at once;
+  no confirmation or step-up stands in between. On success the note follows
+  the new state.
+- On failure the switch reverts to the previous state and the page shows
+  **"Could not change who can create accounts. Try again."**, or **"Only the
+  server owner can do this."** for `owner_required`. Focus stays on the switch.
+- The state drives every sign-in surface's **Create account** entry as in
+  [SETUP-001](account-setup.md#where-account-creation-happens): while off,
+  **Create account** is hidden.
+
 ### Code field
 
 The 6-digit code input used by 2FA setup, step-up and the sign-in challenge.
@@ -1041,7 +1122,9 @@ minutes). No session, cookie or token is issued before the code is accepted.
   codes. Sign in again."** and the password field cleared.
 - Expired challenge (`410 challenge_expired`): back to the password panel with
   **"This sign-in timed out. Enter your password again."**
-- Rate limited: **"Too many attempts. Wait a minute and try again."**
+- Rate limited (shared account lockout): **"Too many attempts. Wait 1 minute
+  and try again."** or **"Too many attempts. Wait [n] minutes and try
+  again."**, with `n = ceil(Retry-After / 60)` (minimum 1).
 - Any other failure (network, server error): **"Could not check your code. Try
   again."**; the step and the code stay.
 - A code is accepted for its 30-second step ±1 step and only once: a code
@@ -1074,7 +1157,8 @@ the browser build), shown only when `window.PublicKeyCredential` exists.
 - Cancelled or timed out: nothing shown. Unknown passkey (credential not on
   this server): **"This passkey isn't registered on this server."** Disabled
   account or other rejection: **"Could not sign in with that passkey. Try
-  again."**
+  again."** Unsupported server (a passkey route answers `404`): **"This server
+  doesn't support passkeys yet."**
 - Native apps have no passkey button in this release; **Continue in browser**
   and **Use another device** reach the browser, where the passkey works.
 
@@ -1139,9 +1223,10 @@ disabled.
   TV row geometry: **Display name**, **Username**, **Role**, **Password** (On /
   Off), **Two-factor authentication** (On / Off), **Passkeys** (`[N]` /
   None), **Recovery code** (Saved / Not set), then the note **"Change these from
-  VIPTV on your phone or computer, or in a browser."** Rows are focus stops so
-  the remote can read them; OK does nothing; Left returns to the rail and Back
-  to the **Account & security** rail row.
+  VIPTV on your phone or computer, or in a browser."** For the server owner
+  the list also includes **Allow new accounts** (On / Off) with its on or off
+  note. Rows are focus stops so the remote can read them; OK does nothing;
+  Left returns to the rail and Back to the **Account & security** rail row.
 
 ### Focus and input
 
@@ -1154,9 +1239,11 @@ disabled.
   neutral and default.
 - No long-press, hold or repeat action exists on any row.
 - In-flight writes show the pending label on the pressed control and ignore a
-  second press (`components.md` §9, instant feedback). The Passkey-only switch
-  does not flip optimistically: it moves only after the server answers,
-  because the dialog and step-up stand in between.
+  second press (`components.md` §9, instant feedback). The **Allow new
+  accounts** switch is the exception that flips optimistically in the same
+  frame and reverts on failure; the Passkey-only switch does not flip
+  optimistically: it moves only after the server answers, because the dialog
+  and step-up stand in between.
 
 ### Accessibility
 
@@ -1184,7 +1271,9 @@ secret.
 - Wrong current password: inline **"That password is not correct."** on the
   Current password field; the field is cleared, the new password is kept.
 - Mismatch: inline **"Passwords do not match."** under Confirm.
-- Rate limited: **"Too many attempts. Wait a minute and try again."**
+- Rate limited: **"Too many attempts. Wait 1 minute and try again."** or **"Too
+  many attempts. Wait [n] minutes and try again."**, with
+  `n = ceil(Retry-After / 60)` (minimum 1).
 - Server or network failure: **"Could not change your password. Try again."**
 - Back, Cancel and Escape leave without saving and change nothing.
 
@@ -1475,6 +1564,7 @@ empty and the PIN is well formed), secondary **Cancel**.
 | Passkeys: add, step-up, sign in | Not in this release; browser via **Continue in browser** | Web: yes. Desktop app: not in this release | Not on TV; sign in with the phone |
 | Passkeys: rename, remove | Own page (remove by password step-up) | Own page | Read-only count |
 | Passkey-only switch | Disabled with the web note | Web: yes. Desktop app: disabled with the web note | Read-only status |
+| Allow new accounts | Server owner only; switch in the **Server** group | Server owner only; switch in the **Server** group | Server owner only; read-only status with its note |
 | New recovery code | Own page | Detail pane | Not on TV |
 | Add a device | Own page, code entry | Own page, code entry | Not on TV; a TV shows the code and is signed in from a phone, computer or the web dashboard that holds an account session |
 
@@ -1618,14 +1708,22 @@ web** only when the server refuses the list, and the pages that need a browser s
 31. **ACCT-SPLIT-31** Loading shows one This device skeleton row and three Other
     devices skeleton rows; a failed load keeps the loaded rows with one error
     line and **Retry**; on TV, after a sign-out focus lands on the next row.
+32. **ACCT-SPLIT-32** On phone, tablet, desktop, web and TV, Settings › This
+    device › **Display** shows **Accent colour** with value **Silver** on a
+    fresh install, and the choices list Silver first, then Amber, Coral, Mint,
+    Periwinkle and Purple. Choosing Purple repaints toggles, progress and
+    selected chips in the same frame, survives a restart, and Back returns
+    focus to the Display row. A device that had stored Amber opens on Silver;
+    one that had stored Mint keeps Mint.
 
 ### Account & security (ACCT-SEC)
 
 1. **ACCT-SEC-01** On phone, tablet, desktop and web, **Account & security**
    opens one page with the groups Identity, Sign-in, Two-factor authentication
-   and Recovery in that order; there is no separate Password row and no
-   read-only identity page. On TV the same values show read-only with the
-   phone-or-computer note, and Back returns to the rail row.
+   and Recovery in that order, plus the server owner's Server group after
+   Recovery; there is no separate Password row and no read-only identity page.
+   On TV the same values show read-only with the phone-or-computer note, and
+   Back returns to the rail row.
 2. **ACCT-SEC-02** Changing the display name to `"  Ana  "` saves `Ana` without
    a step-up and shows it on the page, the Devices lead and the Delete account
    body; an empty value and 81 bytes keep **Save** disabled with their errors.
@@ -1686,6 +1784,19 @@ web** only when the server refuses the list, and the pages that need a browser s
     account and a paired session complete each one for their own account, a
     kids profile the household PIN has not unlocked gets the PIN step first,
     and another account's passkey ID answers 404 to rename and remove.
+16. **ACCT-SEC-16** On phone, tablet, desktop and web the server owner sees
+    **Allow new accounts** in the **Server** group of **Account & security**;
+    on reads **"Anyone who can reach this server can create an account."**,
+    off reads **"Nobody can create a new account on this server."**, and every
+    client hides **Create account** while off. The switch flips in the same
+    frame, reverts on a failed write with **"Could not change who can create
+    accounts. Try again."**, and keeps focus. A member never sees the row or
+    group; a member's `GET` or `PATCH` answers `403 owner_required`. On TV the
+    owner sees the same value and note read-only.
+17. **ACCT-SEC-17** Against a server without the passkey routes, a passkey
+    request answering `404` shows **"This server doesn't support passkeys
+    yet."**; the Passkeys and Passkey-only rows stay absent from **Account &
+    security**.
 
 ## Superseded
 

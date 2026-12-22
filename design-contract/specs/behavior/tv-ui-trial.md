@@ -7,7 +7,9 @@ Android design pin remains the baseline until the owner approves a design commit
 
 Home uses the 1920 × 1080 TV frame. The backdrop and hero stay fixed and have no
 focus targets or buttons. The focused card in any Home shelf supplies hero data.
-The bottom 400px viewport shows one shelf, beginning at x=104; Up/Down changes
+Every shelf card shows its caption; the hero adds detail.
+The bottom 400px viewport (superseded by the KMP Home geometry in
+[ROKU_KMP_REMOTE.md](../../docs/platforms/ROKU_KMP_REMOTE.md)) shows one shelf, beginning at x=104; Up/Down changes
 shelves. Left/Right slides the selected card to the leading edge until the end
 of the row, where focus moves across the remaining visible cards. Continue watching remains the first populated
 shelf. Remove Recently watched live TV and all live-TV shelves from Android TV Home.
@@ -59,9 +61,17 @@ A nonfocusable vertical dash indicator sits beside the carousel: the active dash
 is brighter and three times longer, inactive dashes are muted. It tracks the visible
 row and adapts spacing to the row count; it is hidden for a single row.
 
-TV Title exposes Play/Resume and an icon-only plus/check control with accessible
-Add to My List/Remove from My List labels. Remove the source-summary button and
-More info button. Hold Play/Resume for 700ms opens manual source selection;
+While the hero shows, the first shelf peeks in from y=824 and is cut at the
+1080 edge, so its cards hide their on-art logo; the caption still names each
+title. The logo fades in with the row as the shelves rise into browsing (the
+same 450ms move) and hides again on return to the hero.
+Hero carousel dots are unlabeled progress: they take no focus and carry no
+title names, only the position (`Featured 2 of 5`). The slide's title (or logo
+with its accessible title) names the slide.
+
+TV Title exposes Play/Resume and a plus/check control labelled
+**Add to My List** / **Remove from My List** ([TV-DETAILS-001](tv-details.md)).
+Remove the source-summary button and More info button. Hold Play/Resume for 700ms opens manual source selection;
 release does not also play. Failed metadata keeps retry and list access.
 
 Replace previous/next season cards and TV season dropdown with one horizontally
@@ -110,6 +120,11 @@ TV-044-05: Title exposes only Play/Resume and plus/check in loaded states; manua
 sources remain reachable by hold and focus returns to Play/Resume.
 TV-044-06: collapsed sidebar has equal 20px gutters on Home, Title, Discover,
 My List, Search, Live TV and Settings.
+TV-044-07: in the hero state at 1x and 2x density, with Continue Watching first
+and second, no shelf logo pixels appear in the peek band below y=824; entering
+the shelves fades the logos in, and Back to the hero hides them.
+TV-044-08: hero dots expose no focus stop and no title names; the slide title
+names the slide.
 LIVE-044-01: switch between two playlists; old async responses cannot change the
 selected playlist, categories or channels. Test failure, empty, cancel and player
 return separately per platform. No platform parity claim follows from this trial.
