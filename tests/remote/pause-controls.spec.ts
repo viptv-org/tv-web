@@ -57,7 +57,7 @@ for (const canvas of [false, true]) test(`hidden Select and MediaPause reveal re
   await mediaKey(page,'MediaStop'); await expect(state).toHaveAttribute('data-tv-screen','home');
 });
 
-test.fixme('replacement preserves pending paused intent and resumes ordinary chrome hiding (#305)', async ({page,baseURL}) => {
+test('replacement preserves pending paused intent and resumes ordinary chrome hiding', async ({page,baseURL}) => {
   await page.addInitScript(() => {
     Object.defineProperty(navigator,'userAgent',{configurable:true,get:()=> 'Mozilla/5.0 (PlayStation 4 12.00) AppleWebKit/605.1.15'});
     const pause=HTMLMediaElement.prototype.pause;
