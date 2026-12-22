@@ -1,0 +1,39 @@
+name: Install Playwright browser
+description: Cache and install a Playwright browser with its system packages
+inputs:
+  browser:
+    description: Playwright browser to install
+    required: false
+    default: chromium
+runs:
+  using: composite
+  steps:
+    - name: Read pinned Playwright version
+      id: playwright
+      shell: bash
+      run: |
+        version=$(node -p "require('./package-lock.json').packages['node_modules/playwright-core'].version")
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+    - name: Cache Playwright browser
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ inputs.browser }}-${{ steps.playwright.outputs.version }}
+    - name: Install ${{ inputs.browser }} with system packages
+      shell: bash
+      env:
+        BROWSER: ${{ inputs.browser }}
+      run: |
+        for attempt in 1 2; do
+          status=0
+          timeout --kill-after=15 300 npx playwright install --with-deps "$BROWSER" || status=$?
+          if [ "$status" -eq 0 ]; then
+            exit 0
+          fi
+          echo "::warning::Playwright $BROWSER install attempt $attempt failed with status $status" >&2
+          if [ "$attempt" -eq 2 ]; then
+            exit "$status"
+          fi
+          sudo dpkg --configure -a || true
+          sleep 10
+        done
