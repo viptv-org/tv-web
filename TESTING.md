@@ -1,3 +1,40 @@
+# Startup self-recovery and startup spec alignment (#302, #295)
+
+The recovery screen probes quietly: after 5 s, then after 10, 20, 40 and
+60 s, capped at 60 s, each probe a single `reachable()` XHR, and at once on
+the window `online` event. A quiet probe changes nothing on screen and never
+moves focus, does not probe while `document.hidden`, and the timer resumes on
+`visibilitychange` when the page becomes visible again. It reloads only while
+the one-reload `sessionStorage` guard is unused; once the guard is spent (the
+document answers but the app fails again) it keeps probing at the capped
+interval without reloading, so there is no reload loop, and a reload resets the
+backoff. **Try again** starts its own probe while a quiet one is running and
+shows the busy state on the button.
+
+**Try again** keeps its width in the busy state: the spinner slot is always
+laid out (hidden until busy) and a hidden **Checking…** sizer is stacked in the
+same grid cell as the visible label, so the button measures the same at
+1920×1080 (261×72) and 1280×720 (176×48) idle and busy; renders of idle and
+busy over `Palette.background` were reviewed at both sizes in
+`/tmp/tv-web-302/renders/{before,after}/` (not committed) and the label and
+spinner stay centred without wrap.
+
+`tests/remote/startup.spec.ts` now asserts the current startup shell (loader
+brand and spinner while the entry module, stylesheet, font atlas or bootstrap
+is delayed, the recovery screen when a resource fails, `data-tv-startup`
+states), and keeps the entry, resource-delay, browser Back and Back-out-of-
+playback cases. Cases deleted as superseded: the old SVG placeholder geometry,
+the recovery-on-failure loops (covered per resource by `startup-retry.spec.ts`)
+and the stuck-entry timeout (covered with `data-tv-startup-reason` there). It
+runs in `playwright.playback.config.ts`.
+
+Evidence: `npm run typecheck`; `npm test` (973 shared, 109 Roku native);
+`npm run build`; `startup-retry.spec.ts` 17/17, of which the 7 new #302 cases
+failed before the change (6) or on the button width (1); `startup.spec.ts`
+18/18; `playwright.playback.config.ts` 84/84, `auth-recovery` 7/7,
+`episode-cards` 4/4, `visual-refinement` 26/26, `polish` 27/27 in Chromium
+against the fixture backend. Physical TV startup remains unverified.
+
 # Transient startup failure recovery and diagnostics (#262)
 
 A start that fails before mount — a failed script or stylesheet, a failed
