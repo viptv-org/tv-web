@@ -66,6 +66,7 @@ export const REMOTE_SPECS = [
     "startup-auth-recovery.spec.ts",
     "startup-retry.spec.ts",
     "startup.spec.ts",
+    "suspend-opening.spec.ts",
     "tizen-exit.spec.ts",
     "update-reload.spec.ts",
     "video-sizing-and-audio.spec.ts",

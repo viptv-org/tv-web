@@ -57,7 +57,9 @@ describe("remote playback lease transitions", () => {
   it("suspends by releasing the player and restores the same position paused without auto-play", async () => {
     const { controller, player, api, emit, publish } = setup();
     await controller.start(card, { id: "source" }, false, 0, { audio_track: 2 });
-    player.snapshot = { ...player.snapshot, state: "playing", time: { positionSeconds: 111, durationSeconds: 600 } };
+    player.snapshot = { ...player.snapshot, state: "playing",
+      diagnostics: { engine: "native-html", transport: "hls", firstFrameMs: 0 },
+      time: { positionSeconds: 111, durationSeconds: 600 } };
     emit();
     api.admit.mockClear();
     api.release.mockClear();
@@ -87,6 +89,155 @@ describe("remote playback lease transitions", () => {
     expect(controller.leaseId).toBe("restored");
     expect(publish).toHaveBeenCalled();
   });
+  it("suspends and restores an opening title at its requested start", async () => {
+    const { controller, player, api, emit } = setup();
+    const opening = { ...lease("opening"), delivery: { ...lease("opening").delivery!, position: 900 } };
+    api.admit
+      .mockResolvedValueOnce(opening)
+      .mockResolvedValueOnce({ ...opening, id: "restored" });
+    let finish!: () => void;
+    player.open.mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve; }));
+    const starting = controller.start(card, { id: "source" }, false, 900);
+    await vi.waitFor(() => expect(finish).toBeDefined());
+    player.snapshot = { ...player.snapshot, state: "opening", time: { positionSeconds: 0, durationSeconds: null } };
+    emit();
+    await controller.suspend();
+    finish();
+    await expect(starting).rejects.toMatchObject({ name: "AbortError" });
+    expect(controller.hasSuspended).toBe(true);
+    await controller.restoreSuspended();
+    expect(api.admit.mock.calls[1][3]).toBe(900);
+    expect(player.open).toHaveBeenLastCalledWith(expect.objectContaining({ startAtSeconds: 900 }));
+  });
+
+  it("re-admits an opening title at its requested start", async () => {
+    const { controller, player, api, emit } = heartbeatSetup();
+    const source = { id: "source" };
+    const opening = { ...lease("heartbeat"), expires_at: 60, renew_after_seconds: 20, delivery: { ...lease("heartbeat").delivery!, position: 900 } };
+    api.admit.mockReset()
+      .mockResolvedValueOnce(opening)
+      .mockResolvedValueOnce({ ...opening, id: "readmitted" });
+    api.call.mockRejectedValueOnce(new RemoteError(404, "playback_not_found", "This source or playback session is unavailable."));
+    api.sources.mockResolvedValueOnce([source]);
+    await controller.start(card, source, false, 900);
+    player.snapshot = { ...player.snapshot, state: "opening", time: { positionSeconds: 0, durationSeconds: null } };
+    emit();
+    await vi.advanceTimersByTimeAsync(20_000);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(api.admit.mock.calls[1][3]).toBe(900);
+    expect(controller.leaseId).toBe("readmitted");
+  });
+
+  it("keeps a real zero after playback started when suspending and restoring", async () => {
+    const { controller, player, api, emit } = setup();
+    const opening = { ...lease("opening"), delivery: { ...lease("opening").delivery!, position: 900 } };
+    api.admit
+      .mockResolvedValueOnce(opening)
+      .mockResolvedValueOnce({ ...opening, id: "restored", delivery: { ...opening.delivery!, position: 0 } });
+    await controller.start(card, { id: "source" }, false, 900);
+    player.snapshot = {
+      ...player.snapshot, state: "playing",
+      diagnostics: { engine: "native-html", transport: "hls", firstFrameMs: 0 },
+      time: { positionSeconds: 900, durationSeconds: 600 },
+    };
+    emit();
+    player.snapshot = { ...player.snapshot, time: { positionSeconds: 0, durationSeconds: 600 } };
+    emit();
+    await controller.suspend();
+    await controller.restoreSuspended();
+    expect(api.admit.mock.calls[1][3]).toBe(0);
+    expect(player.open).toHaveBeenLastCalledWith(expect.objectContaining({ startAtSeconds: 0 }));
+  });
+
+  it("keeps a real zero after playback started for source replacement and track selection", async () => {
+    const { controller, player, api, emit } = setup();
+    const opening = { ...lease("opening"), delivery: { ...lease("opening").delivery!, position: 900 } };
+    api.admit
+      .mockResolvedValueOnce(opening)
+      .mockResolvedValueOnce({ ...opening, id: "replaced", delivery: { ...opening.delivery!, position: 0 } });
+    await controller.start(card, { id: "source" }, false, 900);
+    player.snapshot = {
+      ...player.snapshot, state: "playing",
+      diagnostics: { engine: "native-html", transport: "hls", firstFrameMs: 0 },
+      time: { positionSeconds: 900, durationSeconds: 600 },
+    };
+    emit();
+    player.snapshot = { ...player.snapshot, time: { positionSeconds: 0, durationSeconds: 600 } };
+    emit();
+    await controller.replaceSource({ id: "next" });
+    expect(api.admit.mock.calls[1][5]).toEqual({ playback_id: "opening", observed_position: 0 });
+  });
+
+  it("reports the requested start for replacement and track selection while opening", async () => {
+    const { controller, api } = setup();
+    const opening = { ...lease("opening"), delivery: { ...lease("opening").delivery!, position: 900 } };
+    api.admit
+      .mockResolvedValueOnce(opening)
+      .mockResolvedValueOnce({ ...opening, id: "replaced" })
+      .mockResolvedValueOnce({ ...opening, id: "tracks" });
+    await controller.start(card, { id: "source" }, false, 900);
+    await controller.replaceSource({ id: "next" });
+    expect(api.admit.mock.calls[1][5]).toEqual({ playback_id: "opening", observed_position: 900 });
+    await controller.selectTrack("audio", 4);
+    expect(api.admit.mock.calls[2][5]).toEqual({ playback_id: "replaced", observed_position: 900 });
+  });
+
+  it("re-admits at a real zero after playback started", async () => {
+    const { controller, player, api, emit } = heartbeatSetup();
+    const source = { id: "source" };
+    const started = { ...lease("heartbeat"), expires_at: 60, renew_after_seconds: 20, delivery: { ...lease("heartbeat").delivery!, position: 900 } };
+    api.admit.mockReset()
+      .mockResolvedValueOnce(started)
+      .mockResolvedValueOnce({ ...started, id: "readmitted", delivery: { ...started.delivery!, position: 0 } });
+    api.sources.mockResolvedValueOnce([source]);
+    await controller.start(card, source, false, 900);
+    player.snapshot = {
+      ...player.snapshot, state: "playing",
+      diagnostics: { engine: "native-html", transport: "hls", firstFrameMs: 0 },
+      time: { positionSeconds: 900, durationSeconds: 600 },
+    };
+    emit();
+    player.snapshot = { ...player.snapshot, time: { positionSeconds: 0, durationSeconds: 600 } };
+    emit();
+    await Promise.resolve();
+    api.call.mockRejectedValue(new RemoteError(404, "playback_not_found", "This source or playback session is unavailable."));
+    await vi.advanceTimersByTimeAsync(20_000);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(api.admit.mock.calls[1][3]).toBe(0);
+  });
+
+  it("retries a pre-first-frame automatic fallback from the requested start", async () => {
+    const { controller, player, api } = setup();
+    Object.assign(api, {
+      resolveCapabilities: vi.fn(async () => ({
+        containers: ["hls_fmp4"], video: [], video_codecs: ["hevc"], audio_codecs: ["aac"],
+        max_width: 3840, max_height: 2160, enhanced: true,
+      })),
+    });
+    const opening = { ...lease("enhanced"), delivery: { ...lease("enhanced").delivery!, position: 900 } };
+    api.admit
+      .mockResolvedValueOnce(opening)
+      .mockResolvedValueOnce({ ...opening, id: "baseline" });
+    player.open.mockRejectedValueOnce(new Error("HEVC decode failed"));
+    await controller.start(card, { id: "source" }, true);
+    expect(api.admit.mock.calls[1][3]).toBe(900);
+    expect(controller.leaseId).toBe("baseline");
+  });
+
+  it("reports the requested start when a title fails while opening", async () => {
+    const { controller, player, api, emit, failure } = setup();
+    const opening = { ...lease("opening"), delivery: { ...lease("opening").delivery!, position: 900 } };
+    api.admit.mockResolvedValueOnce(opening);
+    await controller.start(card, { id: "source" }, true);
+    player.snapshot = {
+      ...player.snapshot, state: "error", error: { code: "connection-failed", message: "Stream failed" },
+      time: { positionSeconds: 0, durationSeconds: null },
+    };
+    emit();
+    await Promise.resolve();
+    expect(failure).toHaveBeenCalledWith(expect.any(Error), 900);
+  });
+
   it("publishes newly admitted actions before decoder open resolves", async () => {
     const {controller,player,publish}=setup();
     let finish!:()=>void;
@@ -237,8 +388,11 @@ describe("remote playback lease transitions", () => {
   it("retries terminal playback failure with fresh discovery rather than a retired lease", async () => {
     const { controller, player, api, failure, emit } = setup();
     await controller.start(card, { id: "source" }, false);
-    player.snapshot = { ...player.snapshot, state: "error", error: { message: "Media failed" },
-      time: { ...player.snapshot.time, positionSeconds: 123 } } as typeof player.snapshot;
+    player.snapshot = { ...player.snapshot, state: "playing",
+      diagnostics: { engine: "native-html", transport: "hls", firstFrameMs: 0 },
+      time: { ...player.snapshot.time, positionSeconds: 123, durationSeconds: 600 } };
+    emit();
+    player.snapshot = { ...player.snapshot, state: "error", error: { message: "Media failed" } } as typeof player.snapshot;
     emit();await Promise.resolve();
     expect(controller.canReplaceSource).toBe(false);
     expect(failure).toHaveBeenCalledWith(expect.any(Error), 123);
@@ -617,16 +771,20 @@ it.each([401, 403, 410, 500])("never retries terminal heartbeat HTTP%s", async s
 });
 
 it("re-admits once at the current position when a heartbeat answers playback_not_found", async () => {
-  const { controller, api, player, failure, authorized } = heartbeatSetup();
+  const { controller, api, player, failure, authorized, emit } = heartbeatSetup();
   const source = { id: "source-old", title: "Same source", source_addon_id: "addon:fixture", presentation: { source_id: "supplier-a" } };
   api.sources.mockResolvedValueOnce([
     { id: "source-other", title: "Other source", source_addon_id: "addon:fixture", presentation: { source_id: "supplier-b" } },
     { id: "source-fresh", title: "Same source", source_addon_id: "addon:fixture", presentation: { source_id: "supplier-a" } },
   ]);
-  api.call.mockRejectedValueOnce(new RemoteError(404, "playback_not_found", "This source or playback session is unavailable."));
   api.admit.mockResolvedValueOnce({ ...authorized, id: "readmitted", expires_at: 120, renew_after_seconds: 20 });
   await controller.start(card, source, false);
-  player.snapshot = { ...player.snapshot, state: "playing", time: { positionSeconds: 42, durationSeconds: 600 } };
+  player.snapshot = { ...player.snapshot, state: "playing",
+    diagnostics: { engine: "native-html", transport: "hls", firstFrameMs: 0 },
+    time: { positionSeconds: 42, durationSeconds: 600 } };
+  emit();
+  await Promise.resolve();
+  api.call.mockRejectedValueOnce(new RemoteError(404, "playback_not_found", "This source or playback session is unavailable."));
   await vi.advanceTimersByTimeAsync(20_000);
   await vi.advanceTimersByTimeAsync(0);
   expect(api.sources).toHaveBeenCalledOnce();
@@ -885,6 +1043,9 @@ describe("1-shot safe-baseline automatic fallback", () => {
 
   it("retries once with safeBaseline when open() rejects before the first frame on an enhanced gateway attempt", async () => {
     const { controller, api, player, failure } = enhancedSetup();
+    api.admit
+      .mockResolvedValueOnce({ ...lease("1"), delivery: { ...lease("1").delivery!, position: 45 } })
+      .mockResolvedValueOnce({ ...lease("2"), delivery: { ...lease("2").delivery!, position: 45 } });
     player.open.mockRejectedValueOnce(new Error("HEVC decode failed"));
 
     await controller.start(card, { id: "source-4k" }, false, 45);
