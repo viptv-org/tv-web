@@ -132,7 +132,6 @@ export class RemotePlayback {
     card: Card;
     source: Source;
     resume: boolean;
-    position?: number;
     selection: { audio_track?: number; subtitle_track?: number; subtitles_off?: boolean };
     paused: boolean;
   };
@@ -409,17 +408,22 @@ export class RemotePlayback {
     if (!resume) return;
     try { await this.player.play(); } catch { /* the retained lease may have ended */ }
   }
+  // The decoder clock is 0 until it is positioned; a real 0 after playback started must stay 0.
+  private playbackPosition(): number {
+    const raw = this.seekView?.time.positionSeconds
+      ?? (this.started ? this.player.snapshot.time.positionSeconds : this.startPosition);
+    return Math.max(0, Number.isFinite(raw) ? raw : this.startPosition);
+  }
   get hasSuspended(): boolean {
     return this.suspended !== undefined;
   }
   async suspend(): Promise<void> {
     if (this.suspended || !this.lease || !this.card || !this.source) return;
-    const rawPosition = this.seekView?.time.positionSeconds ?? this.player.snapshot.time.positionSeconds;
     const live = this.lease.delivery?.live === true;
     const capture = {
       card: this.card,
       source: this.source,
-      position: live ? 0 : Math.max(0, Number.isFinite(rawPosition) ? rawPosition : this.startPosition),
+      position: live ? 0 : this.playbackPosition(),
       selection: { ...this.selection },
       directMode: this.directMode,
       forceGatewayMode: this.forceGatewayMode,
@@ -513,9 +517,7 @@ export class RemotePlayback {
       card: this.card,
       request: {
         playback_id: this.lease.id,
-        observed_position: this.started
-          ? this.player.snapshot.time.positionSeconds
-          : this.startPosition,
+        observed_position: this.playbackPosition(),
       },
     };
   }
@@ -704,9 +706,7 @@ export class RemotePlayback {
         card: this.card,
         request: {
           playback_id: this.lease!.id,
-          observed_position: this.started
-            ? this.player.snapshot.time.positionSeconds
-            : this.startPosition,
+          observed_position: this.playbackPosition(),
         },
       },
       selection,
@@ -780,8 +780,7 @@ export class RemotePlayback {
     const epoch = this.api.scopeEpoch;
     const retryExternal = this.externalIntent;
     const live = source.live === true || this.lease?.delivery?.live === true;
-    const rawPosition = this.player.snapshot.time.positionSeconds;
-    const position = live ? 0 : Math.max(0, Number.isFinite(rawPosition) ? rawPosition : this.startPosition);
+    const position = live ? 0 : this.playbackPosition();
     const paused = this.player.snapshot.state === "paused";
     const selection = { ...this.selection };
     const retainedProvider = this.providerCaption?.intent;
@@ -958,9 +957,7 @@ export class RemotePlayback {
       const card = this.card!;
       const source = this.source!;
       const live = this.lease?.delivery?.live === true;
-      const position = live
-        ? 0
-        : Math.max(0, this.player.snapshot.time.positionSeconds);
+      const position = live ? 0 : this.playbackPosition();
       const selection = { ...this.selection };
       const paused = this.player.snapshot.state === "paused";
       const retainedProvider = this.providerCaption?.intent;
@@ -1013,11 +1010,7 @@ export class RemotePlayback {
       const card = this.card!;
       const source = this.source!;
       const live = this.lease?.delivery?.live === true;
-      const position = live
-        ? 0
-        : this.started
-          ? Math.max(0, this.player.snapshot.time.positionSeconds)
-          : this.startPosition;
+      const position = live ? 0 : this.playbackPosition();
       const selection = { ...this.selection };
       const paused = this.player.snapshot.state === "paused";
       const retainedProvider = this.providerCaption?.intent;
@@ -1085,7 +1078,7 @@ export class RemotePlayback {
               retry.card,
               retry.source,
               retry.resume,
-              retry.position,
+              this.playbackPosition(),
               retry.selection,
               undefined,
               false,
@@ -1112,7 +1105,7 @@ export class RemotePlayback {
     }
     if (this.failing) return;
     this.failing = true;
-    const position = this.seekView?.time.positionSeconds ?? this.player.snapshot.time.positionSeconds;
+    const position = this.playbackPosition();
     // A terminal decoder failure retires its lease. Only an admission failure
     // with a still-live outgoing lease can retain a replacement binding.
     this.sourceRetry = undefined;
@@ -1370,7 +1363,6 @@ export class RemotePlayback {
           card,
           source,
           resume: replacement ? false : resume,
-          position: position ?? replacement?.observed_position,
           selection: { ...selection },
           paused,
         }
@@ -1466,7 +1458,7 @@ export class RemotePlayback {
           card,
           source,
           false,
-          position ?? replacement?.observed_position,
+          this.playbackPosition(),
           { ...selection },
           undefined,
           false,
@@ -1484,7 +1476,7 @@ export class RemotePlayback {
           retry.card,
           retry.source,
           retry.resume,
-          retry.position,
+          this.playbackPosition(),
           retry.selection,
           undefined,
           false,
