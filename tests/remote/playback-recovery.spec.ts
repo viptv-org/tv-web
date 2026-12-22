@@ -29,7 +29,9 @@ for (const ps4 of [false,true]) test(`remembered resume clears stale buffering a
  await page.keyboard.press('Enter');await expect(state).toHaveAttribute('data-tv-sources','8');await expect(state).toHaveAttribute('data-tv-ready','true');await page.keyboard.press('Enter');
  await expect.poll(()=>page.evaluate(()=>localStorage.getItem('viptv-device-playback:v1'))).toContain('Supplier A');
  fixture.bootstrap().home!.hero!.progress=.0002;
+ fixture.bootstrap().home!.hero!.view!.preview!.resume_position_millis=1200;
  fixture.bootstrap().home!.featured![0].progress=.0002;
+ fixture.bootstrap().home!.featured![0]!.view!.preview!.resume_position_millis=1200;
  await page.reload();await expect(state).toHaveAttribute('data-tv-ready','true');await page.keyboard.press('Enter');
  await expect.poll(()=>fixture.requests.filter(r=>r.path.endsWith('/first-frame')).length).toBe(2);
  expect(fixture.requests.filter(r=>r.path==='/api/playback'&&r.method==='POST')[1].body.position).toBeCloseTo(1.2);

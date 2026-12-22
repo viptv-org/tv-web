@@ -125,3 +125,17 @@ describe('TV package check', () => {
     expect(report.allowed).toEqual([{ from: 'assets/app-X.js', to: 'assets/main-REACT.js' }]);
   });
 });
+
+it('allows the build id the shell fetches next to the bundle', async () => {
+  const directory = stage({
+    'assets/app-X.js': 'const files=["/tv/build.json"];import("./hls-Y.js");',
+    'assets/hls-Y.js': 'export const hls=1;',
+    'build.json': '{"id":"abc"}',
+    'index.html': '<script type="module" src="/tv/assets/app-X.js"></script>',
+  });
+  const report = await verifyTvPackage(directory, {
+    base,
+    files: ['assets/app-X.js', 'assets/hls-Y.js', 'build.json', 'index.html'],
+  });
+  expect(report.problems).toEqual([]);
+});

@@ -5,7 +5,7 @@
     "scripts/build-tv-masks.py": "94be00a83f3cf20e6f0e64641d4b934acbb3cb2ef3b119d2ba93b00e1f456c2d",
     "scripts/build-tv-artwork.py": "16472e783580e81d82a324ec36b883401952fb905b022a2cfa00119de8bc62da",
     "scripts/build-band-scrim.mjs": "46d50580f1e1dcb98859136b2856caa04366a88d9bee5eae503c912fa018e2c9",
-    "design-contract/viptv-design-system/tokens/tokens.json": "93949fe6b2264001af2af13cb80c7167fd8bca8bf9328c040c258a9104f7de6a",
+    "design-contract/viptv-design-system/tokens/tokens.json": "b57d9ceb128d74f4e486681d97dde7a556d0a73fb078faee56584c8f31c1a305",
     "src/tv-solid/remote/entry-art.ts": "09f27c83e682cb7f3b0f80cdc2f2ec4db14248b47efcc589e804b7da99bc26c9",
     "design-contract/viptv-design-system/reference/assets/c5e059aaab8694dc24d6eac5443251d7.jpg": "290439c61708aeabc75e7870f420400884e7a97c5807dac9f76916eadb6ec37e",
     "design-contract/viptv-design-system/reference/assets/583431e4f79c9c282528008fe0dc55d1.jpg": "c2eadc20da408c649f1a177072dd8d0579114c90fec794be028cf322fac20330",

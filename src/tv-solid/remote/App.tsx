@@ -32,6 +32,8 @@ import { createOverlayController } from "./overlay-controller";
 import { createScreenLayer } from "./app/layer";
 import { installDeepLinkHost, parseDeepLink, type DeepLink } from "./deep-link";
 import { createDeepLinkRouter } from "./deep-link-route";
+import { createUpdateWatcher, type UpdateWatcher } from "./updates";
+import type { TvUpdateHost } from "../platform/update-host";
 import {
   cardKey,
   type Bootstrap,
@@ -44,7 +46,7 @@ const available = (value?: { availability: string }) =>
 export function createRemoteTvApp(
   api: RemoteTvApi,
   platform: string,
-  options: { autoStart?: boolean; initialLoading?: boolean; onChangeServer?: () => Promise<void> | void } = {},
+  options: { autoStart?: boolean; initialLoading?: boolean; onChangeServer?: () => Promise<void> | void; updates?: TvUpdateHost } = {},
 ) {
   return () => {
     const tv = createTvState({ initialLoading: options.initialLoading });
@@ -70,7 +72,7 @@ export function createRemoteTvApp(
       clearLogoCache();
       reloadImages();
     }
-    const { active: screenSaver, dismiss: dismissIdleSaver, touch: touchIdleSaver } = createIdleScreenSaver({
+    const { active: screenSaver, dismiss: dismissIdleSaver, touch: touchIdleSaver, lastActivity } = createIdleScreenSaver({
       minutes: screenSaverMinutes,
       playing: () => screen() === "player" && snapshot()?.state === "playing",
       onWake: reloadIdleImages,
@@ -78,15 +80,21 @@ export function createRemoteTvApp(
     // A pause or a departure from the player is deliberate input: start the
     // idle window there instead of letting the next timer tick jump straight
     // to the saver.
+    let updateWatcher: UpdateWatcher | undefined;
     let wasPlaying = false;
     createEffect(() => {
       const playing = screen() === "player" && snapshot()?.state === "playing";
-      if (wasPlaying && !playing) touchIdleSaver();
+      if (wasPlaying && !playing) {
+        touchIdleSaver();
+        updateWatcher?.activity();
+      }
       wasPlaying = playing;
     });
     function handleIdleInput() {
       interruptHero();
-      return dismissIdleSaver();
+      const dismissed = dismissIdleSaver();
+      updateWatcher?.activity();
+      return dismissed;
     }
     // Created near the end of the closure, where the things a revision
     // re-requests all exist; the shell only holds a reference to it.
@@ -106,6 +114,7 @@ export function createRemoteTvApp(
       more: () => more(), adoptChannelWindow: (pages, searching, replace) => adoptChannelWindow(pages, searching, replace),
       cancelPlay: () => layer.cancelPlay(), exitApp: () => (platform === "webos" ? exitWebos() : exitTizen()),
       profileSetup: value => layer.profileSetup(value as never),
+      onAutomaticStandIn: refusal => layer.resumeAutomaticStandIn(refusal),
     });
     const {
       applyBootstrap, browseQuery, channels, countdown, catalogPager, detailPager, interruptHero, invalidateHistory,
@@ -185,6 +194,41 @@ export function createRemoteTvApp(
     } = layer;
     cancelHold = () => heldSelect.cancel();
 
+    if (options.updates) {
+      const updates = options.updates;
+      const watcher = createUpdateWatcher({
+        platform,
+        currentBuildId: updates.currentBuildId,
+        buildUrl: updates.buildUrl,
+        reload: updates.reload,
+        lastActivity,
+        state: () => ({
+          screen: screen(),
+          zone: zone(),
+          overlayKind: overlay()?.kind,
+          openingSource: Boolean(tv.openingSource()),
+          sourceLoading: scenes.sourceLoading(),
+        }),
+      });
+      updateWatcher = watcher;
+      const onRequired = () => watcher.required();
+      api.onClientUpdateRequired = onRequired;
+      createEffect(() => {
+        screen();
+        overlay();
+        zone();
+        tv.openingSource();
+        scenes.sourceLoading();
+        watcher.state();
+      });
+      watcher.start();
+      onCleanup(() => {
+        if (updateWatcher === watcher) updateWatcher = undefined;
+        watcher.stop();
+        if (api.onClientUpdateRequired === onRequired) api.onClientUpdateRequired = undefined;
+      });
+    }
+
     const [deepLinkTarget, setDeepLinkTarget] = createSignal<DeepLink>();
     const routeDeepLink = createDeepLinkRouter({
       clearHistory: () => { scenes.history.length = 0; },
@@ -241,6 +285,7 @@ export function createRemoteTvApp(
         !tv.loading() &&
         !tv.seeking() &&
         !tv.error() &&
+        !tv.notReady() &&
         !screenSaver() &&
         !(overlay()?.kind === "next" || tv.countdownState().remaining !== null) &&
         snapshot()?.state === "playing",
@@ -295,6 +340,7 @@ export function createStandaloneTvApp(options: {
   createApi: (origin: string) => RemoteTvApi;
   onSaveOrigin: (origin: string) => string;
   onClearOrigin: () => void;
+  updates?: TvUpdateHost;
 }) {
   return () => {
     const [activeOrigin, setActiveOrigin] = createSignal(options.initialOrigin);
@@ -319,6 +365,7 @@ export function createStandaloneTvApp(options: {
         {(currentOrigin) => {
           const api = options.createApi(currentOrigin);
           const App = createRemoteTvApp(api, options.platform, {
+            updates: options.updates,
             onChangeServer: async () => {
               await api.clearSession();
               options.onClearOrigin();

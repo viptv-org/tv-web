@@ -52,6 +52,8 @@ const paths: Record<string, string> = {
   audio: "M4 10v4h4l5 4V6l-5 4zM17 8a6 6 0 0 1 0 8",
   fit: "M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7",
   fill: "M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7",
+  alert: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0zM12 8v4M12 16h.01",
+  sliders: "M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4",
 };
 const cache = new Map<string, string>();
 export function outline(w:number,h:number,radius:number,width:number,color:string,opacity=1) {

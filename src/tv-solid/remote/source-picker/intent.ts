@@ -5,6 +5,7 @@ import type { SourceReuseContext } from "../device-playback";
 import { sourcePageReady, sourceStartIds, type PreparedEpisode } from "../episode-preparation";
 import type { SourceHealth } from "../source-health";
 import { startAutomaticSources } from "./automatic-start";
+import type { AutomaticResume } from "./intent-types";
 import { isDirectPlay } from "../direct-play";
 
 export function createSourceIntent(options: {
@@ -20,6 +21,8 @@ export function createSourceIntent(options: {
   publish: (operation: AbortController, rows: Source[], page: SourcePage, ids: string[], height?: number) => void;
   play: (source: Source, direct?: boolean, manual?: boolean, forceGateway?: boolean) => Promise<boolean>; notify: (message: string) => void; fail: (error: unknown) => void;
   preferDirect?: () => boolean;
+  retryNotice?: () => string | undefined;
+  restoreReturnScreen?: () => void;
 }) {
   const {api, page: setSourcePage, ids: setAllSourceIds, loading: setLoading, discovering: setSourceLoading, rows: sources,
     reconcile: reconcileSources, publish: publishSources, play: playSource, notify, fail} = options;
@@ -33,6 +36,7 @@ export function createSourceIntent(options: {
     position?: number,
     automaticNext = false,
     prepared?: PreparedEpisode,
+    automaticResume?: AutomaticResume,
   ) {
     const {id: intent, epoch, operation} = options.begin(card, restart, channel, replaceCurrent, position);
     let ownedOperation = operation;
@@ -40,7 +44,7 @@ export function createSourceIntent(options: {
     const initialMemory = channel || forcePicker || direct ? {} : await options.memory(card);
     const remembered = !!(initialMemory.title || initialMemory.across);
     if (intent !== options.owner.intent() || operation.signal.aborted || epoch !== options.owner.epoch()) return;
-    let hidden = !forcePicker && (Boolean(channel) || automaticNext || remembered || direct);
+    let hidden = automaticResume !== undefined || (!forcePicker && (Boolean(channel) || automaticNext || remembered || direct));
     let presentationOpened = false;
     const applyPresentation = () => {
       if (presentationOpened) return;
@@ -119,7 +123,7 @@ export function createSourceIntent(options: {
       let ranked = await Promise.race([discovery, firstReady]).finally(() => clearTimeout(matchTimer));
       if (intent !== options.owner.intent() || epoch !== options.owner.epoch() || operation.signal.aborted) return;
       const hasMemory = !!(memory.title || memory.across);
-      const automatic = !forcePicker && (direct || (!options.manual() && (Boolean(channel) || automaticNext || hasMemory || resolved?.source_selection === "best")));
+      const automatic = automaticResume !== undefined || (!forcePicker && (direct || (!options.manual() && (Boolean(channel) || automaticNext || hasMemory || resolved?.source_selection === "best"))));
       if (
         automatic &&
         !discoveryDone &&
@@ -167,13 +171,16 @@ export function createSourceIntent(options: {
           fallback: operation => {options.owner.replace(operation);ownedOperation = operation;setSourceLoading(true);setLoading(true);},
           publish: (value, page, ids) => {setSourcePage(page);setAllSourceIds(ids);reconcileSources(value);}, ready: () => {setLoading(false);},
           maxAttempts: channel ? 1 : 3,
-          play: source => playSource(source, Boolean(options.preferDirect?.()), false), notify});
+          resume: automaticResume,
+          play: source => playSource(source, Boolean(options.preferDirect?.()), false), notify,
+          retryNotice: options.retryNotice});
         if (result === "cancelled") return;
         if (result === "started") {operation.abort();setSourceLoading(false);return;}
       }
 
       setSourceLoading(false);
       if (intent === options.owner.intent() && !options.owner.aborted() && (hidden || automatic)) {
+        if (automatic) options.restoreReturnScreen?.();
         if (!sourceFailure()) setSourceFailure("No matching source could start. Choose a source.");
         setLoading(false);options.presentation.show();
       }

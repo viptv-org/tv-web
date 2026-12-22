@@ -1,7 +1,7 @@
 {
   "version": 1,
   "repository": "viptv-org/design",
-  "commit": "28b1809a5416dde505291a4c2cecd5d9cc451b41",
+  "commit": "a58690a5ba3cc7470f3042038dc71e348aed862f",
   "files": {
     "design-contract/.github/pull_request_template.md": {
       "source": ".github/pull_request_template.md",
@@ -13,7 +13,7 @@
     },
     "design-contract/CHANGELOG.md": {
       "source": "CHANGELOG.md",
-      "sha256": "d8698f8f2c00967cbf9813a6702fe1795de8752558241a7ebfde963d7c6b2672"
+      "sha256": "8ec7b695db20c9637d799b569d508c9f9bc60ae82c90ec5492630bf05a0d8703"
     },
     "design-contract/CONTEXT.md": {
       "source": "CONTEXT.md",
@@ -77,7 +77,7 @@
     },
     "design-contract/docs/platforms/ROKU_KMP_REMOTE.md": {
       "source": "docs/platforms/ROKU_KMP_REMOTE.md",
-      "sha256": "13edb45469880663eb7f686021f6398f7fe429ab79c5400bbd99a18ad1d64d8f"
+      "sha256": "007da7557761b8d00acc7e38c74bd2ff024466c8a9aac3cb41f0371f156daa6a"
     },
     "design-contract/docs/platforms/TV_IMPLEMENTATION.md": {
       "source": "docs/platforms/TV_IMPLEMENTATION.md",
@@ -165,11 +165,11 @@
     },
     "design-contract/specs/behavior/account-and-profile-settings.md": {
       "source": "specs/behavior/account-and-profile-settings.md",
-      "sha256": "b4c90dbc64e34089132a44ecccb5ac3bd5f6bd4752a6e37ec9e9a3b929e4b022"
+      "sha256": "039e9d9a30e5af6f4a7669b097c577470a1b741a2ecf795ebe7a0537c77f7619"
     },
     "design-contract/specs/behavior/account-setup.md": {
       "source": "specs/behavior/account-setup.md",
-      "sha256": "ab5e159dbf4a52540938e1b5555c537f60c5c72b41badbd7a73fa7273c6ec360"
+      "sha256": "09116a2e14a2e04a8cc9fafaa02790a1394d212b6019510abbd9d292b1c3b8c3"
     },
     "design-contract/specs/behavior/android-tv-media-rows.md": {
       "source": "specs/behavior/android-tv-media-rows.md",
@@ -177,7 +177,7 @@
     },
     "design-contract/specs/behavior/app-updates.md": {
       "source": "specs/behavior/app-updates.md",
-      "sha256": "2be7ae132b6832212aabbb5df1903cc7d39aeada4d188f3694d86b24a90fe838"
+      "sha256": "33b79d1e07dd02786faff9c8654430f0cf29f98be07b9af05fc5cfce2ffed259"
     },
     "design-contract/specs/behavior/auto-skip-segments.md": {
       "source": "specs/behavior/auto-skip-segments.md",
@@ -189,7 +189,7 @@
     },
     "design-contract/specs/behavior/downloads.md": {
       "source": "specs/behavior/downloads.md",
-      "sha256": "73f368ae3aedca1e1dff4f6ae64cd9cdeaf59fb7f6e46364bedf9124a4cc97c9"
+      "sha256": "383664570589ba0350d90cfe7c0c2dc7b5bca24f7725283082dae5710e649ac7"
     },
     "design-contract/specs/behavior/episode-filler-labels.md": {
       "source": "specs/behavior/episode-filler-labels.md",
@@ -221,7 +221,7 @@
     },
     "design-contract/specs/behavior/live-native-tv.md": {
       "source": "specs/behavior/live-native-tv.md",
-      "sha256": "ee5d85f756c1998a87557dfa21e83ad3848bdd89eb78295e464a4f29cbf0c210"
+      "sha256": "2bef9cfdb0f10e054dcf64d3adc362e2b6d39e718995d3a00ac843ed51236ccc"
     },
     "design-contract/specs/behavior/motion.md": {
       "source": "specs/behavior/motion.md",
@@ -229,7 +229,7 @@
     },
     "design-contract/specs/behavior/next-episode-autoplay.md": {
       "source": "specs/behavior/next-episode-autoplay.md",
-      "sha256": "8ef07c32684152025b3294d8274632bdc05d4b2be7623daf61832a2d52860abe"
+      "sha256": "0c6f4e416252293088678df5f7a5300bfa8bcc3844e4b70eab57e065488a4462"
     },
     "design-contract/specs/behavior/offline.md": {
       "source": "specs/behavior/offline.md",
@@ -237,7 +237,7 @@
     },
     "design-contract/specs/behavior/player-audio-subtitles-panel.md": {
       "source": "specs/behavior/player-audio-subtitles-panel.md",
-      "sha256": "274d0916f86f500bb54725583cfd188e75577ea8fb12ecc565a519e95de5163b"
+      "sha256": "b4f2f49c5937024a7bdcda2ca93f79a8a06a453e24ba23b260e27f75aa6a7994"
     },
     "design-contract/specs/behavior/provider-first-discovery.md": {
       "source": "specs/behavior/provider-first-discovery.md",
@@ -253,15 +253,19 @@
     },
     "design-contract/specs/behavior/roku-ux-contract.md": {
       "source": "specs/behavior/roku-ux-contract.md",
-      "sha256": "09a69856a46f044dfa97c1ccbb296ec338d9703f878972fc81a4fac3324848a3"
+      "sha256": "00724ee6111be643aab48bfb25ad0ccad82315dd481ddfc0d9160507e6fc4cd7"
     },
     "design-contract/specs/behavior/source-best-match.md": {
       "source": "specs/behavior/source-best-match.md",
-      "sha256": "e720f3d2fd36860876f2018a77fac1ac9d431447c7d7afb8a515c42990c47672"
+      "sha256": "ebca4c6008e6dff09c25ddb723adcfe706e911de5f19f5834df17db7342225a7"
     },
     "design-contract/specs/behavior/source-drawer.md": {
       "source": "specs/behavior/source-drawer.md",
       "sha256": "3c820602823db4cd518e36fc0e6b71992b371c6137da31c392a415809b610d5d"
+    },
+    "design-contract/specs/behavior/stand-in-clip.md": {
+      "source": "specs/behavior/stand-in-clip.md",
+      "sha256": "fc1d8dfa7c72b496b40827316d969428b87c6c3e71c06637d77116cc5c90886d"
     },
     "design-contract/specs/behavior/startup-recovery.md": {
       "source": "specs/behavior/startup-recovery.md",
@@ -291,9 +295,17 @@
       "source": "specs/behavior/torrent-runtime-v2.md",
       "sha256": "b09d0cd1b01cd4fb699d1c22dd2aa282cf2349846807b4f5405ba512681a57ba"
     },
+    "design-contract/specs/behavior/tracking-addon-consent.md": {
+      "source": "specs/behavior/tracking-addon-consent.md",
+      "sha256": "53de9f9a01cc122dc6a8acaa8ebe92e180c7967311c2c3db2df6468071433d39"
+    },
     "design-contract/specs/behavior/tv-browser-renderer.md": {
       "source": "specs/behavior/tv-browser-renderer.md",
       "sha256": "2af8f782aba69d1c806dcbf7b1792342b278717646a1a8331fd68c8f5ac20245"
+    },
+    "design-contract/specs/behavior/tv-details.md": {
+      "source": "specs/behavior/tv-details.md",
+      "sha256": "c0cd8e9808b2ceaca617ffa693db877ebee17b38a432099981fb6fd1fd09c001"
     },
     "design-contract/specs/behavior/tv-my-list-posters.md": {
       "source": "specs/behavior/tv-my-list-posters.md",
@@ -301,7 +313,7 @@
     },
     "design-contract/specs/behavior/tv-ui-trial.md": {
       "source": "specs/behavior/tv-ui-trial.md",
-      "sha256": "45b39750715652dfa5509ff52ea932f2d3a4a8844902df6b7c42ee463db6e7e1"
+      "sha256": "edd71771d9cc18c7a05f9f86974871367518dc48b2b464f87cfc07e72ed5dfa9"
     },
     "design-contract/specs/repos/README.md": {
       "source": "specs/repos/README.md",
@@ -309,19 +321,19 @@
     },
     "design-contract/viptv-design-system/README.md": {
       "source": "viptv-design-system/README.md",
-      "sha256": "b7ea8f6cd96073a4ae2962d26292c13fd994bb833b51e04a7fb30efcc7e2edf2"
+      "sha256": "497b4cb9ff7a984b468c88e98f13146e14b529c92769d523b7ead408855420cf"
     },
     "design-contract/viptv-design-system/claude-code/.claude/skills/viptv-ui/SKILL.md": {
       "source": "viptv-design-system/claude-code/.claude/skills/viptv-ui/SKILL.md",
-      "sha256": "3a1b991e86a5f96a441aab63d6f6ab7f463f9ef7f90508ff92ec70b02a557a33"
+      "sha256": "8eb96d329237408ef44a3efdad01be9a2db9b2cb2c4d9dbefda57b7646c7da86"
     },
     "design-contract/viptv-design-system/components.md": {
       "source": "viptv-design-system/components.md",
-      "sha256": "1f821ef0a1846bb6fde3543bce8da0ca2e07879d75de0b795ef2d066cbaca6c3"
+      "sha256": "11059d7d4307f3ad6c1f4db786a847576b0ce9637d40329f82423d9bf25fa9ec"
     },
     "design-contract/viptv-design-system/copy.md": {
       "source": "viptv-design-system/copy.md",
-      "sha256": "11222a5e3a4f0a7dcaa459e5ac1b09ff2b1d090e45246e53716fd2d569facda5"
+      "sha256": "b8ebe5ba411f64b3b6c307130a10833ba20d1e3755bf2b3a7f89a50711468e50"
     },
     "design-contract/viptv-design-system/decisions.md": {
       "source": "viptv-design-system/decisions.md",
@@ -341,7 +353,7 @@
     },
     "design-contract/viptv-design-system/notes/TV - research and decisions.md": {
       "source": "viptv-design-system/notes/TV - research and decisions.md",
-      "sha256": "00c8811413d250fbf1be4d12f88f0664fc12ad6a9f8a9367a19877953f3b5edb"
+      "sha256": "f4635df83f9d2025d3c624d2751b9de557459af822ea372d74bd321b28fbeb03"
     },
     "design-contract/viptv-design-system/notes/Tablet - research and decisions.md": {
       "source": "viptv-design-system/notes/Tablet - research and decisions.md",
@@ -353,7 +365,7 @@
     },
     "design-contract/viptv-design-system/reference/canvas-data-dictionary.md": {
       "source": "viptv-design-system/reference/canvas-data-dictionary.md",
-      "sha256": "05514d80110405960a6c5a90b375c2b1d9420f35a530cc17c560c8d864645a11"
+      "sha256": "efef76cf39d8f5e6e8e3fe734f2cf0df5865ea44f124faf570a175f18581bf39"
     },
     "design-contract/viptv-design-system/reference/assets/138b3e7eec5324db705f886653b91819.jpg": {
       "source": "viptv-design-system/reference/assets/138b3e7eec5324db705f886653b91819.jpg",
@@ -441,7 +453,7 @@
     },
     "design-contract/viptv-design-system/tokens/tokens.json": {
       "source": "viptv-design-system/tokens/tokens.json",
-      "sha256": "93949fe6b2264001af2af13cb80c7167fd8bca8bf9328c040c258a9104f7de6a"
+      "sha256": "b57d9ceb128d74f4e486681d97dde7a556d0a73fb078faee56584c8f31c1a305"
     },
     "design-contract/viptv-design-system/tools/targets.json": {
       "source": "viptv-design-system/tools/targets.json",

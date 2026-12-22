@@ -14,10 +14,11 @@ last-check labels), `updates/UpdateFeed.kt` (feed), `updates/AppUpdatingScreen.k
 `docs/DESIGN_GAPS.md` GAP-065), so the geometry here is the implementation's and
 the copy is normative.
 
-Android (phones, tablets, Android TV, Fire TV) only. Release packaging,
-versioning and the feed's publishing tool are owned by the Android repository
-(`docs/APP_UPDATES.md`). Roku, TV-web, desktop and the browser keep their own
-delivery.
+Android (phones, tablets, Android TV, Fire TV), and the desktop app (Linux,
+Windows, macOS) with the differences in [Desktop](#desktop). Release
+packaging, versioning and the feeds' publishing tools are owned by the app
+repository (`docs/APP_UPDATES.md`). Roku, TV-web, iOS and the browser keep
+their own delivery.
 
 ## Intent
 
@@ -458,9 +459,62 @@ TV size.
 
 ### Platform scope
 
-Android only (phones, tablets, Android TV, Fire TV), as part of
-AND-APP-UPDATE-001. Roku, the desktop app, the browser and TV-web never show
-it: they do not install themselves.
+Android (phones, tablets, Android TV, Fire TV) and the desktop app, as part of
+AND-APP-UPDATE-001; desktop copy is in [Desktop](#desktop). Roku, iOS, the
+browser and TV-web never show it: they do not install themselves.
+
+## Desktop
+
+Proposed; implemented by viptv-org/app#1579. The desktop app uses the same
+check, prompt (the phone banner, at the bottom of the window), About row,
+download, verification and Updating screen. What differs:
+
+- **Feed:** `<server origin>/updates/desktop/<os>-<arch>/update.json`
+  (`linux-x64`, `linux-x64-deb`, `windows-x64`, `macos-arm64`, `macos-x64`),
+  the Android schema plus `kind` (`archive`, `deb`, `msi`, `dmg`), which must
+  match how the copy is installed. A copy run outside an install it can update
+  (a development run, a loose folder) has no updater and no About row.
+- **No permission or reopen steps:** **Install** goes straight to the Updating
+  screen.
+- **Updating screen copy by install:**
+
+| Install | Body while installing | Body after | Restart line |
+|---|---|---|---|
+| Linux user install, writable macOS app | `Installing the update.` with a determinate bar and **`{N}%`** | `Starting the new version…` | `VIPTV restarts by itself when the update is installed.` |
+| Linux `.deb` | `Checking the update.` | `Enter your password in the system dialog to install the update.` | `VIPTV restarts by itself when the update is installed.` |
+| Windows MSI | `Checking the update.` | `VIPTV closes while Windows installs the update.` | `VIPTV opens again when the update is installed.` |
+| macOS app in a folder VIPTV can't write | `Checking the update.` | `Drag VIPTV into Applications in the window that opened.` | `Quit VIPTV and open it again once it is copied.` |
+
+- **Failure line** on the prompt's **`Couldn't update VIPTV`**:
+  `VIPTV couldn't install the update.` (Linux user install, writable macOS),
+  `The system installer didn't install the update.` (`.deb`),
+  `Windows didn't install the update.`, `macOS couldn't open the update.`.
+  Dismissing the `.deb` password dialog acts as **`Later`**.
+- **After the update** the new build shows **`Updated to {version}`** for six
+  seconds. On the Linux user install, a new build that exits or has not
+  started within two minutes is rolled back: the previous version reopens and
+  shows **`VIPTV {version} didn't start, so VIPTV {current} is back.`** for
+  six seconds, and that version is not offered again until VIPTV restarts.
+- **Server-required update:** **`Update`** opens the updater on desktop too;
+  iOS shows **`Not now`** alone.
+
+### Desktop acceptance
+
+1. **DESK-APP-UPDATE-01:** a Linux user install with a newer feed shows
+   **`Update available`** at the bottom of the window; nothing downloads until
+   **`Update`**, which shows **`Downloading update`** in the same frame.
+2. **DESK-APP-UPDATE-02:** when the download finishes the Updating screen
+   shows `Installing the update.` with a percent, then `Starting the new
+   version…`; the window closes and the new version opens with **`Updated to
+   {version}`**, signed in, with its profiles, downloads and settings.
+3. **DESK-APP-UPDATE-03:** a new version that exits at once is rolled back:
+   the old version reopens with the rollback notice and does not prompt for
+   that version again in that session.
+4. **DESK-APP-UPDATE-04:** a feed of another `kind` reads **`The server's
+   update information is invalid.`** in About and offers nothing.
+5. **DESK-APP-UPDATE-05:** a `.deb` install asks for the password through the
+   system dialog; dismissing it leaves the update ready with no prompt until
+   restart, and a successful install reopens VIPTV.
 
 ## Acceptance
 

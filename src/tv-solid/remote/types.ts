@@ -209,6 +209,7 @@ export interface Source {
   source_name?: string;
   source_addon_id?: string;
   reuse_audio_language?: string;
+  size_bytes?: number | null;
   presentation?: {
     quality?: string;
     container?: string;

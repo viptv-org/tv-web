@@ -29,5 +29,5 @@ export function createIdleScreenSaver(options: {
     lastActivity = Date.now();
     return false;
   }
-  return { active, dismiss, touch };
+  return { active, dismiss, touch, lastActivity: () => lastActivity };
 }

@@ -580,6 +580,8 @@ describe("calendar month switching, focus navigation, and opening episode detail
             loading,
             error,
             setError,
+            notReady: () => false,
+            activateNotReady: vi.fn(),
             setZone,
             setColumn,
             setChoice: vi.fn(),
