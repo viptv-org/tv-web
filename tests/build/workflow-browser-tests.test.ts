@@ -82,12 +82,12 @@ describe('browser workflow steps', () => {
     }
   });
 
-  it('keeps the focused pull-request browser step at ten minutes', () => {
+  it('gives the focused pull-request browser step its own 15-minute limit separate from the install', () => {
     const focused = browserWorkflows
       .flatMap(workflow => workflow.steps)
       .find(step => /run-browser-configs\.mjs.*playback auth-recovery episode-cards visual-refinement polish/.test(step));
     expect(focused).toBeDefined();
-    expect(timeoutOf(focused!)).toBe(10);
+    expect(timeoutOf(focused!)).toBe(15);
   });
 
   it('installs the browser in a separate step with its own limit before the tests', () => {

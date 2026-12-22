@@ -31,9 +31,6 @@ if (!tlsDir || !logPath || configs.length === 0) {
 }
 
 const root = process.cwd();
-const workspace = process.env.GITHUB_WORKSPACE ?? resolve(root, '..');
-const designSource = resolve(workspace, 'design');
-const designLink = resolve(workspace, '..', 'design');
 
 class FixtureFailure extends Error {
   constructor(message, detail = '') {
@@ -66,11 +63,16 @@ function prepareFixture() {
   if (openssl.status !== 0) {
     fail('Could not create the disposable HTTPS certificate for the fixture server', openssl.stderr);
   }
-  if (existsSync(designSource)) {
-    try {
-      unlinkSync(designLink);
-    } catch {}
-    symlinkSync(designSource, designLink, 'dir');
+  const workspace = process.env.GITHUB_WORKSPACE;
+  if (workspace) {
+    const designSource = resolve(workspace, 'design');
+    const designLink = resolve(workspace, '..', 'design');
+    if (existsSync(designSource)) {
+      try {
+        unlinkSync(designLink);
+      } catch {}
+      symlinkSync(designSource, designLink, 'dir');
+    }
   }
 }
 

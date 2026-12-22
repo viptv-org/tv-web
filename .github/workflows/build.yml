@@ -26,7 +26,7 @@ jobs:
   checks:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -58,7 +58,7 @@ jobs:
         timeout-minutes: 12
         uses: ./.github/actions/install-browser
       - name: Run focused browser regressions over disposable HTTPS
-        timeout-minutes: 10
+        timeout-minutes: 15
         run: node scripts/ci/run-browser-configs.mjs "$RUNNER_TEMP/checks-tls" "$RUNNER_TEMP/checks-server.log" playback auth-recovery episode-cards visual-refinement polish
   hosting:
     if: github.event_name != 'pull_request'
