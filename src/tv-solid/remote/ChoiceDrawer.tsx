@@ -43,7 +43,7 @@ export function ChoiceDrawer(props: { dialog: Extract<Overlay, { kind: "choices"
     }),
   );
   const windowStart = createMemo(() =>
-    Math.max(0, props.selected - Math.max(1, layout().visibleRows) + 2),
+    Math.max(0, props.selected - Math.max(0, layout().visibleRows - 2)),
   );
   const focused = (index: number) => index + windowStart() === props.selected;
   return <>
