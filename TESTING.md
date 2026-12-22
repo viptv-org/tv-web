@@ -1,3 +1,26 @@
+# Subtitle outline when the background is None (#282)
+
+`caption-backing.ts` owns the single caption look decision: a readable
+background with any alpha is a box; a fully transparent or unreadable
+background is an outline of 5 % of the text size on every side. The
+same decision drives the browser `#tv-video::cue` rule (16 unblurred black
+`text-shadow` offsets at `0.05em`, with no text stroke), the SolidTV player
+overlay (16 black outline labels behind the text for provider subtitles and
+other drawn cues), the native `__viptvApplyCaptionAppearance` handoff, and Roku
+`captionStyle`. Chrome 69's `VTTCue` applies `text-shadow` on the cue box, so
+the `::cue` ring works on the Tizen and webOS targets. Roku `captionStyle`
+exposes `Text/Effect: Uniform` but no edge-colour key: the app requests the
+uniform edge and Roku chooses its colour. Tizen AVPlay draws embedded captions
+itself; its subtitle appearance has no app-facing style API.
+
+Evidence: targeted Vitest `caption-backing` and `roku-caption-style` plus
+provider subtitle suites; `npm run typecheck`; `npm run test:native`;
+`npm run build`. Chromium screenshots over local synthetic white and busy
+bright HLS frames, at Small and Extra large, 1920×1080 and 1280×720, with and
+without the change, verified white text over a white frame is invisible before
+and outlined after. Physical Roku edge colour/rendering, physical Tizen AVPlay
+captions and physical webOS/Vizio caption rendering remain unverified.
+
 # Vendored LG webOSTV.js (#278)
 
 The webOS host imports `vendor/webos/webOSTV.js` from LG's official
