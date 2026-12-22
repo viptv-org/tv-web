@@ -5,7 +5,7 @@ import { icon, Label, palette } from "../visuals";
 import { NameLabel } from "../NameLabel";
 import type { SourceMenuOption } from "./options";
 
-export function SourceOptionsMenu(props: { kind: "quality" | "provider"; options: readonly SourceMenuOption[]; selected: number; matches: (option: SourceMenuOption) => boolean }) {
+export function SourceOptionsMenu(props: { kind: "quality" | "provider"; options: readonly SourceMenuOption[]; selected: number; matches: (option: SourceMenuOption) => boolean; offset?: number }) {
   return <>
     <TvView
       w={960}
@@ -14,7 +14,7 @@ export function SourceOptionsMenu(props: { kind: "quality" | "provider"; options
     />
     <TvView shape="panel"
       x={64}
-      y={170}
+      y={170 + (props.offset ?? 0)}
       w={800}
       h={560}
       color={palette.surface}

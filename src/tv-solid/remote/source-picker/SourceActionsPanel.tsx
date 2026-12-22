@@ -6,12 +6,12 @@ import { sourceQuality, sourceReleaseGroup } from "../source-presentation";
 import { sourceActionOptions } from "./options";
 import type { Source } from "../types";
 
-export function SourceActionsPanel(props: { source?: Source; selected: number }) {
+export function SourceActionsPanel(props: { source?: Source; selected: number; offset?: number }) {
   return <>
     <TvView w={960} h={1080} color="rgba(0,0,0,.55)" />
     <TvView shape="panel"
       x={64}
-      y={250}
+      y={250 + (props.offset ?? 0)}
       w={800}
       h={430}
       color={palette.surface}

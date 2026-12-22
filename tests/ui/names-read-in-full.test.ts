@@ -1,6 +1,6 @@
 import { createComponent, createRoot } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { lineHeightOf, wrappedLines } from "./row-text-metrics";
+import { lineHeightOf, textBox, wrappedLines } from "./row-text-metrics";
 
 type Node = {
   kind: string;
@@ -15,6 +15,8 @@ type AnimationCall = { name: string; value: number; settings: Record<string, any
 type AnimationSpy = {
   calls: AnimationCall[];
   stops: number;
+  finishes: (() => void)[];
+  finish: () => void;
   animateProp: (name: string, value: number, settings: Record<string, any>) => unknown;
 };
 
@@ -29,13 +31,22 @@ const graphics = vi.hoisted(() => {
     const spy: AnimationSpy = {
       calls: [],
       stops: 0,
+      finishes: [] as (() => void)[],
+      finish() {
+        spy.finishes.splice(0).forEach(done => done());
+      },
       animateProp(name, value, settings) {
         spy.calls.push({ name, value, settings: { ...settings } });
+        let done = () => {};
+        const stopped = new Promise<void>(resolve => {
+          done = resolve;
+        });
+        spy.finishes.push(done);
         return {
           stop: () => {
             spy.stops++;
           },
-          waitUntilStopped: () => new Promise<void>(() => {}),
+          waitUntilStopped: () => stopped,
         };
       },
     };
@@ -99,6 +110,11 @@ vi.mock("../../src/tv-solid/runtime", async () => {
     solid.createRenderEffect(() => {
       node.children = resolve(children);
     });
+    if (kind === "view" && props.nodeRef) {
+      node.animated = graphics.animation();
+      node.lng = node.animated;
+      props.nodeRef(node);
+    }
     return node;
   };
   return {
@@ -168,6 +184,8 @@ import { TracksDrawer } from "../../src/tv-solid/remote/TracksDrawer";
 import { TextEntryPanel } from "../../src/tv-solid/remote/TextEntryPanel";
 import { PlayerControlsView } from "../../src/tv-solid/remote/PlayerControlsView";
 import { SignedIn } from "../../src/tv-solid/remote/SignedIn";
+import { NextEpisodePanel } from "../../src/tv-solid/remote/NextEpisodePanel";
+import { SourcePicker } from "../../src/tv-solid/remote/source-picker/SourcePicker";
 
 const SPACED_NAME =
   "Aunt Marguerite and Uncle Theo's Seaside Cottage Household Account for Everyone We Know and Love Best 2026 Now";
@@ -211,6 +229,12 @@ function mount(component: any, props: Record<string, unknown>) {
 const labelNodes = () => graphics.nodes.filter(node => node.kind === "label");
 const parentOf = (node: Node) =>
   graphics.nodes.find(candidate => candidate.children.includes(node));
+const scrollFrame = (label: Node) => {
+  const inner = parentOf(label);
+  if (!inner?.animated) return undefined;
+  const clip = parentOf(inner);
+  return clip?.props.clipping === true ? { inner, clip } : undefined;
+};
 
 const surfaces: {
   name: string;
@@ -370,15 +394,17 @@ describe("focusable names read in full", () => {
       const label = labelNodes().find(node => node.props.content === drawn);
       expect(label, "name label").toBeTruthy();
       const natural = naturalWidthOf({ content: drawn, size: surface.size });
-      const clip = parentOf(label!);
-      expect(clip?.props.clipping, `${surface.name} clip`).toBe(true);
-      const box = Number(clip!.props.w);
+      const frame = scrollFrame(label!);
+      expect(frame, `${surface.name} scrolling frame`).toBeTruthy();
+      const box = Number(frame!.clip.props.w);
       expect(box, "clip width").toBeGreaterThan(0);
       if (surface.box) expect(box).toBe(surface.box);
+      expect(Number(frame!.inner.props.w)).toBeGreaterThanOrEqual(natural);
       expect(Number(label!.props.maxwidth)).toBeGreaterThanOrEqual(natural);
       expect(Number(label!.props.maxlines)).toBe(1);
+      expect(label!.animated!.calls, "the label itself does not move").toHaveLength(0);
 
-      const spy = label!.animated!;
+      const spy = frame!.inner.animated!;
       expect(spy.calls, "nothing animates during the dwell").toHaveLength(0);
       vi.advanceTimersByTime(1200);
       await Promise.resolve();
@@ -387,7 +413,7 @@ describe("focusable names read in full", () => {
       expect(leg.name).toBe("x");
       expect(leg.value).toBe(-Math.ceil(natural - box));
       expect(leg.settings.duration).toBe(
-        Math.round((Math.ceil(natural - box) / 30) * 1000),
+        Math.round((Math.ceil(natural - box) / 60) * 1000),
       );
     });
 
@@ -396,7 +422,7 @@ describe("focusable names read in full", () => {
       surface.mount(short);
       const label = labelNodes().find(node => node.props.content === lookup(short));
       expect(label, "name label").toBeTruthy();
-      expect(parentOf(label!)?.props.clipping).not.toBe(true);
+      expect(scrollFrame(label!)).toBeUndefined();
       expect(label!.animated!.calls).toHaveLength(0);
       expect(Number(label!.props.maxlines)).toBe(1);
       expect(Number(label!.props.maxwidth)).toBe(surface.box || Number(label!.props.maxwidth));
@@ -407,7 +433,7 @@ describe("focusable names read in full", () => {
       surface.mount(surface.content);
       const label = labelNodes().find(node => node.props.content === lookup(surface.content));
       expect(label, "name label").toBeTruthy();
-      expect(parentOf(label!)?.props.clipping).not.toBe(true);
+      expect(scrollFrame(label!)).toBeUndefined();
       vi.advanceTimersByTime(5000);
       await Promise.resolve();
       expect(label!.animated!.calls).toHaveLength(0);
@@ -418,10 +444,11 @@ describe("focusable names read in full", () => {
       surface.mount(UNBROKEN_NAME);
       const label = labelNodes().find(node => node.props.content === lookup(UNBROKEN_NAME));
       expect(label, "name label").toBeTruthy();
-      expect(parentOf(label!)?.props.clipping).toBe(true);
+      const frame = scrollFrame(label!);
+      expect(frame, "scrolling frame").toBeTruthy();
       vi.advanceTimersByTime(1200);
       await Promise.resolve();
-      expect(label!.animated!.calls).toHaveLength(1);
+      expect(frame!.inner.animated!.calls).toHaveLength(1);
     });
   }
 });
@@ -446,17 +473,18 @@ describe("name scroll cost and handoff", () => {
       settingsRow(zone, SPACED_NAME);
     });
     const label = labelNodes().find(node => node.props.content === SPACED_NAME)!;
-    expect(label.animated!.calls).toHaveLength(1 - 1);
+    const inner = scrollFrame(label)!.inner;
+    expect(inner.animated!.calls).toHaveLength(0);
     vi.advanceTimersByTime(1200);
     await Promise.resolve();
-    expect(label.animated!.calls).toHaveLength(1);
+    expect(inner.animated!.calls).toHaveLength(1);
     setZone("settings-nav");
     await Promise.resolve();
-    expect(label.animated!.stops).toBe(1);
-    expect(label.x ?? 0).toBe(0);
+    expect(inner.animated!.stops).toBe(1);
+    expect(inner.x ?? 0).toBe(0);
     expect(vi.getTimerCount()).toBe(0);
     vi.advanceTimersByTime(5000);
-    expect(label.animated!.calls).toHaveLength(1);
+    expect(inner.animated!.calls).toHaveLength(1);
   });
 
   it("runs at most one scroll at a time", async () => {
@@ -473,7 +501,8 @@ describe("name scroll cost and handoff", () => {
         closing: false,
       });
     });
-    const first = labelNodes().find(node => node.props.content === SPACED_NAME)!;
+    const firstLabel = labelNodes().find(node => node.props.content === SPACED_NAME)!;
+    const first = scrollFrame(firstLabel)!.inner;
     vi.advanceTimersByTime(1200);
     await Promise.resolve();
     expect(first.animated!.calls).toHaveLength(1);
@@ -490,7 +519,8 @@ describe("name scroll cost and handoff", () => {
         closing: false,
       });
     });
-    const second = labelNodes().filter(node => node.props.content === SPACED_NAME)[1];
+    const secondLabel = labelNodes().filter(node => node.props.content === SPACED_NAME)[1];
+    const second = scrollFrame(secondLabel)!.inner;
     vi.advanceTimersByTime(1200);
     await Promise.resolve();
     expect(second.animated!.calls).toHaveLength(1);
@@ -513,11 +543,15 @@ describe("name scroll cost and handoff", () => {
     const label = labelNodes().find(node => node.props.content === "Zayne")!;
     expect(vi.getTimerCount()).toBe(0);
     vi.advanceTimersByTime(10000);
+    expect(scrollFrame(label)).toBeUndefined();
     expect(label.animated!.calls).toHaveLength(0);
     expect(label.animated!.stops).toBe(0);
   });
 
-  it("keeps the scroll cadence to the app: dwell 1.2 s, 30 px per second, dwell at the end, then again", async () => {
+  it("holds 1.2 s at the start of every pass, scrolls at 60 px per second and stops for 1.2 s at the end", async () => {
+    const flush = async () => {
+      for (let i = 0; i < 6; i++) await Promise.resolve();
+    };
     createRoot(dispose => {
       disposals.push(dispose);
       mount(SettingsView, {
@@ -530,19 +564,45 @@ describe("name scroll cost and handoff", () => {
       });
     });
     const label = labelNodes().find(node => node.props.content === SPACED_NAME)!;
+    const inner = scrollFrame(label)!.inner;
+    const spy = inner.animated!;
     const natural = naturalWidthOf({ content: SPACED_NAME, size: 26 });
     const distance = Math.ceil(natural - 730);
-    vi.advanceTimersByTime(1200);
-    await Promise.resolve();
-    expect(label.animated!.calls).toHaveLength(1);
-    expect(label.animated!.calls[0].value).toBe(-distance);
-    expect(label.animated!.calls[0].settings).toEqual({
-      duration: Math.round((distance / 30) * 1000),
-      easing: "linear",
-    });
-    expect(vi.getTimerCount()).toBe(0);
-    vi.advanceTimersByTime(10000);
-    expect(label.animated!.calls).toHaveLength(1);
+    const leg = { duration: Math.round((distance / 60) * 1000), easing: "linear" };
+    expect(vi.getTimerCount()).toBeGreaterThan(0);
+    await vi.advanceTimersByTimeAsync(1199);
+    await flush();
+    expect(spy.calls, "the first pass waits its dwell").toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(1);
+    await flush();
+    expect(spy.calls, "first pass").toHaveLength(1);
+    expect(spy.calls[0]).toEqual({ name: "x", value: -distance, settings: leg });
+    expect(vi.getTimerCount(), "no timer runs while a pass scrolls").toBe(0);
+
+    spy.finish();
+    await flush();
+    await vi.advanceTimersByTimeAsync(1199);
+    await flush();
+    expect(spy.calls, "holds at the end").toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    await flush();
+    expect(inner.x, "returns to the start").toBe(0);
+    expect(spy.calls, "the second pass waits its start dwell").toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1199);
+    await flush();
+    expect(spy.calls, "still waiting at the start").toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    await flush();
+    expect(spy.calls, "second pass").toHaveLength(2);
+    expect(spy.calls[1]).toEqual({ name: "x", value: -distance, settings: leg });
+
+    spy.finish();
+    await flush();
+    await vi.advanceTimersByTimeAsync(1200);
+    await flush();
+    await vi.advanceTimersByTimeAsync(1200);
+    await flush();
+    expect(spy.calls, "third pass").toHaveLength(3);
   });
 });
 
@@ -645,5 +705,158 @@ describe("player title and signed-in splash stay inside the safe area", () => {
     const usernameParent = parentOf(username)!;
     const usernameY = Number(usernameParent.props.y);
     expect(Number(bar.props.y)).toBeGreaterThan(usernameY);
+  });
+});
+
+const absoluteY = (node: Node) => {
+  let y = 0;
+  let current: Node | undefined = node;
+  while (current) {
+    y += Number(current.props.y ?? 0);
+    current = parentOf(current);
+  }
+  return y;
+};
+
+const viewsWithShape = (shape: string) =>
+  graphics.nodes.filter(node => node.kind === "view" && node.props.shape === shape);
+
+describe("next episode panel title", () => {
+  const episode = (title: string) => ({
+    identity: { kind: "series", id: "ep-2", ids: [], episode: { order: "s1e2", season: 1, episode: 2 } },
+    provider_id: "p",
+    title,
+    description: "The Platt family bands together to navigate their new surroundings after a cosmic event.",
+    badges: [],
+    poster: null,
+    logo: null,
+    landscape: null,
+    progress: null,
+    view: { saved: false, progress: null },
+  });
+  const mountPanel = (title: string) =>
+    mount(NextEpisodePanel, {
+      episode: episode(title) as any,
+      countdown: { running: false, remaining: null, progress: 0 },
+      selected: 0,
+      entered: true,
+    });
+
+  it("keeps the short-title geometry and allows two lines", () => {
+    mountPanel("The Quietly Approaching Threat");
+    const panel = viewsWithShape("panel")[0];
+    expect(Number(panel.props.y)).toBe(716);
+    expect(Number(panel.props.h)).toBe(310);
+    const title = labelNodes().find(node => node.props.content === "2. The Quietly Approaching Threat")!;
+    expect(title, "title").toBeTruthy();
+    expect(Number(title.props.maxlines)).toBe(2);
+    expect(Number(title.props.w)).toBe(1180);
+    expect(absoluteY(title)).toBe(716 + 32 + 34);
+    const description = labelNodes().find(node =>
+      String(node.props.content ?? "").startsWith("The Platt family"),
+    )!;
+    expect(absoluteY(description)).toBe(716 + 32 + 88);
+    const button = graphics.nodes.find(node => node.kind === "button")!;
+    expect(absoluteY(button)).toBe(716 + 32 + 170);
+  });
+
+  it("wraps a long title to two lines and moves the description and buttons down inside the safe bottom", () => {
+    mountPanel(UNBROKEN_NAME);
+    const panel = viewsWithShape("panel")[0];
+    const extra = 46;
+    expect(Number(panel.props.h)).toBe(310 + extra);
+    expect(Number(panel.props.y)).toBe(716 - extra);
+    expect(Number(panel.props.y) + Number(panel.props.h)).toBe(1026);
+    const title = labelNodes().find(node => node.props.content === `2. ${UNBROKEN_NAME}`)!;
+    expect(Number(title.props.maxlines)).toBe(2);
+    const titleBox = textBox(title.props);
+    expect(titleBox.lines, "the long title takes two lines").toBe(2);
+    const description = labelNodes().find(node =>
+      String(node.props.content ?? "").startsWith("The Platt family"),
+    )!;
+    expect(absoluteY(description)).toBeGreaterThanOrEqual(
+      absoluteY(title) + titleBox.height,
+    );
+    const button = graphics.nodes.find(node => node.kind === "button")!;
+    expect(absoluteY(button)).toBeGreaterThanOrEqual(absoluteY(description) + 63);
+    expect(absoluteY(button) + 68).toBeLessThanOrEqual(1026);
+  });
+});
+
+describe("source picker heading", () => {
+  const src = (provider: string) => ({
+    id: "stream-0",
+    presentation: { provider_name: provider },
+    detail: "WEB-DL",
+    quality_height: 1080,
+    view: { quality_label: "1080p", format_label: "WEB-DL" },
+  });
+  const mountPicker = (title: string) =>
+    mount(SourcePicker, {
+      title,
+      loading: false,
+      sources: [src("Supplier A")] as any,
+      visibleSources: [src("Supplier A")] as any,
+      page: { total: 1, best_match_id: "stream-0" } as any,
+      addonCount: 1,
+      quality: "All",
+      provider: "All sources",
+      filterFocus: false,
+      facet: 0,
+      selected: 0,
+      bestMatch: "stream-0",
+      failed: new Set<string>(),
+      menu: undefined,
+      menuOptions: [],
+      menuChoice: 0,
+      matches: () => false,
+      actions: false,
+      focusedSource: undefined,
+      actionChoice: 0,
+      spread: "ready",
+      failure: "",
+    });
+
+  it("keeps the short heading and the content below it in place", () => {
+    mountPicker("The End of Oak Street");
+    const heading = labelNodes().find(node =>
+      String(node.props.content ?? "").startsWith("The End of Oak Street · 1 sources"),
+    )!;
+    expect(heading, "heading line").toBeTruthy();
+    expect(Number(heading.props.maxlines)).toBe(2);
+    expect(Number(heading.props.maxwidth)).toBe(800);
+    expect(absoluteY(heading)).toBe(138);
+    const hint = labelNodes().find(node =>
+      String(node.props.content ?? "").startsWith("Hold OK on a source"),
+    )!;
+    expect(absoluteY(hint)).toBe(174);
+    const list = labelNodes().find(node => node.props.content === "BEST MATCHES")!;
+    expect(absoluteY(list)).toBe(288);
+    const row = viewsWithShape("settingsRow")[0];
+    expect(absoluteY(row)).toBe(320);
+  });
+
+  it("wraps a long heading title to two lines and moves everything below it down", () => {
+    mountPicker(UNBROKEN_NAME);
+    const extra = 30;
+    const heading = labelNodes().find(node =>
+      String(node.props.content ?? "").startsWith(`${UNBROKEN_NAME} · 1 sources`),
+    )!;
+    expect(heading, "heading line").toBeTruthy();
+    expect(Number(heading.props.maxlines)).toBe(2);
+    const headingBox = textBox(heading.props);
+    expect(headingBox.lines, "two lines").toBe(2);
+    expect(absoluteY(heading)).toBe(138);
+    const hint = labelNodes().find(node =>
+      String(node.props.content ?? "").startsWith("Hold OK on a source"),
+    )!;
+    expect(absoluteY(hint)).toBe(174 + extra);
+    const list = labelNodes().find(node => node.props.content === "BEST MATCHES")!;
+    expect(absoluteY(list)).toBe(288 + extra);
+    const row = viewsWithShape("settingsRow")[0];
+    expect(absoluteY(row)).toBe(320 + extra);
+    expect(absoluteY(row)).toBeGreaterThanOrEqual(absoluteY(heading) + headingBox.height);
+    const status = labelNodes().find(node => String(node.props.content ?? "").includes("sources"));
+    expect(status).toBeTruthy();
   });
 });

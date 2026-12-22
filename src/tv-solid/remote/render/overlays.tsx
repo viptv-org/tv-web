@@ -7,12 +7,7 @@ import { PlaybackPreparation } from "../PlaybackPreparation";
 import { StatusDialog } from "../StatusDialog";
 import { IdleScreenSaver } from "../IdleScreenSaver";
 import { SlidingDrawer } from "../SlidingDrawer";
-import { SourceActionsPanel } from "../source-picker/SourceActionsPanel";
-import { SourceFilters } from "../source-picker/SourceFilters";
-import { SourceFooter } from "../source-picker/SourceFooter";
-import { SourceHeading } from "../source-picker/SourceHeading";
-import { SourceList } from "../source-picker/SourceList";
-import { SourceOptionsMenu } from "../source-picker/SourceOptionsMenu";
+import { SourcePicker } from "../source-picker/SourcePicker";
 import { ChoiceDrawer } from "../ChoiceDrawer";
 import { ProfileEditorView } from "../ProfileEditorView";
 import { TracksDrawer } from "../TracksDrawer";
@@ -20,7 +15,6 @@ import { TextEntryPanel } from "../TextEntryPanel";
 import { AvatarPicker } from "../setup/AvatarPicker";
 import { NextEpisodePanel } from "../NextEpisodePanel";
 import { CalibrationPanel } from "../CalibrationPanel";
-import { sourceEmptyCopy, sourceStatusCopy } from "../sourceStatus";
 import type { Overlay } from "../app-types";
 import type { Card, Management, Row, Source, SourcePage } from "../types";
 import type { SourceMenuOption } from "../source-picker/options";
@@ -102,24 +96,30 @@ export function AppOverlays(props: {
           </Show>
           <Show when={modal().kind === "sources"}>
             <SlidingDrawer width={960} entered={props.entered} closing={props.closing} onSettled={props.settled}>
-              <SourceHeading title={props.pickerCard?.title ?? ""} checking={props.sourceLoading && !props.sources.length}
-                count={props.sourcePage?.total ?? props.sources.length} addons={props.sourceAddonCount} />
-              <Show when={!props.sourceMenu && !props.sourceActions}>
-                <SourceFilters quality={props.sourceQualityValue} provider={props.sourceProviderValue}
-                  focused={props.sourceFilterFocus ? props.sourceFacet : undefined} />
-                <SourceList sources={props.visibleSources} selected={props.choice} focused={!props.sourceFilterFocus}
-                  bestMatch={props.sourcePage?.best_match_id ?? undefined} failed={props.failedSources} />
-              </Show>
-              <Show when={props.sourceMenu}>
-                <SourceOptionsMenu kind={props.sourceMenu!} options={props.sourceMenuOptions} selected={props.sourceMenuChoice}
-                  matches={option => props.sourceMenu === "quality" ? option.height === props.sourceHeight : option.provider === props.sourceProviderFilter} />
-              </Show>
-              <Show when={props.sourceActions}>
-                <SourceActionsPanel source={props.focusedSource} selected={props.sourceActionChoice} />
-              </Show>
-              <SourceFooter empty={sourceEmptyCopy(props.sourceSpread)} status={sourceStatusCopy(props.sourceSpread)}
+              <SourcePicker
+                title={props.pickerCard?.title ?? ""}
+                loading={props.sourceLoading}
+                sources={props.sources}
+                visibleSources={props.visibleSources}
+                page={props.sourcePage}
+                addonCount={props.sourceAddonCount}
+                quality={props.sourceQualityValue}
+                provider={props.sourceProviderValue}
+                filterFocus={props.sourceFilterFocus}
+                facet={props.sourceFacet}
+                selected={props.choice}
+                bestMatch={props.sourcePage?.best_match_id ?? undefined}
+                failed={props.failedSources}
+                menu={props.sourceMenu}
+                menuOptions={props.sourceMenuOptions}
+                menuChoice={props.sourceMenuChoice}
+                matches={option => props.sourceMenu === "quality" ? option.height === props.sourceHeight : option.provider === props.sourceProviderFilter}
+                actions={props.sourceActions}
+                focusedSource={props.focusedSource}
+                actionChoice={props.sourceActionChoice}
+                spread={props.sourceSpread}
                 failure={props.sourceFailure}
-                filtered={!sourceEmptyCopy(props.sourceSpread) && props.sources.length > 0 && props.visibleSources.length === 0} />
+              />
             </SlidingDrawer>
           </Show>
           <Show when={(modal().kind === "choices" || modal().kind === "confirm") && !editor()}>

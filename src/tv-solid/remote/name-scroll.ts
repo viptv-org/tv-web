@@ -6,9 +6,9 @@ import {
   type RunningAnimation,
 } from "./animate";
 
-/** Compose's TV marquee (basicMarquee in the KMP app): a 1.2 s dwell at each
- * end and 30 dp per second on the 1920 frame. */
-export const NAME_SCROLL = { delay: 1200, speed: 30 } as const;
+/** Compose's basicMarquee in the KMP app: 1.2 s between passes and 30 dp per
+ * second. A TV frame is 960 dp wide drawn at 1920 px, so 30 dp is 60 px here. */
+export const NAME_SCROLL = { delay: 1200, speed: 60 } as const;
 
 export function nameIsCut(naturalWidth: number, boxWidth: number): boolean {
   return naturalWidth > boxWidth + 0.5;
@@ -46,6 +46,7 @@ export function startNameScroll(
   clock: NameScrollClock = nameScrollClock,
 ): () => void {
   if (!node || distance <= 0) return () => {};
+  const target = node;
   const settings: AnimationSettings = {
     duration: nameScrollDuration(distance),
     easing: "linear",
@@ -60,7 +61,7 @@ export function startNameScroll(
     cancelTimer = undefined;
     animation?.stop();
     animation = undefined;
-    node.x = 0;
+    target.x = 0;
     if (running === stop) running = undefined;
   };
   if (running && running !== stop) running();
@@ -71,13 +72,13 @@ export function startNameScroll(
       if (!stopped) next();
     });
   };
-  const leg = () => {
+  function leg() {
     if (stopped) return;
     if (!motionEnabled()) {
       stop();
       return;
     }
-    animation = animateProp(node, "x", -distance, settings);
+    animation = animateProp(target, "x", -distance, settings);
     if (!animation) {
       stop();
       return;
@@ -85,14 +86,13 @@ export function startNameScroll(
     void animation.done.then(() => {
       animation = undefined;
       if (stopped) return;
-      hold(NAME_SCROLL.delay, () => {
-        if (stopped) return;
-        node.x = 0;
-        leg();
-      });
+      hold(NAME_SCROLL.delay, pass);
     });
-  };
-  node.x = 0;
-  hold(NAME_SCROLL.delay, leg);
+  }
+  function pass() {
+    target.x = 0;
+    hold(NAME_SCROLL.delay, leg);
+  }
+  pass();
   return stop;
 }

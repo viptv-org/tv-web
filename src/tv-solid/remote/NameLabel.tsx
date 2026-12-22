@@ -81,19 +81,26 @@ export function NameLabel(props: {
         h={metrics().height}
         clipping
       >
-        <Label
+        <TvView
           nodeRef={setNode}
           x={0}
           y={0}
-          size={props.size}
-          font={props.font}
-          color={props.color}
-          letterspacing={props.letterspacing}
-          lineheight={props.lineheight}
-          maxwidth={Math.ceil(metrics().width) + 2}
-          maxlines={1}
-          content={props.content}
-        />
+          w={Math.ceil(metrics().width) + 2}
+          h={metrics().height}
+        >
+          <Label
+            x={0}
+            y={0}
+            size={props.size}
+            font={props.font}
+            color={props.color}
+            letterspacing={props.letterspacing}
+            lineheight={props.lineheight}
+            maxwidth={Math.ceil(metrics().width) + 2}
+            maxlines={1}
+            content={props.content}
+          />
+        </TvView>
       </TvView>
     </Show>
   );
