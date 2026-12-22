@@ -1,5 +1,5 @@
 /** @jsxImportSource @solidtv/solid */
-import { Show, type Accessor } from "solid-js";
+import { For, Show, type Accessor } from "solid-js";
 import { TvView } from "../../runtime";
 import { Label } from "../visuals";
 import { LAYOUT } from "../layout";
@@ -8,6 +8,7 @@ import { PlayerControlsView, SkipIntroButton } from "../PlayerControlsView";
 import { SKIP_FADE, skipLabel, type SkipOffer } from "../player/skip-intro";
 import type { PlaybackSegment, TitleAction } from "../types";
 import type { PlayerSnapshot } from "../../../../vendor/video/src/types";
+import { overlayCaptionStyle } from "../player/caption-backing";
 
 type PlayerTool = { id: string; label: string; x: number; width: number; icon: string };
 
@@ -47,7 +48,8 @@ export function PlayerChrome(props: {
 }) {
   const player = () => props.screen === "player" && !props.overlay;
   const preparing = () => props.openingSource || !!props.initialBuffering;
-  const cueFontSize = () => Math.max(24, Math.min(54, Math.round(36 * (props.subtitleAppearance?.fontScale ?? 1))));
+  const cueStyle = () => overlayCaptionStyle(props.subtitleAppearance);
+  const cueFontSize = () => cueStyle().fontSize;
   const cueLines = () => {
     const text = props.subtitleCue?.trim() ?? "";
     if (!text) return 0;
@@ -56,6 +58,7 @@ export function PlayerChrome(props: {
     for (const line of rawLines) total += Math.max(1, Math.ceil(line.length / 46));
     return Math.min(3, Math.max(1, total));
   };
+  const cueBoxColor = () => cueStyle().boxColor ?? "rgba(0,0,0,0)";
   const cueBoxHeight = () => Math.round(cueLines() * cueFontSize() * 1.32 + 28);
   const cueBoxY = () => (props.overlay ? 516 : props.showControls ? 820 : 1012) - cueBoxHeight();
   const presentedLive = () => props.live === true && props.hasPresentedFrame === true;
@@ -66,8 +69,27 @@ export function PlayerChrome(props: {
         y={cueBoxY()}
         w={1480}
         h={cueBoxHeight()}
-        color={props.subtitleAppearance?.backgroundColor || "rgba(11,11,12,.78)"}
+        color={cueBoxColor()}
       >
+        <Show when={cueStyle().outlineOffsets.length > 0}>
+          <For each={cueStyle().outlineOffsets}>
+            {(offset) => (
+              <Label
+                x={28 + offset.x}
+                y={14 + offset.y}
+                w={1424}
+                align="center"
+                size={cueFontSize()}
+                font="Onest600"
+                lineheight={1.32}
+                maxwidth={1424}
+                maxlines={3}
+                color="#000000"
+                content={props.subtitleCue!.trim()}
+              />
+            )}
+          </For>
+        </Show>
         <Label
           x={28}
           y={14}
@@ -78,7 +100,7 @@ export function PlayerChrome(props: {
           lineheight={1.32}
           maxwidth={1424}
           maxlines={3}
-          color={props.subtitleAppearance?.textColor || "#FFFFFF"}
+          color={cueStyle().textColor}
           content={props.subtitleCue!.trim()}
         />
       </TvView>
