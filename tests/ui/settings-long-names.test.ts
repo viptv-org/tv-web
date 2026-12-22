@@ -88,6 +88,7 @@ vi.mock("../../src/tv-solid/remote/visuals", () => ({
 }));
 
 import { SettingsView } from "../../src/tv-solid/remote/SettingsView";
+import { textBox } from "./row-text-metrics";
 
 const ROW_HEIGHT = 96;
 const TITLE_SIZE = 26;
@@ -120,43 +121,6 @@ function mountRow(item: Record<string, unknown>, focused: boolean) {
 
 const labels = (): Node[] => graphics.nodes.filter(node => node.kind === "label");
 
-const wrappedLines = (props: Record<string, any>) => {
-  const size = Number(props.size ?? 32);
-  const width = Number(props.maxwidth ?? props.w ?? 0);
-  const text = String(props.content ?? "");
-  if (props.maxlines === 1 || !width) return 1;
-  const advance = size * 0.55;
-  let lines = 1;
-  let column = 0;
-  for (const word of text.split(/\s+/)) {
-    const wordWidth = Array.from(word).length * advance;
-    const gap = column ? advance : 0;
-    if (column + gap + wordWidth <= width) {
-      column += gap + wordWidth;
-    } else if (wordWidth <= width) {
-      lines += 1;
-      column = wordWidth;
-    } else {
-      const rest = wordWidth - Math.max(0, width - column - gap);
-      const extra = Math.max(1, Math.ceil(rest / width));
-      lines += extra;
-      column = rest - (extra - 1) * width;
-    }
-  }
-  return lines;
-};
-
-const boxOf = (props: Record<string, any>, lineHeight = 1.25) => {
-  const size = Number(props.size ?? 32);
-  const lines = wrappedLines(props);
-  const height = lines * size * lineHeight;
-  const top =
-    props.centerY !== undefined
-      ? Number(props.centerY) - height / 2
-      : Number(props.y ?? 0);
-  return { lines, top, bottom: top + height, height };
-};
-
 describe("shared settings row with a long user-supplied name", () => {
   for (const [variant, name] of [
     ["spaced", SPACED_NAME],
@@ -181,8 +145,8 @@ describe("shared settings row with a long user-supplied name", () => {
         expect(title, "title label").toBeTruthy();
         expect(description, "description label").toBeTruthy();
 
-        const titleBox = boxOf(title!.props);
-        const descriptionBox = boxOf(description!.props);
+        const titleBox = textBox(title!.props);
+        const descriptionBox = textBox(description!.props);
         expect(titleBox.lines, "title lines").toBe(1);
         expect(descriptionBox.lines, "description lines").toBe(1);
         expect(titleBox.top, "title above the row").toBeGreaterThanOrEqual(0);
