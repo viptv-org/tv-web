@@ -1,3 +1,22 @@
+# Roku cue line breaks (#288)
+
+`wrapRokuText` in `src/tv-solid/platform/roku-text-wrap.ts` owns the Roku
+native multiline wrapping: explicit `\n`, `\r\n` and `\r` breaks stay breaks,
+lines wider than the box wrap at word boundaries (long words split by
+character), blank lines are kept, and the line limit and ellipsis count
+explicit and wrapped lines together. `roku-entry.tsx` passes the native
+measurer into the pure function and uses the same line list for label height,
+alignment and every outline layer.
+
+Evidence: targeted Vitest `roku-text-wrap` (two speakers on two lines, a long
+line after a short one, more lines than the limit, ellipsis fitting the box, a
+word wider than the box, Windows line breaks, blank lines, a plain wrapping
+paragraph), `subtitle-line-centering` and the caption/provider suites;
+`npm run test:native` (15 files, 109 tests) after `pnpm install
+--frozen-lockfile` in `roku/` (`npm ci` has no package-lock.json there);
+`npx tsc -p tsconfig.json --noEmit`. Physical Roku rendering of explicit breaks
+and ellipsis remains unverified.
+
 # Centred multiline labels (#285)
 
 `TvText` passes the label's alignment to the renderer, so every line of a
