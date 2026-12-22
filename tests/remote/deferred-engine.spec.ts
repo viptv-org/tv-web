@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { installRemoteBackend } from "../preview/remote-backend";
 import { remoteTvEntry } from "../preview/platform-entry";
+import { expectTvReady } from "./startup-ready";
 
 const state = (page: Page) => page.locator("html");
 
@@ -23,14 +24,14 @@ async function playFromLive(page: Page) {
   for (let index = current; index < ids.indexOf("live"); index++) await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Enter");
   await expect(state(page)).toHaveAttribute("data-tv-screen", "live");
-  await expect(state(page)).toHaveAttribute("data-tv-ready", "true");
+  await expectTvReady(page);
   await page.keyboard.press("Enter");
 }
 
 async function playFromHome(page: Page) {
   await page.keyboard.press("Enter");
   await expect(state(page)).toHaveAttribute("data-tv-sources", "8");
-  await expect(state(page)).toHaveAttribute("data-tv-ready", "true");
+  await expectTvReady(page);
   await page.keyboard.press("Enter");
 }
 
@@ -45,7 +46,7 @@ for (const { name, live, play, tools } of [
   const sent = (method: string) => fixture.requests.filter(request =>
     request.method === method && /^\/api\/playback(?:\/[^/]+)?$/.test(request.path)).length;
   await page.goto(remoteTvEntry("vizio", true));
-  await expect(state(page)).toHaveAttribute("data-tv-ready", "true");
+  await expectTvReady(page);
   await play(page);
 
   await expect.poll(() => sent("POST")).toBe(1);
@@ -57,7 +58,7 @@ for (const { name, live, play, tools } of [
 
   engine.arrive();
   await expect(state(page)).toHaveAttribute("data-tv-player-state", "playing", { timeout: 15000 });
-  await expect(state(page)).toHaveAttribute("data-tv-ready", "true");
+  await expectTvReady(page);
   await expect(state(page)).toHaveAttribute("data-tv-player-tools", tools);
   expect(sent("POST")).toBe(1);
   expect(sent("DELETE")).toBe(0);
