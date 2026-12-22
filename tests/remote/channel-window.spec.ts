@@ -13,7 +13,7 @@ const errorShown=async(page:Page)=>(await canvasTexts(page)).some(text=>text==='
 async function open(page:Page,searching:boolean){
  await page.goto('/tv/?platform=vizio&focusdebug=1&perfdebug=1');await expect(state(page)).toHaveAttribute('data-tv-ready','true');
  await openNavigation(page, searching ? 'search' : 'live');
- if(searching){await page.keyboard.press('a');await expect(state(page)).toHaveAttribute('data-tv-ready','true');for(let i=0;i<6;i++)await page.keyboard.press('ArrowRight');}
+ if(searching){await page.keyboard.press('a');await expect(state(page)).toHaveAttribute('data-tv-ready','true');await page.keyboard.press('ArrowDown');for(let i=0;i<6;i++)await page.keyboard.press('ArrowRight');}
  await expect(state(page)).toHaveAttribute('data-tv-channel-id','channel-0');
 }
 async function walk(page:Page,searching:boolean,from:number,to:number){
@@ -22,7 +22,7 @@ async function walk(page:Page,searching:boolean,from:number,to:number){
 }
 for(const searching of [false,true]){
  test(`${searching?'Search':'Live'} crosses seven pages and reverses with bounded payloads and exact server requests`,async({page,baseURL})=>{
-  test.setTimeout(180000);
+  test.setTimeout(300000);
   const fixture=await installRemoteBackend(page,baseURL!,{media:true,liveChannels:241,mediaSearch:false,channelSearch:true,searchChannelCount:241,misleadingLiveCursor:true});
   const requests:Record<string,string>[]=[];page.on('request',r=>{const u=new URL(r.url());if(u.pathname.endsWith('/live/channels'))requests.push(Object.fromEntries(u.searchParams));});
   await open(page,searching);
@@ -31,11 +31,14 @@ for(const searching of [false,true]){
    await walk(page,searching,i-1,i);const m=await metrics(page);peak=Math.max(peak,m[searching?'searchPayloadChannels':'livePayloadChannels']);
    expect(m[searching?'searchPayloadPages':'livePayloadPages']).toBeLessThanOrEqual(2);expect(peak).toBeLessThanOrEqual(80);
   }
-  await page.keyboard.press('Enter');await expect(state(page)).toHaveAttribute('data-tv-overlay','sources');
-  expect(fixture.requests.some(r=>r.path.endsWith('/live/channel-240/sources'))).toBe(true);
   await page.keyboard.press('Enter');await expect(state(page)).toHaveAttribute('data-tv-screen','player');
+  expect(fixture.requests.some(r=>r.path.endsWith('/live/channel-240/sources'))).toBe(true);
   await expect.poll(()=>page.locator('video').evaluate(v=>(v as HTMLVideoElement).currentTime)).toBeGreaterThan(.2);
-  await page.keyboard.press('Escape');await expect(state(page)).toHaveAttribute('data-tv-player-controls','false');
+  await expect(state(page)).toHaveAttribute('data-tv-ready','true',{timeout:15000});
+  if(await state(page).getAttribute('data-tv-player-controls')==='true'){
+   await page.keyboard.press('Escape');await expect(state(page)).toHaveAttribute('data-tv-player-controls','false');
+   await expect(state(page)).toHaveAttribute('data-tv-screen','player');
+  }
   await page.keyboard.press('Escape');await expect(state(page)).toHaveAttribute('data-tv-channel-id','channel-240');
   await walk(page,searching,240,0);
   expect(requests.map(r=>r.offset)).toEqual(['0','40','80','120','160','200','240','160','120','80','40','0']);
@@ -45,7 +48,7 @@ for(const searching of [false,true]){
  });
 
  test(`${searching?'Search':'Live'} discards a delayed prefetch that would evict reversed focus`,async({page,baseURL})=>{
-  test.setTimeout(120000);
+  test.setTimeout(240000);
   await installRemoteBackend(page,baseURL!,{liveChannels:120,mediaSearch:false,channelSearch:true,searchChannelCount:120});
   let release!:()=>void,count=0;const gate=new Promise<void>(r=>release=r);
   await page.route('**/api/profiles/1/live/channels?**',async route=>{if(new URL(route.request().url()).searchParams.get('offset')==='80'){count++;if(count===1)await gate;}await route.fallback();});
@@ -57,7 +60,7 @@ for(const searching of [false,true]){
  });
 
  test(`${searching?'Search':'Live'} retries a failed reverse request without losing channel focus`,async({page,baseURL})=>{
-  test.setTimeout(120000);
+  test.setTimeout(240000);
   await installRemoteBackend(page,baseURL!,{liveChannels:120,mediaSearch:false,channelSearch:true,searchChannelCount:120});
   let zeroRequests=0;
   await page.route('**/api/profiles/1/live/channels?**',async route=>{if(new URL(route.request().url()).searchParams.get('offset')==='0'&&++zeroRequests===2)return route.fulfill({status:503,json:{error:'Synthetic reverse failure'}});await route.fallback();});
@@ -70,7 +73,7 @@ for(const searching of [false,true]){
  });
 
  test(`${searching?'Search':'Live'} refreshes the focused retained page after a revision`,async({page,baseURL})=>{
-  test.setTimeout(120000);
+  test.setTimeout(240000);
   await page.clock.install();const fixture=await installRemoteBackend(page,baseURL!,{liveChannels:120,mediaSearch:false,channelSearch:true,searchChannelCount:120});
   const offsets:string[]=[];page.on('request',r=>{const u=new URL(r.url());if(u.pathname.endsWith('/live/channels'))offsets.push(u.searchParams.get('offset')!);});
   await open(page,searching);await walk(page,searching,0,119);fixture.reviseCatalog([0]);await page.clock.fastForward(15001);

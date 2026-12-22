@@ -19,21 +19,21 @@ test('Live names an empty category instead of a missing source and keeps the chi
   await expect(state).toHaveAttribute('data-tv-focus',/^live-groups:0:/);
   await page.keyboard.press('Enter');
   await expect(state).toHaveAttribute('data-tv-overlay','choices');
-  for(let i=0;i<2;i++)await page.keyboard.press('ArrowDown');
+  for(let i=0;i<3;i++)await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await expect(state).toHaveAttribute('data-tv-live-spread','filtered');
   await expect.poll(()=>shown(page,'No channels here yet. Choose another filter.')).toBe(true);
   expect(await shown(page,'No live channels. Configure a source in Settings.')).toBe(false);
   expect(await shown(page,'No channels came back.')).toBe(false);
   // The chosen chip holds the focus, and Down has no row to leave it for.
-  await expect(state).toHaveAttribute('data-tv-focus',/^live-groups:2:/);
+  await expect(state).toHaveAttribute('data-tv-focus',/^live-groups:3:/);
   await page.keyboard.press('ArrowDown');
-  await expect(state).toHaveAttribute('data-tv-focus',/^live-groups:2:/);
+  await expect(state).toHaveAttribute('data-tv-focus',/^live-groups:3:/);
   // And the navigation returns to that same chip rather than to a missing row.
   await page.keyboard.press('ArrowUp');
   await expect(state).toHaveAttribute('data-tv-focus',new RegExp(`^nav:${liveIndex}:`));
   await page.keyboard.press('ArrowDown');
-  await expect(state).toHaveAttribute('data-tv-focus',/^live-groups:2:/);
+  await expect(state).toHaveAttribute('data-tv-focus',/^live-groups:3:/);
   // Choosing a category that has channels keeps the Group chip focused,
   // so another category can be chosen without scrolling back up; Down enters
   // the new guide from its first channel. The chooser opens on the active
@@ -43,7 +43,7 @@ test('Live names an empty category instead of a missing source and keeps the chi
   await page.keyboard.press('ArrowUp');
   await page.keyboard.press('Enter');
   await expect(state).toHaveAttribute('data-tv-live-spread','today');
-  await expect(state).toHaveAttribute('data-tv-focus',/^live-groups:1:/);
+  await expect(state).toHaveAttribute('data-tv-focus',/^live-groups:2:/);
   await page.keyboard.press('ArrowDown');
   await expect(state).toHaveAttribute('data-tv-focus',/^content:0:/);
   await expect(state).toHaveAttribute('data-tv-channel-id','channel-0');

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { createRequire } from 'node:module';
 import { installRemoteBackend } from '../preview/remote-backend';
+import { focusPlayerTool } from './navigation-helpers';
 const { PNG } = createRequire(import.meta.url)('pngjs');
 const rendered = (page: Page) => page.evaluate(() => {
   const texts: string[] = [], boxes: {x:number;y:number;w:number;h:number}[] = [];
@@ -118,7 +119,7 @@ for (const key of ['Escape','Back']) test(`${key} dismisses player menu, hides c
   await page.keyboard.press('Enter');await expect(state).toHaveAttribute('data-tv-sources','8');await expect(state).toHaveAttribute('data-tv-ready','true');await page.keyboard.press('Enter');
   await expect.poll(()=>fixture.requests.some(request=>request.path.endsWith('/first-frame'))).toBe(true);
   await expect(state).toHaveAttribute('data-tv-overlay','');
-  await page.keyboard.press('ArrowUp');await page.keyboard.press('Enter');
+  await focusPlayerTool(page,'tracks');await page.keyboard.press('Enter');
   await expect(state).toHaveAttribute('data-tv-overlay','tracks');
   await back();await expect(state).toHaveAttribute('data-tv-overlay','');await expect(state).toHaveAttribute('data-tv-screen','player');
   await page.evaluate(key=>document.dispatchEvent(new KeyboardEvent('keydown',{key,keyCode:key==='Back'?8:27,repeat:true,bubbles:true,cancelable:true})),key);
@@ -139,6 +140,7 @@ test('Back hides rendered controls while a managed seek is still preparing',asyn
   await page.goto('/tv/?focusdebug=1');await expect(state).toHaveAttribute('data-tv-ready','true');
   await page.keyboard.press('Enter');await expect(state).toHaveAttribute('data-tv-sources','8');await expect(state).toHaveAttribute('data-tv-ready','true');await page.keyboard.press('Enter');
   await expect.poll(()=>fixture.requests.some(request=>request.path.endsWith('/first-frame'))).toBe(true);
+  await expect(state).toHaveAttribute('data-tv-player-state','playing');
   await page.keyboard.press('Space');await expect(state).toHaveAttribute('data-tv-player-state','paused');
   let release!:()=>void;
   const held=new Promise<void>(resolve=>release=resolve);

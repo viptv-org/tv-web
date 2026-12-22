@@ -28,7 +28,7 @@ for (const action of ['play', 'details'] as const) test(`Browse retains card pro
   await open(page);
   await expect.poll(async () => (await nodes(page)).some(node => node.text === card.description)).toBe(true);
   expect((await nodes(page)).some(node => node.text === card.subtitle)).toBe(true);
-  expect((await nodes(page)).some(node => node.h === 5 && Math.abs(node.w - 418 * .9) < .01)).toBe(true);
+  expect((await nodes(page)).some(node => node.h === 5 && Math.abs(node.w - (424 - 10) * .9) < .01)).toBe(true);
   expect(fixture.requests.some(request => request.path.startsWith('/api/meta/') || request.path.endsWith('/viewing-action') || request.path === '/api/streams')).toBe(false);
   await page.keyboard.press('Enter');
   if (action === 'play') {
