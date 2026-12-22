@@ -1,6 +1,5 @@
 import {
   IDLE_SNAPSHOT,
-  PlayerOperationError,
   type OpenPlayerRequest,
   type Player,
   type PlayerCapabilities,
@@ -8,13 +7,30 @@ import {
   type PlayerSnapshot,
 } from "../../../vendor/video/src/types";
 
+const UNLOADED_CAPABILITIES: PlayerCapabilities = {
+  platform: "html5",
+  engine: "unloaded",
+  directNative: "probe-required",
+  adaptiveStreaming: "probe-required",
+  drm: "probe-required",
+  canPause: false,
+  canSeek: false,
+  canSelectAudioTrack: false,
+  canSelectTextTrack: false,
+  canDisableTextTrack: false,
+  canUseCookies: false,
+  canUseUserAgent: false,
+  limitations: ["The playback engine has not loaded."],
+};
+
 /** A player whose engine is fetched the first time a session opens.
  *
  * The TV UI holds one player for the life of the app, so the engine cannot be
  * created through a promise the UI has to await before it can render. Only
  * `open()` pays the load. Presentation, track and lifecycle commands that
  * arrive before a session exists have nothing to act on, so they resolve
- * without fetching an engine.
+ * without fetching an engine. Reading state never throws: until the engine
+ * arrives the snapshot is idle and the capabilities offer nothing.
  */
 export class DeferredPlayer implements Player {
   private engine?: Player;
@@ -68,13 +84,7 @@ export class DeferredPlayer implements Player {
   }
 
   get capabilities(): PlayerCapabilities {
-    const engine = this.engine;
-    if (!engine)
-      throw new PlayerOperationError(
-        "engine-unavailable",
-        "This player's engine loads when a session opens; its capabilities are unknown before then.",
-      );
-    return engine.capabilities;
+    return this.engine?.capabilities ?? UNLOADED_CAPABILITIES;
   }
 
   get snapshot(): PlayerSnapshot {
