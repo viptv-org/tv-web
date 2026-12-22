@@ -311,7 +311,11 @@ test("real HLS playback reports frames/progress and releases the server lease", 
   const fixture = await installRemoteBackend(page, baseURL!, { media: true });
   await page.goto("/tv/?platform=vizio");
   await expect(screen(page)).toHaveAttribute("data-tv-screen", "home");
+  await expect(screen(page)).toHaveAttribute("data-tv-ready", "true");
   await page.keyboard.press("Enter");
+  await expect(screen(page)).toHaveAttribute("data-tv-overlay", "sources");
+  await expect(screen(page)).toHaveAttribute("data-tv-sources", "8");
+  await expect(screen(page)).toHaveAttribute("data-tv-ready", "true");
   await expect
     .poll(() =>
       fixture.requests.some((r) => r.path.endsWith("/source-ranking")),
@@ -323,7 +327,12 @@ test("real HLS playback reports frames/progress and releases the server lease", 
   await expect
     .poll(() => fixture.requests.some((r) => r.path.endsWith("/first-frame")))
     .toBe(true);
-  await page.keyboard.press("Escape"); // Hide controls.
+  await expect(screen(page)).toHaveAttribute("data-tv-ready", "true", { timeout: 15000 });
+  if ((await screen(page).getAttribute("data-tv-player-controls")) === "true") {
+    await page.keyboard.press("Escape"); // Hide controls.
+    await expect(screen(page)).toHaveAttribute("data-tv-player-controls", "false");
+    await expect(screen(page)).toHaveAttribute("data-tv-screen", "player");
+  }
   await page.keyboard.press("Escape"); // Leave playback.
   await expect(screen(page)).toHaveAttribute("data-tv-screen", "home");
   await expect
@@ -346,7 +355,11 @@ test("renewal refusal stops using the admitted media", async ({
   });
   await page.goto("/tv/?platform=vizio");
   await expect(screen(page)).toHaveAttribute("data-tv-screen", "home");
+  await expect(screen(page)).toHaveAttribute("data-tv-ready", "true");
   await page.keyboard.press("Enter");
+  await expect(screen(page)).toHaveAttribute("data-tv-overlay", "sources");
+  await expect(screen(page)).toHaveAttribute("data-tv-sources", "8");
+  await expect(screen(page)).toHaveAttribute("data-tv-ready", "true");
   await expect
     .poll(() =>
       fixture.requests.some((r) => r.path.endsWith("/source-ranking")),
@@ -392,6 +405,9 @@ test("source quality selection is delegated to the server", async ({
 }) => {
   const fixture = await boot(page, baseURL!);
   await page.keyboard.press("Enter");
+  await expect(screen(page)).toHaveAttribute("data-tv-overlay", "sources");
+  await expect(screen(page)).toHaveAttribute("data-tv-sources", "8");
+  await expect(screen(page)).toHaveAttribute("data-tv-ready", "true");
   await expect
     .poll(() =>
       fixture.requests.some((r) => r.path.endsWith("/source-ranking")),
@@ -435,6 +451,9 @@ test("Back releases an admitted replacement without opening its decoder after cl
   await expect(screen(page)).toHaveAttribute("data-tv-screen", "home");
   await expect(screen(page)).toHaveAttribute("data-tv-ready", "true");
   await page.keyboard.press("Enter");
+  await expect(screen(page)).toHaveAttribute("data-tv-overlay", "sources");
+  await expect(screen(page)).toHaveAttribute("data-tv-sources", "8");
+  await expect(screen(page)).toHaveAttribute("data-tv-ready", "true");
   await expect
     .poll(() =>
       fixture.requests.some((r) => r.path.endsWith("/source-ranking")),
@@ -486,7 +505,11 @@ test("lease expiry stops cached media even while a heartbeat is stalled", async 
   });
   await page.goto("/tv/?platform=vizio");
   await expect(screen(page)).toHaveAttribute("data-tv-screen", "home");
+  await expect(screen(page)).toHaveAttribute("data-tv-ready", "true");
   await page.keyboard.press("Enter");
+  await expect(screen(page)).toHaveAttribute("data-tv-overlay", "sources");
+  await expect(screen(page)).toHaveAttribute("data-tv-sources", "8");
+  await expect(screen(page)).toHaveAttribute("data-tv-ready", "true");
   await expect
     .poll(() =>
       fixture.requests.some((r) => r.path.endsWith("/source-ranking")),
@@ -549,6 +572,7 @@ test("source focus survives incremental reranking and user input cancels automat
   await expect(screen(page)).toHaveAttribute("data-tv-screen", "home");
   await expect(screen(page)).toHaveAttribute("data-tv-ready", "true");
   await page.keyboard.press("Enter");
+  await expect(screen(page)).toHaveAttribute("data-tv-overlay", "sources");
   await expect
     .poll(() =>
       fixture.requests.some((r) => r.path.endsWith("/source-ranking")),

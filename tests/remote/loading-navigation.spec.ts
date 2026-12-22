@@ -43,15 +43,17 @@ for (const failure of ['stalled', 'rejected']) {
   test(`initial playback ${failure} remains actionable and recovers with real media`, async ({ page, baseURL }) => {
     const fixture = await installRemoteBackend(page, baseURL!, { media: true });
     let release!: () => void;
+    let firstFinished!: () => void;
     let attempts = 0;
     const held = new Promise<void>(resolve => release = resolve);
+    const firstDone = new Promise<void>(resolve => firstFinished = resolve);
     await page.route('**/api/playback', async route => {
       if (route.request().method() !== 'POST') return route.fallback();
       attempts++;
       if (attempts !== 1) return route.fallback();
       if (failure === 'stalled') {
         await held;
-        await route.fallback().catch(() => {});
+        try { await route.fallback().catch(() => {}); } finally { firstFinished(); }
       } else await route.fulfill({ status: 503, json: { error: 'Fixture capacity unavailable.', error_code: 'gateway_capacity' } });
     });
     await page.goto('/tv/?platform=vizio&focusdebug=1');
@@ -67,6 +69,7 @@ for (const failure of ['stalled', 'rejected']) {
       await page.keyboard.press('Escape');
       await expect(page.locator('html')).toHaveAttribute('data-tv-screen', 'home');
       release();
+      await firstDone;
       await page.waitForTimeout(100);
       await expect(page.locator('html')).toHaveAttribute('data-tv-screen', 'home');
       expect(await page.locator('video').evaluate(video => (video as HTMLVideoElement).paused)).toBe(true);

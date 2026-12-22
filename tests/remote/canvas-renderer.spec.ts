@@ -108,8 +108,13 @@ test('automatically renders the shared TV screens and prepared Next with Canvas 
   const find=()=>{let found:any;const walk=(n:any)=>{if(n.viptvText==='Source'&&n.isRenderable)found={x:n.absX,y:n.absY,w:n.props.w,h:n.props.h};n.children?.forEach(walk);};walk(renderer.stage.root);return found;};
   for(let i=0;i<60&&find()===undefined;i++)await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
   const before=find();for(let i=0;i<10;i++)document.querySelector('video')!.dispatchEvent(new Event('timeupdate'));
-  for(let i=0;i<60&&find()===undefined;i++)await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
-  await new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));return {before,after:find()};
+  let after:any,seen=0;
+  for(let i=0;i<60;i++){
+   await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
+   const current=find();
+   if(current){after=current;seen++;if(seen>=2)break;}
+  }
+  return {before,after};
  });
  expect(stable.before).toBeDefined();expect(stable.after).toEqual(stable.before);
  await page.screenshot({path:testInfo.outputPath('canvas-player.png')});

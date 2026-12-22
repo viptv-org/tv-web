@@ -35,8 +35,13 @@ async function scene(page: Page) {
 }
 
 async function startLive(page: Page, fixture: Awaited<ReturnType<typeof installRemoteBackend>>) {
+  const engine = page.waitForResponse(
+    response => /\/assets\/hls-engine-[^/]+\.js$/.test(new URL(response.url()).pathname),
+    { timeout: 20000 },
+  ).catch(() => undefined);
   await page.goto(remoteTvEntry("vizio", true));
   await expect(state(page)).toHaveAttribute("data-tv-ready", "true");
+  await engine;
   await navigateToLive(page);
   await page.keyboard.press("Enter");
   await expect.poll(() => fixture.requests.filter((r) => r.path === "/api/playback").length).toBe(1);
@@ -46,6 +51,19 @@ async function startLive(page: Page, fixture: Awaited<ReturnType<typeof installR
   const admitted = fixture.requests.find((r) => r.path === "/api/playback");
   expect(admitted?.body.force_gateway).toBe(true);
 }
+
+test.fixme("a live player with tracks waits for the deferred engine before rendering its chrome (#307)", async ({ page, baseURL }) => {
+  await page.route("**/assets/hls-engine-*.js", async route => {
+    await new Promise(resolve => setTimeout(resolve, 5000));
+    await route.continue();
+  });
+  await installRemoteBackend(page, baseURL!, { media: true, best: true, captionTracks: true });
+  await page.goto(remoteTvEntry("vizio", true));
+  await expect(state(page)).toHaveAttribute("data-tv-ready", "true");
+  await navigateToLive(page);
+  await page.keyboard.press("Enter");
+  await expect(state(page)).toHaveAttribute("data-tv-ready", "true");
+});
 
 test("Live TV uses the KMP preview panel and 150-minute eight-row guide geometry", async ({ page, baseURL }) => {
   const fixture = await installRemoteBackend(page, baseURL!, { liveChannels: 10, liveGroups: 2, liveSourceCount: 2, media: true });

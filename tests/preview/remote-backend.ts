@@ -203,6 +203,7 @@ export async function installRemoteBackend(page:Page,origin:string,options:{
     holdGuides?: string[];
     media?: boolean;
     mediaDurationSeconds?: number | null;
+    mediaPlaylistRepeats?: number;
     mediaSearch?: boolean;
     misleadingLiveCursor?: boolean;
     navigation?: string[];
@@ -311,6 +312,11 @@ export async function installRemoteBackend(page:Page,origin:string,options:{
   if (options.bilingualDirect) {
    if (name === 'index.m3u8') return route.fulfill({ contentType:'application/vnd.apple.mpegurl', body:'#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="Español",LANGUAGE="spa",DEFAULT=YES,AUTOSELECT=YES,URI="audio-spa.m3u8"\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="English",LANGUAGE="eng",DEFAULT=NO,AUTOSELECT=YES,URI="audio-eng.m3u8"\n#EXT-X-STREAM-INF:BANDWIDTH=180000,CODECS="avc1.640029,mp4a.40.2",AUDIO="aud"\nvideo.m3u8\n' });
    if (['video.m3u8','audio-spa.m3u8','audio-eng.m3u8'].includes(name)) return route.fulfill({contentType:'application/vnd.apple.mpegurl',body:readFileSync(resolve('tests/fixtures/hls/index.m3u8'))});
+  }
+  if (name === 'index.m3u8' && options.mediaPlaylistRepeats) {
+   const body = '#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:1\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:VOD\n' +
+    Array.from({length: options.mediaPlaylistRepeats}, () => '#EXTINF:1.000000,\nsegment0.ts\n#EXT-X-DISCONTINUITY\n').join('') + '#EXT-X-ENDLIST\n';
+   return route.fulfill({contentType:'application/vnd.apple.mpegurl',body});
   }
   const file=name==='index.m3u8'?'index.m3u8':/^segment\d+\.ts$/.test(name)?name.replace(/\.ts$/,'.bin'):null;
   if(!file)return route.abort();

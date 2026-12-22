@@ -237,7 +237,7 @@ async function maskLateClipDuration(page: Page) {
       get(this: HTMLVideoElement) {
         const value = descriptor.get!.call(this);
         if (String(this.currentSrc || this.src).includes("clip30.mp4")) {
-          if (this.currentTime <= 0.05) return NaN;
+          if (this.currentTime <= 1.0) return NaN;
           (window as any).__lateClipDurationKnown = true;
         }
         return value;
