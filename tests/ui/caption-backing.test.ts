@@ -2,6 +2,7 @@ import { createRoot } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   CAPTION_OUTLINE_EM,
+  CAPTION_OVERLAY_STEPS,
   captionBacking,
   captionCssColor,
   captionOutlineOffsets,
@@ -141,28 +142,32 @@ describe("drawn caption overlay", () => {
     for (const scale of [0.5, 0.8, 1, 1.5, 2]) {
       const style = overlayCaptionStyle({ fontScale: scale, backgroundColor: "transparent" });
       expect(style.boxColor).toBeUndefined();
-      expect(style.outlineOffsets).toHaveLength(16);
-      style.outlineOffsets.forEach(({ x, y }) => expect(Math.hypot(x, y)).toBeCloseTo(style.fontSize * CAPTION_OUTLINE_EM, 2));
+      expect(style.layers).toHaveLength(CAPTION_OVERLAY_STEPS + 1);
+      const outlines = style.layers.filter(layer => layer.outline);
+      expect(outlines).toHaveLength(CAPTION_OVERLAY_STEPS);
+      outlines.forEach(({ x, y }) => expect(Math.hypot(x, y)).toBeCloseTo(CAPTION_OUTLINE_EM, 3));
+      expect(style.layers.at(-1)).toEqual({ x: 0, y: 0, outline: false });
     }
   });
 
   it("draws the box and no outline when backed by a box colour", () => {
     const style = overlayCaptionStyle({ fontScale: 1, backgroundColor: "rgba(0, 0, 0, 0.8)" });
     expect(style.boxColor).toBe("rgba(0, 0, 0, 0.8)");
-    expect(style.outlineOffsets).toEqual([]);
+    expect(style.layers).toEqual([{ x: 0, y: 0, outline: false }]);
   });
 
   it("keeps the outline when the background is unreadable or fully transparent", () => {
     for (const value of none) {
       const style = overlayCaptionStyle({ backgroundColor: value, fontScale: 1 });
       expect(style.boxColor, value).toBeUndefined();
-      expect(style.outlineOffsets, value).toHaveLength(16);
+      expect(style.layers, value).toHaveLength(CAPTION_OVERLAY_STEPS + 1);
     }
   });
 
-  it("shares one outline ring definition with the browser rule", () => {
+  it("shares one outline ring radius with the browser rule", () => {
     const shadows = captionOutlineShadows().split(", ").map(shadow => shadow.split(" ").slice(0, 2).map(value => Number(value.replace(/em$/, ""))));
-    const offsets = captionOutlineOffsets(1);
+    const offsets = captionOutlineOffsets(1, 16);
     expect(offsets).toEqual(shadows.map(([x, y]) => ({ x, y })));
+    expect(captionOutlineOffsets(1)).toHaveLength(CAPTION_OVERLAY_STEPS);
   });
 });

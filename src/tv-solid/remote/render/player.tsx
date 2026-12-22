@@ -71,38 +71,23 @@ export function PlayerChrome(props: {
         h={cueBoxHeight()}
         color={cueBoxColor()}
       >
-        <Show when={cueStyle().outlineOffsets.length > 0}>
-          <For each={cueStyle().outlineOffsets}>
-            {(offset) => (
-              <Label
-                x={28 + offset.x}
-                y={14 + offset.y}
-                w={1424}
-                align="center"
-                size={cueFontSize()}
-                font="Onest600"
-                lineheight={1.32}
-                maxwidth={1424}
-                maxlines={3}
-                color="#000000"
-                content={props.subtitleCue!.trim()}
-              />
-            )}
-          </For>
-        </Show>
-        <Label
-          x={28}
-          y={14}
-          w={1424}
-          align="center"
-          size={cueFontSize()}
-          font="Onest600"
-          lineheight={1.32}
-          maxwidth={1424}
-          maxlines={3}
-          color={cueStyle().textColor}
-          content={props.subtitleCue!.trim()}
-        />
+        <For each={cueStyle().layers}>
+          {(layer) => (
+            <Label
+              x={28 + layer.x * cueFontSize()}
+              y={14 + layer.y * cueFontSize()}
+              w={1424}
+              align="center"
+              size={cueFontSize()}
+              font="Onest600"
+              lineheight={1.32}
+              maxwidth={1424}
+              maxlines={3}
+              color={layer.outline ? "#000000" : cueStyle().textColor}
+              content={props.subtitleCue!.trim()}
+            />
+          )}
+        </For>
       </TvView>
     </Show>
     <Show when={player() && props.advancing}>

@@ -6,6 +6,7 @@ export type CaptionBacking =
 export const CAPTION_NO_BOX = "#00000000";
 export const CAPTION_OUTLINE_EM = 0.05;
 export const CAPTION_OUTLINE_STEPS = 16;
+export const CAPTION_OVERLAY_STEPS = 8;
 
 const named: Record<string, CaptionColor> = {
   transparent: { r: 0, g: 0, b: 0, a: 0 },
@@ -116,9 +117,9 @@ function round(value: number, places: number): number {
   return Object.is(rounded, -0) ? 0 : rounded;
 }
 
-export function captionOutlineRing(): { x: number; y: number }[] {
-  return Array.from({ length: CAPTION_OUTLINE_STEPS }, (_, step) => {
-    const angle = (2 * Math.PI * step) / CAPTION_OUTLINE_STEPS;
+export function captionOutlineRing(steps = CAPTION_OUTLINE_STEPS): { x: number; y: number }[] {
+  return Array.from({ length: steps }, (_, step) => {
+    const angle = (2 * Math.PI * step) / steps;
     return {
       x: round(Math.cos(angle) * CAPTION_OUTLINE_EM, 4),
       y: round(Math.sin(angle) * CAPTION_OUTLINE_EM, 4),
@@ -132,12 +133,19 @@ export function captionOutlineShadows(): string {
     .join(", ");
 }
 
-export function captionOutlineOffsets(fontSize: number): { x: number; y: number }[] {
-  return captionOutlineRing().map(({ x, y }) => ({
+export function captionOutlineOffsets(fontSize: number, steps = CAPTION_OVERLAY_STEPS): { x: number; y: number }[] {
+  return captionOutlineRing(steps).map(({ x, y }) => ({
     x: round(x * fontSize, 4),
     y: round(y * fontSize, 4),
   }));
 }
+
+export type CaptionOverlayLayer = { x: number; y: number; outline: boolean };
+export const CAPTION_OVERLAY_OUTLINE_LAYERS: readonly CaptionOverlayLayer[] = [
+  ...captionOutlineRing(CAPTION_OVERLAY_STEPS).map(({ x, y }) => ({ x, y, outline: true })),
+  { x: 0, y: 0, outline: false },
+];
+export const CAPTION_OVERLAY_BOX_LAYERS: readonly CaptionOverlayLayer[] = [{ x: 0, y: 0, outline: false }];
 
 export interface OverlayCaptionAppearance {
   fontScale?: number;
@@ -149,7 +157,7 @@ export interface OverlayCaptionStyle {
   fontSize: number;
   textColor: string;
   boxColor: string | undefined;
-  outlineOffsets: { x: number; y: number }[];
+  layers: readonly CaptionOverlayLayer[];
 }
 
 export function overlayCaptionStyle(appearance: OverlayCaptionAppearance | undefined): OverlayCaptionStyle {
@@ -160,6 +168,6 @@ export function overlayCaptionStyle(appearance: OverlayCaptionAppearance | undef
     fontSize,
     textColor: captionCssColor(captionTextColor(appearance?.textColor)),
     boxColor: backing.kind === "box" ? captionCssColor(backing.color) : undefined,
-    outlineOffsets: backing.kind === "outline" ? captionOutlineOffsets(fontSize) : [],
+    layers: backing.kind === "outline" ? CAPTION_OVERLAY_OUTLINE_LAYERS : CAPTION_OVERLAY_BOX_LAYERS,
   };
 }
