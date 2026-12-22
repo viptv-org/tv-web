@@ -40,13 +40,21 @@ for (const first of [true, false]) test(`slow ${first ? 'first' : 'replacement'}
   await page.route('**/slow-background.jpg', async route => { await background; await route.fulfill({ path: referenceRoot + '/assets/3da010bb588e70c5323088b2c66658fe.jpg', contentType: 'image/jpeg' }).catch(() => {}); });
   await page.goto('/tv/?focusdebug=1');
   await expect(page.locator('html')).toHaveAttribute('data-tv-ready', 'true');
-  await expect.poll(() => texts(page)).toContain(first ? synopsis : initial.description);
+  await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 500);
+  fixture.reviseCatalog([1, 0]);
+  await expect.poll(async () => {
+    await page.clock.runFor(32);
+    return texts(page);
+  }).toContain(first ? synopsis : initial.description);
   if (!first) {
-    await expect.poll(() => page.evaluate(src => {
-      let painted = false;
-      function walk(node:any) { if (node.isRenderable && node.props.w === 1920 && (node.props.h === 824 || node.props.h === 690 || node.props.h === 545) && node.texture?.props?.src === src) painted = true; node.children?.forEach(walk); }
-      walk((window as any).__viptvRenderer.stage.root); return painted;
-    }, initial.landscape)).toBe(true);
+    await expect.poll(async () => {
+      await page.clock.runFor(32);
+      return page.evaluate(src => {
+        let painted = false;
+        function walk(node:any) { if (node.isRenderable && node.props.w === 1920 && (node.props.h === 901 || node.props.h === 738 || node.props.h === 622) && node.texture?.props?.src === src) painted = true; node.children?.forEach(walk); }
+        walk((window as any).__viptvRenderer.stage.root); return painted;
+      }, initial.landscape);
+    }).toBe(true);
     await page.clock.fastForward(9100);
   }
   await expect.poll(() => artwork(page)).toHaveLength(1);
@@ -57,7 +65,6 @@ for (const first of [true, false]) test(`slow ${first ? 'first' : 'replacement'}
   expect(await texts(page)).toContain(first ? synopsis : initial.description);
   if (!first) {
     slow.description = '';
-    fixture.reviseCatalog([1, 0]);
     await page.clock.fastForward(1500);
     await expect.poll(() => fixture.requests.filter(request => request.path === '/api/bootstrap').length).toBeGreaterThan(1);
   }

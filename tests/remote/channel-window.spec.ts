@@ -13,7 +13,7 @@ const errorShown=async(page:Page)=>(await canvasTexts(page)).some(text=>text==='
 async function open(page:Page,searching:boolean){
  await page.goto('/tv/?platform=vizio&focusdebug=1&perfdebug=1');await expect(state(page)).toHaveAttribute('data-tv-ready','true');
  await openNavigation(page, searching ? 'search' : 'live');
- if(searching){await page.keyboard.press('a');await expect(state(page)).toHaveAttribute('data-tv-ready','true');for(let i=0;i<6;i++)await page.keyboard.press('ArrowRight');}
+ if(searching){await page.keyboard.press('a');await expect(state(page)).toHaveAttribute('data-tv-ready','true');await page.keyboard.press('ArrowDown');for(let i=0;i<6;i++)await page.keyboard.press('ArrowRight');}
  await expect(state(page)).toHaveAttribute('data-tv-channel-id','channel-0');
 }
 async function walk(page:Page,searching:boolean,from:number,to:number){
@@ -31,9 +31,8 @@ for(const searching of [false,true]){
    await walk(page,searching,i-1,i);const m=await metrics(page);peak=Math.max(peak,m[searching?'searchPayloadChannels':'livePayloadChannels']);
    expect(m[searching?'searchPayloadPages':'livePayloadPages']).toBeLessThanOrEqual(2);expect(peak).toBeLessThanOrEqual(80);
   }
-  await page.keyboard.press('Enter');await expect(state(page)).toHaveAttribute('data-tv-overlay','sources');
-  expect(fixture.requests.some(r=>r.path.endsWith('/live/channel-240/sources'))).toBe(true);
   await page.keyboard.press('Enter');await expect(state(page)).toHaveAttribute('data-tv-screen','player');
+  expect(fixture.requests.some(r=>r.path.endsWith('/live/channel-240/sources'))).toBe(true);
   await expect.poll(()=>page.locator('video').evaluate(v=>(v as HTMLVideoElement).currentTime)).toBeGreaterThan(.2);
   await page.keyboard.press('Escape');await expect(state(page)).toHaveAttribute('data-tv-player-controls','false');
   await page.keyboard.press('Escape');await expect(state(page)).toHaveAttribute('data-tv-channel-id','channel-240');

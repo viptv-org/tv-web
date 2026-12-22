@@ -55,7 +55,7 @@ for (const canvas of [false, true]) test(`bright hero keeps its scrim below prep
       const src = n.texture?.props?.src;
       // Every hero frame carries its own band scrim, so a crossfading pair has
       // two. The band is the only full-width tv-artwork texture.
-      if (typeof src === 'string') nodes.push({ id: n.id, src, mask: src.includes('/tv-artwork/') && n.props.w === 1920 && n.props.h === 824 });
+      if (typeof src === 'string') nodes.push({ id: n.id, src, mask: src.includes('/tv-artwork/') && n.props.w === 1920 && n.props.h === 901 });
       n.children?.forEach(walk);
     }
     walk((window as any).__viptvRenderer.stage.root); return nodes;
@@ -66,9 +66,8 @@ for (const canvas of [false, true]) test(`bright hero keeps its scrim below prep
   expect(paint.indexOf(masks[0])).toBeGreaterThan(paint.findIndex(n => n.src === background));
   expect(paint.indexOf(masks[masks.length - 1])).toBeLessThan(paint.findIndex(n => n.src === logo));
   const backdrop=(await images()).find(node=>node.src===background)!;
-  // The hero is a blurred band across the top of the frame that ends where the
-  // poster carousel begins, not a sharp panel beside the title.
-  expect({x:backdrop.x,y:backdrop.y,w:backdrop.w,h:backdrop.h}).toEqual({x:0,y:0,w:1920,h:824});
+  // The sharp ambient band runs past the carousel line, a fifth of the poster row.
+  expect({x:backdrop.x,y:backdrop.y,w:backdrop.w,h:backdrop.h}).toEqual({x:0,y:0,w:1920,h:901});
   // Flat white deliberately exercises the brightest possible artwork behind synopsis and shelf labels.
   expect(Math.max(...await pixel(page, 80, 550))).toBeLessThan(45);
   expect(Math.min(...await pixel(page, 1700, 250))).toBeGreaterThan(245);

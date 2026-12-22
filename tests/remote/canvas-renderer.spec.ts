@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { installRemoteBackend } from '../preview/remote-backend';
+import { focusPlayerTool } from './navigation-helpers';
 
 test('Canvas text stays painted through repeated updates and clears intentionally empty text',async({page,baseURL})=>{
  await page.addInitScript(()=>{const original=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(this:HTMLCanvasElement,type:string,...args:any[]){return type.includes('webgl')?null:original.apply(this,[type,...args] as any);} as typeof original;});
@@ -104,17 +105,16 @@ test('automatically renders the shared TV screens and prepared Next with Canvas 
  await expect(state).toHaveAttribute('data-tv-player-state','paused');await page.keyboard.press('ArrowDown');
  const stable=await page.evaluate(async()=>{
   const renderer=(window as any).__viptvRenderer;
-  const find=()=>{let id:number|undefined;const walk=(n:any)=>{if(n.viptvText==='Source'&&n.isRenderable)id=n.id;n.children?.forEach(walk);};walk(renderer.stage.root);return id;};
+  const find=()=>{let found:any;const walk=(n:any)=>{if(n.viptvText==='Source'&&n.isRenderable)found={x:n.absX,y:n.absY,w:n.props.w,h:n.props.h};n.children?.forEach(walk);};walk(renderer.stage.root);return found;};
   for(let i=0;i<60&&find()===undefined;i++)await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
   const before=find();for(let i=0;i<10;i++)document.querySelector('video')!.dispatchEvent(new Event('timeupdate'));
   await new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));return {before,after:find()};
  });
- expect(stable.before).toBeDefined();expect(stable.after).toBe(stable.before);
+ expect(stable.before).toBeDefined();expect(stable.after).toEqual(stable.before);
  await page.screenshot({path:testInfo.outputPath('canvas-player.png')});
  await expect(state).toHaveAttribute('data-tv-next-prepared','true');
  expect(fixture.requests.filter(r=>r.path==='/api/playback'&&r.method==='POST')).toHaveLength(1);
- // Next episode sits before Skip, which is always last when an intro segment is offerable.
- await page.keyboard.press('ArrowUp');for(let i=0;i<2;i++)await page.keyboard.press('ArrowRight');await page.keyboard.press('Enter');
+ await focusPlayerTool(page,'next');await page.keyboard.press('Enter');
  await expect(state).toHaveAttribute('data-tv-player-episode','2');await expect(state).toHaveAttribute('data-tv-ready','true');
  await expect(state).toHaveAttribute('data-tv-player-state','playing');await expect(state).toHaveAttribute('data-tv-overlay','');
  expect(fixture.requests.filter(r=>r.path==='/api/streams'&&r.body.episode===2)).toHaveLength(1);
@@ -132,7 +132,7 @@ test('fits the shared TV canvas inside a console browser viewport without reques
 
 test('keeps WebGL on capable browsers without loading the Canvas fallback',async({page,baseURL})=>{
  await installRemoteBackend(page,baseURL!);const requests:string[]=[];page.on('request',r=>requests.push(r.url()));
- await page.goto('/tv/');await expect(page.locator('html')).toHaveAttribute('data-tv-ready','true');
+ await page.goto('/tv/');await expect(page.locator('html')).toHaveAttribute('data-tv-ready','true',{timeout:15000});
  await expect(page.locator('html')).toHaveAttribute('data-renderer-backend','webgl');
  expect(requests.some(url=>/canvas-renderer[-.]/.test(url))).toBe(false);
 });

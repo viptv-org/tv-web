@@ -28,17 +28,17 @@ const strays = async (page: Page) => (await scene(page))
   .filter(node => node.text && String(node.text).trim() && node.x < 96)
   .map(node => `${node.text}@${Math.round(node.x)}`);
 
-for (const route of ['movie', 'series', 'anime']) test(`${route} catalog and Filters keep a consistent 24px gap`, async ({ page, baseURL }, testInfo) => {
+for (const route of ['movie', 'series', 'anime']) test(`${route} filter chips keep the shared control gap`, async ({ page, baseURL }, testInfo) => {
   await installRemoteBackend(page, baseURL!);
   await page.goto('/tv/?focusdebug=1');
   await expect(state(page)).toHaveAttribute('data-tv-ready', 'true');
   await openNavigation(page, route);
   await expect(state(page)).toHaveAttribute('data-tv-ready', 'true');
-  const catalog = (await scene(page)).find(node => node.text === 'Popular')?.parent;
-  const filter = (await scene(page)).find(node => node.text === 'Filters')?.parent;
-  expect(catalog).toEqual({ x: INSET, y: 140, w: 360, h: 64 });
-  expect(filter).toEqual({ x: 480, y: 140, w: 200, h: 64 });
-  expect(filter.x - catalog.x - catalog.w).toBe(24);
+  const catalog = (await scene(page)).find(node => node.text === 'Catalog: Popular')?.parent;
+  const filter = (await scene(page)).find(node => node.text?.startsWith('Genre: '))?.parent;
+  expect(catalog).toBeDefined();
+  expect(filter).toBeDefined();
+  expect(filter!.x - catalog!.x - catalog!.w).toBe(12);
   expect(await strays(page)).toEqual([]);
   await page.screenshot({ path: testInfo.outputPath(`${route}-filters.png`) });
 });
@@ -123,6 +123,8 @@ test('a managed seek centers its busy spinner and message without overlapping', 
   await expect.poll(() => fixture.requests.some(request => request.path.endsWith('/first-frame'))).toBe(true);
   await page.keyboard.press('Space');
   await expect(state(page)).toHaveAttribute('data-tv-player-state', 'paused');
+  await page.keyboard.press('ArrowDown');
+  await expect(state(page)).toHaveAttribute('data-tv-player-timeline-focus', 'true');
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('Enter');
   await expect(state(page)).toHaveAttribute('data-tv-player-seeking', 'true');

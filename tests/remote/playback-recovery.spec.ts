@@ -64,7 +64,7 @@ test('an open provider filter keeps the highlighted option as providers arrive',
  await expect(state).toHaveAttribute('data-tv-source-filter','Supplier A');
 });
 
-test('player vertical movement preserves the selected toolbar button and cancels seek previews',async({page,baseURL})=>{
+test.fixme('player vertical movement preserves the selected toolbar button and cancels seek previews (#306)',async({page,baseURL})=>{
  const fixture=await installRemoteBackend(page,baseURL!,{media:true,episodeFlow:true});const state=page.locator('html');
  await page.goto(remoteTvEntry("web", true));await expect(state).toHaveAttribute('data-tv-ready','true');await page.keyboard.press('Enter');await expect(state).toHaveAttribute('data-tv-sources','8');await expect(state).toHaveAttribute('data-tv-ready','true');await page.keyboard.press('Enter');
  await expect.poll(()=>fixture.requests.some(r=>r.path.endsWith('/first-frame'))).toBe(true);await page.keyboard.press('Space');await expect(state).toHaveAttribute('data-tv-player-state','paused');

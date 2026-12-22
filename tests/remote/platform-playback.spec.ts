@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { installRemoteBackend } from '../preview/remote-backend';
+import { focusPlayerTool } from './navigation-helpers';
 import { installTizenSdkBoundary } from '../preview/tizen-sdk';
 
 async function mediaKey(page: Page, key: 'MediaPlay' | 'MediaPause' | 'MediaStop') {
@@ -66,7 +67,7 @@ test('Tizen SDK boundary keeps native output below controls and preserves paused
   expect((await calls()).play).toBe(1);
   await mediaKey(page, 'MediaPause');
   await expect(screen).toHaveAttribute('data-tv-player-state', 'paused');
-  await page.keyboard.press('ArrowUp'); await page.keyboard.press('Enter');
+  await focusPlayerTool(page, 'tracks'); await page.keyboard.press('Enter');
   await expect(screen).toHaveAttribute('data-tv-overlay', 'tracks');
   await page.keyboard.press('ArrowUp'); await page.keyboard.press('Enter');
   await expect(screen).toHaveAttribute('data-tv-overlay', '');

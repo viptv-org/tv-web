@@ -27,6 +27,7 @@ test('Search typing and navigation stay available while a query is pending',asyn
     await held;await route.fulfill({status:503,json:{error:'Retired search failure'}}).catch(()=>{});
   });
   await search(page);
+  await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await expect.poll(()=>queries).toEqual(['a']);
   await expect(state(page)).toHaveAttribute('data-tv-ready','false');
@@ -65,7 +66,7 @@ test('Search errors remain editable and the query limit cannot strand loading',a
     const query=new URL(route.request().url()).searchParams.get('query')!;queries.push(query);
     return query==='a'?route.fulfill({status:503,json:{error:'Search failed'}}):route.fulfill({json:media(fixture.cards)});
   });
-  await search(page);await page.keyboard.press('Enter');
+  await search(page);await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');
   await expect.poll(()=>texts(page)).toContain('Couldn’t connect. Try again.');
   await page.keyboard.press('ArrowRight');await page.keyboard.press('Enter');
   await expect.poll(()=>queries.at(-1)).toBe('ab');
@@ -78,6 +79,7 @@ test('Search errors remain editable and the query limit cannot strand loading',a
 
 test('Search uses reference keyboard and five-column artwork bounds with one focus',async({page,baseURL})=>{
   await installRemoteBackend(page,baseURL!);await search(page);
+  await page.keyboard.press('ArrowDown');
   await page.keyboard.type('the w');await expect(state(page)).toHaveAttribute('data-tv-ready','true');
   const bounds=()=>page.evaluate(()=>{
     const boxes:{x:number;y:number;w:number;h:number}[]=[];
@@ -100,6 +102,7 @@ test('channel-only Search pages server results and plays through the channel sou
   await expect(state(page)).toHaveAttribute('data-tv-ready','true');
   expect(fixture.requests.some(r=>r.path==='/api/search')).toBe(false);
   expect(await texts(page)).not.toContain('Top results');
+  await page.keyboard.press('ArrowDown');
   for(let i=0;i<6;i++)await page.keyboard.press('ArrowRight');
   await expect(state(page)).toHaveAttribute('data-tv-focus',/^search-channels:0:/);
   for(let i=0;i<40;i++)await page.keyboard.press('ArrowRight');
@@ -114,8 +117,6 @@ test('channel-only Search pages server results and plays through the channel sou
   await page.keyboard.press('Enter');
   await expect.poll(()=>page.locator('video').evaluate(v=>(v as HTMLVideoElement).currentTime)).toBeGreaterThan(.2);
   await page.keyboard.press('Escape');
-  await expect(state(page)).toHaveAttribute('data-tv-player-controls','false');
-  await page.keyboard.press('Escape');
   await expect(state(page)).toHaveAttribute('data-tv-screen','search');
   await expect(state(page)).toHaveAttribute('data-tv-focus',/^search-channels:40:/);
 });
@@ -126,6 +127,7 @@ test('usable channel results remain actionable when media search fails',async({p
   await search(page);await page.keyboard.press('a');
   await expect(state(page)).toHaveAttribute('data-tv-ready','true');
   await expect.poll(()=>texts(page)).toContain('Couldn’t connect. Try again.');
+  await page.keyboard.press('ArrowDown');
   for(let i=0;i<6;i++)await page.keyboard.press('ArrowRight');
   await expect(state(page)).toHaveAttribute('data-tv-focus',/^search-channels:0:/);
   await page.keyboard.press('ArrowUp');
@@ -176,6 +178,7 @@ test('authentication loss during channel paging retires the Search profile',asyn
   await page.route('**/api/auth/device/refresh',route=>route.fulfill({status:401,json:{error:'unauthorized'}}));
   await search(page);await page.keyboard.press('a');
   await expect(state(page)).toHaveAttribute('data-tv-ready','true');
+  await page.keyboard.press('ArrowDown');
   for(let i=0;i<6;i++)await page.keyboard.press('ArrowRight');
   await expect(state(page)).toHaveAttribute('data-tv-focus',/^search-channels:0:/);
   for(let i=0;i<35;i++)await page.keyboard.press('ArrowRight');

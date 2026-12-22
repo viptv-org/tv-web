@@ -31,14 +31,15 @@ const canvasPaintedLines = (page: Page, label: string) => page.evaluate(async la
     try { const result = renderText.call(this, props); lines = captured; return result; }
     finally { prototypes.forEach((prototype, index) => { prototype.fillText = originals[index]; }); }
   };
+  const originalColor = target.color;
   try {
-    target.color = target.color;
+    target.color = originalColor ^ 1;
     for (let i = 0; i < 2; i++) await new Promise<void>(resolve => {
       renderer.once('frameTick', () => { void Promise.resolve().then(resolve); }); renderer.requestRender();
     });
     if (!lines) throw Error('Canvas label did not repaint');
     return lines;
-  } finally { textRenderer.renderText = renderText; }
+  } finally { target.color = originalColor; textRenderer.renderText = renderText; }
 }, label);
 async function fixture(page: Page, baseURL: string, canvas: boolean, position: number, label: string, large = false) {
   if (canvas) await page.addInitScript(() => {
