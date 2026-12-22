@@ -318,8 +318,12 @@ test('an answering document with a failing entry reloads after 1, 2, 5 and then 
 test('the app starts by itself when the entry answers again after three minutes', async ({ page, baseURL }) => {
   let entryBack = false;
   const fixture = await autoRecovery(page, baseURL!, () => entryBack);
-  const startAt = await page.evaluate(() => Date.now());
-  while ((await page.evaluate(() => Date.now())) - startAt < 180000) {
+  const now = () => page.evaluate(() => Date.now()).catch(async () => {
+    await page.waitForTimeout(100);
+    return page.evaluate(() => Date.now());
+  });
+  const startAt = await now();
+  while ((await now()) - startAt < 180000) {
     await page.clock.runFor(10000);
     await settle(page, 80);
   }

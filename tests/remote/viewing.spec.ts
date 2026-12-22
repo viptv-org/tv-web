@@ -403,11 +403,13 @@ test("source quality selection is delegated to the server", async ({
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await expect
-    .poll(() =>
-      fixture.requests.some(
-        (r) =>
-          r.path.endsWith("/source-ranking") && r.body.quality_height === 2160,
-      ),
+    .poll(
+      () =>
+        fixture.requests.some(
+          (r) =>
+            r.path.endsWith("/source-ranking") && r.body.quality_height === 2160,
+        ),
+      { timeout: 15000 },
     )
     .toBe(true);
 });

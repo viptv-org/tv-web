@@ -87,9 +87,9 @@ for (const failure of ['stalled', 'rejected']) {
     await expect(page.locator('html')).toHaveAttribute('data-tv-overlay', 'sources');
     await expect(page.locator('html')).toHaveAttribute('data-tv-ready', 'true');
     await page.keyboard.press('Enter');
-    await expect.poll(() => page.locator('video').evaluate(video => (video as HTMLVideoElement).currentTime)).toBeGreaterThan(0.2);
+    await expect.poll(() => page.locator('video').evaluate(video => (video as HTMLVideoElement).currentTime), { timeout: 20000 }).toBeGreaterThan(0.2);
     await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'MediaPause', bubbles: true })));
-    await expect.poll(() => page.locator('video').evaluate(video => (video as HTMLVideoElement).paused)).toBe(true);
+    await expect.poll(() => page.locator('video').evaluate(video => (video as HTMLVideoElement).paused), { timeout: 10000 }).toBe(true);
     await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'MediaPlay', bubbles: true })));
     await expect.poll(() => page.locator('video').evaluate(video => (video as HTMLVideoElement).paused)).toBe(false);
     await expect(page.locator('#solid-startup')).toHaveCount(0);

@@ -116,6 +116,11 @@ test('channel-only Search pages server results and plays through the channel sou
   expect(fixture.requests.some(r=>r.path==='/api/streams'||r.path.startsWith('/api/meta/'))).toBe(false);
   await page.keyboard.press('Enter');
   await expect.poll(()=>page.locator('video').evaluate(v=>(v as HTMLVideoElement).currentTime)).toBeGreaterThan(.2);
+  await expect(state(page)).toHaveAttribute('data-tv-ready','true',{timeout:15000});
+  if(await state(page).getAttribute('data-tv-player-controls')==='true'){
+   await page.keyboard.press('Escape');await expect(state(page)).toHaveAttribute('data-tv-player-controls','false');
+   await expect(state(page)).toHaveAttribute('data-tv-screen','player');
+  }
   await page.keyboard.press('Escape');
   await expect(state(page)).toHaveAttribute('data-tv-screen','search');
   await expect(state(page)).toHaveAttribute('data-tv-focus',/^search-channels:40:/);

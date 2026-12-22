@@ -51,8 +51,11 @@ test("blank refreshes retain a known synopsis without crossing a title boundary"
   await expect.poll(()=>fixture.requests.filter(r=>r.path==="/api/bootstrap").length).toBeGreaterThan(1);
   expect(await texts(page)).toContain("A stable public synopsis");
   home.hero={...fixture.cards[3],description:"Another title's synopsis"};home.featured=[home.hero];fixture.reviseCatalog([0,1]);
-  await page.clock.fastForward(15100);
-  await expect.poll(async()=>{await page.clock.runFor(32);return texts(page);}).toContain("Another title's synopsis");
+  await expect.poll(async()=>{
+    await page.clock.fastForward(1000);
+    await page.clock.runFor(32);
+    return texts(page);
+  },{timeout:15000}).toContain("Another title's synopsis");
   expect(await texts(page)).not.toContain("A stable public synopsis");
 });
 

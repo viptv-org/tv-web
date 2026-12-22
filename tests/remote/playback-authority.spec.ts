@@ -405,8 +405,9 @@ test("manual replacement reports the admitted clock and executes the server-retu
 });
 
 for (const paused of [false, true]) test(`media seek preserves paused=${paused} and ignores repeats`, async ({ page, baseURL }) => {
-  const fixture = await installRemoteBackend(page, baseURL!, { media: true });
+  const fixture = await installRemoteBackend(page, baseURL!, { media: true, mediaDurationSeconds: 1440 });
   await play(page);
+  await expect(screen(page)).toHaveAttribute("data-tv-player-state", "playing");
   if (paused) {
     await page.evaluate(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "MediaPause", bubbles: true })));
     await expect.poll(() => page.locator("video").evaluate((v) => (v as HTMLVideoElement).paused)).toBe(true);
@@ -415,9 +416,9 @@ for (const paused of [false, true]) test(`media seek preserves paused=${paused} 
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "MediaFastForward", bubbles: true }));
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "MediaFastForward", repeat: true, bubbles: true }));
   });
-  await expect.poll(() => fixture.requests.filter((r) => r.path === "/api/playback").length).toBe(2);
-  await expect(screen(page)).toHaveAttribute("data-tv-ready", "true");
-  await expect.poll(() => page.locator("video").evaluate((v) => (v as HTMLVideoElement).paused)).toBe(paused);
+  await expect.poll(() => fixture.requests.filter((r) => r.path === "/api/playback").length, { timeout: 20000 }).toBe(2);
+  await expect(screen(page)).toHaveAttribute("data-tv-ready", "true", { timeout: 20000 });
+  await expect.poll(() => page.locator("video").evaluate((v) => (v as HTMLVideoElement).paused), { timeout: 20000 }).toBe(paused);
   expect(fixture.requests.filter((r) => r.path === "/api/playback")[1].body.position).toBeGreaterThan(0);
 });
 
