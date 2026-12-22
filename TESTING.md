@@ -47,6 +47,39 @@ page at 1920×1080 and 1280×720 were reviewed locally and kept out of the
 repository. Physical webOS/Tizen/Roku hardware and real provider streams were
 not tested.
 
+# Roku cue line breaks (#288)
+
+`wrapRokuText` in `src/tv-solid/platform/roku-text-wrap.ts` owns the Roku
+native multiline wrapping: explicit `\n`, `\r\n` and `\r` breaks stay breaks,
+lines wider than the box wrap at word boundaries (long words split by
+character), blank lines are kept, and the line limit and ellipsis count
+explicit and wrapped lines together. `roku-entry.tsx` passes the native
+measurer into the pure function and uses the same line list for label height,
+alignment and every outline layer.
+
+Evidence: targeted Vitest `roku-text-wrap` (two speakers on two lines, a long
+line after a short one, more lines than the limit, ellipsis fitting the box, a
+word wider than the box, Windows line breaks, blank lines, a plain wrapping
+paragraph), `subtitle-line-centering` and the caption/provider suites;
+`npm run test:native` (15 files, 109 tests) after `pnpm install
+--frozen-lockfile` in `roku/` (`npm ci` has no package-lock.json there);
+`npx tsc -p tsconfig.json --noEmit`. Physical Roku rendering of explicit breaks
+and ellipsis remains unverified.
+
+# Centred multiline labels (#285)
+
+`TvText` passes the label's alignment to the renderer, so every line of a
+two-line, three-line or wrapped label is centred (or right-aligned) on its own
+within the widest line, rather than only the block being shifted. The Roku
+native label uses the same alignment with its existing box width and padding
+offset, and keeps outline copies on the same geometry. Evidence: targeted
+Vitest `subtitle-line-centering`, `solid-runtime`, `caption-backing`,
+`provider-subtitles`, `text-measure` and `detail-content`; `npx tsc -p
+tsconfig.json --noEmit`; `npx vite build`; browser renders over
+`Palette.background` at 1920×1080 and 1280×720 for two-line, three-line and
+wrapped cues with box and outline, before and after, at Medium size. Physical
+Roku label rendering remains unverified.
+
 # Subtitle outline when the background is None (#282)
 
 `caption-backing.ts` owns the single caption look decision: a readable

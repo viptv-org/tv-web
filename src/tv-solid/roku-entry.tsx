@@ -27,6 +27,8 @@ import { CompositorAnimation, compositorEasing, type MotionKey, type MotionFeedb
 import { motionGroupGeometry } from "./platform/native-motion-geometry";
 import { nativeVisualLayer } from "./platform/native-visual-layer";
 import { nativePaintOrder } from "./platform/native-paint-order";
+import { rokuTextPlacement } from "./platform/roku-text-placement";
+import { wrapRokuText } from "./platform/roku-text-wrap";
 import { modalPaintStack } from "./platform/modal-paint-stack";
 import { jsonDeviceStorage, jsonStringPort } from "../../roku/src/roku/device-storage";
 import { createRokuSessionStore } from "../../roku/src/roku/session-store";
@@ -560,26 +562,18 @@ function markModal(node: any, modal: boolean) {
     const label = record.visual;
     const size = Math.max(1, Math.round(Number(p.size) || 32));
     setProp(label, "font", fontFace(p.font, size));
-    const rawWidth = Math.max(1, Number(p.textWidth) || Number(p.width) || 1);
+    const placement = rokuTextPlacement({
+      width: p.width,
+      textWidth: p.textWidth,
+      maxLines: p.maxlines,
+      align: p.align,
+    });
+    const labelWidth = placement.labelWidth;
     const multiline = Number(p.maxlines) > 1;
-    const labelWidth = Math.min(
-      1920,
-      Math.ceil(
-        multiline
-          ? (Number(p.width) || rawWidth) + 8
-          : Number(p.maxlines) === 1
-            ? Number(p.width) > 0
-              ? Number(p.width) + 8
-              : rawWidth + 8
-            : rawWidth * 1.35 + 24,
-      ),
-    );
     let labelHeight = Math.max(1, Math.ceil(Number(p.height) || size));
     let text = String(p.text ?? "");
     if (multiline && labelWidth > 1 && text.length > 0) {
-      // Roku's Label wrap behaves inconsistently across firmware builds. Break
-      // words here and feed explicit newlines; this keeps multi-line copy
-      // readable and matches the layout the shared text measured.
+      // Roku's Label wrap behaves inconsistently across firmware builds; feed explicit newlines.
       const maxWidth = Math.max(1, Number(p.width) || labelWidth) * 0.98;
       const measureLine = (value: string) => {
         const fn = (globalThis as any).__viptvMeasureText;
@@ -589,35 +583,22 @@ function markModal(node: any, modal: boolean) {
         }
         return value.length * size * 0.55;
       };
-      const words = text.split(/\s+/);
-      const lines: string[] = [];
-      let line = "";
-      for (const word of words) {
-        const candidate = line ? line + " " + word : word;
-        if (line && measureLine(candidate) > maxWidth) {
-          lines.push(line);
-          line = word;
-        } else {
-          line = candidate;
-        }
-      }
-      if (line) lines.push(line);
-      const maxLines = Math.max(1, Number(p.maxlines));
-      if (lines.length > maxLines) {
-        lines.length = maxLines;
-        lines[maxLines - 1] = lines[maxLines - 1].replace(/[\s,.;:!?]*$/, "") + "…";
-      }
-      text = lines.join("\n");
-      labelHeight = Math.max(labelHeight, Math.ceil(lines.length * Number(p.lineHeight || size)) + 10);
+      const wrapped = wrapRokuText({
+        text,
+        maxWidth,
+        maxLines: Math.max(1, Number(p.maxlines)),
+        measure: measureLine,
+      });
+      text = wrapped.text;
+      labelHeight = Math.max(labelHeight, Math.ceil(wrapped.lines.length * Number(p.lineHeight || size)) + 10);
       setProp(label, "wrap", true);
-      setProp(label, "maxLines", lines.length);
+      setProp(label, "maxLines", wrapped.lines.length);
     }
     setProp(label, "text", text);
     setProp(label, "width", labelWidth);
     setProp(label, "height", labelHeight);
-    // The shared text node's x already includes its alignment offset, so the
-    // native label starts at the holder and paints left-to-right.
-    setProp(label, "horizAlign", "left");
+    setProp(label, "horizAlign", placement.align);
+    setProp(label, "translation", [placement.offsetX, 0]);
     setProp(label, "vertAlign", "center");
     if (Number(p.maxlines) === 1) setProp(label, "maxLines", 1);
     setProp(label, "color", rokuColor(p.color ?? "#ffffff"));
