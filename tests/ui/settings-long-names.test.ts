@@ -105,7 +105,14 @@ afterEach(() => {
   graphics.nodes.length = 0;
 });
 
-function mountRow(item: Record<string, unknown>, focused: boolean) {
+type RowItem = {
+  id: string;
+  label: string;
+  description?: string;
+  value?: string;
+};
+
+function mountRow(item: RowItem, focused: boolean) {
   createRoot(dispose => {
     disposals.push(dispose);
     createComponent(SettingsView, {

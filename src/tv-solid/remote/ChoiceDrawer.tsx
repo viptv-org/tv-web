@@ -1,27 +1,67 @@
 /** @jsxImportSource @solidtv/solid */
-import { For, Show } from "solid-js";
-import { TvView } from "../runtime";
+import { createMemo, For, Show } from "solid-js";
+import { TvView, measureTvText, textScale } from "../runtime";
 import { SlidingDrawer, type DrawerState } from "./SlidingDrawer";
 import { icon, Label, palette } from "./visuals";
 import type { Overlay } from "./app-types";
+import {
+  CHOICE_PANEL,
+  choicePanelLayout,
+  choiceTitleMaxLines,
+} from "./choice-panel-layout";
 
 export function ChoiceDrawer(props: { dialog: Extract<Overlay, { kind: "choices" | "confirm" }>; selected: number; entered: boolean; closing: boolean; onSettled?: (state: DrawerState) => void }) {
+  const descriptionHeight = createMemo(() =>
+    props.dialog.description
+      ? measureTvText({
+          font: "Onest",
+          size: CHOICE_PANEL.descriptionSize,
+          content: props.dialog.description,
+          maxwidth: CHOICE_PANEL.titleWidth,
+          maxlines: 2,
+        }).h
+      : 0,
+  );
+  const titleMaxLines = createMemo(() =>
+    choiceTitleMaxLines({
+      descriptionHeight: descriptionHeight(),
+      scale: textScale(),
+    }),
+  );
+  const layout = createMemo(() =>
+    choicePanelLayout({
+      titleHeight: measureTvText({
+        font: "Onest700",
+        size: CHOICE_PANEL.titleSize,
+        content: props.dialog.title,
+        maxwidth: CHOICE_PANEL.titleWidth,
+        maxlines: titleMaxLines(),
+        lineheight: 1.15,
+      }).h,
+      descriptionHeight: descriptionHeight(),
+      scale: textScale(),
+    }),
+  );
+  const windowStart = createMemo(() =>
+    Math.max(0, props.selected - Math.max(1, layout().visibleRows) + 2),
+  );
+  const focused = (index: number) => index + windowStart() === props.selected;
   return <>
     <SlidingDrawer width={820} entered={props.entered} closing={props.closing} onSettled={props.onSettled}>
       <Label
         x={64}
-        y={72}
-        size={44}
+        y={CHOICE_PANEL.titleY}
+        size={CHOICE_PANEL.titleSize}
         font="Onest700"
-        maxwidth={692}
-        maxlines={2}
+        maxwidth={CHOICE_PANEL.titleWidth}
+        maxlines={titleMaxLines()}
         content={props.dialog.title}
       />
       <Label
         x={64}
-        y={150}
-        size={22}
-        maxwidth={692}
+        y={layout().descriptionY}
+        size={CHOICE_PANEL.descriptionSize}
+        maxwidth={CHOICE_PANEL.titleWidth}
         maxlines={2}
         color={palette.muted}
         content={
@@ -30,18 +70,18 @@ export function ChoiceDrawer(props: { dialog: Extract<Overlay, { kind: "choices"
       />
       <For
         each={props.dialog.items.slice(
-          Math.max(0, props.selected - 5),
-          Math.max(0, props.selected - 5) + 7,
+          windowStart(),
+          windowStart() + Math.max(1, layout().visibleRows),
         )}
       >
         {(item, i) => (
           <TvView shape="row"
             x={64}
-            y={230 + i() * 104}
+            y={layout().listTop + i() * CHOICE_PANEL.rowPitch}
             w={692}
-            h={88}
+            h={CHOICE_PANEL.rowHeight}
             color={
-              i() + Math.max(0, props.selected - 5) === props.selected
+              focused(i())
                 ? palette.text
                 : "#212124"
             }
@@ -55,7 +95,7 @@ export function ChoiceDrawer(props: { dialog: Extract<Overlay, { kind: "choices"
               maxlines={1}
               content={item.label}
               color={
-                i() + Math.max(0, props.selected - 5) === props.selected
+                focused(i())
                   ? "#111113"
                   : palette.text
               }
@@ -70,7 +110,7 @@ export function ChoiceDrawer(props: { dialog: Extract<Overlay, { kind: "choices"
                 maxlines={1}
                 content={item.description!}
                 color={
-                  i() + Math.max(0, props.selected - 5) === props.selected
+                  focused(i())
                     ? "#5A5854"
                     : palette.muted
                 }
@@ -84,9 +124,9 @@ export function ChoiceDrawer(props: { dialog: Extract<Overlay, { kind: "choices"
                 h={24}
                 src={icon(
                   "check",
-                  i() + Math.max(0, props.selected - 5) === props.selected,
+                  focused(i()),
                   2.4,
-                  i() + Math.max(0, props.selected - 5) === props.selected ? "#111113" : "#7EE787",
+                  focused(i()) ? "#111113" : "#7EE787",
                 )}
               />
             </Show>
@@ -100,7 +140,7 @@ export function ChoiceDrawer(props: { dialog: Extract<Overlay, { kind: "choices"
               align="right"
               content={item.value ? item.value.replace(/^✓\s*/, "") : ""}
               color={
-                i() + Math.max(0, props.selected - 5) === props.selected
+                focused(i())
                   ? item.value === "Off"
                     ? "#5A5854"
                     : "#111113"

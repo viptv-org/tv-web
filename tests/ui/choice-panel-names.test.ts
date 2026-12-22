@@ -1,6 +1,6 @@
 import { createComponent, createRoot } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { textBox, textMetrics, wrappedLines } from "./row-text-metrics";
+import { textBox, textMetrics } from "./row-text-metrics";
 
 type Node = { kind: string; props: Record<string, any>; children: Node[] };
 
@@ -68,6 +68,7 @@ vi.mock("../../src/tv-solid/runtime", async () => {
   };
   return {
     TvView: (props: Record<string, any>) => create("view", props),
+    textScale: () => 1,
     measureTvText: (props: Record<string, any>) => {
       const metrics = textMetrics(props);
       return { w: metrics.width, h: metrics.height };
@@ -187,6 +188,29 @@ describe("choice panel title", () => {
       expect(lastBottom, "rows below the drawer").toBeLessThanOrEqual(DRAWER_HEIGHT);
     });
   }
+
+  it("keeps at least one row and stays inside the drawer for a very long title", () => {
+    const name = Array.from({ length: 120 }, (_, i) => `Word${i + 1}`).join(" ");
+    mountPanel(name, "Connected", 10);
+    const title = labels().find(node => node.props.content === name);
+    expect(title, "title label").toBeTruthy();
+    const description = labels().find(node => node.props.content === "Connected");
+    const titleBox = textBox(title!.props);
+    const descriptionBox = textBox(description!.props);
+    expect(descriptionBox.top, "title over the description").toBeGreaterThanOrEqual(
+      titleBox.bottom,
+    );
+    const items = rows();
+    expect(items.length, "visible rows").toBeGreaterThanOrEqual(1);
+    const firstTop = Math.min(...items.map(node => Number(node.props.y)));
+    expect(firstTop, "description over the first row").toBeGreaterThanOrEqual(
+      descriptionBox.bottom,
+    );
+    const lastBottom = Math.max(
+      ...items.map(node => Number(node.props.y) + Number(node.props.h)),
+    );
+    expect(lastBottom, "rows below the drawer").toBeLessThanOrEqual(DRAWER_HEIGHT);
+  });
 
   it("keeps the one-line panel geometry unchanged", () => {
     mountPanel("Sign out of this TV?", "Your profiles stay on your account.");
