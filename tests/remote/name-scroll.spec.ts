@@ -119,7 +119,8 @@ test("a name that does not fit scrolls only while focused and leaves the loop as
     }, { timeout: 6000 })
     .toBeGreaterThan(20);
   const scrolled = await frames(page);
-  expect(scrolled, "frames during the scroll").toBeGreaterThan(10);
+  await page.waitForTimeout(300);
+  expect(await frames(page), "frames while the name scrolls").toBeGreaterThan(scrolled);
 
   await keys(page, "ArrowLeft");
   await page.waitForTimeout(400);
