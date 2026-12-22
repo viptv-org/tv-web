@@ -1,3 +1,9 @@
+# Browser test CI steps (#316)
+
+`.github/actions/install-browser` caches `~/.cache/ms-playwright` under the `playwright-core` version in `package-lock.json` and runs `playwright install --with-deps` with two five-minute attempts in its own step, before the browser tests. `scripts/ci/run-browser-configs.mjs` creates the disposable HTTPS certificate, starts the fixture server and runs each Playwright config; when the fixture server does not become ready, stops responding or exits it reports a fixture error with the server log tail and stops the running config instead of leaving connection failures. `build.yml` and `remote-suite.yml` use both; focused pull-request browser tests keep a 15-minute step limit. The remote suite shard keeps its JSON reporter output and server log copy through runner options.
+
+Evidence: `tests/build/workflow-browser-tests.test.ts` walks every workflow, asserting browser installs happen only in the shared action, each browser step runs through the fixture-aware runner with its own limit, and the focused pull-request step stays at 15 minutes; `npm run typecheck` passed; the runner exits with the fixture error and the server log tail when the fixture process exits. CI step times before and after are in PR #317.
+
 # Player state before the engine loads (#307)
 
 `DeferredPlayer` state is readable at any time: until the engine chunk arrives

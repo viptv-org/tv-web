@@ -26,7 +26,7 @@ jobs:
   checks:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -54,26 +54,16 @@ jobs:
           ref: ${{ steps.designref.outputs.ref }}
           path: design
           sparse-checkout: viptv-design-system/reference/assets
+      - name: Install Chromium for browser regressions
+        timeout-minutes: 12
+        uses: ./.github/actions/install-browser
       - name: Run focused browser regressions over disposable HTTPS
-        timeout-minutes: 10
-        run: |
-          npx playwright install --with-deps chromium
-          mkdir -p "$RUNNER_TEMP/checks-tls"
-          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=127.0.0.1 -keyout "$RUNNER_TEMP/checks-tls/viptv.local.test.key" -out "$RUNNER_TEMP/checks-tls/viptv.local.test.crt"
-          ln -sfn "$GITHUB_WORKSPACE/design" "$GITHUB_WORKSPACE/../design"
-          node tests/preview/https-static.mjs "$RUNNER_TEMP/checks-tls" 18562 > "$RUNNER_TEMP/checks-server.log" 2>&1 &
-          fixture_pid=$!
-          trap 'kill "$fixture_pid" 2>/dev/null || true' EXIT
-          for attempt in $(seq 1 30); do curl --insecure --silent --fail https://127.0.0.1:18562/tv/solid.html >/dev/null && break; sleep 1; done
-          status=0
-          for config in playback auth-recovery episode-cards visual-refinement polish; do
-            npx playwright test --config "playwright.$config.config.ts" --reporter=line || status=1
-          done
-          exit "$status"
+        timeout-minutes: 15
+        run: node scripts/ci/run-browser-configs.mjs "$RUNNER_TEMP/checks-tls" "$RUNNER_TEMP/checks-server.log" playback auth-recovery episode-cards visual-refinement polish
   hosting:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -102,18 +92,16 @@ jobs:
           ref: ${{ steps.designref.outputs.ref }}
           path: design
           sparse-checkout: viptv-design-system/reference/assets
+      - name: Install Chromium for playback browser regressions
+        timeout-minutes: 12
+        uses: ./.github/actions/install-browser
       - name: Run playback browser regressions over disposable HTTPS
         timeout-minutes: 15
-        run: |
-          npx playwright install --with-deps chromium
-          mkdir -p "$RUNNER_TEMP/playback-tls"
-          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=127.0.0.1 -keyout "$RUNNER_TEMP/playback-tls/viptv.local.test.key" -out "$RUNNER_TEMP/playback-tls/viptv.local.test.crt"
-          ln -sfn "$GITHUB_WORKSPACE/design" "$GITHUB_WORKSPACE/../design"
-          node tests/preview/https-static.mjs "$RUNNER_TEMP/playback-tls" 18562 > "$RUNNER_TEMP/playback-server.log" 2>&1 &
-          fixture_pid=$!
-          trap 'kill "$fixture_pid" 2>/dev/null || true' EXIT
-          for attempt in $(seq 1 30); do curl --insecure --silent --fail https://127.0.0.1:18562/tv/solid.html >/dev/null && break; sleep 1; done
-          npx playwright test --config playwright.playback.config.ts --reporter=line
+        run: node scripts/ci/run-browser-configs.mjs "$RUNNER_TEMP/playback-tls" "$RUNNER_TEMP/playback-server.log" playback
+      - name: Install Chromium for requested UI regressions
+        if: github.event_name == 'workflow_dispatch' && (inputs.auth_recovery_ui || inputs.episode_card_ui || inputs.visual_refinement_ui)
+        timeout-minutes: 12
+        uses: ./.github/actions/install-browser
       - name: Qualify requested UI regressions over disposable HTTPS
         if: github.event_name == 'workflow_dispatch' && (inputs.auth_recovery_ui || inputs.episode_card_ui || inputs.visual_refinement_ui)
         timeout-minutes: 8
@@ -122,16 +110,11 @@ jobs:
           EPISODE_CARD_UI: ${{ inputs.episode_card_ui }}
           VISUAL_REFINEMENT_UI: ${{ inputs.visual_refinement_ui }}
         run: |
-          npx playwright install --with-deps chromium
-          mkdir -p "$RUNNER_TEMP/auth-tls"
-          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=127.0.0.1 -keyout "$RUNNER_TEMP/auth-tls/viptv.local.test.key" -out "$RUNNER_TEMP/auth-tls/viptv.local.test.crt"
-          node tests/preview/https-static.mjs "$RUNNER_TEMP/auth-tls" 18562 > "$RUNNER_TEMP/auth-server.log" 2>&1 &
-          fixture_pid=$!
-          trap 'kill "$fixture_pid" 2>/dev/null || true' EXIT
-          for attempt in $(seq 1 30); do curl --insecure --silent --fail https://127.0.0.1:18562/tv/solid.html >/dev/null && break; sleep 1; done
-          if [ "$AUTH_RECOVERY_UI" = true ]; then npx playwright test --config playwright.auth-recovery.config.ts --reporter=line; fi
-          if [ "$EPISODE_CARD_UI" = true ]; then npx playwright test --config playwright.episode-cards.config.ts --reporter=line; fi
-          if [ "$VISUAL_REFINEMENT_UI" = true ]; then npx playwright test --config playwright.visual-refinement.config.ts --reporter=line; fi
+          configs=()
+          if [ "$AUTH_RECOVERY_UI" = true ]; then configs+=(auth-recovery); fi
+          if [ "$EPISODE_CARD_UI" = true ]; then configs+=(episode-cards); fi
+          if [ "$VISUAL_REFINEMENT_UI" = true ]; then configs+=(visual-refinement); fi
+          node scripts/ci/run-browser-configs.mjs "$RUNNER_TEMP/auth-tls" "$RUNNER_TEMP/auth-server.log" "${configs[@]}"
       - name: Run unit regressions after the requested browser capture
         if: always() && github.event_name == 'workflow_dispatch' && (inputs.episode_card_ui || inputs.visual_refinement_ui) && steps.build.outcome == 'success'
         run: npm test

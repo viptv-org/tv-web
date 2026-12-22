@@ -12,7 +12,7 @@ jobs:
   remote:
     name: complete remote suite (${{ matrix.shard }}/4)
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -35,24 +35,14 @@ jobs:
           ref: ${{ steps.designref.outputs.ref }}
           path: design
           sparse-checkout: viptv-design-system/reference/assets
+      - name: Install Chromium for the complete remote suite shard
+        timeout-minutes: 12
+        uses: ./.github/actions/install-browser
       - name: Run complete remote suite shard
+        timeout-minutes: 45
         env:
           PLAYWRIGHT_OUTPUT_DIR: /tmp/viptv-tv-remote-tests/shard-${{ matrix.shard }}
-        run: |
-          npx playwright install --with-deps chromium
-          mkdir -p "$RUNNER_TEMP/remote-tls" /tmp/remote-suite-results
-          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=127.0.0.1 -keyout "$RUNNER_TEMP/remote-tls/viptv.local.test.key" -out "$RUNNER_TEMP/remote-tls/viptv.local.test.crt"
-          ln -sfn "$GITHUB_WORKSPACE/design" "$GITHUB_WORKSPACE/../design"
-          node tests/preview/https-static.mjs "$RUNNER_TEMP/remote-tls" 18562 > "$RUNNER_TEMP/remote-server.log" 2>&1 &
-          fixture_pid=$!
-          trap 'kill "$fixture_pid" 2>/dev/null || true' EXIT
-          for attempt in $(seq 1 30); do curl --insecure --silent --fail https://127.0.0.1:18562/tv/solid.html >/dev/null && break; sleep 1; done
-          set +e
-          npx playwright test --config playwright.complete.config.ts --shard "${{ matrix.shard }}/4" --reporter=json > "/tmp/remote-suite-results/shard-${{ matrix.shard }}.json"
-          status=$?
-          set -e
-          cp "$RUNNER_TEMP/remote-server.log" "/tmp/remote-suite-results/shard-${{ matrix.shard }}.server.log" || true
-          exit "$status"
+        run: node scripts/ci/run-browser-configs.mjs --shard "${{ matrix.shard }}/4" --json-output "/tmp/remote-suite-results/shard-${{ matrix.shard }}.json" --copy-server-log "/tmp/remote-suite-results/shard-${{ matrix.shard }}.server.log" "$RUNNER_TEMP/remote-tls" "$RUNNER_TEMP/remote-server.log" complete
       - name: Upload remote shard results
         if: always()
         uses: actions/upload-artifact@v4
