@@ -679,12 +679,6 @@ function rokuText(props: Record<string, any>): JSX.Element {
     };
   });
   const boxW = () => props.maxwidth ?? props.w ?? size().w ?? 0;
-  const boxX = () =>
-    (props.x ?? 0) +
-    (boxW() > 0
-      ? Math.max(0, boxW() - (size().w ?? 0)) *
-        (props.align === "right" ? 1 : props.align === "center" ? 0.5 : 0)
-      : 0);
   const boxY = () =>
     props.centerY !== undefined
       ? props.centerY - (size().h ?? 0) / 2
@@ -713,7 +707,7 @@ function rokuText(props: Record<string, any>): JSX.Element {
   return visualNode(
     {
       get x() {
-        return boxX();
+        return props.x ?? 0;
       },
       get y() {
         return boxY();
@@ -759,6 +753,7 @@ export function TvText(props: Record<string, any>): JSX.Element {
       maxLines: props.maxlines ?? 0,
       lineHeight: lineHeight(),
       letterSpacing: props.letterspacing ?? 0,
+      textAlign: props.align ?? "left",
       overflowSuffix: "…",
       wordBreak: (props.maxlines === 1 ? "break-all" : "break-word") as
         | "break-all"
@@ -775,6 +770,7 @@ export function TvText(props: Record<string, any>): JSX.Element {
         a.maxLines === b.maxLines &&
         a.lineHeight === b.lineHeight &&
         a.letterSpacing === b.letterSpacing &&
+        a.textAlign === b.textAlign &&
         a.wordBreak === b.wordBreak,
     },
   );
@@ -846,6 +842,9 @@ export function TvText(props: Record<string, any>): JSX.Element {
       },
       get letterSpacing() {
         return textProps().letterSpacing;
+      },
+      get textAlign() {
+        return textProps().textAlign;
       },
       get maxWidth() {
         return textProps().maxWidth;
