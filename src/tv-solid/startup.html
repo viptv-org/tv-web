@@ -33,19 +33,47 @@ html[data-tv-startup="failed"] #solid-startup-recovery{display:block}
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'GoBack', keyCode: 461, bubbles: true, cancelable: true }));
   });
   var root = document.documentElement;
+  var retryKey = 'viptv-startup-retry';
+  var reloading = false;
   root.dataset.tvStartup = 'loading';
-  var timer = setTimeout(fail, 30000);
+  var timer = setTimeout(function () { fail('timeout', false); }, 30000);
   var button = document.querySelector('#solid-startup-recovery button');
   function retry() { location.reload(); }
-  function fail() {
-    if (!shell.isConnected) return;
+  function describe(value) {
+    if (value === undefined || value === null) return '';
+    if (typeof value === 'string') return value;
+    if (value.message) return String(value.message);
+    return String(value);
+  }
+  function retryOnce() {
+    try {
+      if (sessionStorage.getItem(retryKey)) return false;
+      sessionStorage.setItem(retryKey, '1');
+      return true;
+    } catch (error) {
+      return false;
+    }
+  }
+  function fail(reason, reload) {
+    if (reloading || !shell.isConnected) return;
     clearTimeout(timer);
+    root.dataset.tvStartupReason = String(reason).slice(0, 300);
+    if (reload && retryOnce()) {
+      reloading = true;
+      location.reload();
+      return;
+    }
     root.dataset.tvStartup = 'failed';
     button.focus();
   }
   function error(event) {
-    if (event.target instanceof HTMLScriptElement || (event.target instanceof HTMLLinkElement && event.target.rel === 'stylesheet') || event.error) fail();
+    var target = event.target;
+    if (target instanceof HTMLScriptElement) fail('script ' + target.src, true);
+    else if (target instanceof HTMLLinkElement && target.rel === 'stylesheet') fail('stylesheet ' + target.href, true);
+    else if (event.error) fail('error ' + describe(event.error), true);
   }
+  function rejection(event) { fail('rejection ' + describe(event.reason), true); }
+  function startupFailed(event) { fail('startup ' + describe(event.detail), true); }
   function key(event) {
     if (root.dataset.tvStartup === 'failed' && (event.key === 'Enter' || event.keyCode === 13)) {
       event.preventDefault();
@@ -55,19 +83,20 @@ html[data-tv-startup="failed"] #solid-startup-recovery{display:block}
   }
   function ready() {
     clearTimeout(timer);
+    try { sessionStorage.removeItem(retryKey); } catch (error) {}
     root.dataset.tvStartup = 'ready';
     shell.remove();
     window.removeEventListener('error', error, true);
-    window.removeEventListener('unhandledrejection', fail);
-    window.removeEventListener('viptv:startup-failed', fail);
+    window.removeEventListener('unhandledrejection', rejection);
+    window.removeEventListener('viptv:startup-failed', startupFailed);
     window.removeEventListener('viptv:startup-ready', ready);
     window.removeEventListener('keydown', key, true);
   }
   button.addEventListener('click', retry);
   window.addEventListener('keydown', key, true);
   window.addEventListener('error', error, true);
-  window.addEventListener('unhandledrejection', fail);
-  window.addEventListener('viptv:startup-failed', fail);
+  window.addEventListener('unhandledrejection', rejection);
+  window.addEventListener('viptv:startup-failed', startupFailed);
   window.addEventListener('viptv:startup-ready', ready);
 }());
 </script>

@@ -1,3 +1,39 @@
+# Transient startup failure recovery and diagnostics (#262)
+
+A start that fails before mount reloads once: a failed script or stylesheet,
+a failed module import or font atlas, an unhandled rejection or a launch
+error. `sessionStorage` guards the reload per tab session, so a persistent
+failure stops after one reload. A second failure, or the 30-second timeout,
+shows the recovery screen and records the cause in
+`html[data-tv-startup-reason]` (`script <url>`, `stylesheet <url>`,
+`startup <message>`, `rejection <message>`, `timeout`); `main.ts` passes the
+launch error as the `viptv:startup-failed` detail.
+
+`tests/remote/startup-ready.ts` exports `expectTvReady(page)`, the wait every
+PR-check browser spec uses for `data-tv-ready`; on failure it reports the
+startup state and the failing requests/errors collected by
+`installRemoteBackend` (`requestfailed`, non-2xx responses, page errors). A
+build test, `tests/build/playwright-startup-readiness.test.ts`, keeps the
+PR-check specs on it.
+
+Evidence for the change: `npm run typecheck`; `npm test` (875 shared, 109
+Roku native after `pnpm install --frozen-lockfile` in `roku/`); `npm run
+build`; `playwright.playback.config.ts` (42, including seven
+`startup-retry.spec.ts` cases), `playwright.auth-recovery.config.ts` (7),
+`playwright.episode-cards.config.ts` (4),
+`playwright.visual-refinement.config.ts` (26) and
+`playwright.polish.config.ts` (26) passed in Chromium against the fixture
+backend. Six of the seven `startup-retry` cases failed before the shell
+change, and the remaining one was confirmed failing without the reload.
+
+The flake it fixes: three loaded runs of only `episode-autoplay` under 6-8
+busy processes (72, 72 and 96 executes) failed 1 of 96, `remembered audio
+language selects the matching track on an automatic direct start`, with every
+in-flight `/tv/assets/*` request failing `net::ERR_NETWORK_CHANGED` while a
+CNI veth was removed on the host, so the shell reported
+`data-tv-startup="failed"`. `tests/remote/startup.spec.ts` is separately
+stale and is tracked in #295. Physical TV startup remains unverified.
+
 # Roku cue line breaks (#288)
 
 `wrapRokuText` in `src/tv-solid/platform/roku-text-wrap.ts` owns the Roku

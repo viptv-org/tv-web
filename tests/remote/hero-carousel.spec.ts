@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import { writeFileSync } from 'node:fs';
 import { installRemoteBackend } from '../preview/remote-backend';
 import type { Card } from '../../src/tv-solid/remote/types';
+import { expectTvReady } from './startup-ready';
 
 const {PNG} = createRequire(import.meta.url)('pngjs');
 const colors = [[180,40,50],[50,160,60],[40,70,180],[160,90,20],[130,50,170]];
@@ -118,7 +119,7 @@ async function setup(page: Page, origin: string, canvas: boolean, saver=false, r
   });
   await page.route('**/api/streams',route=>route.fulfill({json:{streams:[]}}));
   await page.goto('/tv/?focusdebug=1');
-  await expect(html(page)).toHaveAttribute('data-tv-ready','true');
+  await expectTvReady(page);
   await expect(html(page)).toHaveAttribute('data-renderer-backend',canvas?'canvas':'webgl');
   if(logos) await expect.poll(async()=>(await logoBounds(page))!==undefined).toBe(true);
   else await expect.poll(async()=>(await scene(page)).titles).toContain('Featured 0');
@@ -244,7 +245,7 @@ for(const canvas of [false,true]) {
     });
     const f=await installRemoteBackend(page,baseURL!,{session:false});
     await page.goto('/tv/?focusdebug=1');
-    await expect(html(page)).toHaveAttribute('data-tv-ready','true');
+    await expectTvReady(page);
     await expect(html(page)).toHaveAttribute('data-tv-screen','welcome');
     await page.clock.pauseAt(new Date(await page.evaluate(()=>Date.now()+1000)));await page.clock.runFor(400);
     await page.clock.fastForward(5*60*1000+20000);

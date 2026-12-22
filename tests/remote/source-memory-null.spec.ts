@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { installRemoteBackend } from '../preview/remote-backend';
+import { expectTvReady } from './startup-ready';
 
 for (const canvas of [false, true]) test(`presented sources with nullable metadata save without a warning (${canvas ? 'Canvas' : 'WebGL'})`, async ({ page, baseURL }) => {
   await page.addInitScript(canvas => {
@@ -16,10 +17,10 @@ for (const canvas of [false, true]) test(`presented sources with nullable metada
   await page.route('**/fixture/*', route => route.fulfill({ path: 'roku/pkg/assets/fallback.png', contentType: 'image/png' }));
   const state = page.locator('html');
   await page.goto('/tv/?platform=web&focusdebug=1');
-  await expect(state).toHaveAttribute('data-tv-ready', 'true');
+  await expectTvReady(page);
   await page.keyboard.press('Enter');
   await expect(state).toHaveAttribute('data-tv-sources', '8');
-  await expect(state).toHaveAttribute('data-tv-ready', 'true');
+  await expectTvReady(page);
   await page.keyboard.press('Enter');
   await expect.poll(() => fixture.requests.some(request => request.path.endsWith('/first-frame'))).toBe(true);
   await expect.poll(() => page.evaluate(() => localStorage.getItem('viptv-device-playback:v1'))).toContain('addon:fixture');
@@ -53,10 +54,10 @@ test('disabled remembered-source reuse makes no device save attempt or warning',
     };
   });
   await page.goto('/tv/solid.html?focusdebug=1');
-  await expect(page.locator('html')).toHaveAttribute('data-tv-ready', 'true');
+  await expectTvReady(page);
   await page.keyboard.press('Enter');
   await expect(page.locator('html')).toHaveAttribute('data-tv-sources', '8');
-  await expect(page.locator('html')).toHaveAttribute('data-tv-ready', 'true');
+  await expectTvReady(page);
   await page.keyboard.press('Enter');
   await expect.poll(() => fixture.requests.some(r => r.path.endsWith('/first-frame'))).toBe(true);
   expect(await page.evaluate(() => (window as any).__sourceChoiceWrites)).toBe(0);

@@ -2,6 +2,7 @@ import type {Page} from '@playwright/test';
 import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import type {Card,Bootstrap,Preferences} from '../../src/tv-solid/remote/types';
+import {watchStartup} from '../remote/startup-ready';
 export const referenceRoot=resolve('../design/viptv-design-system/reference');
 function isSeriesRequest(path:string,url:URL){return path.includes('/series/')||url.searchParams.get('card')==='series';}
 /**
@@ -211,6 +212,7 @@ export async function installRemoteBackend(page:Page,origin:string,options:{
     rejectAddon?: boolean;
   }={}){
  await installRendererCompat(page);
+ watchStartup(page);
  const requests:{method:string;path:string;body:any}[]=[];
  const art=(name:string)=>`${origin}/fixture/${name}`;
  const card:Card={identity:{kind:'movie',id:'tt-oak-street',ids:[]},provider_id:'stremio',title:'The End of Oak Street',description:'The Platt family bands together to navigate their new surroundings after a cosmic event transports their…',poster:art('a5729872fdf6d97950dabed6371ef4d6.jpg'),landscape:art('a5729872fdf6d97950dabed6371ef4d6.jpg'),logo:art('274e704ffc2eeb3e73918396e294edb0.png'),badges:[],view:{saved:false,metadata_parts:['Movie','2026','Action, Adventure','1h 40m'],hero_metadata_parts:['2026','Action, Adventure','1h 40m'],compact_metadata_parts:['2026','1h 40m'],badges:[{label:'4K',role:'capability'},{label:'HDR',role:'capability'},{label:'5.1',role:'capability'},{label:'PG-13',role:'certification'}],tile_badge:null,progress:null,preview:{background:null,caption:'',progress:null,action:'play' as const}},metadata:{year:2026,runtime_minutes:100,genres:['Action','Adventure'],certification:'PG-13'}};
