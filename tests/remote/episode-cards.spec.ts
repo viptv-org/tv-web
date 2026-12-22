@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { writeFileSync } from "node:fs";
 import { installRemoteBackend } from "../preview/remote-backend";
 import type { Card } from "../../src/tv-solid/remote/types";
+import { expectTvReady } from './startup-ready';
 
 const titles = ["The Quietly Approaching Threat", "Akatsuki's Invasion", "Under the Starry Sky", "The Old Monk's Prayer"];
 async function fixture(page: Page, origin: string, canvas: boolean, delayed: boolean) {
@@ -48,10 +49,10 @@ async function fixture(page: Page, origin: string, canvas: boolean, delayed: boo
   });
   await page.route("**/api/streams", route => route.fulfill({json: {streams: []}}));
   await page.goto("/tv/?focusdebug=1");
-  await expect(page.locator("html")).toHaveAttribute("data-tv-ready", "true");
+  await expectTvReady(page);
   for (const key of ["ArrowDown", "Enter"]) await page.keyboard.press(key);
   await expect(page.locator("html")).toHaveAttribute("data-tv-screen", "detail");
-  await expect(page.locator("html")).toHaveAttribute("data-tv-ready", "true");
+  await expectTvReady(page);
   for (const key of ["ArrowDown", "ArrowDown"]) await page.keyboard.press(key);
   await expect(page.locator("html")).toHaveAttribute("data-tv-focus", /^episodes:0:/);
   return {fail, succeed, cards, intents};

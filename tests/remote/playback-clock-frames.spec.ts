@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { installRemoteBackend } from '../preview/remote-backend';
 import { focusPlayerTool } from './navigation-helpers';
+import { expectTvReady } from './startup-ready';
 
 async function mediaKey(page: Page, key: 'MediaPause' | 'MediaPlay' | 'MediaStop') {
   await page.evaluate(key => {
@@ -28,8 +29,8 @@ for(const canvas of [false,true])test(`sparse PS4 media clocks stay authoritativ
   await page.route('**/api/playback/*/segments',route=>route.fulfill({json:{segments:[{kind:'intro',start_ms:0,end_ms:introEnd*1000}]}}));
   const state=page.locator('html');await page.goto('/tv/?platform=web&focusdebug=1');
   await expect(state).toHaveAttribute('data-renderer-backend',canvas?'canvas':'webgl');
-  await expect(state).toHaveAttribute('data-tv-ready','true');await page.keyboard.press('Enter');
-  await expect(state).toHaveAttribute('data-tv-sources','8');await expect(state).toHaveAttribute('data-tv-ready','true');await page.keyboard.press('Enter');
+  await expectTvReady(page);await page.keyboard.press('Enter');
+  await expect(state).toHaveAttribute('data-tv-sources','8');await expectTvReady(page);await page.keyboard.press('Enter');
   try { await expect.poll(async()=>(await clocks(page)).snapshot).toBeGreaterThan(1.4); }
   finally { await info.attach('initial-media-clocks',{body:JSON.stringify(await clocks(page)),contentType:'application/json'}); }
   const before=await clocks(page);expect(before.frames).toBeGreaterThan(10);expect(before.presented).toBeGreaterThan(1);
@@ -69,8 +70,8 @@ test('clock-only console startup acknowledges transport and remembers the source
   });
   const fixture=await installRemoteBackend(page,baseURL!,{media:true,episodeFlow:true});
   const state=page.locator('html');await page.goto('/tv/?platform=web&focusdebug=1');
-  await expect(state).toHaveAttribute('data-tv-ready','true');await page.keyboard.press('Enter');
-  await expect(state).toHaveAttribute('data-tv-sources','8');await expect(state).toHaveAttribute('data-tv-ready','true');await page.keyboard.press('Enter');
+  await expectTvReady(page);await page.keyboard.press('Enter');
+  await expect(state).toHaveAttribute('data-tv-sources','8');await expectTvReady(page);await page.keyboard.press('Enter');
   await expect.poll(async()=>Number(await state.getAttribute('data-tv-player-position'))).toBeGreaterThan(1.2);
   await expect.poll(()=>page.locator('video').evaluate(video=>(window as any).__actualVideoFrames(video))).toBeGreaterThan(10);
   await expect(state).toHaveAttribute('data-tv-player-state','playing');await expect(state).toHaveAttribute('data-tv-player-busy','false');
@@ -90,8 +91,8 @@ for(const canvas of [false,true])test(`on-screen Play/Pause never writes a seek 
     if(canvas){const getContext=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(this:HTMLCanvasElement,type:string,...args:any[]){return type.includes('webgl')?null:getContext.apply(this,[type,...args] as any);} as typeof getContext;}
   },canvas);
   const fixture=await installRemoteBackend(page,baseURL!,{media:true,episodeFlow:true});const state=page.locator('html');
-  await page.goto('/tv/?platform=web&focusdebug=1');await expect(state).toHaveAttribute('data-tv-ready','true');await page.keyboard.press('Enter');
-  await expect(state).toHaveAttribute('data-tv-sources','8');await expect(state).toHaveAttribute('data-tv-ready','true');await page.keyboard.press('Enter');
+  await page.goto('/tv/?platform=web&focusdebug=1');await expectTvReady(page);await page.keyboard.press('Enter');
+  await expect(state).toHaveAttribute('data-tv-sources','8');await expectTvReady(page);await page.keyboard.press('Enter');
   await expect.poll(async()=>(await clocks(page)).presented).toBeGreaterThan(.5);
   await page.keyboard.press('ArrowUp');await page.keyboard.press('ArrowLeft');
   await expect(state).toHaveAttribute('data-tv-player-timeline-focus','false');await expect(state).toHaveAttribute('data-tv-source-choice','0');

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { remoteTvEntry } from "../preview/platform-entry";
 import { installStandInBackend } from "../preview/stand-in-fixture";
+import { expectTvReady } from './startup-ready';
 
 const state = (page: Page) => page.locator("html");
 const visibleTexts = (page: Page) => page.evaluate(() => {
@@ -15,7 +16,7 @@ const visibleTexts = (page: Page) => page.evaluate(() => {
 
 async function openHome(page: Page) {
   await page.goto(remoteTvEntry("web", true));
-  await expect(state(page)).toHaveAttribute("data-tv-ready", "true");
+  await expectTvReady(page);
 }
 
 test("a picked 30-second clip for a 24-minute episode resumed at 7:47 shows the not-ready page and keeps 7:47", async ({ page, baseURL }) => {
@@ -24,7 +25,7 @@ test("a picked 30-second clip for a 24-minute episode resumed at 7:47 shows the 
   await openHome(page);
   await page.keyboard.press("Enter");
   await expect(state(page)).toHaveAttribute("data-tv-sources", "8");
-  await expect(state(page)).toHaveAttribute("data-tv-ready", "true");
+  await expectTvReady(page);
   await page.keyboard.press("Enter");
   await expect(state(page)).toHaveAttribute("data-tv-not-ready", "stream-0");
   await expect(state(page)).toHaveAttribute("data-tv-overlay", "");
@@ -74,7 +75,7 @@ test("a picked 30-second clip from the beginning shows the not-ready page withou
   await openHome(page);
   await page.keyboard.press("Enter");
   await expect(state(page)).toHaveAttribute("data-tv-sources", "8");
-  await expect(state(page)).toHaveAttribute("data-tv-ready", "true");
+  await expectTvReady(page);
   await page.keyboard.press("Enter");
   await expect(state(page)).toHaveAttribute("data-tv-not-ready", "stream-0");
   await expect.poll(() => visibleTexts(page)).toContain("This source isn't ready yet");
@@ -109,7 +110,7 @@ test("Back from the not-ready page closes an open picker first, then leaves the 
   await openHome(page);
   await page.keyboard.press("Enter");
   await expect(state(page)).toHaveAttribute("data-tv-sources", "8");
-  await expect(state(page)).toHaveAttribute("data-tv-ready", "true");
+  await expectTvReady(page);
   await page.keyboard.press("Enter");
   await expect(state(page)).toHaveAttribute("data-tv-not-ready", "stream-0");
   await page.keyboard.press("ArrowRight");
@@ -319,7 +320,7 @@ test("a manual late stand-in keeps the not-ready page and Try again keeps the vi
   await openHome(page);
   await page.keyboard.press("Enter");
   await expect(state(page)).toHaveAttribute("data-tv-sources", "8");
-  await expect(state(page)).toHaveAttribute("data-tv-ready", "true");
+  await expectTvReady(page);
   await page.keyboard.press("Enter");
   await expect.poll(() => page.evaluate(() => Boolean((window as any).__lateClipDurationKnown)), { timeout: 15000 }).toBe(true);
   await expect(state(page)).toHaveAttribute("data-tv-not-ready", "stream-0", { timeout: 10000 });

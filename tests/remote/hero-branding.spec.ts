@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import { installRemoteBackend, referenceRoot } from '../preview/remote-backend';
 import { pauseClock } from '../preview/pause-clock';
 import { heroBackdropDecode } from '../../src/tv-solid/remote/hero-layout';
+import { expectTvReady } from './startup-ready';
 const { PNG } = createRequire(import.meta.url)('pngjs');
 const logo = new PNG({ width: 640, height: 190 });
 for (let i = 0; i < logo.data.length; i += 4) { logo.data[i] = 255; logo.data[i + 2] = 255; logo.data[i + 3] = 255; }
@@ -69,8 +70,8 @@ for (const canvas of [false, true]) for (const viewport of viewports) {
     await page.route('**/api/bootstrap', route => route.fulfill({ json: { ...fixture.bootstrap(), clearlogo_image_supported: true } }));
     await page.route('**/api/images/clearlogo/v1/tt133*.png', route => route.fulfill({ contentType: 'image/png', body: logoBytes }));
     await page.route('**/api/meta/**', route => route.fulfill({ json: { item, episodes: series ? [{ ...item, identity: { ...item.identity, id: 'episode-1', episode: { order: 'aired', season: 1, episode: 1 } } }] : [], recommendations: fixture.cards, seasons: series ? [{ season: 1, offset: 0, episode_count: 1 }] : [], next_cursor: null } }));
-    await page.goto('/tv/?focusdebug=1'); await expect(state(page)).toHaveAttribute('data-tv-ready', 'true');
-    await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter'); await expect(state(page)).toHaveAttribute('data-tv-screen', 'detail'); await expect(state(page)).toHaveAttribute('data-tv-ready', 'true');
+    await page.goto('/tv/?focusdebug=1'); await expectTvReady(page);
+    await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter'); await expect(state(page)).toHaveAttribute('data-tv-screen', 'detail'); await expectTvReady(page);
     await loadedLogo(page); await pauseClock(page, { settle: 300 });
     const before = await paintedLogoSoon(page, info, 'details-expanded'); expect(before).toBeDefined();
     // Canvas 1.10.2 counts idle time on the wake frame; paint one frame first so the transition has a midpoint.
@@ -105,7 +106,7 @@ for (const canvas of [false, true]) for (const viewport of viewports) {
     let release!: () => void; const held = new Promise<void>(resolve => { release = resolve; });
     const proxy: string[] = [];
     await page.route('https://wsrv.nl/**', async route => { proxy.push(route.request().url()); if (!new URL(route.request().url()).searchParams.get('url')?.includes('133-continue')) await held; await route.fulfill({ path: `${referenceRoot}/assets/a5729872fdf6d97950dabed6371ef4d6.jpg`, contentType: 'image/jpeg' }).catch(() => {}); });
-    await page.goto('/tv/?focusdebug=1'); await expect(state(page)).toHaveAttribute('data-tv-ready', 'true'); await page.keyboard.press('ArrowDown'); await loadedLogo(page);
+    await page.goto('/tv/?focusdebug=1'); await expectTvReady(page); await page.keyboard.press('ArrowDown'); await loadedLogo(page);
     await expect.poll(async () => (await scene(page)).texts.some(text => text.text === 'Movie' && text.y < 600)).toBe(true);
     await pauseClock(page, { settle: 300 });
     const before = await paintedLogoSoon(page, info, 'continue-branding'); expect(before).toBeDefined();
@@ -144,13 +145,13 @@ for (const canvas of [false, true]) for (const viewport of viewports) {
     await page.route('**/api/meta/**', route => route.fulfill({ json: { item, episodes: [], recommendations: fixture.cards, seasons: [], next_cursor: null } }));
     let release!: () => void; const held = new Promise<void>(resolve => { release = resolve; }); let requested = false;
     await page.route('**/api/images/clearlogo/v1/tt133020.png', async route => { requested = true; await held; await route.abort().catch(() => {}); });
-    await page.goto('/tv/?focusdebug=1'); await expect(state(page)).toHaveAttribute('data-tv-ready', 'true'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter');
-    await expect(state(page)).toHaveAttribute('data-tv-screen', 'detail'); await expect(state(page)).toHaveAttribute('data-tv-ready', 'true'); await expect.poll(() => requested).toBe(true);
+    await page.goto('/tv/?focusdebug=1'); await expectTvReady(page); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter');
+    await expect(state(page)).toHaveAttribute('data-tv-screen', 'detail'); await expectTvReady(page); await expect.poll(() => requested).toBe(true);
     expect((await scene(page)).texts.filter(text => text.y < 600).map(text => text.text)).not.toContain(item.title);
     await page.screenshot({ path: info.outputPath('known-logo-pending.png') }); release();
     await expect.poll(async () => (await scene(page)).texts.filter(text => text.y < 600).map(text => text.text)).toContain(item.title);
     await page.screenshot({ path: info.outputPath('failed-logo-title.png') });
-    await page.keyboard.press('Escape'); item.logo = null; await page.keyboard.press('Enter'); await expect(state(page)).toHaveAttribute('data-tv-ready', 'true');
+    await page.keyboard.press('Escape'); item.logo = null; await page.keyboard.press('Enter'); await expectTvReady(page);
     await expect.poll(async () => (await scene(page)).texts.filter(text => text.y < 600).map(text => text.text)).toContain(item.title);
   });
 }

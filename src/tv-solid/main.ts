@@ -175,5 +175,5 @@ async function start() {
 }
 start().catch((cause: unknown) => {
   console.error("VIPTV TV launch failed", cause);
-  window.dispatchEvent(new Event("viptv:startup-failed"));
+  window.dispatchEvent(new CustomEvent("viptv:startup-failed", { detail: cause }));
 });

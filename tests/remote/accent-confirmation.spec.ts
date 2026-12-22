@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { installRemoteBackend } from "../preview/remote-backend";
 import { SETTINGS_TABS } from "../../src/tv-solid/remote/settings/groups";
+import { expectTvReady } from './startup-ready';
 
 const state = (page: Page) => page.locator("html");
 async function openDisplay(page: Page) {
@@ -12,10 +13,10 @@ async function openDisplay(page: Page) {
   for (let i = profile; i < current; i++) await page.keyboard.press("ArrowLeft");
   await page.keyboard.press("Enter"); await page.keyboard.press("ArrowDown"); await page.keyboard.press("Enter");
   await expect(state(page)).toHaveAttribute("data-tv-screen", "settings");
-  await expect(state(page)).toHaveAttribute("data-tv-ready", "true");
+  await expectTvReady(page);
   for (let i = SETTINGS_TABS.indexOf("Playback"); i < SETTINGS_TABS.indexOf("Display"); i++) {
     await page.keyboard.press("ArrowDown");
-    await expect(state(page)).toHaveAttribute("data-tv-ready", "true");
+    await expectTvReady(page);
   }
   await page.keyboard.press("ArrowRight");
   await expect(state(page)).toHaveAttribute("data-tv-focus", /^settings-content:0:/);
@@ -34,7 +35,7 @@ for (const canvas of [false, true]) test(`Select keeps the persisted last accent
   await page.route("**/fixture/**", route => route.fulfill({contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="#303034"/></svg>'}));
   await page.goto("/tv/?focusdebug=1");
   await expect(state(page)).toHaveAttribute("data-tv-screen", "home");
-  await expect(state(page)).toHaveAttribute("data-tv-ready", "true");
+  await expectTvReady(page);
   expect(await state(page).getAttribute("data-renderer-backend")).toBe(canvas ? "canvas" : "webgl");
   await openDisplay(page);
   const writes = () => f.requests.filter(request => request.method === "PUT" && request.path.endsWith("/preferences"));
@@ -49,17 +50,17 @@ for (const canvas of [false, true]) test(`Select keeps the persisted last accent
   for (const [color, x] of [["#FF8B5C", 1622], ["#62D9BC", 1684], ["#A3BCFF", 1746]] as const) {
     await page.keyboard.press("ArrowRight");
     await expect.poll(() => writes().at(-1)?.body?.display?.accent_color).toBe(color);
-    await expect(state(page)).toHaveAttribute("data-tv-ready", "true");
+    await expectTvReady(page);
     await expect.poll(selectedSwatch).toBe(x);
   }
   expect(writes()).toHaveLength(3);
   await page.keyboard.press("Enter");
-  await expect(state(page)).toHaveAttribute("data-tv-ready", "true");
+  await expectTvReady(page);
   expect.soft(writes()).toHaveLength(3);
   expect.soft(f.bootstrap().preferences?.display?.accent_color).toBe("#A3BCFF");
   await page.reload();
   await expect(state(page)).toHaveAttribute("data-tv-screen", "home");
-  await expect(state(page)).toHaveAttribute("data-tv-ready", "true");
+  await expectTvReady(page);
   await openDisplay(page);
   expect(f.bootstrap().preferences?.display?.accent_color).toBe("#A3BCFF");
   await expect.poll(() => page.evaluate(() => {
