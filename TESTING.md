@@ -25,6 +25,29 @@ polish 30 tests, `npx tsc -p tsconfig.json --noEmit`, and the three previously
 failing tests 20 repeats each with CPU load (60 passed). Physical hardware and
 real provider streams were not run.
 
+# Long names in settings rows (#291)
+
+`SettingsView` draws every Settings row: the title and the description take
+one line with an ellipsis inside the fixed 96-high row, so a long name never
+covers the line below it, focused or not. The row's own panel
+(`ChoiceDrawer`) shows the whole name: the title wraps to every line it needs
+and the description and column rows move down with it (`choice-panel-layout`),
+keeping as many of the seven rows as fit and at least one for very long names.
+The unchanged one-line panel geometry stays at title 72, description 150, rows
+from 230.
+
+Evidence: targeted Vitest `settings-long-names` (a 110-character spaced name
+and a 110-character unbroken word on the shared row, focused and unfocused,
+both failed before the change: three wrapped lines against a 96-high row) and
+`choice-panel-names` (both names in full in the panel, at least one row for a
+120-word title, one-line geometry unchanged), `npx tsc` and `npm run build`;
+browser renders over `Palette.background` at 1280x720 for settings rows
+(connections, playlists, add-ons, profiles), the connection and integration
+panels, the providers list, the profiles screen, Edit profile, Profile name,
+the source picker and the player chrome, before and after, with both names.
+Physical Roku rendering is unverified: the Roku host renders the same
+`SettingsView` and passes `maxLines` to the SceneGraph label.
+
 # Stand-in clip detection (#283)
 
 SRC-STAND-IN-001, imported from design
