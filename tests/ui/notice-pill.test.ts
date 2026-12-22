@@ -3,16 +3,22 @@ import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   NOTICE_BOTTOM,
+  NOTICE_FONT,
   NOTICE_LINE_HEIGHT,
   NOTICE_MAX_WIDTH,
   NOTICE_MIN_WIDTH,
   NOTICE_PADDING_X,
   NOTICE_PADDING_Y,
+  NOTICE_SETTINGS_MAX_WIDTH,
+  NOTICE_SIZE,
   NOTICE_TARGET_LINES,
   noticePillLayout,
   noticePillX,
   noticeTextLines,
 } from "../../src/tv-solid/remote/notice-pill-layout";
+import { sdfTextMetrics } from "../../src/tv-solid/remote/text-measure";
+import { LAYOUT } from "../../src/tv-solid/remote/layout";
+import { NOT_READY_FALLBACK_NOTICE } from "../../src/tv-solid/remote/stand-in-clip";
 import { ACCOUNT_SESSION_REQUIRED, OWNER_REQUIRED, PARENT_PIN_REQUIRED, NOT_AVAILABLE, refusalMessage } from "../../src/tv-solid/remote/refusals";
 import { ADDON_ORDER_FAILED } from "../../src/tv-solid/remote/settings/addons";
 import { surfaceRadius } from "../../src/tv-solid/surface-shape";
@@ -81,6 +87,7 @@ function allNoticeMessages(): string[] {
     refusalMessage(429, "rate_limited"),
     "Sync started for Fixture living room connection.",
     "Subtitles synced (−1:23)",
+    NOT_READY_FALLBACK_NOTICE,
   ]);
   for (const file of sourceFiles(remoteRoot)) {
     const source = readFileSync(file, "utf8");
@@ -99,26 +106,47 @@ describe("notice pill layout", () => {
     expect(messages).toContain(ADDON_ORDER_FAILED);
     expect(messages).toContain("Couldn’t save this source choice on this device.");
     for (const message of messages) {
-      const layout = noticePillLayout(message);
-      expect(layout.width, message).toBeGreaterThanOrEqual(NOTICE_MIN_WIDTH);
-      expect(layout.width, message).toBeLessThanOrEqual(NOTICE_MAX_WIDTH);
-      expect(layout.lines, message).toBeLessThanOrEqual(NOTICE_TARGET_LINES);
-      expect(layout.textWidth, message).toBe(layout.width - NOTICE_PADDING_X * 2);
-      expect(layout.height, message).toBe(layout.textHeight + NOTICE_PADDING_Y * 2);
-      expect(layout.textHeight, message).toBe(layout.lines * NOTICE_LINE_HEIGHT);
-      expect(NOTICE_BOTTOM - layout.height, message).toBeGreaterThanOrEqual(0);
-      expect(layout.centerY, message).toBe(layout.height / 2);
+      for (const settings of [false, true]) {
+        const layout = noticePillLayout(message, settings);
+        const maxWidth = settings ? NOTICE_SETTINGS_MAX_WIDTH : NOTICE_MAX_WIDTH;
+        expect(layout.width, message).toBeGreaterThanOrEqual(NOTICE_MIN_WIDTH);
+        expect(layout.width, message).toBeLessThanOrEqual(maxWidth);
+        expect(layout.lines, message).toBeLessThanOrEqual(NOTICE_TARGET_LINES);
+        expect(layout.textWidth, message).toBe(layout.width - NOTICE_PADDING_X * 2);
+        expect(layout.height, message).toBe(layout.textHeight + NOTICE_PADDING_Y * 2);
+        expect(layout.textHeight, message).toBe(layout.lines * NOTICE_LINE_HEIGHT);
+        expect(NOTICE_BOTTOM - layout.height, message).toBeGreaterThanOrEqual(0);
+        expect(layout.centerY, message).toBe(layout.height / 2);
+        const x = noticePillX(settings, layout.width);
+        expect(x, message).toBeGreaterThanOrEqual(LAYOUT.inset);
+        expect(x + layout.width, message).toBeLessThanOrEqual(LAYOUT.rightEdge);
+      }
     }
   });
 
-  it("widens the pill for the long household refusals instead of clipping them", () => {
+  it("fits the longest existing notice on one line inside the safe area", () => {
+    const measure = sdfTextMetrics(`${NOTICE_SIZE}px ${NOTICE_FONT}`);
+    const longest = allNoticeMessages()
+      .filter(message => !message.includes("\n"))
+      .sort((left, right) => measure.measureText(right).width - measure.measureText(left).width)[0];
+    const layout = noticePillLayout(longest);
+    expect(layout.lines, longest).toBe(1);
+    expect(layout.width, longest).toBeLessThanOrEqual(NOTICE_MAX_WIDTH);
+    expect(noticePillX(false, layout.width), longest).toBeGreaterThanOrEqual(LAYOUT.inset);
+    expect(noticePillX(false, layout.width) + layout.width, longest).toBeLessThanOrEqual(LAYOUT.rightEdge);
+    expect(noticePillLayout(NOT_READY_FALLBACK_NOTICE).lines).toBe(1);
+  });
+
+  it("widens the pill for the long household refusals up to the safe area", () => {
     for (const message of [ACCOUNT_SESSION_REQUIRED, OWNER_REQUIRED]) {
       const layout = noticePillLayout(message);
-      expect(layout.lines).toBe(2);
       expect(layout.width).toBeGreaterThan(NOTICE_MIN_WIDTH);
       expect(layout.width).toBeLessThanOrEqual(NOTICE_MAX_WIDTH);
-      expect(layout.height).toBe(NOTICE_LINE_HEIGHT * 2 + NOTICE_PADDING_Y * 2);
+      expect(layout.lines).toBeLessThanOrEqual(NOTICE_TARGET_LINES);
       expect(noticeTextLines(message, layout.textWidth).length).toBe(layout.lines);
+      const x = noticePillX(false, layout.width);
+      expect(x).toBeGreaterThanOrEqual(LAYOUT.inset);
+      expect(x + layout.width).toBeLessThanOrEqual(LAYOUT.rightEdge);
     }
   });
 
@@ -132,13 +160,26 @@ describe("notice pill layout", () => {
       textX: NOTICE_PADDING_X,
       centerY: (NOTICE_LINE_HEIGHT + NOTICE_PADDING_Y * 2) / 2,
     });
-    expect(noticePillLayout("Couldn’t save the add-on order. Try again.").lines).toBe(2);
+    expect(noticePillLayout("Couldn’t save the add-on order. Try again.").lines).toBe(1);
+  });
+
+  it("sizes a notice with a line break to its widest line instead of the full safe area", () => {
+    const metrics = sdfTextMetrics(`${NOTICE_SIZE}px ${NOTICE_FONT}`);
+    for (const message of ["First line\nSecond line", "The longer first line of the notice\nSecond line"]) {
+      const layout = noticePillLayout(message);
+      const widest = Math.max(...message.split("\n").map(line => metrics.measureText(line).width));
+      expect(layout.width).toBe(Math.min(NOTICE_MAX_WIDTH, Math.max(NOTICE_MIN_WIDTH, Math.ceil(widest + 2 + NOTICE_PADDING_X * 2))));
+      expect(layout.width).toBeLessThan(NOTICE_MAX_WIDTH);
+      expect(layout.lines).toBe(2);
+      expect(layout.height).toBe(NOTICE_LINE_HEIGHT * 2 + NOTICE_PADDING_Y * 2);
+    }
   });
 
   it("keeps growing vertically for a message longer than two full-width lines", () => {
-    const message = Array.from({ length: 12 }, (_, index) => `Refusal sentence ${index + 1}`).join(" ");
+    const message = Array.from({ length: 30 }, (_, index) => `Refusal sentence ${index + 1}`).join(" ");
     const layout = noticePillLayout(message);
-    expect(layout.width).toBe(NOTICE_MAX_WIDTH);
+    expect(layout.width).toBeLessThanOrEqual(NOTICE_MAX_WIDTH);
+    expect(layout.width).toBeGreaterThanOrEqual(NOTICE_MIN_WIDTH);
     expect(layout.lines).toBeGreaterThan(NOTICE_TARGET_LINES);
     expect(layout.textHeight).toBe(layout.lines * NOTICE_LINE_HEIGHT);
     expect(layout.height).toBe(layout.textHeight + NOTICE_PADDING_Y * 2);

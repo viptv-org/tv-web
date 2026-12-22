@@ -37,6 +37,8 @@ export function createBackScene(options: {
   setSourceMenu: Setter<"quality" | "provider" | undefined>;
   openingSource: Accessor<unknown>;
   setOpeningSource: (value: undefined) => void;
+  notReady: Accessor<boolean>;
+  clearNotReady: () => void;
   sourcePlay: SourcePlayScene;
   libraryApplying: Accessor<boolean>;
   restartPaging: () => AbortSignal;
@@ -88,6 +90,7 @@ export function createBackScene(options: {
     options.picker.operation.get()?.abort();
     options.picker.setSourceLoading(false);
     options.setOpeningSource(undefined);
+    options.clearNotReady();
     options.playerScene.next.bump();
     options.setAdvancing(false);
     options.countdown.cancel();
@@ -184,6 +187,10 @@ export function createBackScene(options: {
       return;
     }
     if (options.screen() === "player") {
+      if (options.notReady()) {
+        await leavePlayer();
+        return;
+      }
       if (options.seeking()) {
         if (options.showControls()) options.setShowControls(false);
         return;

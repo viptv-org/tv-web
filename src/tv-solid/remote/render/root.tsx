@@ -128,6 +128,7 @@ export function appView(input: {
     guideWindow: scenes.guideWindow,
     advancing: tv.advancing,
     openingSource: tv.openingSource,
+    notReady: tv.notReady,
     hasPresentedFrame: tv.hasPresentedFrame,
     startupProgress: scenes.startupProgress,
     preparationParent: scenes.detail,
@@ -195,7 +196,7 @@ export interface AppView {
   searchNeedsRetry: any; searchRowIndex: any; searchMediaFocus: () => number; searchRowPositions: any;
   searchChannels: any; edgeRequest: any; searchChannelPages: any; searchChannelFocus: () => number;
   searchChannelsPending: any; searchChannelPaging: any; searchChannelError: any;
-  liveSpread: any; liveViewer: any; liveEmptyFocus: any; livePages: any; liveRecovery: any;
+  liveSpread: any; liveViewer: any; liveEmptyFocus: any; livePages: any; liveRecovery: any; notReady: any;
   liveFailure: any; channels: any; liveChannelIndex: any; currentProgram: any; groups: any;
   liveGroup: any; programs: any; guideRowStart: any; guideStart: any; guideWindow: any;
   settingsTabs: any; settingsTab: any; settingsItems: any;
@@ -229,7 +230,7 @@ export function RootScreen(props: { view: AppView }) {
     guideWindow, settingsTabs, settingsTab, settingsItems, advancing, openingSource, hasPresentedFrame,
     startupProgress, preparationParent, initialBuffering, showControls,
     seeking, snapshot, skipStage, activeSegment, playbackSegments, subtitleCue, subtitleAppearance, subtitleSyncStatus, deliveryBadge, activeAction, playerActions, playerTools, choice,
-    timelineFocused, seek, playerLive, overlayEntered, overlayClosing, reportOverlaySettled, sourceLoading,
+    timelineFocused, seek, playerLive, overlayEntered, overlayClosing, reportOverlaySettled, sourceLoading, notReady,
     pickerCard, sources, visibleSources, sourcePage, sourceAddonCount, sourceMenu, sourceMenuOptions,
     sourceMenuChoice, picker, sourceProviderFilter, sourceActions, sourceActionChoice, focusedSource,
     sourceFilterFocus, sourceFacet, sourceSpread, sourceQualityValue, sourceProviderValue, failedSources,
@@ -324,7 +325,8 @@ export function RootScreen(props: { view: AppView }) {
               subtitleAppearance={subtitleAppearance()} subtitleSyncStatus={subtitleSyncStatus()}
               deliveryBadge={deliveryBadge()}
               snapshot={snapshot} action={activeAction()} canSeek={() => playerActions().seek}
-              tools={playerTools} choice={choice} timelineFocused={timelineFocused} preview={seek} />
+              tools={playerTools} choice={choice} timelineFocused={timelineFocused} preview={seek}
+              notReady={notReady()} />
           </TvView>
           <AppOverlays screen={screen()} openingSource={!!openingSource()} initialBuffering={initialBuffering()} overlay={overlay()}
             entered={overlayEntered()} closing={overlayClosing()} settled={reportOverlaySettled}

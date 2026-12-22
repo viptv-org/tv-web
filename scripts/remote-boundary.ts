@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { Plugin, Rollup } from 'vite';
 
@@ -28,6 +29,8 @@ const RUNTIME_ASSET = /[\w.@/-]*\/[\w.@/-]+\.[A-Za-z0-9]+/g;
 /** The manifest `package-tv.mjs` uses instead of copying all of `dist`. It is
  * kept outside `dist` so the browser/desktop distribution is unchanged. */
 export const TV_MANIFEST_FILE = 'tv-assets.json';
+export const BUILD_ID_FILE = 'build.json';
+export const BUILD_ID_META = 'viptv-build-id';
 
 /** A path that resolves outside the project root (a linked `node_modules`)
  * keeps its package-relative tail, so package rules match in every checkout
@@ -151,20 +154,53 @@ export function htmlEntryFiles(input: unknown, root: string): string[] {
     .sort();
 }
 
+// HTML shells and build.json are excluded so writing the id cannot change it.
+export function bundleBuildId(bundle: Rollup.OutputBundle, files?: readonly string[]): string {
+  const names = (files ? [...files] : Object.keys(bundle))
+    .filter(name => !name.endsWith('.html') && name !== BUILD_ID_FILE)
+    .sort();
+  const hash = createHash('sha256');
+  for (const name of names) {
+    const entry = bundle[name];
+    if (!entry) continue;
+    hash.update(name);
+    hash.update('\0');
+    if (entry.type === 'chunk') hash.update(entry.code);
+    else if (typeof entry.source === 'string') hash.update(entry.source);
+    else hash.update(entry.source);
+    hash.update('\0');
+  }
+  return hash.digest('hex').slice(0, 16);
+}
+
+export function injectBuildId(html: string, id: string): string {
+  const tag = `<meta name="${BUILD_ID_META}" content="${id}">`;
+  const existing = new RegExp(`<meta\\s+name=["']${BUILD_ID_META}["'][^>]*>`, 'i');
+  if (existing.test(html)) return html.replace(existing, tag);
+  if (/<\/head>/i.test(html)) return html.replace(/<\/head>/i, `${tag}</head>`);
+  if (/<head[^>]*>/i.test(html)) return html.replace(/<head[^>]*>/i, match => `${match}${tag}`);
+  return `${tag}${html}`;
+}
+
 /** Derive the TV package contents from the emitted bundle, never from a list of
  * chunk names. Names carry content hashes, and the lazy chunks a Tizen session
  * needs at Play are only knowable from the build's own import graph. */
 export function collectTvDistribution(
   bundle: Rollup.OutputBundle,
   root: string,
-  options: { readonly html: readonly string[]; readonly base: string; readonly isPublicFile?: (path: string) => boolean },
+  options: {
+    readonly html: readonly string[];
+    readonly base: string;
+    readonly isPublicFile?: (path: string) => boolean;
+    readonly extraFiles?: readonly string[];
+  },
 ): TvDistribution {
   const relative = (id: string) => relativePath(id, root);
   const chunks = Object.values(bundle).filter((entry): entry is Rollup.OutputChunk => entry.type === 'chunk');
   const roots = chunks.filter(chunk => Object.keys(chunk.modules).some(id => TV_ENTRY.test(id) || BOOTSTRAP_ENTRY.test(id)));
   if (!roots.length) throw new Error('The remote TV entry is missing from this build.');
 
-  const files = new Set<string>(options.html);
+  const files = new Set<string>([...options.html, ...(options.extraFiles ?? [])]);
   const addAssets = (chunk: Rollup.OutputChunk) => {
     const metadata = viteMetadata(chunk);
     for (const file of metadata.importedCss ?? []) files.add(file);
@@ -298,6 +334,7 @@ export function remoteBoundary(): Plugin {
       distribution = collectTvDistribution(bundle, root, {
         base,
         html,
+        extraFiles: [BUILD_ID_FILE],
         isPublicFile: path => {
           const file = join(publicDir, path);
           return existsSync(file) && statSync(file).isFile();
@@ -305,11 +342,17 @@ export function remoteBoundary(): Plugin {
       });
       this.info(`TV distribution: ${distribution.files.length} files; ${distribution.unreachable.length} browser/desktop files stay out of the package.`);
     },
-    writeBundle(options) {
+    writeBundle(options, bundle) {
       const directory = options.dir ?? outDir;
       if (!distribution) this.error('The TV distribution was not computed for this build.');
-      const missing = distribution.files.filter(file => !existsSync(join(directory, file)));
+      const missing = distribution.files.filter(file => file !== BUILD_ID_FILE && !existsSync(join(directory, file)));
       if (missing.length) this.error(`The TV distribution lists files this build did not write:\n${missing.join('\n')}`);
+      const buildId = bundleBuildId(bundle, distribution.files);
+      for (const file of distribution.files.filter(name => name.endsWith('.html'))) {
+        const path = join(directory, file);
+        writeFileSync(path, injectBuildId(readFileSync(path, 'utf8'), buildId));
+      }
+      writeFileSync(join(directory, BUILD_ID_FILE), JSON.stringify({ id: buildId }) + '\n');
       const manifestPath = join(root, 'artifacts', TV_MANIFEST_FILE);
       mkdirSync(dirname(manifestPath), { recursive: true });
       writeFileSync(manifestPath, JSON.stringify(distribution, null, 2) + '\n');

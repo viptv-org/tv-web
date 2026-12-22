@@ -53,7 +53,8 @@ the popover is focusable and keyboard focus stays inside on web.
   profile's subtitle preferences and apply immediately (see
   [apply](#apply)). They are **Show subtitles** (mode), **Language**,
   **Size** and **Background**, in one row under both columns on D and stacked
-  on P.
+  on P. On D a divider separates the Audio and Subtitles columns, and a
+  horizontal divider separates the columns from the inline settings row.
 - **Footer:** the **Subtitles & audio settings** link stays and opens the full
   page, unchanged.
 
@@ -87,19 +88,43 @@ owns (`subtitle_mode`, `preferred_subtitle_language`, `subtitle_font_scale`,
 | **Size** | **Small** (0.75) · **Medium** (1.0) · **Large** (1.25) | `subtitle_font_scale` |
 | **Background** | **None** · **Box** | `subtitle_background_color` (`#00000000` / `#B3000000`) |
 
-- **Size** and **Background** are segmented controls shown inline. **Show subtitles**
-  and **Language** are radio rows whose value opens the same one-choice
-  dialog the Settings page uses; choosing a value returns to the panel.
+- **Size** and **Background** are segmented controls shown inline. Each
+  segment is measured to its label, so segments take proportional width, labels
+  stay on one line and never reach the pill edge; the selected segment has a
+  light fill with dark ink. **Show subtitles** and **Language** are radio rows
+  whose value opens the same one-choice dialog the Settings page uses; choosing
+  a value returns to the panel.
 - **Extra large** (1.5) stays on the full page only, so the panel's Size stays
   three segments.
-- A **shadow** (a text edge without a box) still has no shared preference field
-  and no live path in any renderer, so the inline Background stays **None** /
-  **Box**. The TV Settings page's **Shadow** option is unchanged and still
-  writes a box colour.
+- Background is **None** or **Box** on every surface, the TV Settings page
+  included; what each one draws is in [Caption look](#caption-look). A viewer
+  cannot choose another edge style: there is no preference field for one.
 - Baseline paths without live cue correction do not offer subtitle timing.
   The capability-gated provider-caption prototype is specified separately in
   [PLAY-SUBTITLE-SYNC-001](subtitle-synchronization.md); it does not imply support
   in every renderer or delivery.
+
+### Caption look
+
+Text is always separated from the picture, on every platform and for embedded
+and provider subtitles alike:
+
+- **None** (the default) draws the text with a solid black outline of even
+  width on every side. The outline is 5 % of the text size on each side, so it
+  stays thin at **Small** and grows with **Extra large**; it is not a one-sided
+  shadow. libmpv keeps its own outline width.
+- **Box** draws the box and no outline.
+- A stored colour that is fully transparent or cannot be read counts as
+  **None**.
+- The outline stays when the viewer picks another text colour and when a cue
+  carries its own colour, size or background; an authored cue background is
+  drawn behind the outline.
+- A styled ASS script drawn by libass keeps its authored outline and shadow.
+  When libass is unavailable, the fallback renderer cannot read them and draws
+  the black outline.
+- Bitmap subtitles (PGS, DVB, VobSub) are drawn as they came.
+- The previews on the **Subtitles & audio** page draw None and Box the same way
+  as the player.
 
 ### Apply
 
@@ -125,9 +150,9 @@ and 1280 × 800.
 | P | Full-height end sheet, 0.82 × window wide, single-column stack (Audio, Subtitles, inline settings) |
 | T | Bottom focus panel, existing geometry (1920 × 1080, 540 × scale tall): Audio, Subtitles and Subtitle size columns, unchanged |
 
-On D the two track columns sit side by side above the inline settings, which
-share one row under them; on P they stack vertically so the grouped two-line
-rows have room on a 390-wide screen.
+On D the two track columns sit side by side, divided by a vertical rule, above
+the inline settings, which share one row under a horizontal rule; on P they
+stack vertically so the grouped two-line rows have room on a 390-wide screen.
 
 The transport bar the popover sits above skips **−10** and **+10** seconds on
 every platform (`components.md` §10).
@@ -184,6 +209,12 @@ All strings live in [copy.md](../../viptv-design-system/copy.md#player-audio--su
    **Japanese** and **English** lists **Japanese** / **Stereo** and
    **English** / **Stereo**; an unnamed 5.1 Japanese track reads **Japanese** /
    **5.1**, on Android (Media3), desktop (mpv), web and iOS.
+11. **PLAY-TRACKS-11:** over a white frame, a white subtitle with Background
+   **None** is readable at **Small**, **Medium**, **Large** and **Extra
+   large**, with a black outline of even width on all four sides of each
+   letter, on Android phone and TV (Media3), desktop (mpv), web and iOS;
+   **Box** draws the box and no outline; switching between them restyles the
+   subtitle on screen; and both Settings previews match the player.
 
 ## Unknowns
 

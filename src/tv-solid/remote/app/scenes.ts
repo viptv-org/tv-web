@@ -34,6 +34,7 @@ import { createDetailScene } from "../detail-scene";
 import type { createOverlayController } from "../overlay-controller";
 import type { PlayIntent } from "../source-picker/intent-types";
 import { createShell } from "../shell";
+import type { StandInRefusal } from "../stand-in-clip";
 import { createSourcePickerScene } from "../source-picker-scene";
 import { createLiveScene } from "../live-scene";
 import { createNavigationScene } from "../navigation-scene";
@@ -76,6 +77,7 @@ export function createAppScenes(options: {
   more: () => Promise<void>;
   adoptChannelWindow: (pages: LivePage[], searching?: boolean, replace?: boolean) => void;
   profileSetup: (value: Bootstrap) => Promise<(() => void) | undefined>;
+  onAutomaticStandIn?: (refusal: StandInRefusal) => void;
 }) {
   const {
     api, platform, tv, model, screenSaver, cancelHold, play, applyRevision, settingsTabIndex, loadSettings,
@@ -96,7 +98,7 @@ export function createAppScenes(options: {
     snapshot, setSnapshot, showControls, setShowControls, aspectMode, setAspectMode, pauseRequested, setPauseRequested,
     seek, setSeek, seeking, setTrackColumn,
     activeAction, setActiveAction, activeChannel, setActiveChannel, activeSource, setActiveSource,
-    openingSource, hasPresentedFrame, setHasPresentedFrame, setCaptionOverride, saved, setSaved,
+    openingSource, notReady, setNotReady, hasPresentedFrame, setHasPresentedFrame, setCaptionOverride, saved, setSaved,
     episodeState, setEpisodeState, setCountdownState, advancing, setAdvancing,
     playbackRevision, setPlaybackRevision, deviceRevision,
     sourceMemoryPending, setSourceMemoryPending,
@@ -257,6 +259,7 @@ export function createAppScenes(options: {
       countdown, episodeState, setEpisodeState, advancing, setAdvancing, overlays, openOverlay,
       playbackRevision, sourceLoading, loading, error, scopeSignal: () => scopeSignal(), detail: () => detail(),
       activeSource: () => activeSource(), deviceRevision: () => deviceRevision(),
+      notReady: () => !!notReady(), setNotReady, onAutomaticStandIn: options.onAutomaticStandIn,
     });
     const player = playerScene.player;
     const deliveryBadge = createMemo(() => {

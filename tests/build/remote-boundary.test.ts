@@ -204,6 +204,11 @@ describe('TV distribution manifest', () => {
     expect(files).not.toContain('react.js');
   });
 
+  it('packages the deployed build id file next to the bundle', () => {
+    const { files } = collectTvDistribution(shipped(), root, { ...options, extraFiles: ['build.json'] });
+    expect(files).toContain('build.json');
+  });
+
   it('adds public files named by reachable TV code only', () => {
     const publicFile = 'assets/photography/live-empty-wide.webp';
     const { files } = collectTvDistribution(

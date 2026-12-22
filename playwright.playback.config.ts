@@ -3,7 +3,7 @@ import base from "./playwright.remote.config";
 
 export default defineConfig({
   ...base,
-  testMatch: ["startup-retry.spec.ts", "skip-controls.spec.ts", "playback-clock-frames.spec.ts", "episode-autoplay.spec.ts"],
+  testMatch: ["startup-retry.spec.ts", "skip-controls.spec.ts", "playback-clock-frames.spec.ts", "episode-autoplay.spec.ts", "stand-in-clip.spec.ts"],
   timeout: 60000,
   use: { ...base.use, baseURL: "https://127.0.0.1:18562", ignoreHTTPSErrors: true },
 });

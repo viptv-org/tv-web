@@ -5,6 +5,7 @@ import type { CountdownState } from "./autoplay-countdown";
 import type { EpisodePreparationState } from "./episode-preparation";
 import type { PlayerSnapshot } from "../../../vendor/video/src/types";
 import type { VideoAspectMode } from "./player/video-aspect";
+import type { NotReadyPlayback } from "./stand-in-clip";
 
 type CaptionOverride = {
   leaseId: string;
@@ -71,6 +72,7 @@ export function createTvState(options: { initialLoading?: boolean }) {
   // as the player is preparing it, which is what the contract's
   // `Opening stream…` state reports.
   const [openingSource, setOpeningSource] = createSignal<Source>();
+  const [notReady, setNotReady] = createSignal<NotReadyPlayback>();
   // The first frame the decoder actually presented for the current lease. The
   // preparation surface remains until this is true, never merely because a
   // lease was admitted.
@@ -101,7 +103,7 @@ export function createTvState(options: { initialLoading?: boolean }) {
     snapshot, setSnapshot, showControls, setShowControls, aspectMode, setAspectMode, pauseRequested, setPauseRequested,
     seek, setSeek, seeking, setSeeking, trackColumn, setTrackColumn,
     activeAction, setActiveAction, activeChannel, setActiveChannel, activeSource, setActiveSource,
-    openingSource, setOpeningSource, hasPresentedFrame, setHasPresentedFrame, captionOverride, setCaptionOverride, saved, setSaved,
+    openingSource, setOpeningSource, notReady, setNotReady, hasPresentedFrame, setHasPresentedFrame, captionOverride, setCaptionOverride, saved, setSaved,
     episodeState, setEpisodeState, countdownState, setCountdownState, advancing, setAdvancing,
     playbackRevision, setPlaybackRevision, deviceRevision, setDeviceRevision,
     sourceMemoryPending, setSourceMemoryPending, notice, setNotice, calibrationValue, setCalibrationValue,

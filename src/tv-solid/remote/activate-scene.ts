@@ -32,6 +32,8 @@ export function createActivateScene(options: {
   overlayClosing: Accessor<boolean>;
   pending: Accessor<boolean>;
   loading: Accessor<boolean>;
+  notReady: Accessor<boolean>;
+  activateNotReady: (choice: number) => Promise<void> | void;
   error: Accessor<string>;
   unavailable?: Accessor<boolean>;
   setError: (value: string) => void;
@@ -171,7 +173,10 @@ export function createActivateScene(options: {
       await options.selectProfile(options.column());
       return;
     }
-    if (options.screen() === "player") { await options.activatePlayer(); return; }
+    if (options.screen() === "player") {
+      if (options.notReady()) { await options.activateNotReady(options.choice()); return; }
+      await options.activatePlayer(); return;
+    }
     if (options.zone() === "nav") {
       const nav = options.navs()[options.column()];
       if (!nav) return;
