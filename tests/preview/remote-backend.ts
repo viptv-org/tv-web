@@ -3,6 +3,10 @@ import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import type {Card,Bootstrap,Preferences} from '../../src/tv-solid/remote/types';
 export const referenceRoot=resolve('../design/viptv-design-system/reference');
+// 110-character names a person or an add-on supplied: one with word breaks,
+// one that is a single word. Both are made up.
+export const LONG_SPACED_NAME="Aunt Marguerite and Uncle Theo's Seaside Cottage Household Account for Everyone We Know and Love Best 2026 Now";
+export const LONG_UNBROKEN_NAME="MargueriteThornburyHollowellAshcombeSeasonalShareAccountFamilyArchiveVaultCottageLineTwoThousandTwentySixYears";
 function isSeriesRequest(path:string,url:URL){return path.includes('/series/')||url.searchParams.get('card')==='series';}
 /**
  * Renderer 1.x exposed the live scene to the browser specs (isRenderable,
@@ -209,7 +213,9 @@ export async function installRemoteBackend(page:Page,origin:string,options:{
     slowRelease?: boolean;
     stallRenewal?: boolean;
     rejectAddon?: boolean;
+    longNames?: 'spaced'|'unbroken';
   }={}){
+ const userName=options.longNames==='unbroken'?LONG_UNBROKEN_NAME:options.longNames==='spaced'?LONG_SPACED_NAME:undefined;
  await installRendererCompat(page);
  const requests:{method:string;path:string;body:any}[]=[];
  const art=(name:string)=>`${origin}/fixture/${name}`;
@@ -227,7 +233,7 @@ export async function installRemoteBackend(page:Page,origin:string,options:{
  let discoveryDone=false;
  const discoveryWaiters:(()=>void)[]=[];
  const notifyDiscovery=()=>{const w=discoveryWaiters.splice(0);for(const fn of w)fn();};
- const management={profiles:[{id:'1',name:'vynxc',avatar_id:'vynxc',locked:false,selection_requires_parent:false,can_delete:false},{id:'2',name:'Zayne',avatar_id:'zayne',locked:false,selection_requires_parent:false,can_delete:true}],avatar_ids:['vynxc','zayne','initial-pink','initial-blue'],capabilities:Object.fromEntries(['create','rename','delete','avatar'].map(key=>[key,{availability:'Available'}])),parent:{pin_configured:true,unlocked:true,restricted:false}};
+ const management={profiles:[{id:'1',name:userName??'vynxc',avatar_id:'vynxc',locked:false,selection_requires_parent:false,can_delete:false},{id:'2',name:'Zayne',avatar_id:'zayne',locked:false,selection_requires_parent:false,can_delete:true}],avatar_ids:['vynxc','zayne','initial-pink','initial-blue'],capabilities:Object.fromEntries(['create','rename','delete','avatar'].map(key=>[key,{availability:'Available'}])),parent:{pin_configured:true,unlocked:true,restricted:false}};
  if(options.noProfiles){management.profiles=[];profile=null;}
  if(options.canCreateProfile===false)management.capabilities.create={availability:'Unavailable'};
  if(options.catalogAvatars)profile=null;
@@ -543,9 +549,10 @@ export async function installRemoteBackend(page:Page,origin:string,options:{
         const id=(options.addons??0)+1;addonStates.set(`addon:${id}`,true);
         return send({id});
       }
-      return send({items:Array.from({length:options.addons??0},(_,i)=>({id:i+1,name:`Add-on ${i+1}`,enabled:true})),next_cursor:null});
+      return send({items:Array.from({length:options.addons??0},(_,i)=>({id:i+1,name:userName??`Add-on ${i+1}`,enabled:true})),next_cursor:null});
     }
-  if(path.endsWith('/source-integrations'))return send({revision:0,schemas:[],connections:[]});
+  if(path==='/api/iptv/connections')return send({connections:userName?[{id:1,name:userName,enabled:true,filter_adult:false,live_count:1240,vod_count:8300,series_count:410,account_info:{status:'Active',active_cons:1,max_connections:3}}]:[]});
+  if(path.endsWith('/source-integrations'))return send({revision:0,schemas:userName?[{plugin_id:'m3u-playlists',name:userName,state:'Ready',runtime_enabled:true,credential_fields:[],provider_choices:[{id:'playlist-1',label:userName}],maximum_providers:5,saved_provider_count:1,saved_providers:['playlist-1']}]:[],connections:[]});
   if(path.endsWith('/live/favorites'))return send({channel_ids:[...liveFavoriteIds]});
   const favMatch=path.match(/^\/api\/profiles\/[^/]+\/live\/([^/]+)\/favorite$/);
   if(favMatch){
