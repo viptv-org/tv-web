@@ -1,3 +1,17 @@
+# Centred multiline labels (#285)
+
+`TvText` passes the label's alignment to the renderer, so every line of a
+two-line, three-line or wrapped label is centred (or right-aligned) on its own
+within the widest line, rather than only the block being shifted. The Roku
+native label uses the same alignment with its existing box width and padding
+offset, and keeps outline copies on the same geometry. Evidence: targeted
+Vitest `subtitle-line-centering`, `solid-runtime`, `caption-backing`,
+`provider-subtitles`, `text-measure` and `detail-content`; `npx tsc -p
+tsconfig.json --noEmit`; `npx vite build`; browser renders over
+`Palette.background` at 1920×1080 and 1280×720 for two-line, three-line and
+wrapped cues with box and outline, before and after, at Medium size. Physical
+Roku label rendering remains unverified.
+
 # Subtitle outline when the background is None (#282)
 
 `caption-backing.ts` owns the single caption look decision: a readable
