@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { installRemoteBackend } from '../preview/remote-backend';
+import { expectTvReady } from './startup-ready';
 
 const labels = (page: Page) => page.evaluate(() => {
   const result: string[] = [];
@@ -32,16 +33,16 @@ test('hiding the page while a title resumes at 15:00 restores the second admissi
     source_selection: 'ask', progress: 0.5, resume_position_millis: 900000, remaining_label: '15m left' } }));
   await page.goto('/tv/?focusdebug=1');
   const state = page.locator('html');
-  await expect(state).toHaveAttribute('data-tv-ready', 'true');
+  await expectTvReady(page);
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('Enter');
   await expect(state).toHaveAttribute('data-tv-screen', 'detail');
-  await expect(state).toHaveAttribute('data-tv-ready', 'true');
+  await expectTvReady(page);
   await expect.poll(() => labels(page)).toContain('Resume at 15:00');
   await page.keyboard.press('Enter');
   await expect(state).toHaveAttribute('data-tv-sources', '8');
-  await expect(state).toHaveAttribute('data-tv-ready', 'true');
+  await expectTvReady(page);
   await page.keyboard.press('Enter');
   const admissions = () => backend.requests.filter(request => request.path === '/api/playback' && request.method === 'POST');
   await expect.poll(() => admissions().length).toBe(1);
