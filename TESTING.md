@@ -1,13 +1,27 @@
 # Transient startup failure recovery and diagnostics (#262)
 
-A start that fails before mount reloads once: a failed script or stylesheet,
-a failed module import or font atlas, an unhandled rejection or a launch
-error. `sessionStorage` guards the reload per tab session, so a persistent
-failure stops after one reload. A second failure, or the 30-second timeout,
-shows the recovery screen and records the cause in
-`html[data-tv-startup-reason]` (`script <url>`, `stylesheet <url>`,
-`startup <message>`, `rejection <message>`, `timeout`); `main.ts` passes the
-launch error as the `viptv:startup-failed` detail.
+A start that fails before mount — a failed script or stylesheet, a failed
+module import or font atlas, an unhandled rejection or a launch error — probes
+the document before reloading. `reachable()` sends XHR GETs to the document
+with a no-store query and `Cache-Control: no-store` (1200 ms timeout, 400 ms
+pause, three tries, 4.4 s at most), because the shell runs on Chromium 69
+Tizen and the PS4 browser where `fetch`/`AbortController` are not assumed.
+The loader stays up while it probes. A 2xx reloads the page once per tab
+session; the `sessionStorage` guard is written only when the reload happens,
+so a failed probe leaves the retry unused, and it is cleared by
+`viptv:startup-ready`. When no probe answers, or a second start fails, the
+recovery screen appears with the cause in `html[data-tv-startup-reason]`
+(`script <url>`, `stylesheet <url>`, `startup <message>`,
+`rejection <message>`, `timeout`); `main.ts` passes the launch error as the
+`viptv:startup-failed` detail. Packaged entries whose document is not http(s)
+are local and reload without a probe. The 30-second timeout shows recovery
+without probing or reloading.
+
+**Try again** probes the same way before reloading. While it probes the button
+keeps focus and shows the §1 pending state in that frame: a spinner plus
+**Checking…**, with `data-busy="true"` and `aria-busy="true"`; repeat presses
+are ignored while it probes, and a failed probe reverts the button to **Try
+again** on the same screen.
 
 `tests/remote/startup-ready.ts` exports `expectTvReady(page)`, the wait every
 PR-check browser spec uses for `data-tv-ready`; on failure it reports the
@@ -16,15 +30,21 @@ startup state and the failing requests/errors collected by
 build test, `tests/build/playwright-startup-readiness.test.ts`, keeps the
 PR-check specs on it.
 
-Evidence for the change: `npm run typecheck`; `npm test` (875 shared, 109
-Roku native after `pnpm install --frozen-lockfile` in `roku/`); `npm run
-build`; `playwright.playback.config.ts` (42, including seven
-`startup-retry.spec.ts` cases), `playwright.auth-recovery.config.ts` (7),
-`playwright.episode-cards.config.ts` (4),
+Evidence for the change: `npm run typecheck`; `npm test`; `npm run build`;
+`playwright.playback.config.ts` (59), `playwright.auth-recovery.config.ts`
+(7), `playwright.episode-cards.config.ts` (4),
 `playwright.visual-refinement.config.ts` (26) and
 `playwright.polish.config.ts` (26) passed in Chromium against the fixture
-backend. Six of the seven `startup-retry` cases failed before the shell
-change, and the remaining one was confirmed failing without the reload.
+backend. `npm test` passed 965 shared and 109 Roku native tests.
+`startup-retry.spec.ts` (10 cases) covers each transient failure
+source, the probe window, an unreachable document keeping recovery with one
+document load, **Try again** offline keeping the screen and reloading once the
+network returns, a persistent failure after one reload, and the non-probing
+timeout; three of those cases failed against the pre-probe shell. Renders of
+the recovery button over `Palette.background` at 1920×1080 and 1280×720 were
+reviewed locally: `/tmp/tv-web-262/renders/recovery-idle-1920x1080.png`,
+`recovery-busy-1920x1080.png`, `recovery-idle-1280x720.png`,
+`recovery-busy-1280x720.png` (not committed).
 
 The flake it fixes: three loaded runs of only `episode-autoplay` under 6-8
 busy processes (72, 72 and 96 executes) failed 1 of 96, `remembered audio
