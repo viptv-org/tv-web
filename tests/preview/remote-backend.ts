@@ -274,12 +274,8 @@ export async function installRemoteBackend(page:Page,origin:string,options:{
  const home={hero:options.episodeFlow ? {...seriesCard,progress:0,subtitle:"S1 E1",view:{...seriesCard.view!,preview:{...seriesCard.view!.preview!,action:"play" as const}}} : card,featured:[options.episodeFlow ? {...seriesCard,progress:0} : card,...cards.slice(0,4)],rows:[{id:'continue',title:'Continue Watching',state:'Ready' as const,cards:options.empty?[]:cards},{id:'popular',title:'Popular movies',state:'Ready' as const,cards}],complete:true,revision:0};
   let navigationIds = options.navigation ?? ["search", "home", "movie", "series", "anime", "live", "library", "profiles"];
   const navigationLabels: Record<string, string> = { search:"Search", home:"Home", movie:"Movies", series:"Series", live:"Live", calendar:"Calendar", library:"My List", profiles:"Profile" };
- const navigationWithAnime = (ids: string[]) => {
-  if (ids.includes("anime")) return ids;
-  const trailing = ids.findIndex(id => ["live", "library", "profiles", "calendar"].includes(id));
-  return trailing < 0 ? [...ids, "anime"] : [...ids.slice(0, trailing), "anime", ...ids.slice(trailing)];
-};
- const bootstrap=():Bootstrap=>({contract_version:3,...(options.preferredDiscovery ? {preferred_source_discovery_supported:true} : {}),navigation: options.omitNavigation ? undefined : navigationWithAnime(options.navigationByProfile?.[profile ?? ""] ?? navigationIds).map(id => ({id,label:navigationLabels[id] ?? id,...(id === "search" ? {media_search:options.mediaSearch !== false,channel_search:options.channelSearch === true} : {})})),identity:{profile_id:profile},profile_management:management,home,preferences,library:{cards:library,complete:true},integrations:[],revisions:{library:revision,...(options.episodeFlow ? {configuration:configurationRevision} : {})}});
+ const activeNavigation = () => options.navigationByProfile?.[profile ?? ""] ?? navigationIds;
+ const bootstrap=():Bootstrap=>({contract_version:3,...(options.preferredDiscovery ? {preferred_source_discovery_supported:true} : {}),navigation: options.omitNavigation ? undefined : activeNavigation().map(id => ({id,label:navigationLabels[id] ?? id,...(id === "search" ? {media_search:options.mediaSearch !== false,channel_search:options.channelSearch === true} : {})})),identity:{profile_id:profile},profile_management:management,home,preferences,library:{cards:library,complete:true},integrations:[],revisions:{library:revision,...(options.episodeFlow ? {configuration:configurationRevision} : {})}});
  await page.addInitScript(({origin,session})=>{if(session)localStorage.setItem(`viptv-device:${origin}`,JSON.stringify({accessToken:'fixture-access',refreshToken:'fixture-refresh'}));},{origin,session:options.session!==false});
   const addonStates = new Map<string, boolean>();
   for (let i = 1; i <= (options.addons ?? 0); i++) addonStates.set(`addon:${i}`, true);
@@ -385,7 +381,7 @@ export async function installRemoteBackend(page:Page,origin:string,options:{
         ],
       });
     }
-  if(path==='/api/discovery-controls'){const activeNav=options.omitNavigation?[]:(options.navigationByProfile?.[profile??'']??navigationIds);const mediaTypes=options.omitNavigation?['anime']:[...['movie','series'].filter(id=>activeNav.includes(id)),'anime'];return send({media_types:mediaTypes,catalogs:[{id:'popular',name:'Popular',type:url.searchParams.get('type'),controls:[{id:'genre',label:'Genres',kind:'SingleChoice',choices:[{value:'action',label:'Action'}],required:false}]}],controls:[],discovery:{availability:'Available'},search:{availability:'Available'}});}
+  if(path==='/api/discovery-controls'){const mediaTypes=options.omitNavigation?['anime']:activeNavigation().filter(id=>['movie','series','anime'].includes(id));return send({media_types:mediaTypes,catalogs:[{id:'popular',name:'Popular',type:url.searchParams.get('type'),controls:[{id:'genre',label:'Genres',kind:'SingleChoice',choices:[{value:'action',label:'Action'}],required:false}]}],controls:[],discovery:{availability:'Available'},search:{availability:'Available'}});}
   if(path==='/api/search')return send({rows:[{id:'addon:1:movie:popular',title:'Popular Movies',provider_id:'stremio',addon_id:1,state:'Ready',cards:options.empty?[]:catalogView}],complete:true});
   if(path==='/api/discover')return send({cards:options.empty?[]:catalogView,complete:true});
   if(path.startsWith('/api/meta/')){

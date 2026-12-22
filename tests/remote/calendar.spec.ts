@@ -85,7 +85,7 @@ for (const detail of [false, true]) test(`removing Calendar retires ${detail ? '
   }
   fixture.setNavigation(['home', 'profiles']);
   await page.clock.fastForward(16000);
-  await expect(state(page)).toHaveAttribute('data-tv-navigation', 'home,anime,profiles');
+  await expect(state(page)).toHaveAttribute('data-tv-navigation', 'home,profiles');
   if (detail) await page.keyboard.press('Escape');
   await expect(state(page)).toHaveAttribute('data-tv-screen', 'home');
 });

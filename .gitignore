@@ -13,3 +13,4 @@ data/
 .typecheck-*
 
 roku/dist-roku/
+__pycache__/

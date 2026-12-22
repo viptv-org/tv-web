@@ -99,7 +99,22 @@ for (const repeated of [false, true]) for (const canvas of [false, true]) test(`
   await page.screenshot({ path: info.outputPath('continue-server-positions.png') });
   expect(fixture.requests.filter(request => !['GET', 'HEAD'].includes(request.method) && request.path !== '/api/v4/boot')).toEqual([]);
   // Activate the focused Bravo before the intentional 120ms preview settle.
+  await page.clock.install();
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 1000)));
+      break;
+    } catch (error) {
+      if (attempt >= 4 || !/past/.test(String(error))) throw error;
+    }
+  }
   for (let step = 0; step < bravoIndex; step++) await page.keyboard.press('ArrowRight');
+  await page.clock.runFor(16);
+  const immediate = await scene(page);
+  expect(immediate.texts).toContain(distinct[0].description);
+  expect(immediate.cards.find(card => immediate.ring && Math.abs(card.x - immediate.ring.x) < 1 && Math.abs(card.y - immediate.ring.y) < 1)?.src).toBe(distinct[1].landscape);
+  await page.clock.runFor(200);
+  await page.clock.resume();
   await page.keyboard.press('Enter');
   await expect.poll(() => fixture.requests.filter(request => request.path.endsWith('/viewing-action')).length).toBe(1);
   await expect.poll(() => fixture.requests.filter(request => request.path === '/api/streams' && request.method === 'POST').length).toBe(1);

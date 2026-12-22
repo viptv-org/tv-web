@@ -34,10 +34,13 @@ for (const route of ['movie', 'series', 'anime']) test(`${route} filter chips ke
   await expect(state(page)).toHaveAttribute('data-tv-ready', 'true');
   await openNavigation(page, route);
   await expect(state(page)).toHaveAttribute('data-tv-ready', 'true');
-  const catalog = (await scene(page)).find(node => node.text === 'Catalog: Popular')?.parent;
-  const filter = (await scene(page)).find(node => node.text?.startsWith('Genre: '))?.parent;
-  expect(catalog).toBeDefined();
-  expect(filter).toBeDefined();
+  const nodes = await scene(page);
+  const first = nodes.find(node => node.text?.startsWith('Type: '))?.parent;
+  const catalog = nodes.find(node => node.text === 'Catalog: Popular')?.parent;
+  const filter = nodes.find(node => node.text?.startsWith('Genre: '))?.parent;
+  expect(first).toEqual({ x: INSET, y: 128, w: 260, h: 60 });
+  expect(catalog).toMatchObject({ y: 128, h: 60 });
+  expect(filter).toMatchObject({ y: 128, h: 60 });
   expect(filter!.x - catalog!.x - catalog!.w).toBe(12);
   expect(await strays(page)).toEqual([]);
   await page.screenshot({ path: testInfo.outputPath(`${route}-filters.png`) });

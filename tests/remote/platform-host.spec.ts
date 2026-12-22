@@ -37,7 +37,10 @@ test('legacy Tizen Search retains successful provider results without Promise.al
   await page.route('**/api/search?**', route => {
     const url = new URL(route.request().url());
     queries.push(url.searchParams.get('query')!);
-    return route.fulfill({ json: { rows: [{ id: 'addon:1:movie:popular', title: 'Popular Movies', provider_id: 'stremio', addon_id: 1, state: 'Ready', cards: [{ ...fixture.card, title: 'Available movie result' }] }], complete: true } });
+    return route.fulfill({ json: { rows: [
+      { id: 'addon:1:movie:popular', title: 'Popular Movies', provider_id: 'stremio', addon_id: 1, state: 'Ready', cards: [{ ...fixture.card, title: 'Available movie result' }] },
+      { id: 'addon:2:series:popular', title: 'Popular Series', provider_id: 'stremio', addon_id: 2, state: 'Failed', message: 'Unavailable provider', cards: [] },
+    ], complete: true } });
   });
   await page.goto('/tv/?platform=tizen&focusdebug=1');
   const root = page.locator('html');
@@ -55,5 +58,5 @@ test('legacy Tizen Search retains successful provider results without Promise.al
     };
     visit((window as any).__viptvRenderer.stage.root);
     return texts;
-  })).toContain('Available movie result');
+  })).toEqual(expect.arrayContaining(['Available movie result', 'Popular Series', 'Unavailable provider']));
 });

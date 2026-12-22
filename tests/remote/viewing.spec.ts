@@ -113,9 +113,14 @@ test("TV startup loads one server bootstrap and no legacy engine", async ({
   const fixture = await boot(page, baseURL!);
   await pauseClock(page);
   await page.clock.runFor(400);
-  const paths = fixture.requests.map((r) => r.path);
-  expect(paths.filter((path) => path === "/api/v4/boot" || path === "/api/bootstrap")).toHaveLength(2);
-  expect(paths.filter((path) => path === "/api/bootstrap")).toHaveLength(1);
+  const counts: Record<string, number> = {};
+  for (const path of fixture.requests.map((r) => r.path)) counts[path] = (counts[path] ?? 0) + 1;
+  expect(counts).toEqual({
+    "/api/v4/boot": 1,
+    "/api/bootstrap": 1,
+    "/api/auth/me": 1,
+    "/api/discovery-controls": 1,
+  });
   expect(loaded.some((url) => /\.wasm(?:\?|$)|viptv_core|local-torrent|\/api\/v[23]\//.test(url))).toBe(false);
 });
 test("D-pad focus updates without network requests and restores after details", async ({
@@ -612,8 +617,14 @@ test("a server-side profile change is adopted before the next viewing intent", a
 }) => {
   await page.clock.install();
   const fixture = await boot(page, baseURL!);
+  const refreshed = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === "/api/bootstrap",
+  );
   fixture.setProfile("2");
   await page.clock.fastForward(16000);
+  const response = await refreshed;
+  await response.finished();
+  await page.evaluate(() => Promise.resolve());
   await expect
     .poll(
       () => fixture.requests.filter((r) => r.path === "/api/bootstrap").length,
