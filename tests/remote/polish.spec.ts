@@ -2,6 +2,7 @@ import {test,expect,type Page} from "@playwright/test";
 import {crc32,deflateSync} from "node:zlib";
 import {installRemoteBackend,referenceRoot} from "../preview/remote-backend";
 import { expectTvReady } from './startup-ready';
+import { pauseClock } from "../preview/pause-clock";
 
 const state=(page:Page)=>page.locator("html");
 const texts=(page:Page)=>page.evaluate(()=>{
@@ -87,8 +88,7 @@ test("Home moves a stable rail and shelf while retaining the focus anchor",async
     {...home.rows[0],id:"second",title:"Second shelf for scrolling",cards:fixture.cards}];
   await page.goto("/tv/?focusdebug=1");await expectTvReady(page);
   await page.keyboard.press("ArrowDown");await expect(state(page)).toHaveAttribute("data-tv-focus",/^rows:0:0:/);
-  await page.clock.pauseAt(new Date(await page.evaluate(()=>Date.now()+1000)));
-  await page.clock.runFor(300);
+  await pauseClock(page, { settle: 300 });
   const position=()=>page.evaluate(()=>{
     let first:any,heading:any,outline=Infinity;
     function walk(n:any){
@@ -130,7 +130,7 @@ test("entering Continue Watching fades from the displayed featured image directl
   await expect.poll(()=>backdrops(page)).toContain(first.landscape);
   await page.clock.fastForward(9100);await expect.poll(async()=>{await page.clock.runFor(16);return texts(page);}).toContain(second.description);
   await expect.poll(()=>backdrops(page)).toContain(second.landscape);
-  await page.clock.runFor(200);await page.keyboard.press('ArrowDown');
+  await pauseClock(page, { settle: 200 });await page.keyboard.press('ArrowDown');
   const seen=new Set<string>();
   for(let i=0;i<28;i++){await page.clock.runFor(32);for(const src of await photos())seen.add(src);}
   await expect.poll(async()=>{await page.clock.runFor(32);return texts(page);}).toContain(target.description);

@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { installRemoteBackend, referenceRoot } from '../preview/remote-backend';
+import { pauseClock } from '../preview/pause-clock';
 
 const state = (page: Page) => page.locator('html');
 const nodes = (page: Page) => page.evaluate(() => {
@@ -71,7 +72,7 @@ test('rapid focus never commits an intermediate preview and a late image cannot 
   });
   await open(page);
   await expect.poll(() => firstRequested).toBe(true);
-  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 1000)));
+  await pauseClock(page, { exclude: ['/preview/'] });
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowRight');
   const seen = new Set<string>();

@@ -1,6 +1,7 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { createRequire } from 'node:module';
 import { installRemoteBackend, referenceRoot } from '../preview/remote-backend';
+import { pauseClock } from '../preview/pause-clock';
 import { heroBackdropDecode } from '../../src/tv-solid/remote/hero-layout';
 import { expectTvReady } from './startup-ready';
 const { PNG } = createRequire(import.meta.url)('pngjs');
@@ -50,7 +51,6 @@ async function paintedLogo(page: Page, info: TestInfo, label: string) {
   }
   return Number.isFinite(left) ? { left: left / scale, top: top / scale, right: (right + 1) / scale, bottom: (bottom + 1) / scale } : undefined;
 }
-async function pauseClock(page: Page) { await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 1000))); await page.clock.runFor(300); }
 /** A paused clock freezes the composition; the canvas still needs a frame tick
  * before the screenshot shows it. Polling waits for the paint, not for motion. */
 async function paintedLogoSoon(page: Page, info: TestInfo, label: string) {
@@ -58,7 +58,7 @@ async function paintedLogoSoon(page: Page, info: TestInfo, label: string) {
   await expect.poll(async () => !!((painted = await paintedLogo(page, info, label))), { timeout: 15000 }).toBe(true);
   return painted!;
 }
-async function loadedLogo(page: Page) { await expect.poll(async () => (await scene(page)).images.some(image => image.src.includes('/api/images/clearlogo/v1/tt133'))).toBe(true); }
+async function loadedLogo(page: Page) { await expect.poll(async () => (await scene(page)).images.some(image => image.src.includes('/api/images/clearlogo/v1/tt133') && image.y < 600)).toBe(true); }
 
 for (const canvas of [false, true]) for (const viewport of viewports) {
   for (const series of [false, true]) test(`${series ? 'Series' : 'Movie'} Details branding moves without crossing its copy (${canvas ? 'Canvas' : 'WebGL'}, ${viewport.width})`, async ({ page, baseURL }, info) => {
@@ -72,7 +72,7 @@ for (const canvas of [false, true]) for (const viewport of viewports) {
     await page.route('**/api/meta/**', route => route.fulfill({ json: { item, episodes: series ? [{ ...item, identity: { ...item.identity, id: 'episode-1', episode: { order: 'aired', season: 1, episode: 1 } } }] : [], recommendations: fixture.cards, seasons: series ? [{ season: 1, offset: 0, episode_count: 1 }] : [], next_cursor: null } }));
     await page.goto('/tv/?focusdebug=1'); await expectTvReady(page);
     await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter'); await expect(state(page)).toHaveAttribute('data-tv-screen', 'detail'); await expectTvReady(page);
-    await loadedLogo(page); await pauseClock(page);
+    await loadedLogo(page); await pauseClock(page, { settle: 300 });
     const before = await paintedLogoSoon(page, info, 'details-expanded'); expect(before).toBeDefined();
     // Canvas 1.10.2 counts idle time on the wake frame; paint one frame first so the transition has a midpoint.
     await page.evaluate(() => (window as any).__viptvRenderer.requestRender?.());
@@ -108,7 +108,7 @@ for (const canvas of [false, true]) for (const viewport of viewports) {
     await page.route('https://wsrv.nl/**', async route => { proxy.push(route.request().url()); if (!new URL(route.request().url()).searchParams.get('url')?.includes('133-continue')) await held; await route.fulfill({ path: `${referenceRoot}/assets/a5729872fdf6d97950dabed6371ef4d6.jpg`, contentType: 'image/jpeg' }).catch(() => {}); });
     await page.goto('/tv/?focusdebug=1'); await expectTvReady(page); await page.keyboard.press('ArrowDown'); await loadedLogo(page);
     await expect.poll(async () => (await scene(page)).texts.some(text => text.text === 'Movie' && text.y < 600)).toBe(true);
-    await pauseClock(page);
+    await pauseClock(page, { settle: 300 });
     const before = await paintedLogoSoon(page, info, 'continue-branding'); expect(before).toBeDefined();
     await page.keyboard.press('ArrowDown'); await page.clock.runFor(180);
     const moving = await paintedLogoSoon(page, info, 'portrait-pending-branding'); expect(moving).toBeDefined();
