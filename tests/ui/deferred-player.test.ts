@@ -44,7 +44,7 @@ function engine() {
     selectTextTrack: vi.fn(async () => { calls.push('text'); }),
     subscribe(listener: PlayerListener) {
       listeners.add(listener);
-      return () => listeners.delete(listener);
+      return () => { listeners.delete(listener); };
     },
   };
   return player as Player & typeof player;
@@ -140,13 +140,32 @@ describe('DeferredPlayer', () => {
     expect(seen).toEqual([playing]);
   });
 
-  it('reports capabilities only once the engine exists', async () => {
+  it('offers no capability until the engine exists, then the capabilities it reports', async () => {
     const inner = engine();
-    const player = new DeferredPlayer(async () => inner);
+    const create = vi.fn(async () => inner);
+    const player = new DeferredPlayer(create);
 
-    expect(() => player.capabilities).toThrow(/capabilities are unknown/);
+    const offered = Object.entries(player.capabilities).filter(([name, value]) => name.startsWith('can') && value);
+    expect(offered).toEqual([]);
+    expect(player.capabilities.engine).toBe('unloaded');
+    expect(create).not.toHaveBeenCalled();
     await player.open(request);
-    expect(player.capabilities.engine).toBe('HTMLMediaElement');
+    expect(player.capabilities).toBe(inner.capabilities);
+    await player.dispose();
+    expect(player.capabilities.engine).toBe('unloaded');
+  });
+
+  it('tells subscribers when the engine arrives, with its capabilities readable', async () => {
+    const inner = engine();
+    const subscribe = inner.subscribe;
+    inner.subscribe = listener => { const detach = subscribe(listener); listener(inner.snapshot); return detach; };
+    const player = new DeferredPlayer(async () => inner);
+    const engines: string[] = [];
+    player.subscribe(() => engines.push(player.capabilities.engine));
+
+    await player.load();
+
+    expect(engines).toEqual(['HTMLMediaElement']);
   });
 
   it('retries a failed load instead of caching the failure', async () => {
