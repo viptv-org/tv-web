@@ -387,7 +387,7 @@ export function createScreenLayer(options: {
       selection: {index: choice, set: setChoice, timeline: timelineFocused, setTimeline: setTimelineFocused},
       timeline: {seeking, allowed: () => playerActions().seek, duration: () => snapshot()?.time.durationSeconds,
         position: () => snapshot()?.time.positionSeconds ?? 0, preview: seek, setPreview: setSeek},
-      controls: {count: () => playerButtons().length, bounds: scenes.playerButtonBounds, show: () => { setShowControls(true); }, activity: hideControls} });
+      controls: {count: () => playerButtons().length, bounds: scenes.playerButtonBounds, ids: () => playerButtons().map(button => button.id), show: () => { setShowControls(true); }, activity: hideControls} });
     createEffect(() => {
       if (screen() !== "player" || overlay() || loading() || error() || seeking() || !timelineFocused()) playerNavigation.cancel();
     });
