@@ -65,9 +65,6 @@ export function createSourceIntent(options: {
         channel,
         replaceCurrent,
         options.position(),
-        automaticNext,
-        prepared,
-        automaticResume,
       ));
     try {
       let resolved = prepared?.action ?? (channel

@@ -81,16 +81,16 @@ export function noticePillX(settings: boolean, width: number): number {
   return (settings ? NOTICE_SETTINGS_CENTER : NOTICE_CENTER) - width / 2;
 }
 
-export function noticePillLayout(text: string, settings = false): NoticePillLayout {
-  const measure = noticeMeasure();
+export function noticePillLayout(
+  text: string,
+  settings = false,
+  measure: (value: string) => number = noticeMeasure(),
+): NoticePillLayout {
   const maxWidth = settings ? NOTICE_SETTINGS_MAX_WIDTH : NOTICE_MAX_WIDTH;
   const maxTextWidth = maxWidth - NOTICE_PADDING_X * 2;
-  const singleLine = !text.includes("\n") && measure(text) <= maxTextWidth;
-  const lines = singleLine ? [text] : noticeTextLines(text, maxTextWidth, measure);
+  const lines = noticeTextLines(text, maxTextWidth, measure);
   const widest = Math.max(...lines.map(measure));
-  const width = singleLine
-    ? Math.min(maxWidth, Math.max(NOTICE_MIN_WIDTH, Math.ceil(widest + 2 + NOTICE_PADDING_X * 2)))
-    : maxWidth;
+  const width = Math.min(maxWidth, Math.max(NOTICE_MIN_WIDTH, Math.ceil(widest + 2 + NOTICE_PADDING_X * 2)));
   const textWidth = width - NOTICE_PADDING_X * 2;
   const textHeight = lines.length * NOTICE_LINE_HEIGHT;
   const height = textHeight + NOTICE_PADDING_Y * 2;

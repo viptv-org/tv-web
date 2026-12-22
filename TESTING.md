@@ -22,8 +22,9 @@ failure page with **This source isn't ready yet**, the preparation line with
 `to continue from [time]` when above 0, and **Try again** (first focus) /
 **Choose another source** / **Back**; Back closes an open picker first and
 otherwise leaves the player through the normal path. The shared notice pill
-widens to its text up to the safe area (1728, or 1184 on Settings) so the
-longest notices fit on one line. The not-ready page is part of the shared TV UI
+sizes every notice to its widest line plus padding inside the safe area (1728,
+or 1184 on Settings), so the longest notices fit on one line and a line break
+or a long wrapped notice keeps the pill centred on each line. The not-ready page is part of the shared TV UI
 and `RokuPlayer` exposes the same host duration, so Roku uses the same detection
 and page; its host dependencies and a physical device were not run locally.
 
@@ -42,7 +43,8 @@ runtime with no other sign, a growing playlist, a 30 s special, the exhausted
 automatic picker over the originating page, an automatic late stand-in moving
 on and counting as one attempt, and a manual late stand-in keeping the page.
 `notice-pill.spec.ts` verifies the long settings refusal notice in full inside
-the settings safe area. Renders of the notice, exhausted picker and not-ready
+the settings safe area; a wrapped notice was rendered and inspected after the
+per-line centring change. Renders of the notice, exhausted picker and not-ready
 page at 1920×1080 and 1280×720 were reviewed locally and kept out of the
 repository. Physical webOS/Tizen/Roku hardware and real provider streams were
 not tested.

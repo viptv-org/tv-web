@@ -26,7 +26,7 @@ import type { Card, Management, Row, Source, SourcePage } from "../types";
 import type { SourceMenuOption } from "../source-picker/options";
 import type { SourcePickerSpread } from "../sourceStatus";
 import type { StartupProgress } from "../startup-progress";
-import { NOTICE_BOTTOM, NOTICE_FONT, NOTICE_LINE_HEIGHT, NOTICE_MAX_WIDTH, NOTICE_MIN_WIDTH, NOTICE_PADDING_X, NOTICE_PADDING_Y, NOTICE_SETTINGS_MAX_WIDTH, NOTICE_SIZE, noticePillLayout, noticePillX } from "../notice-pill-layout";
+import { NOTICE_BOTTOM, NOTICE_FONT, NOTICE_PADDING_Y, NOTICE_SIZE, noticePillLayout, noticePillX } from "../notice-pill-layout";
 
 /** Everything above the app chrome: the modal drawer, the preparation screen,
  * the error card, the toast, and the idle saver.
@@ -172,22 +172,16 @@ export function AppOverlays(props: {
 function NoticePill(props: { message: string; screen: string; editing: boolean }) {
   const settings = () => props.screen === "settings" && !props.editing;
   const layout = createMemo(() => {
-    const base = noticePillLayout(props.message, settings());
+    const measure = (value: string) =>
+      measureTvText({ font: NOTICE_FONT, size: NOTICE_SIZE, content: value, maxwidth: 100_000, maxlines: 1 }).w;
+    const base = noticePillLayout(props.message, settings(), measure);
     if (!props.message) return base;
-    const maxWidth = settings() ? NOTICE_SETTINGS_MAX_WIDTH : NOTICE_MAX_WIDTH;
-    const maxTextWidth = maxWidth - NOTICE_PADDING_X * 2;
-    const natural = measureTvText({ font: NOTICE_FONT, size: NOTICE_SIZE, content: props.message,
-      maxwidth: 100_000, maxlines: 1 });
-    const single = !props.message.includes("\n") && natural.w <= maxTextWidth;
-    const width = single
-      ? Math.min(maxWidth, Math.max(NOTICE_MIN_WIDTH, Math.ceil(natural.w + 2 + NOTICE_PADDING_X * 2)))
-      : base.width;
-    const textWidth = width - NOTICE_PADDING_X * 2;
     const measured = measureTvText({ font: NOTICE_FONT, size: NOTICE_SIZE, content: props.message,
-      w: textWidth, maxlines: 0 });
-    const textHeight = single ? Math.max(NOTICE_LINE_HEIGHT, measured.h) : Math.max(base.textHeight, measured.h);
+      w: base.textWidth, maxlines: 0 });
+    const textHeight = Math.max(base.textHeight, measured.h);
+    if (textHeight === base.textHeight) return base;
     const height = textHeight + NOTICE_PADDING_Y * 2;
-    return { ...base, width, textWidth, textHeight, height, centerY: height / 2 };
+    return { ...base, textHeight, height, centerY: height / 2 };
   });
   return <TvView shape="pill"
     x={noticePillX(settings(), layout().width)}

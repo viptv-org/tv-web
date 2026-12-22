@@ -163,10 +163,23 @@ describe("notice pill layout", () => {
     expect(noticePillLayout("Couldn’t save the add-on order. Try again.").lines).toBe(1);
   });
 
+  it("sizes a notice with a line break to its widest line instead of the full safe area", () => {
+    const metrics = sdfTextMetrics(`${NOTICE_SIZE}px ${NOTICE_FONT}`);
+    for (const message of ["First line\nSecond line", "The longer first line of the notice\nSecond line"]) {
+      const layout = noticePillLayout(message);
+      const widest = Math.max(...message.split("\n").map(line => metrics.measureText(line).width));
+      expect(layout.width).toBe(Math.min(NOTICE_MAX_WIDTH, Math.max(NOTICE_MIN_WIDTH, Math.ceil(widest + 2 + NOTICE_PADDING_X * 2))));
+      expect(layout.width).toBeLessThan(NOTICE_MAX_WIDTH);
+      expect(layout.lines).toBe(2);
+      expect(layout.height).toBe(NOTICE_LINE_HEIGHT * 2 + NOTICE_PADDING_Y * 2);
+    }
+  });
+
   it("keeps growing vertically for a message longer than two full-width lines", () => {
     const message = Array.from({ length: 30 }, (_, index) => `Refusal sentence ${index + 1}`).join(" ");
     const layout = noticePillLayout(message);
-    expect(layout.width).toBe(NOTICE_MAX_WIDTH);
+    expect(layout.width).toBeLessThanOrEqual(NOTICE_MAX_WIDTH);
+    expect(layout.width).toBeGreaterThanOrEqual(NOTICE_MIN_WIDTH);
     expect(layout.lines).toBeGreaterThan(NOTICE_TARGET_LINES);
     expect(layout.textHeight).toBe(layout.lines * NOTICE_LINE_HEIGHT);
     expect(layout.height).toBe(layout.textHeight + NOTICE_PADDING_Y * 2);

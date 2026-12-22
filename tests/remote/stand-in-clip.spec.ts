@@ -334,3 +334,31 @@ test("a manual late stand-in keeps the not-ready page and Try again keeps the vi
   await expect(state(page)).toHaveAttribute("data-tv-not-ready", "stream-0", { timeout: 15000 });
   expect(backend.writes.every(write => write.body?.record?.duration_millis !== 30_000)).toBe(true);
 });
+
+test("Try again after a late automatic stand-in's failed follow-up starts a fresh set of attempts", async ({ page, baseURL }) => {
+  test.setTimeout(60000);
+  await maskLateClipDuration(page);
+  const backend = await installStandInBackend(page, baseURL!, {
+    auto: true, savedPositionMillis: 467_000, runtimeMinutes: 24,
+    lateStandIn: true, clipStreamIds: ["stream-0"],
+  });
+  let streamRequests = 0;
+  await page.route("**/api/streams", async route => {
+    if (route.request().method() === "POST") {
+      streamRequests++;
+      if (streamRequests === 2) return route.fulfill({ status: 503, json: { error: "Fixture source discovery unavailable." } });
+    }
+    return route.fallback();
+  });
+  await openHome(page);
+  await page.keyboard.press("Enter");
+  await expect.poll(() => backend.admissions.length, { timeout: 15000 }).toBe(1);
+  await expect.poll(() => visibleTexts(page), { timeout: 15000 }).toContain("Couldn’t continue");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => backend.admissions.length, { timeout: 30000 }).toBe(3);
+  expect(backend.admissions.map(admission => admission.streamId)).toEqual(["stream-0", "stream-0", "stream-1"]);
+  expect(backend.admissions.map(admission => admission.body.position)).toEqual([467, 467, 467]);
+  await expect.poll(() => backend.calls.some(call => call.path.includes("standin-playback-3/first-frame")), { timeout: 15000 }).toBe(true);
+  await expect(state(page)).toHaveAttribute("data-tv-player-state", "playing");
+  await expect(state(page)).toHaveAttribute("data-tv-not-ready", "");
+});
