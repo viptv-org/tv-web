@@ -20,6 +20,18 @@ export interface PlayerButton { id: string; label: string }
 export interface PlayerTool extends PlayerButton { x: number; width: number; icon: string }
 export interface PlayerButtonBounds { x: number; width: number }
 
+function reuseKeyed<T extends { id: string }>(previous: readonly T[] | undefined, next: T[], equal: (a: T, b: T) => boolean): T[] {
+  if (!previous) return next;
+  const old = new Map(previous.map(item => [item.id, item]));
+  const reused = next.map(item => {
+    const prior = old.get(item.id);
+    return prior && equal(prior, item) ? prior : item;
+  });
+  return previous.length === reused.length && reused.every((item, index) => item === previous[index])
+    ? previous as T[]
+    : reused;
+}
+
 /** The player's chrome: the control row's buttons, their geometry, and the
  * auto-hide clock.
  *
@@ -56,32 +68,57 @@ export function createPlayerChrome(options: {
   playing: Accessor<boolean>;
 }) {
   const [timelineFocused, setTimelineFocused] = createSignal(true);
-  const live = () => options.live?.() === true;
-  const buttons = createMemo((): PlayerButton[] => live()
-    ? [
-        // Android TV live policy: no Pause, seek bar, Episodes, Next or Aspect.
-        // Audio & subtitles is the first focus stop when tracks exist.
-        ...(options.canTracks() ? [{ id: "tracks", label: "Audio & subtitles" }] : []),
-        ...(options.canChangeSource() ? [{ id: "sources", label: "Source" }] : []),
-      ]
-    : [
-        { id: options.canPause() || options.canSeek() ? "timeline" : "status", label: "" },
-        ...(options.canEpisodes() ? [{ id: "episodes", label: "Episodes" }] : []),
-        ...(options.canTracks() ? [{ id: "tracks", label: "Audio & subtitles" }] : []),
-        ...(options.canChangeSource() ? [{ id: "sources", label: "Source" }] : []),
-        ...(options.canAspect?.()
-          ? [{ id: "aspect", label: options.aspectMode?.() === "fill" ? "Fill" : "Fit" }]
-          : []),
-        ...(options.nextAvailable() ? [{ id: "next", label: "Next episode" }] : []),
-        // Skip is a control-row button like Next episode: last, at the far right, so
-        // it is one button in one place whatever the chrome does.
-        ...(options.segment() && options.canSeek() && options.skipEnabled()
-          ? [{ id: "skip", label: options.skipText() }]
-          : []),
-      ], undefined, { equals: (a, b) => a.length === b.length && a.every((button, index) => button.id === b[index].id && button.label === b[index].label) });
-  const tools = createMemo<PlayerTool[]>(() => {
-    let left = live() ? LAYOUT.inset : 268;
-    const laid = (live() ? buttons() : buttons().slice(1)).map(button => {
+  const controls = createMemo(() => {
+    const segment = options.segment();
+    const canSeek = options.canSeek();
+    const skip = !!segment && canSeek && options.skipEnabled();
+    return {
+      live: options.live?.() === true,
+      canPause: options.canPause(),
+      canSeek,
+      canEpisodes: options.canEpisodes(),
+      canTracks: options.canTracks(),
+      canChangeSource: options.canChangeSource(),
+      canAspect: options.canAspect?.() === true,
+      aspectFill: options.aspectMode?.() === "fill",
+      nextAvailable: options.nextAvailable(),
+      skipLabel: skip ? options.skipText() : "",
+    };
+  }, undefined, {
+    equals: (a, b) => a.live === b.live && a.canPause === b.canPause && a.canSeek === b.canSeek &&
+      a.canEpisodes === b.canEpisodes && a.canTracks === b.canTracks &&
+      a.canChangeSource === b.canChangeSource && a.canAspect === b.canAspect &&
+      a.aspectFill === b.aspectFill && a.nextAvailable === b.nextAvailable &&
+      a.skipLabel === b.skipLabel,
+  });
+  const buttons = createMemo((previous: PlayerButton[] | undefined): PlayerButton[] => {
+    const value = controls();
+    const next = value.live
+      ? [
+          // Android TV live policy: no Pause, seek bar, Episodes, Next or Aspect.
+          // Audio & subtitles is the first focus stop when tracks exist.
+          ...(value.canTracks ? [{ id: "tracks", label: "Audio & subtitles" }] : []),
+          ...(value.canChangeSource ? [{ id: "sources", label: "Source" }] : []),
+        ]
+      : [
+          { id: value.canPause || value.canSeek ? "timeline" : "status", label: "" },
+          ...(value.canEpisodes ? [{ id: "episodes", label: "Episodes" }] : []),
+          ...(value.canTracks ? [{ id: "tracks", label: "Audio & subtitles" }] : []),
+          ...(value.canChangeSource ? [{ id: "sources", label: "Source" }] : []),
+          ...(value.canAspect
+            ? [{ id: "aspect", label: value.aspectFill ? "Fill" : "Fit" }]
+            : []),
+          ...(value.nextAvailable ? [{ id: "next", label: "Next episode" }] : []),
+          // Skip is a control-row button like Next episode: last, at the far right, so
+          // it is one button in one place whatever the chrome does.
+          ...(value.skipLabel ? [{ id: "skip", label: value.skipLabel }] : []),
+        ];
+    return reuseKeyed(previous, next, (a, b) => a.id === b.id && a.label === b.label);
+  });
+  const tools = createMemo((previous: PlayerTool[] | undefined): PlayerTool[] => {
+    const live = controls().live;
+    let left = live ? LAYOUT.inset : 268;
+    const laid = (live ? buttons() : buttons().slice(1)).map(button => {
       if (button.id === "skip" || button.id === "next")
         return { ...button, x: 0, width: button.id === "next" ? 240 : SKIP_BUTTON.width, icon: "" };
       const width = button.id === "tracks" ? 304 : button.id === "aspect" ? 148 : 228;
@@ -103,19 +140,27 @@ export function createPlayerChrome(options: {
       laid[index].x = edge;
       edge -= LAYOUT.controlGap;
     }
-    return laid;
+    return reuseKeyed(previous, laid, (a, b) =>
+      a.id === b.id && a.label === b.label && a.x === b.x && a.width === b.width && a.icon === b.icon);
   });
-  const buttonBounds = createMemo<PlayerButtonBounds[]>(() => live()
-    ? tools().map(tool => ({ x: tool.x, width: tool.width }))
-    : [{ x: LAYOUT.inset, width: 160 }, ...tools().map(tool => ({ x: tool.x, width: tool.width }))]);
+  const buttonBounds = createMemo((previous: PlayerButtonBounds[] | undefined): PlayerButtonBounds[] => {
+    const next = controls().live
+      ? tools().map(tool => ({ x: tool.x, width: tool.width }))
+      : [{ x: LAYOUT.inset, width: 160 }, ...tools().map(tool => ({ x: tool.x, width: tool.width }))];
+    if (!previous || previous.length !== next.length) return next;
+    const reused = next.map((bounds, index) =>
+      previous[index].x === bounds.x && previous[index].width === bounds.width ? previous[index] : bounds);
+    return reused.every((bounds, index) => bounds === previous[index]) ? previous : reused;
+  });
   // Keep the selection inside the row: a segment ending removes Skip, and a
   // lease that cannot seek removes the timeline. Live streams never focus the
   // invisible seek bar: their first stop is Audio & subtitles.
   createEffect(() => {
+    const value = controls();
     const count = buttons().length;
     if (options.screen() === "player" && !options.overlay() && options.choice() >= count)
       options.setChoice(Math.max(0, count - 1));
-    if (live() || !options.canSeek()) {
+    if (value.live || !value.canSeek) {
       if (timelineFocused()) setTimelineFocused(false);
       if (options.seek() !== undefined) options.setSeek(undefined);
     }
