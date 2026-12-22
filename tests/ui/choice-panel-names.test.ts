@@ -126,7 +126,7 @@ afterEach(() => {
   graphics.nodes.length = 0;
 });
 
-function mountPanel(title: string, description?: string, count = 10) {
+function mountPanel(title: string, description?: string, count = 10, selected = 0) {
   createRoot(dispose => {
     disposals.push(dispose);
     createComponent(ChoiceDrawer, {
@@ -140,7 +140,7 @@ function mountPanel(title: string, description?: string, count = 10) {
           run: () => {},
         })),
       },
-      selected: 0,
+      selected,
       entered: true,
       closing: false,
     });
@@ -223,4 +223,32 @@ describe("choice panel title", () => {
     expect(Number(items[0].props.y)).toBe(230);
     expect(Number(items[6].props.y)).toBe(230 + 6 * 104);
   });
+});
+
+describe("choice panel row window", () => {
+  const titles = ["Sign out of this TV?"]
+    .concat(
+      [4, 8, 12, 15, 18].map(words =>
+        Array.from({ length: words * 8 }, (_, i) => `Word${i + 1}`).join(" "),
+      ),
+    );
+  for (const [t, title] of titles.entries()) {
+    for (const selected of [0, 1, 4, 9]) {
+      it(`draws the focused row for title ${t} with row ${selected} selected`, () => {
+        mountPanel(title, undefined, 10, selected);
+        const drawn = rows();
+        expect(drawn.length).toBeGreaterThanOrEqual(1);
+        expect(drawn.length).toBeLessThanOrEqual(7);
+        const focusedLabel = labels().find(
+          node =>
+            node.props.content === `Action ${selected + 1}` &&
+            node.props.color === "#111113",
+        );
+        expect(
+          focusedLabel,
+          `selected row ${selected + 1} drawn in the ${drawn.length}-row window`,
+        ).toBeTruthy();
+      });
+    }
+  }
 });

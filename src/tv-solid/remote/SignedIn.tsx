@@ -1,9 +1,17 @@
 /** @jsxImportSource @solidtv/solid */
-import { createSignal, onCleanup, onMount, Show } from "solid-js";
-import { TvView } from "../runtime";
+import { createMemo, createSignal, onCleanup, onMount, Show } from "solid-js";
+import { TvView, measureTvText } from "../runtime";
 import { Label, palette } from "./visuals";
 import { profileAvatar, profileAvatarColor } from "./setup/avatar-catalog";
+import { CONTENT_WIDTH, LAYOUT } from "./layout";
 import type { Bootstrap } from "./types";
+
+const WELCOME_Y = 504;
+const USERNAME_Y = 598;
+const PROGRESS_Y = 680;
+const WELCOME_SIZE = 48;
+const USERNAME_SIZE = 26;
+const USERNAME_LINEHEIGHT = 1.45;
 
 /** Tv3SignedIn: a presentation-only acknowledgement of the accepted bootstrap. */
 export function SignedIn(props: {
@@ -17,6 +25,38 @@ export function SignedIn(props: {
       (profile) => profile.id === props.bootstrap.identity.profile_id,
     );
   const account = () => props.bootstrap.identity.account;
+  const welcome = () =>
+    account()?.name ? `Welcome back, ${account()!.name}` : "Welcome back";
+  const username = () => (account()?.username ? `Signed in as ${account()!.username}` : "");
+  const welcomeHeight = (lines: number) =>
+    measureTvText({
+      content: welcome(),
+      font: "Onest700",
+      size: WELCOME_SIZE,
+      maxwidth: CONTENT_WIDTH,
+      maxlines: lines,
+      lineheight: 1.15,
+      letterspacing: -1.12,
+    }).h;
+  const usernameHeight = (lines: number) =>
+    username()
+      ? measureTvText({
+          content: username(),
+          font: "Onest",
+          size: USERNAME_SIZE,
+          maxwidth: CONTENT_WIDTH,
+          maxlines: lines,
+          lineheight: USERNAME_LINEHEIGHT,
+        }).h
+      : 0;
+  const welcomeExtra = createMemo(() =>
+    Math.max(0, welcomeHeight(2) - welcomeHeight(1)),
+  );
+  const usernameExtra = createMemo(() =>
+    Math.max(0, usernameHeight(2) - usernameHeight(1)),
+  );
+  const usernameY = () => USERNAME_Y + welcomeExtra();
+  const progressY = () => PROGRESS_Y + welcomeExtra() + usernameExtra();
   const motion = () => reduced ? undefined : {
     alpha: { duration: 150, timingFunction: "cubic-bezier(.2,0,0,1)" },
   };
@@ -56,42 +96,42 @@ export function SignedIn(props: {
         </TvView>
       </TvView>
       <TvView
-        y={504}
+        y={WELCOME_Y}
         alpha={entered() ? 1 : 0}
         transition={motion()}
       >
         <Label
-          w={1920}
+          x={LAYOUT.inset}
+          maxwidth={CONTENT_WIDTH}
           align="center"
-          size={48}
+          size={WELCOME_SIZE}
           font="Onest700"
           letterspacing={-1.12}
-          content={
-            account()?.name
-              ? `Welcome back, ${account()!.name}`
-              : "Welcome back"
-          }
+          maxlines={2}
+          content={welcome()}
         />
       </TvView>
       <Show when={account()?.username}>
         <TvView
-          y={598}
+          y={usernameY()}
           alpha={entered() ? 1 : 0}
           transition={motion()}
         >
           <Label
-            w={1920}
+            x={LAYOUT.inset}
+            maxwidth={CONTENT_WIDTH}
             align="center"
-            size={26}
-            lineheight={1.45}
+            size={USERNAME_SIZE}
+            lineheight={USERNAME_LINEHEIGHT}
+            maxlines={2}
             color={palette.muted}
-            content={`Signed in as ${account()!.username}`}
+            content={username()}
           />
         </TvView>
       </Show>
       <TvView
         x={860}
-        y={680}
+        y={progressY()}
         w={200}
         h={4}
         color="rgba(255,255,255,.12)"

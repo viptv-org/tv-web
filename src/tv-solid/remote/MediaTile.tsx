@@ -6,6 +6,7 @@ import { confirmImageFailure, imageFailed, imageLoaded } from "../platform/image
 import { imagePixels, imageSource } from "./image-source";
 import { sdfTextMetrics } from "./text-measure";
 import { cardOutline, icon, Label, Logo, palette } from "./visuals";
+import { NameLabel } from "./NameLabel";
 import { cardKey, type Card } from "./types";
 
 const isRokuUi = typeof (globalThis as any).__SolidTVRokuRenderer !== "undefined";
@@ -197,15 +198,16 @@ export function MediaTile(props: {
       </TvView>
       <Show when={captionVisible()}>
         <TvView y={props.h + 14} w={props.w} h={66}>
-          <Label
+          <NameLabel
+            x={0}
             y={0}
             size={24}
             lineheight={1.2}
             font="Onest600"
             maxwidth={props.w}
-            maxlines={1}
             content={props.card.title}
             color={palette.text}
+            focused={props.focused}
           />
           <Label
             y={33}

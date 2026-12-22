@@ -3,6 +3,7 @@ import { createMemo, For, Show } from "solid-js";
 import { TvView, measureTvText, textScale } from "../runtime";
 import { SlidingDrawer, type DrawerState } from "./SlidingDrawer";
 import { icon, Label, palette } from "./visuals";
+import { NameLabel } from "./NameLabel";
 import type { Overlay } from "./app-types";
 import {
   CHOICE_PANEL,
@@ -43,7 +44,7 @@ export function ChoiceDrawer(props: { dialog: Extract<Overlay, { kind: "choices"
     }),
   );
   const windowStart = createMemo(() =>
-    Math.max(0, props.selected - Math.max(1, layout().visibleRows) + 2),
+    Math.max(0, props.selected - Math.max(0, layout().visibleRows - 2)),
   );
   const focused = (index: number) => index + windowStart() === props.selected;
   return <>
@@ -86,19 +87,19 @@ export function ChoiceDrawer(props: { dialog: Extract<Overlay, { kind: "choices"
                 : "#212124"
             }
           >
-            <Label
+            <NameLabel
               x={24}
               centerY={item.description ? 30 : 44}
               size={26}
               font="Onest600"
               maxwidth={item.value ? 400 : 644}
-              maxlines={1}
               content={item.label}
               color={
                 focused(i())
                   ? "#111113"
                   : palette.text
               }
+              focused={focused(i())}
             />
             <Show when={item.description}>
               <Label

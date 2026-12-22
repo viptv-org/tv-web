@@ -7,6 +7,7 @@ import { reducedMotion } from "./motion";
 import { tokens } from "../../theme/viptv-tokens.generated";
 import { buttonShadow } from "./button-shadow";
 import { topbarScrimSource } from "./tv-artwork.generated";
+import { labelContent, labelLineheight } from "./label-text";
 const [accentColor, setAccentColor] = createSignal<string>(
   tokens["color.accent.default"],
 );
@@ -130,11 +131,8 @@ export function navIcon(name: string, dark = false, active = false) {
 export function Label(props: Record<string, any>) {
   // Keep this a getter: the component body runs once, and a plain value here
   // froze the first content (the Search field then kept its placeholder).
-  const content = () =>
-    typeof props.content === "string"
-      ? props.content.replace(/[★☆✩⭐]\s*/g, "")
-      : props.content;
-  return <TvText font="Onest" color={palette.text} {...props} content={content()} lineheight={props.lineheight ?? (props.font === "Onest700" && props.size >= 40 ? 1.15 : undefined)} />;
+  const content = () => labelContent(props.content);
+  return <TvText font="Onest" color={palette.text} {...props} content={content()} lineheight={labelLineheight(props.font, props.size, props.lineheight)} />;
 }
 export function Button(props: {
   x: number;

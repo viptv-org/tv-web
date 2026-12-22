@@ -2,6 +2,7 @@
 import { createMemo, createSignal, Index, onCleanup, onMount, Show } from "solid-js";
 import { KeyedFor, TvView } from "../runtime";
 import { icon, Label, outline, palette } from "./visuals";
+import { NameLabel } from "./NameLabel";
 import { profileAvatar, profileAvatarColor } from "./setup/avatar-catalog";
 import { imageSource } from "./image-source";
 import { reducedMotion } from "./motion";
@@ -185,15 +186,15 @@ function ProfileTile(props: {
           )}
         />
       </Show>
-      <Label
+      <NameLabel
         x={nameX() + (props.profile.locked ? 32 : 0)}
         y={220}
         size={28}
         font={props.focused ? "Onest700" : "Onest500"}
         color={props.focused ? palette.text : palette.muted}
         maxwidth={props.profile.locked ? 168 : 200}
-        maxlines={1}
         content={props.profile.name}
+        focused={props.focused}
       />
     </TvView>
   );

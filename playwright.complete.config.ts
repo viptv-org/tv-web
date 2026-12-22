@@ -34,6 +34,7 @@ export const REMOTE_SPECS = [
     "live-kmp-ux.spec.ts",
     "live-snapshot.spec.ts",
     "loading-navigation.spec.ts",
+    "name-scroll.spec.ts",
     "navigation.spec.ts",
     "notice-pill.spec.ts",
     "pairing-completion.spec.ts",

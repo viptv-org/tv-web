@@ -1,6 +1,6 @@
 /** @jsxImportSource @solidtv/solid */
-import { Show } from "solid-js";
-import { TvView } from "../runtime";
+import { Show, createMemo } from "solid-js";
+import { TvView, measureTvText } from "../runtime";
 import { Button, Label, icon, outline, palette } from "./visuals";
 import { reducedMotion } from "./motion";
 import { imagePixels, imageSource } from "./image-source";
@@ -11,6 +11,12 @@ import { countdownRing, type CountdownState } from "./autoplay-countdown";
 
 const isRokuUi = typeof (globalThis as any).__SolidTVRokuRenderer !== "undefined";
 const PANEL = { x: 96, w: 1728, h: 310 } as const;
+const PANEL_PLACED = 716;
+const PANEL_ENTERING = 744;
+const TITLE = { y: 34, size: 40, width: 1180, letterspacing: -0.8, lineheight: 1.15 } as const;
+const DESCRIPTION_Y = 88;
+const BUTTON_Y = 170;
+const RING_Y = 184;
 const STILL = { x: 28, y: 32, w: 436, h: 246 } as const;
 const CONTENT = { x: 496, y: 32, w: 1204, h: 246 } as const;
 const nextPanelMotion = {
@@ -26,7 +32,6 @@ export function NextEpisodePanel(props: {
   selected: number;
   entered: boolean;
 }) {
-  const panelY = () => (reducedMotion() || props.entered ? 716 : 744);
   const entered = () => reducedMotion() || props.entered;
   const still = () => props.episode?.landscape || props.episode?.poster || undefined;
   const eyebrowDetail = () =>
@@ -38,6 +43,20 @@ export function NextEpisodePanel(props: {
     const value = props.episode?.title ?? "";
     return number ? `${number}. ${value}` : value;
   };
+  const titleHeight = (maxlines: number) =>
+    measureTvText({
+      content: title(),
+      font: "Onest700",
+      size: TITLE.size,
+      maxwidth: TITLE.width,
+      maxlines,
+      lineheight: TITLE.lineheight,
+      letterspacing: TITLE.letterspacing,
+    }).h;
+  const titleExtra = createMemo(() => Math.max(0, titleHeight(2) - titleHeight(1)));
+  const panelY = () =>
+    (entered() ? PANEL_PLACED : PANEL_ENTERING) - titleExtra();
+  const panelHeight = () => PANEL.h + titleExtra();
   const badge = () => {
     const identity = props.episode?.identity.episode;
     if (!identity?.episode) return "";
@@ -48,10 +67,10 @@ export function NextEpisodePanel(props: {
 
   return <>
     <TvView w={1920} h={1080} zIndex={-1} src={playerScrimSource()} />
-    <TvView shape="panel" x={PANEL.x} y={panelY()} w={PANEL.w} h={PANEL.h}
+    <TvView shape="panel" x={PANEL.x} y={panelY()} w={PANEL.w} h={panelHeight()}
       color="rgba(18,18,21,.92)" alpha={entered() ? 1 : 0}
       transition={reducedMotion() ? undefined : nextPanelMotion}>
-      <TvView w={PANEL.w} h={PANEL.h} src={outline(PANEL.w, PANEL.h, 24, 1, "#FFFFFF", 0.12)} />
+      <TvView w={PANEL.w} h={panelHeight()} src={outline(PANEL.w, panelHeight(), 24, 1, "#FFFFFF", 0.12)} />
 
       <TvView x={STILL.x} y={STILL.y} w={STILL.w} h={STILL.h} shape="thumbnail" clipping={true} color="#1A1A1C">
         <Show when={still()} fallback={
@@ -67,28 +86,28 @@ export function NextEpisodePanel(props: {
         </Show>
       </TvView>
 
-      <TvView x={CONTENT.x} y={CONTENT.y} w={CONTENT.w} h={CONTENT.h}>
+      <TvView x={CONTENT.x} y={CONTENT.y} w={CONTENT.w} h={CONTENT.h + titleExtra()}>
         <Label x={0} y={0} size={22} font="Onest700" color={palette.accent} content="Next episode" />
         <Show when={eyebrowDetail()}>
           <Label x={eyebrowX()} y={0} size={22} font="Onest500" color={palette.muted}
             content={`· ${eyebrowDetail()}`} maxlines={1} />
         </Show>
-        <Label x={0} y={34} w={1180} size={40} font="Onest700" letterspacing={-0.8} maxlines={1} content={title()} />
-        <Label x={0} y={88} w={1180} size={23} font="Onest" lineheight={1.38} color={palette.body}
+        <Label x={0} y={TITLE.y} w={TITLE.width} size={TITLE.size} font="Onest700" letterspacing={TITLE.letterspacing} maxlines={2} content={title()} />
+        <Label x={0} y={DESCRIPTION_Y + titleExtra()} w={1180} size={23} font="Onest" lineheight={1.38} color={palette.body}
           maxlines={2} content={props.episode?.description ?? ""} />
 
-        <Button x={0} y={170} w={428} h={68} icon="play"
+        <Button x={0} y={BUTTON_Y + titleExtra()} w={428} h={68} icon="play"
           iconSize={props.countdown.running && !reducedMotion() ? 18 : 24}
           label={props.countdown.running ? `Next episode in ${props.countdown.remaining}` : "Play next episode"}
           focused={props.selected === 0} />
-        <Button x={448} y={170} w={340} h={68} label="Keep watching credits" focused={props.selected === 1} />
+        <Button x={448} y={BUTTON_Y + titleExtra()} w={340} h={68} label="Keep watching credits" focused={props.selected === 1} />
         <Show when={props.countdown.running && !reducedMotion()}>
           <Show when={isRokuUi} fallback={
-            <TvView x={17} y={184} w={40} h={40} clipping={true}>
+            <TvView x={17} y={RING_Y + titleExtra()} w={40} h={40} clipping={true}>
               <TvView x={ring().atlasX} y={ring().atlasY} w={400} h={440} src={`${import.meta.env.BASE_URL}${ring().atlas}`} />
             </TvView>
           }>
-            <TvView x={17} y={184} w={40} h={40} src={`${import.meta.env.BASE_URL}${ring().frame}`} />
+            <TvView x={17} y={RING_Y + titleExtra()} w={40} h={40} src={`${import.meta.env.BASE_URL}${ring().frame}`} />
           </Show>
         </Show>
       </TvView>
