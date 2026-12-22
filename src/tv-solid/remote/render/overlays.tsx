@@ -170,8 +170,11 @@ export function AppOverlays(props: {
 }
 
 function NoticePill(props: { message: string; screen: string; editing: boolean }) {
+  const settings = () => props.screen === "settings" && !props.editing;
   const layout = createMemo(() => {
-    const base = noticePillLayout(props.message);
+    const measure = (value: string) =>
+      measureTvText({ font: NOTICE_FONT, size: NOTICE_SIZE, content: value, maxwidth: 100_000, maxlines: 1 }).w;
+    const base = noticePillLayout(props.message, settings(), measure);
     if (!props.message) return base;
     const measured = measureTvText({ font: NOTICE_FONT, size: NOTICE_SIZE, content: props.message,
       w: base.textWidth, maxlines: 0 });
@@ -181,7 +184,7 @@ function NoticePill(props: { message: string; screen: string; editing: boolean }
     return { ...base, textHeight, height, centerY: height / 2 };
   });
   return <TvView shape="pill"
-    x={noticePillX(props.screen === "settings" && !props.editing, layout().width)}
+    x={noticePillX(settings(), layout().width)}
     y={NOTICE_BOTTOM - layout().height}
     w={layout().width}
     h={layout().height}

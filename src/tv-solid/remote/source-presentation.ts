@@ -15,6 +15,13 @@ export const sourceProvider = (source: Source): string =>
   source.view?.addon_label?.trim() ||
   "Other";
 
+export const sourceFailureName = (source: Source): string => {
+  const provider = source.presentation?.provider_name?.trim() || source.source_name?.trim() ||
+    source.name?.trim() || source.title?.trim() || source.source_addon_id || "";
+  const quality = sourceQuality(source);
+  return [provider, quality === "—" ? "" : quality].filter(Boolean).join(" ") || source.id;
+};
+
 export const sourceQuality = (source: Source): string =>
   source.quality_height
     ? source.quality_height === 2160

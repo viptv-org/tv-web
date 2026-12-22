@@ -43,7 +43,7 @@ viptv-design-system/
 2. **One accent primary per screen.** The accent is for the main action, progress, spinners (except the phone and tablet pull-to-refresh indicator, [REFRESH-PULL-001](../specs/behavior/pull-to-refresh.md#superseded)), the caret and the "Best match" label, and nothing else. Red is only for LIVE, and danger text for destructive actions.
 3. **Fewer taps to play.** Play starts the best source. Changing the source opens a sheet or drawer, not a new page.
 4. **Never stretch art.** Tiles keep fixed widths, so wider windows show more tiles. Low-resolution art is never scaled up to fill space.
-5. **Exactly one focused element on TV.** Focus is an off-white fill (buttons and rows) or a 4 px white ring (image tiles). Focus never changes an element's size. TV has no accent buttons.
+5. **Exactly one focused element on TV.** Focus is an off-white fill (buttons and rows) or a white ring (image tiles), never the accent. The one accent ring is the Live guide selection: the selected row's channel cell and block ring 2.5 in the accent, so a chosen colour shows there. A focused image card lifts: a shadow and a 1.03 scale drawn on its own layer, so layout never moves; a card wider than 640 dp lifts without scaling. Chips, rows, menu items and panel actions keep their size. TV has no accent buttons.
 6. **Loading is a skeleton, never a "Loading…" screen.** (First loads; a pull-to-refresh over shown content uses the pull indicator, [REFRESH-PULL-001](../specs/behavior/pull-to-refresh.md).) There are no "Load more" buttons: more items load as you scroll.
 7. **Accessible as drawn.** Use real `<button>`, `<a href>` and `<input>` + `<label>`. Icon-only buttons get an `aria-label`. Text contrast is at least 4.5:1.
 8. **Instant feedback.** No action may show nothing for more than about 100 ms. Every action responds in the frame it is made: a pressed state; then an optimistic change wherever the result is predictable (a selection, a toggle, a chip pick, a My List add); otherwise a pending indicator on the element that was acted on, never a spinner elsewhere. Repeat taps de-duplicate, and a failure reverts with an inline error and Retry.
@@ -53,9 +53,9 @@ viptv-design-system/
 | | Phone | Desktop (Tauri) / Web | TV |
 |---|---|---|---|
 | Frame | 390 × 844 | 1440 × 900 (web 1280 × 800, ultra-wide 2560 × 1080) | 1920 × 1080, safe area 96 × 54 |
-| Navigation | Floating 64 px glass nav, 28 px above the edge, with a separate search button | 40 px custom title bar (back, forward, search, window controls) + 84 px rail | Top bar: wordmark, Search, Home, Movies, Series, Anime, Live, Calendar, My List, and the avatar (Switch profile, Settings) |
+| Navigation | Floating 64 px glass nav, 28 px above the edge, with a separate search button | 40 px custom title bar (back, forward, search, window controls) + 84 px rail | Top bar: wordmark, Search, Home, Movies, Series, Anime, Live, Calendar, My List, and the profile item, avatar and name (Switch profile, Settings) |
 | Overlays | Bottom sheets over a 0.62 scrim, actions stacked full width | Centred 460 dialog, right 460 drawer (source drawer up to 720, SRC-DRAWER-001), anchored popovers | Right 820 panel over a 0.6 scrim; full-screen text entry |
-| Focus | None. The pressed state replaces hover | `:focus-visible` = 2 px off-white ring with a 2 px ground gap | Off-white fill or white ring, without scaling |
+| Focus | None. The pressed state replaces hover | `:focus-visible` = 2 px off-white ring with a 2 px ground gap | Off-white fill or white ring, lifted (shadow + 1.03 layer scale, no layout change) |
 | Buttons | 54 tall (58 on detail) | 48 tall | 72 tall (52 small) |
 | Minimum text | 11 px (eyebrows), 12 px captions | 11 px (rail labels, eyebrows) | 18 px |
 
@@ -73,7 +73,7 @@ viptv-design-system/
 | `text-secondary` | `#B6B4AF` | Meta, values, unselected nav |
 | `text-tertiary` | `#8F8D89` | Captions, hints, placeholders |
 | `on-light` / `on-accent` | `#111113` / `#15130F` | Text on off-white / on accent |
-| `accent` | `#F5C542` (default) | User can pick coral `#FF8B5C`, mint `#62D9BC`, periwinkle `#A3BCFF` |
+| `accent` | `#D4D4D8` Silver (default) | User can pick Amber `#F5C542`, Coral `#FF8B5C`, Mint `#62D9BC`, Periwinkle `#A3BCFF`, Purple `#C8A0FF`. Every option is at least 7:1 on `bg` |
 | `live` | `#FF5A4E` | LIVE badge and dot only |
 | `danger` | `#FF7A6E` (TV `#FF8A7E`) | Destructive text, errors |
 | Lines | white at 0.07 / 0.10 / 0.14 / 0.22 | Hairline / chip / outline / strong (selected, focused field) |

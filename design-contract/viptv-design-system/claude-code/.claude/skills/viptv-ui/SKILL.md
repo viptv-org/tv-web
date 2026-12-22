@@ -20,7 +20,7 @@ The design system lives in `design/viptv-design-system/`. If the folder is somew
 
 - Dark only. The ground is `bg` (`#000` in OLED mode, set via `data-oled`).
 - One accent primary per screen. The accent is also for progress, spinners, the caret and "Best match", and nothing else. Red is only for LIVE.
-- The accent comes from `--viptv-accent` (the user picks gold, coral, mint or periwinkle). Never hard-code `#F5C542` in components.
+- The accent comes from `--viptv-accent` (Silver by default; the user can pick silver, gold, coral, mint, periwinkle or purple). Never hard-code an accent value in components.
 - Pill rule: radius = height ÷ 2.
 - Phone: targets are 44 px or more, frequent actions sit in the bottom third, the floating nav is 28 px above the edge, and overlays are bottom sheets. Phone has no hover or focus styling: the pressed state is scale 0.97 plus a surface step.
 - Desktop / web: the 40 px custom title bar (Tauri) and the 84 px rail. `:focus-visible` = `0 0 0 2px bg, 0 0 0 4px text-primary`, never accent. Card hover = an inset ring, dimmed art and an accent play disc. Tiles keep fixed widths, so wider windows show more tiles and art is never stretched.

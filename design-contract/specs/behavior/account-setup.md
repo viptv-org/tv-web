@@ -79,6 +79,13 @@ setup step, **Add a profile**, Edit profile and Settings › Profile.
   - Moving onto a chip shows its world.
 - **Grid:** 15 avatars per page on phone, 18 elsewhere. **Previous** and
   **Next** wrap around, with "[World] · [page] / [pages]".
+  - Named characters show their name as a caption under the tile on every
+    layout: one line, ellipsized, secondary text, the tile's own accessible
+    name. On TV the pager reads "[Name] · [page] / [pages]" while one has
+    focus. Generated worlds have no caption and keep "[World] [position]" as
+    the accessible name.
+  - Captions take their height from the tiles, so the grid still fits above
+    the pager.
   - The selected avatar carries the check badge.
   - The picker opens on the selected avatar's world and page, with focus on it.
   - With no choice yet, it opens on the default avatar's world, with the
