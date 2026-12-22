@@ -20,6 +20,7 @@ export function createSourceIntent(options: {
   publish: (operation: AbortController, rows: Source[], page: SourcePage, ids: string[], height?: number) => void;
   play: (source: Source, direct?: boolean, manual?: boolean, forceGateway?: boolean) => Promise<boolean>; notify: (message: string) => void; fail: (error: unknown) => void;
   preferDirect?: () => boolean;
+  retryNotice?: () => string | undefined;
 }) {
   const {api, page: setSourcePage, ids: setAllSourceIds, loading: setLoading, discovering: setSourceLoading, rows: sources,
     reconcile: reconcileSources, publish: publishSources, play: playSource, notify, fail} = options;
@@ -167,7 +168,8 @@ export function createSourceIntent(options: {
           fallback: operation => {options.owner.replace(operation);ownedOperation = operation;setSourceLoading(true);setLoading(true);},
           publish: (value, page, ids) => {setSourcePage(page);setAllSourceIds(ids);reconcileSources(value);}, ready: () => {setLoading(false);},
           maxAttempts: channel ? 1 : 3,
-          play: source => playSource(source, Boolean(options.preferDirect?.()), false), notify});
+          play: source => playSource(source, Boolean(options.preferDirect?.()), false), notify,
+          retryNotice: options.retryNotice});
         if (result === "cancelled") return;
         if (result === "started") {operation.abort();setSourceLoading(false);return;}
       }

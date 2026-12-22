@@ -25,6 +25,7 @@ export async function startAutomaticSources(options: {
   fallback: (operation: AbortController) => void;
   publish: (rows: Source[], page: SourcePage, ids: string[]) => void;
   ready: () => void; play: (source: Source) => Promise<boolean>; notify: (message: string) => void;
+  retryNotice?: () => string | undefined;
   maxAttempts?: number;
 }): Promise<"started" | "cancelled" | "exhausted"> {
   let page = options.page, rows = options.rows, expanded = false, waitedFull = false, attempts = 0, hadFailure = false;
@@ -85,7 +86,7 @@ export async function startAutomaticSources(options: {
     if (!source) continue;
     triedSuppliers.add(supplierKey(source));
     if (attempts) {
-      options.notify("Trying the next matching source…");
+      options.notify(options.retryNotice?.() ?? "Trying the next matching source…");
       await new Promise(resolve => setTimeout(resolve, 350));
       if (!options.active()) return "cancelled";
     }

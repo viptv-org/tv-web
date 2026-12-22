@@ -241,6 +241,7 @@ export function createRemoteTvApp(
         !tv.loading() &&
         !tv.seeking() &&
         !tv.error() &&
+        !tv.notReady() &&
         !screenSaver() &&
         !(overlay()?.kind === "next" || tv.countdownState().remaining !== null) &&
         snapshot()?.state === "playing",

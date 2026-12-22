@@ -1,5 +1,6 @@
 import { batch, createEffect, createMemo, onCleanup, type Accessor, type Setter } from "solid-js";
-import { RemotePlayback } from "./playback";
+import { RemotePlayback, StandInClipError } from "./playback";
+import { expectedTitleFor, type NotReadyPlayback } from "./stand-in-clip";
 import { createPlayerTransport } from "./player-transport";
 import { EpisodePreparation, type EpisodePreparationState } from "./episode-preparation";
 import { createEpisodeDiscovery } from "./source-picker/prepare-episode";
@@ -57,6 +58,8 @@ export function createPlayerScene(options: {
   setPresentationRevision: Setter<number>;
   sourceMemoryPending: Accessor<number>;
   setSourceMemoryPending: Setter<number>;
+  notReady: Accessor<boolean>;
+  setNotReady: Setter<NotReadyPlayback | undefined>;
   episodeKey: (card: Card) => string;
   deviceTitleKey: (scope: string, card: Card) => string;
   playIntent: PlayIntent;
@@ -83,6 +86,18 @@ export function createPlayerScene(options: {
   const player = new RemotePlayback(
     options.api, options.platform, options.video(), options.setSnapshot,
     (error, position) => {
+      if (error instanceof StandInClipError) {
+        const refusal = error.refusal;
+        options.setNotReady({
+          card: refusal.card, source: refusal.source, action: options.activeAction(),
+          positionMillis: refusal.positionMillis,
+        });
+        options.countdown.cancel();
+        options.overlays.hide();
+        options.setShowControls(false);
+        options.setChoice(0);
+        return;
+      }
       // A failed source start belongs to the picker, which stays open and marks
       // the row. Only a player failure outside that window owns the page card.
       if (options.openingSource() || options.overlay()?.kind === "sources") return;
@@ -115,6 +130,7 @@ export function createPlayerScene(options: {
     options.onSubtitleSync,
     options.onAspectModeChange,
     options.onSubtitleCue,
+    (card, source, positionMillis) => expectedTitleFor(card, options.detail(), source, positionMillis),
   );
   const transport = createPlayerTransport({
     play: () => player.player.play(), pause: () => player.player.pause(), pending: options.setPauseRequested,
@@ -158,7 +174,7 @@ export function createPlayerScene(options: {
     const source = options.activeSource()?.id;
     const revision = options.preferences()?.revision;
     const device = options.deviceRevision();
-    if (state !== "player" || options.activeChannel() || !current?.identity.episode || !current.parent_identity || !source) {
+    if (state !== "player" || options.notReady() || options.activeChannel() || !current?.identity.episode || !current.parent_identity || !source) {
       episodes.clear(); options.countdown.cancel(); return;
     }
     const key = JSON.stringify([options.api.scopeEpoch, options.api.profile, options.episodeKey(current), source, revision,
@@ -168,7 +184,7 @@ export function createPlayerScene(options: {
   createEffect(() => {
     const time = options.snapshot()?.time;
     const next = options.episodeState();
-    if (options.screen() === "player" && next.item && time && Number.isFinite(time.durationSeconds) &&
+    if (options.screen() === "player" && !options.notReady() && next.item && time && Number.isFinite(time.durationSeconds) &&
       (time.durationSeconds ?? 0) > 0 && (time.durationSeconds ?? 0) - time.positionSeconds <= 180 &&
       player.hasPresentedFrame && !options.sourceMemoryPending() && !options.openingSource() && !options.advancing())
       void episodes.prepare();
@@ -176,7 +192,7 @@ export function createPlayerScene(options: {
 
   const endScope = () => `${options.api.scopeEpoch}:${player.leaseId ?? ""}`;
   function revealEndedControls(): boolean {
-    if (options.screen() !== "player" || options.overlay() || options.showControls() || options.error() ||
+    if (options.screen() !== "player" || options.notReady() || options.overlay() || options.showControls() || options.error() ||
       options.snapshot()?.state !== "ended" || dismissedEnd !== endScope()) return false;
     options.setShowControls(true); options.setChoice(0);
     return true;
@@ -188,7 +204,7 @@ export function createPlayerScene(options: {
   }
   createEffect(() => {
     const next = options.episodeState();
-    if (options.screen() !== "player" || options.snapshot()?.state !== "ended" || options.advancing() ||
+    if (options.screen() !== "player" || options.notReady() || options.snapshot()?.state !== "ended" || options.advancing() ||
       options.openingSource() || options.sourceLoading() || options.loading() || options.error()) return;
     if (next.status !== "ready") options.countdown.cancel();
     if (!next.item) {
@@ -207,7 +223,7 @@ export function createPlayerScene(options: {
       () => { void advanceEpisode().catch(options.fail); });
   });
   const endedPresentation = createMemo(() =>
-    options.screen() === "player" && options.snapshot()?.state === "ended" ? endScope() : "");
+    options.screen() === "player" && !options.notReady() && options.snapshot()?.state === "ended" ? endScope() : "");
   createEffect(() => {
     const ended = endedPresentation();
     if (ended && dismissedEnd !== ended) options.setShowControls(true);
@@ -217,7 +233,7 @@ export function createPlayerScene(options: {
     const due = options.snapshot()?.state === "ended" ||
       (!!time?.durationSeconds && time.durationSeconds - time.positionSeconds <= 180);
     const retry = due && ["loading", "error"].includes(options.episodeState().status);
-    if (options.screen() === "player" && !options.advancing() &&
+    if (options.screen() === "player" && !options.notReady() && !options.advancing() &&
       (options.overlay()?.kind === "next" || retry)) void episodes.refresh();
   }, 2000);
   onCleanup(() => { clearInterval(continuationPoll); options.countdown.cancel(); episodes.clear(); });

@@ -95,7 +95,7 @@ export function createAppScenes(options: {
     snapshot, setSnapshot, showControls, setShowControls, aspectMode, setAspectMode, pauseRequested, setPauseRequested,
     seek, setSeek, seeking, setTrackColumn,
     activeAction, setActiveAction, activeChannel, setActiveChannel, activeSource, setActiveSource,
-    openingSource, hasPresentedFrame, setHasPresentedFrame, setCaptionOverride, saved, setSaved,
+    openingSource, notReady, setNotReady, hasPresentedFrame, setHasPresentedFrame, setCaptionOverride, saved, setSaved,
     episodeState, setEpisodeState, setCountdownState, advancing, setAdvancing,
     playbackRevision, setPlaybackRevision, deviceRevision,
     sourceMemoryPending, setSourceMemoryPending,
@@ -256,6 +256,7 @@ export function createAppScenes(options: {
       countdown, episodeState, setEpisodeState, advancing, setAdvancing, overlays, openOverlay,
       playbackRevision, sourceLoading, loading, error, scopeSignal: () => scopeSignal(), detail: () => detail(),
       activeSource: () => activeSource(), deviceRevision: () => deviceRevision(),
+      notReady: () => !!notReady(), setNotReady,
     });
     const player = playerScene.player;
     const deliveryBadge = createMemo(() => {

@@ -10,6 +10,16 @@ import { ensureTizenSurface } from "../platform/tizen-host";
 import type { PlaybackClientCapabilities } from "../platform/playback-capabilities";
 import { bindVideoAspect, type VideoAspectController, type VideoAspectMode } from "./player/video-aspect";
 import { rememberedAudioTrackId } from "./player/remembered-audio";
+import {
+  expectedTitleFor,
+  growingDelivery,
+  isLiveDelivery,
+  knownDeliveryDurationMilliseconds,
+  possibleStandIn,
+  standInClip,
+  type ExpectedTitle,
+  type StandInRefusal,
+} from "./stand-in-clip";
 import type {
   Card,
   Delivery,
@@ -19,6 +29,13 @@ import type {
   PlaybackActions,
   SourceReplacement,
 } from "./types";
+
+export class StandInClipError extends Error {
+  constructor(readonly refusal: StandInRefusal) {
+    super("This source isn't ready yet.");
+    this.name = "StandInClipError";
+  }
+}
 
 export function formatDeliveryBadge(delivery?: Delivery): string {
   if (!delivery) return "";
@@ -109,6 +126,7 @@ export class RemotePlayback {
   private bufferingStallTimer?: ReturnType<typeof setTimeout>;
   private failing = false;
   private readmitUsed = false;
+  private pendingStandIn?: StandInRefusal;
   private fallbackStage?: "gateway" | "baseline";
   private fallbackRetry?: {
     card: Card;
@@ -153,6 +171,8 @@ export class RemotePlayback {
     private onSubtitleSync?: (state: SubtitleSyncUiState) => void,
     onAspectModeChange?: (mode: VideoAspectMode) => void,
     private onSubtitleCue?: (text: string) => void,
+    private expectedTitle: (card: Card, source: Source, positionMillis: number) => ExpectedTitle =
+      (card, source, positionMillis) => expectedTitleFor(card, undefined, source, positionMillis),
   ) {
     // AVPlay is a small SDK shim the platform needs from the first session, so
     // it stays in the boot graph. The HTML/HLS engine drags in hls.js (1450 KiB
@@ -177,6 +197,8 @@ export class RemotePlayback {
       this.prewarmable = deferred;
     }
     this.unsubscribe = this.player.subscribe((snapshot) => {
+      if (this.pendingStandIn) return;
+      if (this.refuseStandIn(snapshot)) return;
       const previous = this.lastState;
       this.lastState = snapshot.state;
       this.present(snapshot);
@@ -249,6 +271,59 @@ export class RemotePlayback {
     document.addEventListener("visibilitychange", this.foreground);
     window.addEventListener("keydown", this.interaction, true);
     window.addEventListener("pointerdown", this.interaction, true);
+  }
+  private mediaDurationMilliseconds(): number | null {
+    if (this.platform === "tizen" && typeof (globalThis as any).__viptvCreatePlayer !== "function") return null;
+    if (typeof (globalThis as any).__SolidTVRokuRenderer !== "undefined") return null;
+    const seconds = this.video?.duration;
+    return typeof seconds === "number" && Number.isFinite(seconds) && seconds > 0
+      ? Math.round(seconds * 1000)
+      : null;
+  }
+  private refuseStandIn(snapshot: PlayerSnapshot): boolean {
+    if (this.pendingStandIn || !this.lease || !this.card || !this.source) return false;
+    const delivery = this.lease.delivery;
+    if (isLiveDelivery(delivery, this.card, this.source) || growingDelivery(delivery)) return false;
+    let length = knownDeliveryDurationMilliseconds(delivery);
+    if (length === null) {
+      const reported = snapshot.time.durationSeconds;
+      length = typeof reported === "number" && Number.isFinite(reported) && reported > 0
+        ? Math.round(reported * 1000)
+        : this.mediaDurationMilliseconds();
+    }
+    if (length === null || !possibleStandIn(length)) return false;
+    const positionMillis = Math.max(0, Math.round(this.startPosition * 1000));
+    if (!standInClip(length, this.expectedTitle(this.card, this.source, positionMillis))) return false;
+    const refusal: StandInRefusal = { card: this.card, source: this.source, positionMillis };
+    this.pendingStandIn = refusal;
+    if (this.openingActive) return true;
+    this.stopForStandIn(refusal);
+    return true;
+  }
+  private takePendingStandIn(): StandInRefusal | undefined {
+    const value = this.pendingStandIn;
+    this.pendingStandIn = undefined;
+    return value;
+  }
+  private stopForStandIn(refusal: StandInRefusal): void {
+    this.intentGeneration++;
+    this.seekView = undefined;
+    this.started = false;
+    this.firstVideo = false;
+    this.presentedNotified = false;
+    this.failing = false;
+    this.retireHeartbeat();
+    const lease = this.lease;
+    this.lease = undefined;
+    this.leaseScopeEpoch = undefined;
+    this.card = undefined;
+    this.source = undefined;
+    this.selection = {};
+    this.hideUntilFrame();
+    try { this.video.pause(); } catch { /* native surfaces own the media element */ }
+    void this.player.stop().catch(() => {});
+    if (lease) void this.api.release(`/api/playback/${segment(lease.id)}`).catch(() => {});
+    this.failure(new StandInClipError(refusal), refusal.positionMillis);
   }
   private present(snapshot: PlayerSnapshot) {
     this.providerCaption?.tick(snapshot.time.positionSeconds);
@@ -1172,6 +1247,7 @@ export class RemotePlayback {
     conversion?: "video",
     preservedProvider?: ProviderSubtitleIntent,
   ): Promise<void> {
+    this.pendingStandIn = undefined;
     this.seekView = undefined;
     const previousProviderContext = retireForSeek ? this.providerContext() : undefined;
     if (!retireForSeek && !preservedProvider) this.providerIntentGeneration++;
@@ -1237,6 +1313,18 @@ export class RemotePlayback {
     if (intent !== this.intentGeneration) {
       void this.api.release(`/api/playback/${segment(lease.id)}`);
       throw new DOMException("Playback cancelled", "AbortError");
+    }
+    const admittedDelivery = lease.delivery!;
+    const admittedPositionMillis = Math.max(0, Math.round(
+      ((admittedDelivery.position ?? 0) + (admittedDelivery.timeline_offset_seconds ?? 0)) * 1000,
+    ));
+    if (!isLiveDelivery(admittedDelivery, card, source) && !growingDelivery(admittedDelivery)) {
+      const admittedLength = knownDeliveryDurationMilliseconds(admittedDelivery);
+      if (admittedLength !== null &&
+          standInClip(admittedLength, this.expectedTitle(card, source, admittedPositionMillis))) {
+        await this.api.release(`/api/playback/${segment(lease.id)}`).catch(() => {});
+        throw new StandInClipError({ card, source, positionMillis: admittedPositionMillis });
+      }
     }
     const retainedProvider = preservedProvider ?? (previousProviderContext ? this.providerCaption?.intent : undefined);
     const retainedProviderGeneration = this.providerIntentGeneration;
@@ -1318,6 +1406,11 @@ export class RemotePlayback {
         await this.dropIncoming(lease);
         throw new DOMException("Playback cancelled", "AbortError");
       }
+      const refusedAfterOpen = this.takePendingStandIn();
+      if (refusedAfterOpen) {
+        await this.dropIncoming(lease);
+        throw new StandInClipError(refusedAfterOpen);
+      }
       if (delivery.kind === "direct" && selection.audio_track === undefined && source.reuse_audio_language) {
         await this.applyRememberedAudio(source.reuse_audio_language);
         if (generation !== this.generation || intent !== this.intentGeneration) {
@@ -1327,6 +1420,11 @@ export class RemotePlayback {
       }
       if (paused) await this.player.pause();
       else await this.player.play();
+      const refusedAfterPlay = this.takePendingStandIn();
+      if (refusedAfterPlay) {
+        await this.dropIncoming(lease);
+        throw new StandInClipError(refusedAfterPlay);
+      }
       if (generation !== this.generation || intent !== this.intentGeneration) {
         await this.dropIncoming(lease);
         throw new DOMException("Playback cancelled", "AbortError");
@@ -1336,6 +1434,7 @@ export class RemotePlayback {
         void this.applyProviderSubtitle(retainedProvider.selected, retainedProviderGeneration, retainedProvider).catch(() => {});
       }
     } catch (error) {
+      if (error instanceof StandInClipError) throw error;
       // A superseded start already dropped its decoder; stopping again here
       // would abort the admission that superseded it.
       const failureFromError = error instanceof Error && "code" in error && "reason" in error
@@ -1503,6 +1602,7 @@ export class RemotePlayback {
     if (clearSuspended) this.suspended = undefined;
     this.providerIntentGeneration++;
     this.seekView = undefined;
+    this.pendingStandIn = undefined;
     this.externalIntent++;
     this.fallbackInProgress = false;
     this.intentGeneration++;

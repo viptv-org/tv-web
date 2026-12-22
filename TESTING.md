@@ -1,3 +1,39 @@
+# Stand-in clip detection (#283)
+
+SRC-STAND-IN-001, imported from design
+`a58690a5ba3cc7470f3042038dc71e348aed862f`. `stand-in-clip.ts` ports the
+thresholds and the full table from the app's accepted `StandInClip.kt`.
+RemotePlayback refuses a stand-in clip from the delivery's known length before
+`player.open` (so before the resume seek, the first progress write and the
+ended state), and otherwise from the player snapshot or the HTML video's own
+length once metadata arrives during open. Live playback and a gateway/HLS
+playlist with no server-known length are never judged. A refused clip releases
+its lease, writes no progress, first-frame, ended or tracker event, remembers no
+source and starts no next-episode countdown. Automatic starts count the clip
+as an attempt and show **This source isn't ready yet. Trying the next best
+source…** before the next source opens at the viewer's position. A picked clip
+shows the TV failure page with **This source isn't ready yet**, the preparation
+line with `to continue from [time]` when above 0, and **Try again** (first
+focus) / **Choose another source** / **Back**; Back closes an open picker first
+and otherwise leaves the player through the normal path. The not-ready page is
+part of the shared TV UI and `RokuPlayer` exposes the same host duration, so
+Roku uses the same detection and page; its host dependencies and a physical
+device were not run locally.
+
+Browser evidence: `tests/ui/stand-in-clip.test.ts` ports the app's threshold
+table; `tests/ui/stand-in-playback.test.ts` covers admission refusal, duration
+reported during open, direct video length, a late refusal with no ended event,
+live, growing and known-length playlists, real short titles, specials, the
+not-cached mark and declared size. Playwright `stand-in-clip.spec.ts` runs the
+acceptance lines over local HTTPS against generated clips served by the fixture
+backend: picked and automatic 30 s clips for a 24-minute episode resumed at 7:47
+and from 0, Try again and another source keeping 7:47, Back order through an
+open picker, a real generated 3-minute episode playing to its end, saving and
+offering the next episode, no runtime with no other sign, a growing playlist and
+a 30 s special. Renders of the notice and the not-ready page at 1920×1080 and
+1280×720 were reviewed locally and kept out of the repository. Physical
+webOS/Tizen/Roku hardware and real provider streams were not tested.
+
 # Vendored LG webOSTV.js (#278)
 
 The webOS host imports `vendor/webos/webOSTV.js` from LG's official

@@ -99,7 +99,7 @@ export function createScreenLayer(options: {
     setPairingFocused, accountEmail, canManageAccount,
     setCanManageAccount, snapshot, showControls, setShowControls, setPauseRequested, seek, setSeek,
     seeking, setSeeking, trackColumn, setTrackColumn, activeAction, setActiveAction, activeChannel, setActiveChannel,
-    activeSource, setActiveSource, openingSource, setOpeningSource, 
+    activeSource, setActiveSource, openingSource, setOpeningSource, notReady, setNotReady,
     episodeState, countdownState, setAdvancing, 
     calibrationValue, setCalibrationValue,
   } = tv;
@@ -154,7 +154,7 @@ export function createScreenLayer(options: {
       screen, setScreen, zone, setZone, column, setColumn, row, setRow,
       setPlaybackError, setError, setLoading, activeAction, setActiveAction,
       activeChannel, setActiveChannel, activeSource, setActiveSource,
-      openingSource: () => openingSource(), setOpeningSource,
+      openingSource: () => openingSource(), setOpeningSource, setNotReady,
       overlays: { captureOrigin: () => overlays.captureOrigin(), hide: () => overlays.hide(), origin: () => overlays.origin() },
       overlay: () => overlay(), notify: message => notify(message), fail: error => fail(error),
       retry: work => { setRetry(work); },
@@ -175,13 +175,35 @@ export function createScreenLayer(options: {
       sourceChannel, preferDirect: () => devicePlayback.preferDirectPlay, signal: () => scopeSignal(),
     });
     const playIntent = sourcePlay.playIntent, playSource = sourcePlay.playSource;
+    async function retryNotReady() {
+      const value = notReady();
+      if (!value) return;
+      setNotReady(undefined);
+      setChoice(0);
+      if (value.action) picker.setAction(value.action);
+      picker.startPosition.begin(value.card, false, value.positionMillis / 1000);
+      await playSource(value.source, undefined, true, false);
+    }
+    function chooseAnotherNotReadySource() {
+      const value = notReady();
+      if (!value) return;
+      if (value.action) picker.setAction(value.action);
+      picker.startPosition.begin(value.card, false, value.positionMillis / 1000);
+      void playIntent(value.card, true, false, undefined, false, value.positionMillis / 1000).catch(fail);
+    }
+    async function activateNotReady(index: number) {
+      if (index === 0) { await retryNotReady(); return; }
+      if (index === 1) { chooseAnotherNotReadySource(); return; }
+      await leavePlayer();
+    }
     const backScene = createBackScene({
       platform, screen, zone, setZone, setColumn, history,
       restorePrevious, navigate, navs, error, setError, loading, setLoading,
       overlay: () => overlay(),
       overlays: { close: focus => overlays.close(focus), restoreParent: () => overlays.restoreParent() },
       picker, sourceLoading, sourceActions, setSourceActions, sourceMenu, setSourceMenu,
-      openingSource: () => openingSource(), setOpeningSource: value => setOpeningSource(value), sourcePlay,
+      openingSource: () => openingSource(), setOpeningSource: value => setOpeningSource(value),
+      notReady: () => !!notReady(), clearNotReady: () => setNotReady(undefined), sourcePlay,
       libraryApplying, restartPaging: () => restartPaging(),
       player: { stop: () => player.stop(), cancelPendingStart: () => player.cancelPendingStart(),
         get leaseId() { return player.leaseId; }, flushProgress: () => player.flushProgress() },
@@ -356,7 +378,7 @@ export function createScreenLayer(options: {
       recommendations: () => detail()?.recommendations.length ?? 0, remembered: region => detailFocus.resolve(detailRow(region)),
       paging: {move: moveToItem, more: () => { void more(); }} });
     const playerNavigation = createPlayerNavigation({
-      scope: () => screen() === "player" && !overlay() && !loading() && !error() &&
+      scope: () => screen() === "player" && !overlay() && !loading() && !error() && !notReady() &&
         ["ready", "playing", "paused"].includes(snapshot()?.state ?? "") ? snapshot()?.sessionId : undefined,
       selection: {index: choice, set: setChoice, timeline: timelineFocused, setTimeline: setTimelineFocused},
       timeline: {seeking, allowed: () => playerActions().seek, duration: () => snapshot()?.time.durationSeconds,
@@ -398,6 +420,7 @@ export function createScreenLayer(options: {
       paging: {move: moveToItem, more: () => {void more();}}, loadGuide: index => {void liveScene.guides.load(index);}});
     const inputScene = createMoveScene({
       screen, zone, setZone, setColumn, overlay: () => overlay(), overlayClosing, openingSource: () => openingSource(),
+      notReady: () => !!notReady(), choice, setChoice,
       error, loading, countdown, paging, liveScene, restartHeroCycling: () => restartHeroCycling(),
       revealEndedControls: () => revealEndedControls(),
       rememberContentFocus: () => rememberContentFocus(), rememberDetailFocus: () => rememberDetailFocus(),
@@ -439,6 +462,7 @@ export function createScreenLayer(options: {
       request: (card, cursor, signal) => api.detail(card, cursor, signal), open: openOverlay, close: closeOverlay});
     const activateScene = createActivateScene({
       api, signal: () => scopeSignal(), screen, zone, column, row, choice, key, heroAction,
+      notReady: () => !!notReady(), activateNotReady,
       overlay: () => overlay(), overlayClosing, pending, loading, error, unavailable: () => tv.errorCode() === "metadata_not_found", setError: value => setError(value),
       setZone: value => setZone(value), setColumn: value => setColumn(value), setChoice: value => setChoice(value), setHome: value => setHome(value),
       home, page, detail, management, navs, groups, channels, searchChannels, search,
@@ -492,6 +516,7 @@ export function createScreenLayer(options: {
         navs: navs(), overlayKind: overlay()?.kind, sources: sources().length,
         sourceProviders: sourceProviders().map(([label]) => label).join(","),
         playerState: String(snapshot()?.state ?? ""), playbackError: playbackError(),
+        notReady: notReady()?.source.id ?? "",
         showControls: showControls(), heroStarted: heroCycle.active() ? heroCycle.started() : undefined,
         seeking: seeking(), snapshot: snapshot(), timelineFocused: timelineFocused(), playerLive: livePlayback(),
         playerTools: playerTools().map(tool => tool.id).join(","),
