@@ -27,11 +27,15 @@ export async function startAutomaticSources(options: {
   ready: () => void; play: (source: Source) => Promise<boolean>; notify: (message: string) => void;
   retryNotice?: () => string | undefined;
   maxAttempts?: number;
+  resume?: { tried: Source[]; attempts: number };
 }): Promise<"started" | "cancelled" | "exhausted"> {
-  let page = options.page, rows = options.rows, expanded = false, waitedFull = false, attempts = 0, hadFailure = false;
+  let page = options.page, rows = options.rows, expanded = false, waitedFull = false;
+  const resume = options.resume;
+  let attempts = resume?.attempts ?? 0;
+  let hadFailure = !!resume?.tried.length;
   let ids = sourceStartIds(page, options.hasMemory);
-  const tried = new Set<string>();
-  const triedSuppliers = new Set<string>();
+  const tried = new Set<string>((resume?.tried ?? []).map(source => source.id));
+  const triedSuppliers = new Set<string>((resume?.tried ?? []).map(supplierKey));
   const titleKey = options.titleKey ?? "";
   const limit = Math.max(1, Math.floor(options.maxAttempts ?? 3));
   while (attempts < limit) {

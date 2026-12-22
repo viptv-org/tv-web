@@ -178,7 +178,7 @@ describe("source start cleanup", () => {
         publish: vi.fn(), setPage: vi.fn(), setIds: vi.fn(),
       },
       player,
-      playerScene: { manual: { clear: vi.fn() } },
+      playerScene: { manual: { clear: vi.fn() }, automatic: { set: vi.fn(), get: () => false } },
       transport: { retire: vi.fn() },
       segments: { clear: vi.fn(), refresh: vi.fn(async () => {}) },
       screen: () => "player", setScreen: vi.fn(), zone: () => "content", setZone: vi.fn(),

@@ -14,7 +14,8 @@ import type { PlayerChrome } from "./player-chrome";
 import type { AutoplayCountdown } from "./autoplay-countdown";
 import { isSourceHealthFailure, type SourceHealth } from "./source-health";
 import { StandInClipError } from "./playback";
-import { NOT_READY_FAILURE, NOT_READY_FALLBACK_NOTICE, type NotReadyPlayback } from "./stand-in-clip";
+import { NOT_READY_FAILURE, NOT_READY_FALLBACK_NOTICE, type NotReadyPlayback, type StandInRefusal } from "./stand-in-clip";
+import type { AutomaticResume } from "./source-picker/intent-types";
 import type { PlayerSnapshot } from "../../../vendor/video/src/types";
 
 /** Choosing a source, and what happens when it starts.
@@ -77,13 +78,21 @@ export function createSourcePlayScene(options: {
   let sourceIntent = 0;
   let sourceAttempt = 0;
   let autoFailureNotice: string | undefined;
+  let automaticSession: { tried: Source[]; attempts: number } | undefined;
   // Captured when the intent starts: `resetScope()` installs a fresh signal, so
   // reading the live scope later would report a cancelled intent as alive.
   let intentSignal = options.signal();
   let returnScreen: string | undefined;
   let returnFocus = { zone: "hero", column: 0, row: 0 };
 
-  const playIntent: PlayIntent = createSourceIntent({
+  function restoreReturnScreen() {
+    if (!returnScreen || options.player.leaseId) return;
+    options.setScreen(returnScreen);
+    options.setZone(returnFocus.zone);
+    options.setColumn(returnFocus.column);
+    options.setRow(returnFocus.row);
+  }
+  const intentPlay = createSourceIntent({
     api: options.api,
     begin: (card, restart, channel, replaceCurrent, position) => {
       const id = ++sourceIntent, epoch = options.api.scopeEpoch;
@@ -125,7 +134,27 @@ export function createSourcePlayScene(options: {
     preferDirect: options.preferDirect,
     notify: options.notify, fail: options.fail,
     retryNotice: () => autoFailureNotice,
+    restoreReturnScreen,
   });
+  const playIntent: PlayIntent = (card, forcePicker, restart, channel, replaceCurrent, position,
+    automaticNext, prepared, automaticResume?: AutomaticResume) => {
+    if (automaticResume) autoFailureNotice = NOT_READY_FALLBACK_NOTICE;
+    else automaticSession = undefined;
+    return intentPlay(card, forcePicker, restart, channel, replaceCurrent, position, automaticNext, prepared, automaticResume);
+  };
+
+  async function resumeAutomaticStandIn(refusal: StandInRefusal) {
+    options.setNotReady(undefined);
+    autoFailureNotice = NOT_READY_FALLBACK_NOTICE;
+    const card = options.activeAction()?.card ?? refusal.card;
+    const tried = automaticSession?.tried.length ? automaticSession.tried.slice() : [refusal.source];
+    const attempts = automaticSession?.attempts ?? 1;
+    const running = playIntent(card, false, false, undefined, false, refusal.positionMillis / 1000,
+      false, undefined, { tried, attempts });
+    options.picker.setFailed(previous => new Set(previous).add(refusal.source.id));
+    options.picker.setFailure(NOT_READY_FAILURE);
+    await running;
+  }
 
   async function playSource(source: Source, direct?: boolean, manual = true, forceGateway = false): Promise<boolean> {
     const resolvedDirect = forceGateway || source.live ? false : (direct ?? Boolean(options.preferDirect?.()));
@@ -134,6 +163,13 @@ export function createSourcePlayScene(options: {
     if (manual && options.openingSource()?.id === source.id) return false;
     options.setNotReady(undefined);
     autoFailureNotice = undefined;
+    options.playerScene.automatic.set(!manual);
+    if (manual) automaticSession = undefined;
+    else {
+      automaticSession ??= { tried: [], attempts: 0 };
+      if (!automaticSession.tried.some(entry => entry.id === source.id)) automaticSession.tried.push(source);
+      automaticSession.attempts++;
+    }
     // Choosing a source is a committed transition: the outgoing stream goes
     // quiet before admission, not when the new one eventually opens.
     options.player.pauseForTransition();
@@ -219,6 +255,7 @@ export function createSourcePlayScene(options: {
       options.setLoading(false);
       options.setError("");
       options.setPlaybackError("");
+      options.picker.setFailed(previous => new Set(previous).add(source.id));
       if (standIn) {
         if (manual) {
           options.overlays.hide();
@@ -237,21 +274,13 @@ export function createSourcePlayScene(options: {
         }
         autoFailureNotice = NOT_READY_FALLBACK_NOTICE;
         options.picker.setFailure(NOT_READY_FAILURE);
-      } else {
-        options.picker.setFailed(previous => new Set(previous).add(source.id));
-        if (!manual && isSourceHealthFailure(error)) {
-          options.sourceHealth?.recordFailure(options.deviceTitleKey(options.deviceScope(), current.card), source);
-        }
+      } else if (!manual && isSourceHealthFailure(error)) {
+        options.sourceHealth?.recordFailure(options.deviceTitleKey(options.deviceScope(), current.card), source);
       }
       // Keep the picker over the page that requested the stream, exactly as the
       // TV drawer does, and mark the row instead of dead-ending in the player's
       // full-screen failure card.
-      if (returnScreen && !options.player.leaseId && !standIn) {
-        options.setScreen(returnScreen);
-        options.setZone(returnFocus.zone);
-        options.setColumn(returnFocus.column);
-        options.setRow(returnFocus.row);
-      }
+      if (!standIn) restoreReturnScreen();
       if (!standIn) {
         const failure = error instanceof RemoteError
           ? playbackFailureMessage(error.code) ?? error.message
@@ -274,7 +303,7 @@ export function createSourcePlayScene(options: {
   }
 
   return {
-    playIntent, playSource,
+    playIntent, playSource, resumeAutomaticStandIn,
     attempts: { current: () => sourceAttempt, next: () => ++sourceAttempt },
     intents: { current: () => sourceIntent, next: () => ++sourceIntent },
     cancel(): void { sourceAttempt++; sourceIntent++; },

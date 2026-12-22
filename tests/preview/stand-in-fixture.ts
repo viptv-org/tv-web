@@ -25,14 +25,34 @@ function generateHls(directory: string, seconds: number, rate: number, segmentSe
   }
 }
 
+function generateMp4(path: string, seconds: number) {
+  execFileSync("ffmpeg", [
+    "-y", "-v", "error",
+    "-f", "lavfi", "-i", "testsrc2=size=160x90:rate=10",
+    "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=8000",
+    "-t", String(seconds),
+    "-c:v", "libx264", "-threads", "1", "-preset", "ultrafast", "-profile:v", "baseline",
+    "-pix_fmt", "yuv420p", "-g", "20", "-b:v", "80k", "-c:a", "aac", "-ac", "2", "-b:a", "32k",
+    "-movflags", "+faststart", path,
+  ], { timeout: 120_000, stdio: "pipe" });
+}
+
 export function ensureStandInClips(): string {
   const ready = resolve(STAND_IN_CLIP_ROOT, ".ready");
-  if (existsSync(ready)) return STAND_IN_CLIP_ROOT;
+  const required = [
+    ready,
+    resolve(STAND_IN_CLIP_ROOT, "clip30/index.m3u8"),
+    resolve(STAND_IN_CLIP_ROOT, "episode180/index.m3u8"),
+    resolve(STAND_IN_CLIP_ROOT, "episode1440/index.m3u8"),
+    resolve(STAND_IN_CLIP_ROOT, "clip30.mp4"),
+  ];
+  if (required.every(existsSync)) return STAND_IN_CLIP_ROOT;
   rmSync(STAND_IN_CLIP_ROOT, { recursive: true, force: true });
   mkdirSync(STAND_IN_CLIP_ROOT, { recursive: true });
   generateHls(resolve(STAND_IN_CLIP_ROOT, "clip30"), 30, 10, 2);
   generateHls(resolve(STAND_IN_CLIP_ROOT, "episode180"), 180, 2, 2);
   generateHls(resolve(STAND_IN_CLIP_ROOT, "episode1440"), 1440, 1, 30);
+  generateMp4(resolve(STAND_IN_CLIP_ROOT, "clip30.mp4"), 30);
   writeFileSync(ready, "ready\n");
   return STAND_IN_CLIP_ROOT;
 }
@@ -44,6 +64,8 @@ export interface StandInFixtureOptions {
   clipStreamId?: string | null;
   clipSeconds?: number;
   clipMedia?: string;
+  clipStreamIds?: string[];
+  lateStandIn?: boolean;
   realSeconds?: number;
   realMedia?: string;
   growing?: boolean;
@@ -109,7 +131,8 @@ export async function installStandInBackend(page: Page, origin: string, options:
     if (!existsSync(file)) return route.abort();
     await route.fulfill({
       body: readFileSync(file),
-      contentType: relative.endsWith(".m3u8") ? "application/vnd.apple.mpegurl" : "video/mp2t",
+      contentType: relative.endsWith(".m3u8") ? "application/vnd.apple.mpegurl"
+        : relative.endsWith(".mp4") ? "video/mp4" : "video/mp2t",
     });
   });
 
@@ -125,19 +148,24 @@ export async function installStandInBackend(page: Page, origin: string, options:
       admissions.push({ streamId: body.stream_id, body });
       const leaseId = `standin-playback-${++leaseCount}`;
       const requested = Number(body.position) || 0;
-      const clipId = options.clipStreamId === undefined ? "stream-0" : options.clipStreamId;
-      const isClip = clipId !== null && body.stream_id === clipId;
+      const clipIds = new Set(options.clipStreamIds ?? (options.clipStreamId === null ? [] : [options.clipStreamId ?? "stream-0"]));
+      const isClip = clipIds.has(body.stream_id);
       const clipSeconds = options.clipSeconds ?? 30;
       const realSeconds = options.realSeconds ?? 1440;
       const realMedia = options.realMedia ?? (realSeconds <= 180 ? "episode180" : "episode1440");
       const clipMedia = options.clipMedia ?? "clip30";
       const growing = options.growing === true;
       const delivery = isClip
-        ? {
-            kind: "gateway", url: `${origin}/media/standin/${clipMedia}/index.m3u8`, format: "hls",
-            position: 0, timeline_offset_seconds: requested,
-            ...(growing ? {} : { duration: clipSeconds }),
-          }
+        ? options.lateStandIn
+          ? {
+              kind: "direct", url: `${origin}/media/standin/clip30.mp4`, format: "mp4", container: "mp4",
+              position: 0, timeline_offset_seconds: requested,
+            }
+          : {
+              kind: "gateway", url: `${origin}/media/standin/${clipMedia}/index.m3u8`, format: "hls",
+              position: 0, timeline_offset_seconds: requested,
+              ...(growing ? {} : { duration: clipSeconds }),
+            }
         : {
             kind: "gateway", url: `${origin}/media/standin/${realMedia}/index.m3u8`, format: "hls",
             position: requested, timeline_offset_seconds: 0,

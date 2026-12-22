@@ -1,6 +1,6 @@
 import { batch, createEffect, createMemo, onCleanup, type Accessor, type Setter } from "solid-js";
 import { RemotePlayback, StandInClipError } from "./playback";
-import { expectedTitleFor, type NotReadyPlayback } from "./stand-in-clip";
+import { expectedTitleFor, type NotReadyPlayback, type StandInRefusal } from "./stand-in-clip";
 import { createPlayerTransport } from "./player-transport";
 import { EpisodePreparation, type EpisodePreparationState } from "./episode-preparation";
 import { createEpisodeDiscovery } from "./source-picker/prepare-episode";
@@ -60,6 +60,7 @@ export function createPlayerScene(options: {
   setSourceMemoryPending: Setter<number>;
   notReady: Accessor<boolean>;
   setNotReady: Setter<NotReadyPlayback | undefined>;
+  onAutomaticStandIn?: (refusal: StandInRefusal) => void;
   episodeKey: (card: Card) => string;
   deviceTitleKey: (scope: string, card: Card) => string;
   playIntent: PlayIntent;
@@ -82,12 +83,17 @@ export function createPlayerScene(options: {
   let nextIntent = 0;
   let dismissedEnd = "";
   let manual: ManualPresentation | undefined;
+  let automaticAttempt = false;
 
   const player = new RemotePlayback(
     options.api, options.platform, options.video(), options.setSnapshot,
     (error, position) => {
       if (error instanceof StandInClipError) {
         const refusal = error.refusal;
+        if (automaticAttempt && options.onAutomaticStandIn) {
+          options.onAutomaticStandIn(refusal);
+          return;
+        }
         options.setNotReady({
           card: refusal.card, source: refusal.source, action: options.activeAction(),
           positionMillis: refusal.positionMillis,
@@ -273,6 +279,7 @@ export function createPlayerScene(options: {
   return {
     reset,
     player, transport, episodes, discovery, sourceMemory, advanceEpisode, revealEndedControls, dismissNext,
+    automatic: { set: (value: boolean) => { automaticAttempt = value; }, get: () => automaticAttempt },
     endedPresentation, endScope,
     next: { bump: () => ++nextIntent, current: () => nextIntent },
     dismissedEnd: { set: (value: string) => { dismissedEnd = value; }, get: () => dismissedEnd },

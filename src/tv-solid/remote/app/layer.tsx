@@ -50,6 +50,7 @@ import { createSettingsScene } from "../settings-scene";
 import { createSetupScene, setupPlan } from "../setup/setup-scene";
 import { activatePicker, movePicker } from "../setup/avatar-picker";
 import type { Bootstrap } from "../types";
+import type { StandInRefusal } from "../stand-in-clip";
 import type { TvState } from "../state";
 import type { Overlay } from "../app-types";
 import type { createOverlayController } from "../overlay-controller";
@@ -175,6 +176,7 @@ export function createScreenLayer(options: {
       sourceChannel, preferDirect: () => devicePlayback.preferDirectPlay, signal: () => scopeSignal(),
     });
     const playIntent = sourcePlay.playIntent, playSource = sourcePlay.playSource;
+    const resumeAutomaticStandIn = (refusal: StandInRefusal) => sourcePlay.resumeAutomaticStandIn(refusal);
     async function retryNotReady() {
       const value = notReady();
       if (!value) return;
@@ -189,7 +191,9 @@ export function createScreenLayer(options: {
       if (!value) return;
       if (value.action) picker.setAction(value.action);
       picker.startPosition.begin(value.card, false, value.positionMillis / 1000);
-      void playIntent(value.card, true, false, undefined, false, value.positionMillis / 1000).catch(fail);
+      const opening = playIntent(value.card, true, false, undefined, false, value.positionMillis / 1000);
+      picker.setFailed(previous => new Set(previous).add(value.source.id));
+      void opening.catch(fail);
     }
     async function activateNotReady(index: number) {
       if (index === 0) { await retryNotReady(); return; }
@@ -614,7 +618,7 @@ export function createScreenLayer(options: {
 
   return {
     fail, updateSearch,
-    playSource, settingsTabIndex,
+    playSource, resumeAutomaticStandIn, settingsTabIndex,
     cancelPlay: () => sourcePlay.intents.next(),
     activate, activatePlayer, activateScene, back, backScene, chooseSeason, edit, heldSelect, hideControls,
     inputRequested, inputScene, keyboard, keyboardScene, loadSettings, manageProfile, menu, menuScene, move,
