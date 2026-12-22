@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { installRemoteBackend } from "../preview/remote-backend";
+import { pauseClock } from "../preview/pause-clock";
 import { openNavigation } from "./navigation-helpers";
 import { SETTINGS_TABS } from "../../src/tv-solid/remote/settings/groups";
 const screen = (page: Page) => page.locator("html");
@@ -16,13 +17,6 @@ async function expectPlaybackProgress(page: Page, seconds: number) {
   await expect
     .poll(() => mediaTime(page), { timeout: MEDIA_PROGRESS_TIMEOUT_MS })
     .toBeGreaterThan(seconds);
-}
-// Freeze the page clock once the app has committed its first screen, so timers
-// and animation advance only where the test advances them.
-async function pauseClock(page: Page) {
-  await page.clock.pauseAt(
-    new Date(await page.evaluate(() => Date.now() + 1000)),
-  );
 }
 test("a rejected add-on mutation retains confirmed state and retries the same intent", async ({
   page,
@@ -647,9 +641,7 @@ test("normal-motion source drawers enter and exit at their reference bounds", as
   await page.goto("/tv/?platform=vizio&focusdebug=1");
   await expect(screen(page)).toHaveAttribute("data-tv-screen", "home");
   await expect(screen(page)).toHaveAttribute("data-tv-ready", "true");
-  await page.clock.pauseAt(
-    new Date(await page.evaluate(() => Date.now() + 1000)),
-  );
+  await pauseClock(page);
   const paneX = () =>
     page.evaluate(() => {
       let x: number | undefined;

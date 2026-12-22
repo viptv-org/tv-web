@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { installRemoteBackend } from '../preview/remote-backend';
+import { expectTvReady } from './startup-ready';
 
 const state = (page: Page) => page.locator('html');
 const texts = (page: Page) => page.evaluate(() => {
@@ -13,7 +14,7 @@ async function start(page: Page, baseURL: string, segments: unknown[], enabled =
   fixture.bootstrap().preferences!.preferences.skip_intros = enabled;
   await page.route('**/api/playback/*/segments', route => route.fulfill({ json: { segments } }));
   await page.goto('/tv/?focusdebug=1');
-  await expect(state(page)).toHaveAttribute('data-tv-ready', 'true');
+  await expectTvReady(page);
   await page.keyboard.press('Enter');
   await expect(state(page)).toHaveAttribute('data-tv-sources', '8');
   await page.keyboard.press('Enter');

@@ -1,6 +1,8 @@
 import {test,expect,type Page} from "@playwright/test";
 import {crc32,deflateSync} from "node:zlib";
 import {installRemoteBackend,referenceRoot} from "../preview/remote-backend";
+import { expectTvReady } from './startup-ready';
+import { pauseClock } from "../preview/pause-clock";
 
 const state=(page:Page)=>page.locator("html");
 const texts=(page:Page)=>page.evaluate(()=>{
@@ -25,7 +27,7 @@ test("hero waits for both replacement images while retaining its current synopsi
   let logoRequested=false,backgroundRequested=false;
   await page.route("**/held-logo.png",async route=>{logoRequested=true;await logo;await route.fulfill({path:referenceRoot+"/assets/274e704ffc2eeb3e73918396e294edb0.png",contentType:"image/png"});});
   await page.route("**/held-background.jpg",async route=>{backgroundRequested=true;await background;await route.fulfill({path:referenceRoot+"/assets/3da010bb588e70c5323088b2c66658fe.jpg",contentType:"image/jpeg"});});
-  await page.goto("/tv/?focusdebug=1");await expect(state(page)).toHaveAttribute("data-tv-ready","true");
+  await page.goto("/tv/?focusdebug=1");await expectTvReady(page);
   await expect.poll(()=>texts(page)).toContain("First coherent synopsis");
   await expect.poll(()=>backdrops(page)).toContain(first.landscape);
   await page.clock.fastForward(9100);
@@ -42,7 +44,7 @@ test("blank refreshes retain a known synopsis without crossing a title boundary"
   await page.clock.install();const fixture=await installRemoteBackend(page,baseURL!);
   const home=fixture.bootstrap().home!;home.featured=[fixture.card];home.hero=fixture.card;
   fixture.card.description="A stable public synopsis";
-  await page.goto("/tv/?focusdebug=1");await expect(state(page)).toHaveAttribute("data-tv-ready","true");
+  await page.goto("/tv/?focusdebug=1");await expectTvReady(page);
   await expect.poll(()=>texts(page)).toContain("A stable public synopsis");
   fixture.card.description="";fixture.card.logo=null;fixture.reviseCatalog([1,0]);
   await page.clock.fastForward(15100);await page.clock.runFor(200);
@@ -63,9 +65,9 @@ test("specials do not become the default season and remain explicitly selectable
     const offset=Number(new URL(route.request().url()).searchParams.get("offset")??0);
     return route.fulfill({json:{item:series,seasons,episodes:[episode(offset===0?0:1,1)],recommendations:[],next_cursor:null}});
   });
-  await page.goto("/tv/?focusdebug=1");await expect(state(page)).toHaveAttribute("data-tv-ready","true");
+  await page.goto("/tv/?focusdebug=1");await expectTvReady(page);
   await page.keyboard.press("ArrowDown");await page.keyboard.press("Enter");
-  await expect(state(page)).toHaveAttribute("data-tv-screen","detail");await expect(state(page)).toHaveAttribute("data-tv-ready","true");
+  await expect(state(page)).toHaveAttribute("data-tv-screen","detail");await expectTvReady(page);
   await expect.poll(()=>texts(page)).toContain("Season 1");
   expect(await texts(page)).not.toContain("Season 0");
   await page.keyboard.press("ArrowDown");await page.keyboard.press("ArrowUp");await page.keyboard.press("Enter");
@@ -84,10 +86,9 @@ test("Home moves a stable rail and shelf while retaining the focus anchor",async
   const home=fixture.bootstrap().home!;
   home.rows=[{...home.rows[0],id:"continue",cards:fixture.cards},
     {...home.rows[0],id:"second",title:"Second shelf for scrolling",cards:fixture.cards}];
-  await page.goto("/tv/?focusdebug=1");await expect(state(page)).toHaveAttribute("data-tv-ready","true");
+  await page.goto("/tv/?focusdebug=1");await expectTvReady(page);
   await page.keyboard.press("ArrowDown");await expect(state(page)).toHaveAttribute("data-tv-focus",/^rows:0:0:/);
-  await page.clock.pauseAt(new Date(await page.evaluate(()=>Date.now()+1000)));
-  await page.clock.runFor(300);
+  await pauseClock(page, { settle: 300 });
   const position=()=>page.evaluate(()=>{
     let first:any,heading:any,outline=Infinity;
     function walk(n:any){
@@ -129,7 +130,7 @@ test("entering Continue Watching fades from the displayed featured image directl
   await expect.poll(()=>backdrops(page)).toContain(first.landscape);
   await page.clock.fastForward(9100);await expect.poll(async()=>{await page.clock.runFor(16);return texts(page);}).toContain(second.description);
   await expect.poll(()=>backdrops(page)).toContain(second.landscape);
-  await page.clock.runFor(200);await page.keyboard.press('ArrowDown');
+  await pauseClock(page, { settle: 200 });await page.keyboard.press('ArrowDown');
   const seen=new Set<string>();
   for(let i=0;i<28;i++){await page.clock.runFor(32);for(const src of await photos())seen.add(src);}
   await expect.poll(async()=>{await page.clock.runFor(32);return texts(page);}).toContain(target.description);
@@ -160,7 +161,7 @@ test("Home reuses bounded shelf and poster nodes across vertical reversals",asyn
   const fixture=await installRemoteBackend(page,baseURL!),home=fixture.bootstrap().home!;
   home.rows=Array.from({length:7},(_,row)=>({...home.rows[0],id:`pool-${row}`,title:`Pooled shelf ${row}`,
     cards:Array.from({length:40},(_,index)=>{const card=fixture.cards[(row+index)%fixture.cards.length];return {...card,identity:{...card.identity,id:`pool-${row}-${index}`}};})}));
-  await page.goto('/tv/?focusdebug=1');await expect(state(page)).toHaveAttribute('data-tv-ready','true');
+  await page.goto('/tv/?focusdebug=1');await expectTvReady(page);
   await page.keyboard.press('ArrowDown');await expect(state(page)).toHaveAttribute('data-tv-focus',/^rows:0:0:/);
   await page.clock.runFor(500);
   const nodes=()=>page.evaluate(()=>{
@@ -237,7 +238,7 @@ for(const canvas of [false,true])test(`a recycled poster never paints or settles
     fixture.reviseCatalog([serial%4]);
   };
   await show("red/a.png");
-  await page.goto("/tv/?focusdebug=1");await expect(state(page)).toHaveAttribute("data-tv-ready","true");
+  await page.goto("/tv/?focusdebug=1");await expectTvReady(page);
   await page.keyboard.press("ArrowDown");await expect(state(page)).toHaveAttribute("data-tv-focus",/^rows:0:0:/);
   await page.evaluate(swatches=>{
     const exposed=(window as any).__viptvRenderer,renderer=exposed.rawRenderer??exposed,canvasMode=document.documentElement.dataset.rendererBackend==="canvas";
@@ -322,7 +323,7 @@ test("focused hero poster aligns to the profile edge with clearance and blurs th
     requests.push(new URL(route.request().url()));
     await route.fulfill({path:referenceRoot+'/assets/3da010bb588e70c5323088b2c66658fe.jpg',contentType:'image/jpeg'});
   });
-  await page.goto('/tv/?focusdebug=1');await expect(state(page)).toHaveAttribute('data-tv-ready','true');
+  await page.goto('/tv/?focusdebug=1');await expectTvReady(page);
   await page.keyboard.press('ArrowDown');await expect.poll(()=>texts(page)).toContain(card.description);
   const geometry=()=>page.evaluate(()=>{
     let poster:any,avatar:any;

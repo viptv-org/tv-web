@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { installRemoteBackend } from '../preview/remote-backend';
 import { focusPlayerTool as focusTool, focusSettingsRow } from './navigation-helpers';
+import { expectTvReady } from './startup-ready';
 
 const visibleTexts=(page:Page)=>page.evaluate(()=>{
  const values:string[]=[];
@@ -16,11 +17,11 @@ const renderedBoxes=(page:Page)=>page.evaluate(()=>{
 
 async function playFirst(page:Page) {
  await page.goto('/tv/?focusdebug=1');
- await expect(page.locator('html')).toHaveAttribute('data-tv-ready','true');
+ await expectTvReady(page);
  await page.keyboard.press('Enter');
  await expect(page.locator('html')).toHaveAttribute('data-tv-overlay','sources');
  await expect(page.locator('html')).toHaveAttribute('data-tv-sources','8');
- await expect(page.locator('html')).toHaveAttribute('data-tv-ready','true');
+ await expectTvReady(page);
  await page.keyboard.press('Enter');
  await expect(page.locator('html')).toHaveAttribute('data-tv-player-state','playing');
  await expect(page.locator('html')).toHaveAttribute('data-tv-overlay','');
@@ -96,13 +97,13 @@ test('relaunch uses persisted series choice with fresh discovery and a hold expl
  const fixture=await installRemoteBackend(page,baseURL!,{media:true,episodeFlow:true});
  await playFirst(page);
  await expect.poll(()=>page.evaluate(()=>localStorage.getItem('viptv-device-playback:v1'))).toContain('Supplier A');
- await page.reload();await expect(page.locator('html')).toHaveAttribute('data-tv-ready','true');
+ await page.reload();await expectTvReady(page);
  await page.keyboard.press('Enter');
  await expect(page.locator('html')).toHaveAttribute('data-tv-screen','player');
  await expect(page.locator('html')).toHaveAttribute('data-tv-overlay','');
  await expect(page.locator('html')).toHaveAttribute('data-tv-player-state','playing');
  expect(fixture.requests.filter(r=>r.path==='/api/streams'&&r.body.episode===1).length).toBeGreaterThanOrEqual(2);
- await expect(page.locator('html')).toHaveAttribute('data-tv-ready','true');
+ await expectTvReady(page);
  await page.keyboard.down('Enter');await page.waitForTimeout(800);await page.keyboard.up('Enter');
  await expect(page.locator('html')).toHaveAttribute('data-tv-overlay','sources');
 });
@@ -111,7 +112,7 @@ test('a remembered choice with no same-language candidate opens the picker',asyn
  const fixture=await installRemoteBackend(page,baseURL!,{media:true,episodeFlow:true,reuseMatch:false});
  await playFirst(page);
  await expect.poll(()=>page.evaluate(()=>localStorage.getItem('viptv-device-playback:v1'))).toContain('Supplier A');
- await page.reload();await expect(page.locator('html')).toHaveAttribute('data-tv-ready','true');await page.keyboard.press('Enter');
+ await page.reload();await expectTvReady(page);await page.keyboard.press('Enter');
  await expect(page.locator('html')).toHaveAttribute('data-tv-overlay','sources');
  expect(fixture.requests.filter(r=>r.path==='/api/playback'&&r.method==='POST')).toHaveLength(1);
 });
@@ -171,7 +172,7 @@ test('automatic startup tries each supplier once and keeps the successful manual
  const fixture=await installRemoteBackend(page,baseURL!,{media:true,episodeFlow:true});await playFirst(page);
  await expect.poll(()=>page.evaluate(()=>localStorage.getItem('viptv-device-playback:v1'))).toContain('Supplier A');
  const memory=await page.evaluate(()=>localStorage.getItem('viptv-device-playback:v1'));fixture.failNextAdmissions(3);
- await page.reload();await expect(page.locator('html')).toHaveAttribute('data-tv-ready','true');await page.keyboard.press('Enter');
+ await page.reload();await expectTvReady(page);await page.keyboard.press('Enter');
  await expect(page.locator('html')).toHaveAttribute('data-tv-overlay','sources',{timeout:15000});
  const attempts=fixture.requests.filter(r=>r.path==='/api/playback'&&r.method==='POST').slice(1);
  expect(attempts.map(r=>r.body.stream_id)).toEqual(['stream-0','stream-1']);
@@ -180,7 +181,7 @@ test('automatic startup tries each supplier once and keeps the successful manual
 
 test('holding Next opens the next episode picker without starting it',async({page,baseURL})=>{
  const fixture=await installRemoteBackend(page,baseURL!,{media:true,episodeFlow:true});await playFirst(page);
- await expect(page.locator('html')).toHaveAttribute('data-tv-ready','true');
+ await expectTvReady(page);
  await page.evaluate(()=>{for(const type of ['keydown','keyup']) window.dispatchEvent(new KeyboardEvent(type,{key:'MediaPause',keyCode:19,bubbles:true}));});
  await expect(page.locator('html')).toHaveAttribute('data-tv-player-state','paused');
  await focusTool(page,'next');
@@ -192,24 +193,24 @@ test('holding Next opens the next episode picker without starting it',async({pag
 
 test('Playback switches persist locally without adding fields to profile preference requests',async({page,baseURL})=>{
  const fixture=await installRemoteBackend(page,baseURL!,{episodeFlow:true});
- await page.goto('/tv/?focusdebug=1');const state=page.locator('html');await expect(state).toHaveAttribute('data-tv-ready','true');
+ await page.goto('/tv/?focusdebug=1');const state=page.locator('html');await expectTvReady(page);
  await page.keyboard.press('ArrowUp');const ids=(await state.getAttribute('data-tv-navigation'))!.split(',');
  const index=Number((await state.getAttribute('data-tv-focus'))!.split(':')[1]);
  for(let i=index;i<ids.indexOf('profiles');i++)await page.keyboard.press('ArrowRight');
  await page.keyboard.press('Enter');await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');
- await expect(state).toHaveAttribute('data-tv-screen','settings');await expect(state).toHaveAttribute('data-tv-ready','true');
+ await expect(state).toHaveAttribute('data-tv-screen','settings');await expectTvReady(page);
  const playbackControls=fixture.bootstrap().preferences!.controls!.filter(control=>control.group==='playback');
  const autoplayRow=playbackControls.findIndex(control=>control.id==='next_episode_button')+1;
  const acrossRow=playbackControls.length+1;
  await page.keyboard.press('ArrowRight');
  await focusSettingsRow(page,acrossRow);
- await page.keyboard.press('Enter');await expect(state).toHaveAttribute('data-tv-ready','true');
+ await page.keyboard.press('Enter');await expectTvReady(page);
  await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem('viptv-device-playback:v1')||'{}').across?.length)).toBe(1);
  await focusSettingsRow(page,autoplayRow);
- await page.keyboard.press('Enter');await expect(state).toHaveAttribute('data-tv-ready','true');
+ await page.keyboard.press('Enter');await expectTvReady(page);
  await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem('viptv-device-playback:v1')||'{}').autoplay)).toBe(false);
  expect(fixture.requests.filter(r=>r.path.endsWith('/preferences')&&r.method==='PUT')).toHaveLength(0);
- await page.reload();await expect(state).toHaveAttribute('data-tv-ready','true');
+ await page.reload();await expectTvReady(page);
  expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('viptv-device-playback:v1')||'{}').autoplay)).toBe(false);
 });
 
@@ -287,7 +288,7 @@ test('Media Play after dismissing Up Next reveals controls then restarts through
 
 for(const cancel of [false,true])test(`remembered Continue Watching reports preparation and bounds supplier wait (cancel=${cancel})`,async({page,baseURL})=>{
  const fixture=await installRemoteBackend(page,baseURL!,{media:true,episodeFlow:true,finding:true,reusePreferred:false});await playFirst(page);
- await page.reload();const state=page.locator('html');await expect(state).toHaveAttribute('data-tv-ready','true');const started=Date.now();await page.keyboard.press('Enter');
+ await page.reload();const state=page.locator('html');await expectTvReady(page);const started=Date.now();await page.keyboard.press('Enter');
  await expect(state).toHaveAttribute('data-tv-source-preparing','true',{timeout:1500});await expect(state).toHaveAttribute('data-tv-overlay','');
  if(cancel){await page.keyboard.press('Escape');await expect(state).toHaveAttribute('data-tv-source-preparing','false');await expect(state).toHaveAttribute('data-tv-screen','home');await page.waitForTimeout(3500);expect(fixture.requests.filter(r=>r.path==='/api/playback'&&r.method==='POST')).toHaveLength(1);}
  else{await expect.poll(()=>fixture.requests.filter(r=>r.path==='/api/playback'&&r.method==='POST').length,{timeout:6000}).toBe(2);expect(Date.now()-started).toBeGreaterThanOrEqual(2800);await expect(state).toHaveAttribute('data-tv-player-state','playing');await expect(state).toHaveAttribute('data-tv-overlay','');}
@@ -296,7 +297,7 @@ for(const cancel of [false,true])test(`remembered Continue Watching reports prep
 for(const failed of [false,true])test(`provider-first reuse sends the stable preference and handles startup fallback (failed=${failed})`,async({page,baseURL})=>{
  const fixture=await installRemoteBackend(page,baseURL!,{media:true,episodeFlow:true,pendingContinuation:true,finding:true,preferredDiscovery:true,preferredLowQuality:true});await playFirst(page);
  const remembered=await page.evaluate(()=>localStorage.getItem('viptv-device-playback:v1'));expect(remembered).toContain('supplier-a');if(failed)fixture.failNextAdmissions(1);
- await page.reload();const state=page.locator('html');await expect(state).toHaveAttribute('data-tv-ready','true');await page.keyboard.press('Enter');
+ await page.reload();const state=page.locator('html');await expectTvReady(page);await page.keyboard.press('Enter');
  await expect.poll(()=>fixture.requests.filter(r=>r.path==='/api/playback'&&r.method==='POST').length,{timeout:12000}).toBe(failed?3:2);
  await expect(state).toHaveAttribute('data-tv-overlay','');await expect(state).toHaveAttribute('data-tv-player-state','playing');
  const discoveries=fixture.requests.filter(r=>r.path==='/api/streams'&&r.method==='POST');expect(discoveries[1].body.remembered_source.source_id).toBe('supplier-a');
@@ -318,7 +319,7 @@ test('remembered audio language selects the matching track on an automatic direc
  const first=fixture.requests.filter(r=>r.path==='/api/playback'&&r.method==='POST').at(-1)!.body;
  expect(first.force_gateway,'the fixture serves the bilingual source direct').toBe(false);
  expect(audio,'a start without a remembered language keeps the source default').toContain('audio-spa.m3u8');expect(audio).not.toContain('audio-eng.m3u8');
- audio.length=0;await page.reload();await expect(state).toHaveAttribute('data-tv-ready','true');await page.keyboard.press('Enter');
+ audio.length=0;await page.reload();await expectTvReady(page);await page.keyboard.press('Enter');
  await expect.poll(()=>fixture.requests.filter(r=>r.path==='/api/playback'&&r.method==='POST').length,{timeout:12000}).toBe(2);
  const admitted=fixture.requests.filter(r=>r.path==='/api/playback'&&r.method==='POST').at(-1)!.body;
  expect(admitted.force_gateway).toBe(false);expect(admitted.audio_track).toBeUndefined();
@@ -329,12 +330,12 @@ test('remembered audio language selects the matching track on an automatic direc
 test('Back cancels a best-source start while ranking is pending and a hold still opens the picker',async({page,baseURL})=>{
  const fixture=await installRemoteBackend(page,baseURL!,{media:true,finding:true});let release!:()=>void;const gate=new Promise<void>(resolve=>{release=resolve;});
  await page.route('**/viewing-action',route=>route.fulfill({json:{card:fixture.card,label:'Play',resume:false,source_selection:'best'}}));await page.route('**/source-ranking',async route=>{await gate;await route.fallback();});
- const state=page.locator('html');await page.goto('/tv/?focusdebug=1');await expect(state).toHaveAttribute('data-tv-ready','true');await page.keyboard.press('Enter');
+ const state=page.locator('html');await page.goto('/tv/?focusdebug=1');await expectTvReady(page);await page.keyboard.press('Enter');
  await expect(state).toHaveAttribute('data-tv-source-preparing','true');await expect(state).toHaveAttribute('data-tv-overlay','');
  await page.keyboard.press('Escape');await expect(state).toHaveAttribute('data-tv-source-preparing','false');await expect(state).toHaveAttribute('data-tv-screen','home');
  release();await page.waitForTimeout(500);
  expect(fixture.requests.filter(r=>r.path==='/api/playback'&&r.method==='POST')).toHaveLength(0);
- await expect(state).toHaveAttribute('data-tv-ready','true');
+ await expectTvReady(page);
  await page.keyboard.down('Enter');await page.waitForTimeout(800);await page.keyboard.up('Enter');
  await expect(state).toHaveAttribute('data-tv-overlay','sources');await expect(state).toHaveAttribute('data-tv-sources','8');
  expect(fixture.requests.filter(r=>r.path==='/api/playback'&&r.method==='POST')).toHaveLength(0);

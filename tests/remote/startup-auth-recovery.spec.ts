@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { installRemoteBackend } from '../preview/remote-backend';
+import { expectTvReady } from './startup-ready';
 
 const texts = (page: Page) => page.evaluate(() => {
   const result: string[] = [];
@@ -49,7 +50,7 @@ for (const authority of ['absent', 'revoked'] as const) {
       await page.route('**/api/auth/device/refresh', route => route.fulfill({ status: 401, json: { error: 'unauthorized' } }));
     }
     await page.goto('/tv/solid.html?focusdebug=1');
-    await expect(page.locator('html')).toHaveAttribute('data-tv-ready', 'true');
+    await expectTvReady(page);
     if (authority === 'revoked') {
       await expect.poll(() => texts(page)).toContain('Try again');
       await page.keyboard.press('Escape');

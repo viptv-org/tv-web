@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { createRequire } from 'node:module';
 import { writeFileSync } from 'node:fs';
 import { installRemoteBackend } from '../preview/remote-backend';
+import { expectTvReady } from './startup-ready';
 
 const { PNG } = createRequire(import.meta.url)('pngjs');
 function solidPng(rgb: number[]) {
@@ -39,7 +40,7 @@ async function setup(page: Page, origin: string, canvas: boolean, avatarImage: b
   });
   await page.route('**/portrait-poster.png', route => route.fulfill({body: solidPng([0, 220, 80]), contentType: 'image/png'}));
   await page.goto('/tv/?focusdebug=1');
-  await expect(page.locator('html')).toHaveAttribute('data-tv-ready', 'true');
+  await expectTvReady(page);
   await expect(page.locator('html')).toHaveAttribute('data-renderer-backend', canvas ? 'canvas' : 'webgl');
   return {requests};
 }
@@ -63,6 +64,7 @@ for (const canvas of [false, true]) {
     await page.keyboard.press('ArrowDown');
     await expect(page.locator('html')).toHaveAttribute('data-tv-focus', /^rows:/);
     await expect.poll(async () => (await scene(page)).images.some(image => image.w === 240 && image.h === 360 && image.src.endsWith('/portrait-poster.png'))).toBe(true);
+    await expect.poll(async () => (await scene(page)).images.some(image => image.src.startsWith('https://wsrv.nl/') && image.w === 1920 && image.h === 622)).toBe(true);
     const portrait = await scene(page);
     // The poster row's band ends on its own title line and keeps its own scrim;
     // no full-screen mask covers the frame any more.
