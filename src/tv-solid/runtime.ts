@@ -774,12 +774,7 @@ export function TvText(props: Record<string, any>): JSX.Element {
         a.wordBreak === b.wordBreak,
     },
   );
-  // The renderer lays the text out from its SDF atlas; measuring it gives the
-  // same block size the rasterized label used to report, so every caller's
-  // geometry (alignment shift, flex width) is unchanged. Alignment is applied
-  // to the block here: the design aligns only single-line labels, so a text
-  // node's own line alignment is not needed (and `contain` would feed the
-  // measured width back into maxWidth).
+  // The alignment shift is applied to the text node's x here, so setting `contain` on the node would shift it twice.
   const size = createMemo(() => {
     fontEpoch();
     const value = textProps();
