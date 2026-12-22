@@ -143,6 +143,7 @@ export function SettingsView(props: SettingsViewProps) {
             size={26}
             font="Onest600"
             maxwidth={730}
+            maxlines={1}
             content={item.label}
             color={
               props.zone === "settings-content" &&
@@ -156,6 +157,7 @@ export function SettingsView(props: SettingsViewProps) {
             y={57}
             size={20}
             maxwidth={900}
+            maxlines={1}
             content={(item.description ?? "").replace(
               /^★\s*/,
               "e.g. ",
