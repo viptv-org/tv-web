@@ -33,7 +33,8 @@ mkdir -p "$bin"
 
 cat >"$bin/sudo" <<'SH'
 #!/usr/bin/env bash
-exec "$@"
+setsid "$@" <&0 &
+wait $!
 SH
 cat >"$bin/dpkg" <<'SH'
 #!/usr/bin/env bash
@@ -53,7 +54,8 @@ if [ -e "$FAKE_STATE/attempted" ]; then
 fi
 touch "$FAKE_STATE/attempted"
 sudo -- sh -c 'apt-get update && apt-get install -y chromium' &
-wait $!
+sleep 0.2
+exit 124
 SH
 cat >"$bin/timeout" <<'SH'
 #!/usr/bin/env bash

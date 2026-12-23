@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -118,22 +119,24 @@ describe('browser workflow steps', () => {
     }
   });
 
-  it('caches the browser on the pinned Playwright version and retries the install', () => {
+  it('caches the browser on the pinned Playwright version', () => {
     const action = readFileSync(resolve('.github/actions/install-browser/action.yml'), 'utf8');
-    const install = readFileSync(resolve('.github/actions/install-browser/install.sh'), 'utf8');
     expect(action).toContain('actions/cache');
     expect(action).toContain('~/.cache/ms-playwright');
     expect(action).toContain("packages['node_modules/playwright-core'].version");
     expect(action).toMatch(/key:.*steps\.playwright\.outputs\.version/);
     expect(action).toMatch(/run: bash \"\$\{\{ github\.action_path \}\}\/install\.sh\"/);
-    expect(install).toContain('playwright install --with-deps');
-    expect(install).toContain('Playwright $browser install attempt 1 failed');
-    expect(install).toContain('Playwright $browser install attempt 2 failed');
-    expect(install).toContain('kill -TERM -- \"-$pgid\"');
-    expect(install).toContain('kill -KILL -- \"-$pgid\"');
-    expect(install).toContain('dpkg --configure -a');
-    expect(install).toContain('DPkg::Lock::Timeout');
   });
+
+  it('stops the stopped first install attempt and its lock holder before retrying', () => {
+    const output = execFileSync(
+      'bash',
+      [resolve('.github/actions/install-browser/retry-test.sh')],
+      { encoding: 'utf8', timeout: 120_000 },
+    );
+    expect(output).toContain('PASS: old step failed on the held lock');
+    expect(output).toContain('PASS: new step installed after stopping the lock holder');
+  }, 30_000);
 
   it('reports a dead fixture server instead of connection failures', () => {
     const runner = readFileSync(resolve('scripts/ci/run-browser-configs.mjs'), 'utf8');

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
+here=$(cd "$(dirname "$0")" && pwd)
 browser=${1:-chromium}
 root=${VIPTV_INSTALL_BROWSER_ROOT:-}
 apt_conf="$root/etc/apt/apt.conf.d/99-playwright-lock-timeout"
@@ -13,6 +14,7 @@ lock_files=(
 
 attempt_timeout=300
 kill_after=5
+stop_reserve=7
 deadline_duration=650
 lock_wait=20
 config_timeout=10
@@ -58,25 +60,15 @@ write_apt_config() {
   fi
 }
 
-stop_group() {
+stop_attempt() {
   local pgid=$1
   [ -n "$pgid" ] || return 0
-  sudo kill -TERM -- "-$pgid" 2>/dev/null || true
-  local i
-  for i in 1 2 3 4 5; do
-    sudo kill -0 -- "-$pgid" 2>/dev/null || return 0
-    sleep 1
-  done
-  sudo kill -KILL -- "-$pgid" 2>/dev/null || true
-  for i in 1 2 3; do
-    sudo kill -0 -- "-$pgid" 2>/dev/null || return 0
-    sleep 0.2
-  done
+  sudo python3 "$here/stop-tree.py" "$pgid" || true
 }
 
 last_pgid=""
 run_attempt() {
-  local remaining=$((deadline - SECONDS - kill_after))
+  local remaining=$((deadline - SECONDS - stop_reserve))
   local limit=$attempt_timeout
   if [ "$remaining" -lt "$limit" ]; then
     limit=$remaining
@@ -89,10 +81,9 @@ run_attempt() {
   : > "$pidfile"
   setsid --wait bash -c '
     echo $$ > "$1"
-    kill_after=$2
-    shift 2
-    exec timeout --kill-after="$kill_after" "$@"
-  ' _ "$pidfile" "$kill_after" "$limit" npx playwright install --with-deps "$browser" &
+    shift
+    exec "$@"
+  ' _ "$pidfile" npx playwright install --with-deps "$browser" &
   local wrapper=$!
   local i
   for i in $(seq 1 50); do
@@ -101,6 +92,18 @@ run_attempt() {
       break
     fi
     sleep 0.1
+  done
+  local end=$((SECONDS + limit))
+  local state
+  while state=$(cat "/proc/$wrapper/stat" 2>/dev/null); do
+    state=${state##*) }
+    [ "${state:0:1}" != "Z" ] || break
+    if [ "$SECONDS" -ge "$end" ]; then
+      stop_attempt "$last_pgid"
+      wait "$wrapper" 2>/dev/null || true
+      return 124
+    fi
+    sleep 0.2
   done
   local status=0
   wait "$wrapper" || status=$?
@@ -116,7 +119,7 @@ if [ "$status" -eq 0 ]; then
   exit 0
 fi
 echo "::warning::Playwright $browser install attempt 1 failed with status $status" >&2
-stop_group "$pgid"
+stop_attempt "$pgid"
 if ! wait_for_locks; then
   echo "::warning::dpkg or apt lock still held after ${lock_wait}s" >&2
 fi
@@ -129,7 +132,7 @@ run_attempt || status=$?
 pgid=$last_pgid
 if [ "$status" -ne 0 ]; then
   echo "::warning::Playwright $browser install attempt 2 failed with status $status" >&2
-  stop_group "$pgid"
+  stop_attempt "$pgid"
   exit "$status"
 fi
 exit 0
