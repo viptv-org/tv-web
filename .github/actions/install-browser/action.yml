@@ -23,17 +23,4 @@ runs:
       shell: bash
       env:
         BROWSER: ${{ inputs.browser }}
-      run: |
-        for attempt in 1 2; do
-          status=0
-          timeout --kill-after=15 300 npx playwright install --with-deps "$BROWSER" || status=$?
-          if [ "$status" -eq 0 ]; then
-            exit 0
-          fi
-          echo "::warning::Playwright $BROWSER install attempt $attempt failed with status $status" >&2
-          if [ "$attempt" -eq 2 ]; then
-            exit "$status"
-          fi
-          sudo dpkg --configure -a || true
-          sleep 10
-        done
+      run: bash "${{ github.action_path }}/install.sh" "$BROWSER"
