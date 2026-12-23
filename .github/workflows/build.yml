@@ -45,6 +45,12 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - name: Build Roku release package
+        working-directory: roku
+        timeout-minutes: 10
+        env:
+          NODE_OPTIONS: --max-old-space-size=3072
+        run: pnpm exec rk build --local --release --no-source-map --out-dir dist-roku
       - name: Read pinned design revision
         id: designref
         run: echo "ref=$(cat DESIGN_REF)" >> "$GITHUB_OUTPUT"
