@@ -120,12 +120,19 @@ describe('browser workflow steps', () => {
 
   it('caches the browser on the pinned Playwright version and retries the install', () => {
     const action = readFileSync(resolve('.github/actions/install-browser/action.yml'), 'utf8');
+    const install = readFileSync(resolve('.github/actions/install-browser/install.sh'), 'utf8');
     expect(action).toContain('actions/cache');
     expect(action).toContain('~/.cache/ms-playwright');
     expect(action).toContain("packages['node_modules/playwright-core'].version");
     expect(action).toMatch(/key:.*steps\.playwright\.outputs\.version/);
-    expect(action).toMatch(/for attempt in [^\n]+/);
-    expect(action).toContain('playwright install --with-deps');
+    expect(action).toMatch(/run: bash \"\$\{\{ github\.action_path \}\}\/install\.sh\"/);
+    expect(install).toContain('playwright install --with-deps');
+    expect(install).toContain('Playwright $browser install attempt 1 failed');
+    expect(install).toContain('Playwright $browser install attempt 2 failed');
+    expect(install).toContain('kill -TERM -- \"-$pgid\"');
+    expect(install).toContain('kill -KILL -- \"-$pgid\"');
+    expect(install).toContain('dpkg --configure -a');
+    expect(install).toContain('DPkg::Lock::Timeout');
   });
 
   it('reports a dead fixture server instead of connection failures', () => {
