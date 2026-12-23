@@ -17,42 +17,46 @@ export interface TitleLogoRequest {
  * a new URL is what makes an existing node request its artwork again. */
 const [imageEpoch, setImageEpoch] = createSignal(0);
 const [clearlogosSupported, setClearlogosSupported] = createSignal(false);
-const TITLE_LOGO_FAILURE_TTL_MS = 10 * 60_000;
-const TITLE_LOGO_FAILURE_LIMIT = 256;
-const failedTitleLogos = new Map<string, number>();
-export function clearTitleLogoFailures() { failedTitleLogos.clear(); }
-function pruneTitleLogoFailures(now: number) {
-  for (const [key, expiresAt] of failedTitleLogos) {
-    if (expiresAt <= now) failedTitleLogos.delete(key);
+const IMAGE_FAILURE_TTL_MS = 10 * 60_000;
+const IMAGE_FAILURE_LIMIT = 256;
+const failedImages = new Map<string, number>();
+export function clearImageFailures() { failedImages.clear(); }
+function pruneImageFailures(now: number) {
+  for (const [key, expiresAt] of failedImages) {
+    if (expiresAt <= now) failedImages.delete(key);
+  }
+}
+export function imageFailureRemembered(key: string) {
+  const expiresAt = failedImages.get(key);
+  if (expiresAt === undefined) return false;
+  if (expiresAt > Date.now()) return true;
+  failedImages.delete(key);
+  return false;
+}
+export function rememberImageFailure(key: string) {
+  const now = Date.now();
+  pruneImageFailures(now);
+  failedImages.delete(key);
+  failedImages.set(key, now + IMAGE_FAILURE_TTL_MS);
+  while (failedImages.size > IMAGE_FAILURE_LIMIT) {
+    const oldest = failedImages.keys().next().value;
+    if (oldest === undefined) break;
+    failedImages.delete(oldest);
   }
 }
 export function titleLogoFailed(request: TitleLogoRequest | undefined) {
-  if (!request) return false;
-  const expiresAt = failedTitleLogos.get(request.key);
-  if (expiresAt === undefined) return false;
-  if (expiresAt > Date.now()) return true;
-  failedTitleLogos.delete(request.key);
-  return false;
+  return !!request && imageFailureRemembered(request.key);
 }
 export function markTitleLogoFailed(request: TitleLogoRequest | undefined) {
-  if (!request) return;
-  const now = Date.now();
-  pruneTitleLogoFailures(now);
-  failedTitleLogos.delete(request.key);
-  failedTitleLogos.set(request.key, now + TITLE_LOGO_FAILURE_TTL_MS);
-  while (failedTitleLogos.size > TITLE_LOGO_FAILURE_LIMIT) {
-    const oldest = failedTitleLogos.keys().next().value;
-    if (oldest === undefined) break;
-    failedTitleLogos.delete(oldest);
-  }
+  if (request) rememberImageFailure(request.key);
 }
 if (typeof window !== "undefined" && typeof window.addEventListener === "function")
-  window.addEventListener("online", clearTitleLogoFailures);
+  window.addEventListener("online", clearImageFailures);
 export function configureImageDelivery(clearlogos: boolean) {
   const next = clearlogos === true;
   if (clearlogosSupported() !== next) {
     setClearlogosSupported(next);
-    clearTitleLogoFailures();
+    clearImageFailures();
   }
 }
 const IMAGE_SOURCE_CACHE_LIMIT = 256;
@@ -60,7 +64,7 @@ const imageSourceCache = new Map<string, string>();
 let imageApiOrigin: string | undefined;
 export function configureImageApiOrigin(origin?: string) {
   imageSourceCache.clear();
-  clearTitleLogoFailures();
+  clearImageFailures();
   if (origin === undefined) { imageApiOrigin = undefined; return; }
   const url = new URL(origin);
   if (url.protocol !== "https:" || url.username || url.password || url.pathname !== "/" || url.search || url.hash)

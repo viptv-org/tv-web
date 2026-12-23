@@ -3,7 +3,7 @@ import { createMemo, createSelector, Index, Show, type Accessor } from "solid-js
 import { TvView } from "../../runtime";
 import { Label, outline, palette } from "../visuals";
 import { timeOfDay } from "../time";
-import { imagePixels, imageSource } from "../image-source";
+import { ChannelEmblem } from "../ChannelEmblem";
 import { liveTitle } from "./title";
 import {
   LIVE_GUIDE_CHANNEL_WIDTH, LIVE_GUIDE_COLUMN_GAP, LIVE_GUIDE_ROW_GAP, LIVE_GUIDE_ROW_HEIGHT,
@@ -74,8 +74,6 @@ export function LiveGuideGrid(props: { channels: readonly Channel[]; programs: R
               .filter((p) => p.end_millis > winStart && p.start_millis < winEnd)
               .slice(0, 12);
           });
-          const logo = () =>
-            channel().card.logo ?? channel().card.landscape ?? channel().card.poster ?? "";
           const channelTitle = () => liveTitle(channel().card.title);
           return (
           <TvView y={i * GUIDE_PITCH}>
@@ -95,23 +93,8 @@ export function LiveGuideGrid(props: { channels: readonly Channel[]; programs: R
                   color={palette.muted}
                 />
               </Show>
-              <Show when={logo()} fallback={
-                <TvView shape="dense" x={channel().number ? 48 : 10} y={14} w={44} h={32} color="#26262A">
-                  <Label w={44} centerY={16} align="center" size={16} font="Onest700" color={palette.muted}
-                    content={(channelTitle() || "TV").slice(0, 1).toUpperCase()} />
-                </TvView>
-              }>
-                {(art) => (
-                  <TvView shape="dense"
-                    x={channel().number ? 48 : 10}
-                    y={14}
-                    w={44}
-                    h={32}
-                    src={imageSource(art(), imagePixels(44), imagePixels(32), "cover")}
-                    fit="cover"
-                  />
-                )}
-              </Show>
+              <ChannelEmblem card={channel().card} x={channel().number ? 48 : 10} y={14} w={44} h={32}
+                size={16} />
               <Label
                 x={channel().number ? 100 : 62}
                 centerY={30}

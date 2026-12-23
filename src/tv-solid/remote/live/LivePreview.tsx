@@ -2,7 +2,7 @@
 import { Show } from "solid-js";
 import { TvView } from "../../runtime";
 import { icon, Label, palette } from "../visuals";
-import { imagePixels, imageSource } from "../image-source";
+import { ChannelEmblem } from "../ChannelEmblem";
 import { programLine } from "./program-line";
 import { liveTitle } from "./title";
 import type { Channel, Program } from "../types";
@@ -17,12 +17,6 @@ export function LivePreview(props: {
   now: number;
 }) {
   const title = () => liveTitle(props.channel?.card.title);
-  const art = () =>
-    props.program?.artwork ??
-    props.channel?.card.landscape ??
-    props.channel?.card.poster ??
-    props.channel?.card.logo ??
-    "";
   const channelLine = () =>
     [props.channel?.number, title(), props.channel?.favorite ? "Favourite" : undefined].filter(Boolean).join(" · ");
   const programTitle = () =>
@@ -31,29 +25,8 @@ export function LivePreview(props: {
   const infoX = LAYOUT.inset + 320 + 24;
   const infoWidth = CONTENT_WIDTH - 320 - 24;
   return <>
-    <TvView shape="thumbnail" x={LAYOUT.inset} y={240} w={320} h={180} color={palette.surface}>
-      <Show when={art()}>
-        {(src) => (
-          <TvView
-            w={320}
-            h={180}
-            src={imageSource(src(), imagePixels(320), imagePixels(180), "cover")}
-            fit="cover"
-          />
-        )}
-      </Show>
-      <Show when={!art()}>
-        <Label
-          w={320}
-          centerY={90}
-          align="center"
-          size={64}
-          font="Bricolage800"
-          color={palette.muted}
-          content={(title() || "TV").slice(0, 1).toUpperCase()}
-        />
-      </Show>
-    </TvView>
+    <ChannelEmblem shape="thumbnail" x={LAYOUT.inset} y={240} w={320} h={180} size={64}
+      artwork={props.program?.artwork ?? undefined} card={props.channel?.card} />
     <Label
       x={infoX}
       y={240}

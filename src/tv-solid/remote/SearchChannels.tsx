@@ -2,7 +2,7 @@
 import { For, Show } from "solid-js";
 import { TvView } from "../runtime";
 import { Button, cardOutline, Label, palette } from "./visuals";
-import { imageSource } from "./image-source";
+import { ChannelEmblem } from "./ChannelEmblem";
 import type { Channel } from "./types";
 
 const native = typeof (globalThis as any).__SolidTVRokuRenderer !== "undefined";
@@ -73,30 +73,7 @@ export function SearchChannels(props: {
         {(channel, i) => (
           <TvView x={(first() - start() + i()) * 376} y={56}>
             <TvView shape="channel" w={356} h={200} src={native ? undefined : channelBackdrop()} color={native ? "#1D2230" : "#FFFFFF"}>
-              <Show
-                when={channel.card.landscape}
-                fallback={
-                  <Label
-                    w={356}
-                    centerY={100}
-                    align="center"
-                    size={56}
-                    font="Bricolage800"
-                    letterspacing={-1.12}
-                    maxlines={1}
-                    content={channel.card.title}
-                  />
-                }
-              >
-                <TvView shape="thumbnail"
-                  x={20}
-                  y={20}
-                  w={316}
-                  h={160}
-                  src={imageSource(channel.card.landscape, 632)}
-                  fit="contain"
-                />
-              </Show>
+              <ChannelEmblem card={channel.card} x={20} y={20} w={316} h={160} shape="thumbnail" size={56} />
               <TvView shape="tag" x={12} y={12} w={60} h={28} color="#E5484D">
                 <Label
                   w={60}
