@@ -25,7 +25,7 @@ export async function focusSettingsRow(page: Page, row: number) {
   await expect(state).toHaveAttribute('data-tv-focus', new RegExp(`^settings-content:${row}:`));
 }
 
-export async function openNavigation(page: Page, id: string): Promise<number> {
+export async function focusNavigation(page: Page, id: string): Promise<number> {
   const state = page.locator('html');
   const ids = (await state.getAttribute('data-tv-navigation'))?.split(',') ?? [];
   const index = ids.indexOf(id);
@@ -35,6 +35,11 @@ export async function openNavigation(page: Page, id: string): Promise<number> {
   await expect(state).toHaveAttribute('data-tv-focus', /^nav:/);
   for (let i = 0; i < ids.length; i++) await page.keyboard.press('ArrowLeft');
   for (let i = 0; i < index; i++) await page.keyboard.press('ArrowRight');
+  return index;
+}
+
+export async function openNavigation(page: Page, id: string): Promise<number> {
+  const index = await focusNavigation(page, id);
   await page.keyboard.press('Enter');
   return index;
 }

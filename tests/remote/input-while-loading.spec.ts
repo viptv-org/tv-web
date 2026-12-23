@@ -347,17 +347,17 @@ test('Settings keeps the focus on screen while a tab loads and Right lands on it
   await focused(page, 'settings-content:0');
 });
 
-test('opening Settings leaves the focus where it was until Settings is on screen', async ({ page, baseURL }) => {
+test('Settings opens on the press with the rows it knows, and Right goes to the first one', async ({ page, baseURL }) => {
   await boot(page, baseURL!);
   const preferences = await hold(page, '**/preferences');
-  const nav = await openNavigation(page, 'profiles');
+  await openNavigation(page, 'profiles');
   await press(page, 'ArrowDown', 'Enter');
-  await preferences.asked();
-  await focused(page, `nav:${nav}`);
-  await press(page, 'ArrowLeft');
-  await focused(page, `nav:${nav - 1}`);
-  preferences.release();
   await expect(state(page)).toHaveAttribute('data-tv-screen', 'settings');
-  await ready(page);
   await focused(page, 'settings-nav:0');
+  await press(page, 'ArrowRight');
+  await focused(page, 'settings-content:0');
+  await press(page, 'ArrowDown');
+  preferences.release();
+  await ready(page);
+  await focused(page, 'settings-content:1');
 });

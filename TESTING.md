@@ -5519,6 +5519,35 @@ Production build: `npm run build` writes `dist/build.json`, adds the
 lists `build.json` in `artifacts/tv-assets.json`. Physical TV reloads were not
 run.
 
+## What a page shows while it loads
+
+A press on a page, a title or a choice shows its result in the same frame. The
+page draws its own shape (`src/tv-solid/remote/skeleton-shapes.ts`) wherever its
+content is still missing, never the previous page's content and never a
+"Loading…" text; content that is known already is shown at once, also while the
+page asks for it again. `Loading` (`src/tv-solid/remote/Skeleton.tsx`) is the only
+place that swaps a shape for its content: in place, in 200 ms, at once with
+reduced motion. A page waits exactly as long as the landing scene does.
+
+Details opens on what its card knows: artwork, logo or title, metadata,
+description, My List and Play. An episode's card stands for its series, so its
+own title and description aren't shown as the series'. Starting playback from a
+title that still loads leaves it loading behind the player; if that failed, it
+loads again on the way back.
+
+The Roku host draws the same shapes without the shimmer and the crossfade, which
+don't fit its frame budget.
+
+Unit tests: `tests/ui/title-from-its-card.test.ts` (the title a card leads to, its
+buttons before it has loaded, a title that fails behind the player) and
+`tests/ui/landing-scene.test.ts` (how long a page waits).
+
+Browser: `tests/remote/loading-skeletons.spec.ts` goes through every page and every
+choice that replaces a page's content, at 1920×1080 and 1280×720, holds the answer
+and reads the first frame after the press: the shape is there, the old content and
+placeholder words are not, what is known is, and the content arrives in the place
+its shape held. No Roku or other physical TV was used.
+
 ## Input while content loads
 
 One landing scene (`src/tv-solid/remote/landing-scene.ts`) decides every arrow

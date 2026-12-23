@@ -241,6 +241,34 @@ describe("a press while content loads", () => {
   });
 });
 
+describe("the page is waiting", () => {
+  it("from the request until its answer, its failure or its end", () => {
+    const page = rooted(() => live()), scope = new AbortController();
+    const seen = [page.landing.waiting()];
+    const first = page.load();
+    seen.push(page.landing.waiting());
+    first.land();
+    seen.push(page.landing.waiting());
+    const failed = page.load();
+    failed.end();
+    seen.push(page.landing.waiting());
+    page.load(false, scope.signal);
+    seen.push(page.landing.waiting());
+    scope.abort();
+    seen.push(page.landing.waiting());
+    expect(seen).toEqual([false, true, false, false, true, false]);
+  });
+
+  it("for the newest request only", () => {
+    const page = rooted(() => live()), older = page.load(), newer = page.load();
+    older.land();
+    older.end();
+    expect(page.landing.waiting()).toBe(true);
+    newer.end();
+    expect(page.landing.waiting()).toBe(false);
+  });
+});
+
 describe("an arrival", () => {
   it("places the focus unless the viewer moved it to a control that is still there", () => {
     const page = rooted(() => live("live-groups"));
