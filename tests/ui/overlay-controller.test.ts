@@ -43,6 +43,7 @@ it('a drawer that slides away keeps Select until the viewer presses on', () => {
   const drawer = {kind: 'choices' as const, title: 'Group', items: []};
   const taking = () => [control.front(), control.lingering()];
   control.open(drawer);
+  vi.advanceTimersByTime(16);
   control.pass();
   expect(taking()).toEqual([drawer, false]);
   control.close();
@@ -52,13 +53,26 @@ it('a drawer that slides away keeps Select until the viewer presses on', () => {
   expect(control.closing()).toBe(true);
   control.reportSettled('closed');
   control.open(drawer);
+  vi.advanceTimersByTime(16);
   control.close();
   expect(taking()).toEqual([drawer, true]);
+  control.dispose();
+});
+it('a drawer closed before its first frame is gone at once', () => {
+  const {control, focus, restore} = setup();
+  control.open({kind: 'sources', title: 'Choose a source'});
+  focus.choice = 2;
+  control.close();
+  expect([control.current(), control.closing()]).toEqual([undefined, false]);
+  expect(restore).toHaveBeenCalledWith({zone: 'rows', column: 3, row: 1, choice: 0});
+  vi.advanceTimersByTime(1000);
+  expect(control.entered()).toBe(false);
   control.dispose();
 });
 it('disposal retires animation/close callbacks without later UI writes', () => {
   const {control, restore, text} = setup();
   control.open({kind: 'sources', title: 'Choose a source'});
+  vi.advanceTimersByTime(16);
   control.close();
   control.dispose();
   expect(vi.getTimerCount()).toBe(0);

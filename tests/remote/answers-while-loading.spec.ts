@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { boot, chooseHeldGroup, chooseHeldSeason, focused, hold, openLive, press, pressQuickly, ready, state } from './held-answers';
+import { boot, chooseHeldGroup, chooseHeldSeason, focused, hold, nextFrame, openLive, press, pressInOneFrame, pressQuickly, ready, state } from './held-answers';
 import { openNavigation } from './navigation-helpers';
 
 const shows = (page: Page, screen: string) => expect(state(page)).toHaveAttribute('data-tv-screen', screen);
@@ -173,6 +173,7 @@ test.describe('while a menu still slides away', () => {
     await openLive(page, baseURL);
     await press(page, 'Enter');
     await dialog(page, 'choices');
+    await nextFrame(page);
   };
 
   test('arrows and Select count', async ({ page, baseURL }) => {
@@ -196,4 +197,14 @@ test.describe('while a menu still slides away', () => {
     await dialog(page, '');
     await focused(page, 'live-groups:2');
   });
+});
+
+test('Back before a menu\'s first frame closes it', async ({ page, baseURL }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await openLive(page, baseURL!);
+  expect(await pressInOneFrame(page, 'Enter', 'Escape')).toBe('choices');
+  await dialog(page, '');
+  await focused(page, 'live-groups:0');
+  await press(page, 'Enter');
+  await dialog(page, 'choices');
 });

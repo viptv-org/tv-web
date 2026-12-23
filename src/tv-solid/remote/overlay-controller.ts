@@ -77,7 +77,7 @@ export function createOverlayController(options: { focus: OverlayUi; text: Overl
       options.text.clear(); options.errors.restore();
       if (restore) options.focus.restore(focus);
     };
-    if (slidesIn(layer) && !reducedMotion()) {
+    if (slidesIn(layer) && entered() && !reducedMotion()) {
       // The drawer owns the slide and reports its own end. The overlay stays
       // up until the drawer says it is gone, so the close is never cut short
       // by a guess about how long the slide takes.

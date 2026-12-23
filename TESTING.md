@@ -5564,7 +5564,7 @@ Search and Settings.
 `tests/remote/answers-while-loading.spec.ts` holds a group, genre, season and My
 List choice and presses Select on the navigation, the profile menu, the control
 that asked and Watch. It also presses arrows, Select and Back within the frames in
-which a menu slides away.
+which a menu slides away, and Back before a menu's first frame.
 
 The Roku host renders the same app, so it runs the same rule; no Roku or other
 physical TV was used. Holding a key on a TV that doesn't report key repeat is
