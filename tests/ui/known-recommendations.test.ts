@@ -69,7 +69,7 @@ describe("recommendations stay when a later answer comes without them", () => {
     const { detail, setDetail, season, setSeason, recommendations } = page(title(1, ["a", "b"]));
     const [column, setColumn] = createSignal(1);
     await createDetailRefresh({
-      api: { detail: async () => title(1, []), titleAction: async () => action }, detail: { current: detail, set: setDetail, action: () => {} },
+      api: { detail: async () => title(1, []), titleAction: async () => action }, detail: { current: detail, set: setDetail, action: createSignal<TitleAction>()[1] },
       selected: () => card("title"), focused: () => card("b"), season: { current: season, set: setSeason }, generation: () => 1, current: () => true,
       focus: { zone: () => "recommendations", column, setColumn }, resolve: (cards, _key, fallback) => Math.min(fallback, Math.max(0, cards.length - 1)),
     })(signal, "profile", () => {});
