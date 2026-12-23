@@ -22,6 +22,7 @@ export const REMOTE_SPECS = [
     "episode-autoplay.spec.ts",
     "episode-cards.spec.ts",
     "focus-paint.spec.ts",
+    "held-keys.spec.ts",
     "hero-branding.spec.ts",
     "hero-carousel.spec.ts",
     "hero-layering.spec.ts",
