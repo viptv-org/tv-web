@@ -3,7 +3,7 @@ import type { RemoteTvApi } from "./api";
 import { RemoteError } from "./api";
 import { createPairingFlow } from "./session/pairing";
 import { stremioHome } from "./stremio-home";
-import type { Bootstrap, Controls, Preferences } from "./types";
+import type { Bootstrap, Controls, Home, Preferences } from "./types";
 import type { LandingScene } from "./landing-scene";
 
 /** The revision tuple that makes a playback-relevant server change visible. */
@@ -66,7 +66,7 @@ export function createSessionScene(options: {
   adoptDiscoveryControls?: (controls: Controls, replace?: boolean) => void;
   scopeSignal: () => AbortSignal;
   setPreferences: (value: Preferences | undefined) => void;
-  setHome: (value: Bootstrap["home"] | undefined) => void;
+  setHome: Setter<Home | undefined>;
   setLibrary: (value: unknown) => void;
   setSaved: (value: unknown) => void;
   setAccountEmail: (value: unknown) => void;
@@ -197,21 +197,19 @@ export function createSessionScene(options: {
       // Lazily load remaining below-the-fold home rows after first paint.
       const nextOffset = options.api.nextHomeRowOffset;
       if (options.api.v4Supported && typeof nextOffset === "number" && value.home) {
-        const baseHome = stremioHome(value.home);
         const arrival = options.landing.begin(signal);
         void options.api.homeRowsV4(nextOffset, signal).then(
           (more) => {
-            if (signal.aborted || options.api.profile !== profileId || !baseHome) return;
-            const existing = new Set(baseHome.rows.map((r) => r.id));
-            const appended = more.rows.filter((r) => !existing.has(r.id));
-            if (appended.length > 0) {
-              options.setHome({
-                ...baseHome,
-                rows: [...baseHome.rows, ...appended],
-                complete: more.complete,
-              });
-              arrival.land();
-            }
+            if (signal.aborted || options.api.profile !== profileId) return;
+            options.setHome((current) => {
+              if (!current) return current;
+              const existing = new Set(current.rows.map((r) => r.id));
+              const appended = more.rows.filter((r) => !existing.has(r.id));
+              return appended.length > 0
+                ? { ...current, rows: [...current.rows, ...appended], complete: more.complete }
+                : current;
+            });
+            if (more.rows.length > 0) arrival.land();
           },
           () => {},
         ).finally(() => arrival.end());

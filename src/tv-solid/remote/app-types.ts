@@ -60,6 +60,8 @@ export type Item = {
   value?: string;
   description?: string;
   run: () => void | Promise<void>;
+  /** Choosing it only replaces what the page shows, so the viewer may leave before it answers. */
+  loads?: boolean;
   /** Inline left/right adjustment for display rows (swatches, toggles). */
   cycle?: (direction: number) => void | Promise<void>;
   /** Boolean display rows render the reference toggle instead of a value. */

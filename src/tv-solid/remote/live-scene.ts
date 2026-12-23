@@ -60,6 +60,8 @@ export function createLiveScene(options: {
   const [liveSnapshot, setLiveSnapshot] = createSignal("");
   const [groups, setGroups] = createSignal<{ id: string; label: string }[]>([]);
   const [liveGroup, setLiveGroup] = createSignal<string>();
+  const [askedGroup, setAskedGroup] = createSignal<{ id: string | undefined }>();
+  const chosenGroup = () => { const asked = askedGroup(); return asked ? asked.id : liveGroup(); };
   const [programs, setPrograms] = createSignal<Record<string, Program[]>>({});
   const [contentIndex, setContentIndex] = createSignal(0);
   const [liveFailure, setLiveFailure] = createSignal("");
@@ -294,8 +296,10 @@ export function createLiveScene(options: {
 
   async function loadGroup(group: string | undefined, force = false): Promise<void> {
     // Re-selecting the active category is a no-op, not a loading flash.
-    if (!force && group === liveGroup()) return;
+    if (!force && group === chosenGroup()) return;
     const signal = options.restartPaging();
+    const asked = { id: group };
+    setAskedGroup(asked);
     const owner = options.scope();
     options.setLoading(true);
     setLiveFailure("");
@@ -331,6 +335,7 @@ export function createLiveScene(options: {
       if (value.channels.length) void loadVisible();
     } finally {
       arrival.end();
+      setAskedGroup(current => current === asked ? undefined : current);
       if (!signal.aborted && owner === options.scope()) options.setLoading(false);
     }
   }
@@ -352,7 +357,7 @@ export function createLiveScene(options: {
   return {
     reset,
     pages: livePages, setPages: setLivePages, channels, setChannels, snapshot: liveSnapshot, groups, setGroups,
-    group: liveGroup, setGroup: setLiveGroup, programs, setPrograms, failure: liveFailure, setFailure: setLiveFailure,
+    group: liveGroup, chosenGroup, setGroup: setLiveGroup, programs, setPrograms, failure: liveFailure, setFailure: setLiveFailure,
     identity: liveIdentity, setIdentity: setLiveIdentity, guideInfo, setGuideInfo, programIndex, setProgramIndex,
     spread, viewer, emptyFocus, recovery, channelIndex, rowStart, currentProgram, guideWindow, guideStart, focusGuideProgram,
     guides, retireGuides: retire, loadVisibleGuides: loadVisible, adoptSnapshot, refresh, focusSpread, setChannelFavorite,

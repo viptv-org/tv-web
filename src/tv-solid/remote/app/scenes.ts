@@ -95,7 +95,7 @@ export function createAppScenes(options: {
   const available = (value?: { availability: string }) => value?.availability === "Available";
   const isRokuUi = typeof (globalThis as any).__SolidTVRokuRenderer !== "undefined";
   const {
-    loading, setLoading, error, setError, setPlaybackError, pending,
+    loading, setLoading, error, setError, setPlaybackError, pending, busy,
     screen, setScreen, zone, setZone, column, setColumn, row, setRow, heroAction, setHeroAction, choice, setChoice,
     page, setPage, controls, setControls, catalog, setCatalog, filters, setFilters, selected, setSelected,
     setPairing, setPairingDeadline, setPairingFocused,
@@ -163,7 +163,7 @@ export function createAppScenes(options: {
       edgeRequest: (pages, direction) => edgeRequest(pages, direction),
       refreshChannelPage: (searching, signal) => refreshChannelPage(searching, signal as AbortSignal),
     });
-    const { pages: livePages, channels, groups, group: liveGroup, programs, failure: liveFailure, identity: liveIdentity,
+    const { pages: livePages, channels, groups, group: liveGroup, chosenGroup, programs, failure: liveFailure, identity: liveIdentity,
       guideInfo, spread: liveSpread, viewer: liveViewer, emptyFocus: liveEmptyFocus, recovery: liveRecovery,
       channelIndex: liveChannelIndex, rowStart: guideRowStart, currentProgram, guideWindow, guideStart } = liveScene;
     const setLivePages = liveScene.setPages, setPrograms = liveScene.setPrograms,
@@ -225,7 +225,7 @@ export function createAppScenes(options: {
       stopPlayer: () => player.stop(), overlay: () => overlay(), overlayClosing: () => overlayClosing(),
       adoptPreferences: value => setPreferences(value as never),
     });
-    const scopeSignal = shell.signal, call = shell.call, notify = shell.notify, fail = shell.fail, run = shell.run,
+    const scopeSignal = shell.signal, call = shell.call, notify = shell.notify, fail = shell.fail, run = shell.run, load = shell.load,
       checkPlaybackRevision = shell.checkPlaybackRevision, devicePlayback = shell.devicePlayback,
       deviceScope = shell.deviceScope, revisions = shell.revisions;
     const savedList = createSavedList({
@@ -418,11 +418,11 @@ export function createAppScenes(options: {
     });
     const detailScene = createDetailScene({
       api, home, selected, screen, zone, column, setColumn,
-      overlayVisible: () => !!overlay(), pending, signal: () => scopeSignal(), profile: () => api.profile,
+      overlayVisible: () => !!overlay(), busy, signal: () => scopeSignal(), profile: () => api.profile,
       pageGeneration: () => pageGeneration, focusedCard,
       resolveFocus: (cards, key, fallback) => focusIndex(cards as Card[], key, fallback),
     });
-    const { detail, setDetail, detailAction, setDetailAction, seasonIndex, setSeasonIndex } = detailScene;
+    const { detail, setDetail, detailAction, setDetailAction, seasonIndex, setSeasonIndex, askedSeason, setAskedSeason, chosenSeason } = detailScene;
     const { hasEpisodes: detailHasEpisodes, episodes: detailEpisodes, cursor: detailCursor, target: detailTarget,
       label: detailActionLabel, progress: detailPlayProgress } = detailScene.presentation;
     const contentRow = () => ({ id: screen(), cards: page().cards });
@@ -496,7 +496,7 @@ export function createAppScenes(options: {
     const gridOffset = () => 0;
     const heroScene = createHeroScene({
       home, detail, screen, zone, row, column, screenSaver,
-      overlayVisible: () => !!overlay(), pending, loading, error,
+      overlayVisible: () => !!overlay(), pending: busy, loading, error,
       deviceScope, focusedCard, detailHasEpisodes,
       rowFocus: homeRowFocus, observer: runtimeObserver() as ((event: Record<string, unknown>) => void) | undefined,
     });
@@ -533,9 +533,10 @@ export function createAppScenes(options: {
     const focusIndex = list.focusIndex, replacePage = list.replacePage, loadLibrary = list.loadLibrary,
       replaceHome = list.replaceHome;
     const {type: libraryType, sort: librarySort, filters: libraryFilters, defaults: libraryDefaultQuery,
-      count: libraryControlCount, applying: libraryApplying, apply: applyLibrary, choose: chooseLibrary} = createLibraryControls({
+      query: libraryQuery, count: libraryControlCount, apply: applyLibrary, choose: chooseLibrary} = createLibraryControls({
         current: library, selection: {current: choice, set: setChoice}, dialogs: {open: openOverlay, close: closeOverlay},
-        apply: async values => { const value = await loadLibrary("0", restartPaging(), values); replacePage(value); },
+        read: (values, signal) => loadLibrary("0", signal, values), restart: () => restartPaging(), loading: setLoading, landing,
+        adopt: value => { contentFocus.clear(); setPage(value); },
       });
     const navigationScene = createNavigationScene({
       api, platform, screen, setScreen, zone, setZone, column, setColumn, row, setRow, setHeroAction,
@@ -547,7 +548,8 @@ export function createAppScenes(options: {
       rememberHomeRow: () => rememberHomeRow(), contentFocus,
       focusIndex: (cards, key, fallback) => focusIndex(cards as Card[], key, fallback),
       browseQuery: () => browseQuery() as unknown as Record<string, unknown>,
-      loadLibraryFirst: async signal => {
+      loadLibraryFirst: async () => {
+        const signal = pageSignal();
         const first = await loadLibrary("0", signal);
         const sortControl = first.controls?.find(control => control.id === "sort");
         const lastWatched = sortControl?.choices.find(choice => choice.value === "last_watched");
@@ -590,7 +592,6 @@ export function createAppScenes(options: {
     function dismissOverlay() {
       if (sourceActions()) { setSourceActions(false); return; }
       if (sourceMenu()) { setSourceMenu(undefined); return; }
-      if (libraryApplying()) restartPaging();
       if (!overlays.restoreParent()) closeOverlay();
     }
     const pageRequestOwner = {generation: paging.generation, busy: paging.busy, setBusy: paging.setBusy,
@@ -642,7 +643,7 @@ export function createAppScenes(options: {
     calendarEntry, calendarHeaderFocus, calendarMonth, calendarScene, catalogPager, channelPaging, channels, chooseLibrary, chrome, clampCycle, contentColumn, contentRow, controlsTimer, countdown, currentProgram, detail,
     detailAction, detailActionLabel, detailCursor, detailEpisodes, detailForDisplay, detailHasEpisodes, detailPager, detailPlayProgress, detailRow, detailScene, detailTarget, displayHero, displayedFeatured, failedSources,
     focusIndex, focusedCard, focusedSource, fontsReady, gridColumns, gridCount, gridOffset, gridStart, groups, guideInfo, guideRowStart, guideStart, guideWindow, hero,
-    heroCycle, heroIntentCard, heroLogoBox, heroPresentation, heroScene, heroSlide, hidePlayerControls, history, interruptHero, invalidateHistory, isSaved, libraryApplying, libraryControlCount, libraryDefaultQuery,
+    heroCycle, heroIntentCard, heroLogoBox, heroPresentation, heroScene, heroSlide, hidePlayerControls, history, interruptHero, invalidateHistory, isSaved, libraryControlCount, libraryDefaultQuery, libraryQuery, load,
     libraryFilters, librarySort, libraryType, list, liveChannelIndex, liveEmptyFocus, liveFailure, liveGroup, liveIdentity, livePages, liveRecovery, liveScene, liveSpread, liveViewer,
     loadHomePage, loadCalendarMonth, moreChannels, moveChannel, moveSearchRow, moveToItem, navigate, navigationScene, openDetail, openSourceMenuOptions, openTracks, pageRequestOwner, pageSignal,
     paging, picker, pickerCard, player, playerActions, playerButtons, playerButtonBounds, playerScene, playerTools, playerTransport: playerScene.transport, transport: playerScene.transport, initialBuffering, sourceHealth, subtitleCue, subtitleAppearance, subtitleSync, subtitleSyncStatus, deliveryBadge,
@@ -652,7 +653,7 @@ export function createAppScenes(options: {
     setFontsReady, setHeroVisible, setPresentationRevision, setPreviewCard, setSearchChannelPages, setSearchChannels, setSeasonIndex, setSourceActionChoice, setSourceActions, setSourceFacet, setSourceFilterFocus, setSourceLoading, setSourceMenu, setSourceMenuChoice,
     setTimelineFocused, settlePendingFocus, shelfTitleY, shell, skipEnabled, skipStage, sourceActionChoice, sourceActions, sourceAddonCount, sourceChannel, sourceFacet, sourceFilterFocus, sourceLoading, sourceMenu,
     sourceMenuChoice, sourceMenuOptions, sourcePage, sourceProviderFilter, sourceProviderValue, sourceProviders, sourceQualityValue, sourceSpread, sources, timelineFocused, updateSearch, visibleSources,
-    startupProgress, livePlayback,
+    startupProgress, livePlayback, askedSeason, setAskedSeason, chosenSeason, chosenGroup,
   };
 }
 

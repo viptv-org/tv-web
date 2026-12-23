@@ -51,7 +51,7 @@ export function createRemoteTvApp(
   return () => {
     const tv = createTvState({ initialLoading: options.initialLoading });
     const {
-      setError, playbackError, pending, loading,
+      setError, playbackError, busy, loading,
       screen, zone, setZone, column, setColumn, row, setRow, choice, setChoice,
       selected, snapshot, captionOverride,
     } = tv;
@@ -259,14 +259,14 @@ export function createRemoteTvApp(
     createEffect(() => {
       const link = deepLinkTarget();
       const state = screen();
-      if (!link || !api.profile || loading() || pending() ||
+      if (!link || !api.profile || loading() || busy() ||
         ["welcome", "pairing", "signed-in", "setup"].includes(state)) return;
       setDeepLinkTarget(undefined);
       void routeDeepLink(link).catch(fail);
     });
 
     createAppEffects({
-      api, signal: () => scopeSignal(), screen, home, pending, overlay: () => overlay(), selected, seasonIndex,
+      api, signal: () => scopeSignal(), screen, home, busy, overlay: () => overlay(), selected, seasonIndex,
       preferences, snapshot, captionOverride, replaceHome: value => replaceHome(value), fail: error => fail(error),
       progressFreshness: shell.progressFreshness, progressRefresh: shell.progressRefresh, refreshDetail, player, cardKey,
       start: () => start(), autoStart: options.autoStart !== false,
@@ -276,7 +276,7 @@ export function createRemoteTvApp(
       pauseRenderer: () =>
         screen() === "player" &&
         !overlay() &&
-        !pending() &&
+        !busy() &&
         !tv.showControls() &&
         !tv.openingSource() &&
         !scenes.initialBuffering() &&

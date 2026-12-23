@@ -25,6 +25,7 @@ export function createLiveMenu(options: {
           ? [{
               id: "sources",
               label: `Sources (${channel.source_count})`,
+              loads: true,
               run: async () => {
                 await playIntent(channel.card, true, false, channel.id);
               },

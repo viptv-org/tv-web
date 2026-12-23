@@ -110,6 +110,7 @@ export function createCatalogControls(options: {
                 id: "clear",
                 label: "All",
                 value: chosen.length === 0 ? "✓" : "",
+                loads: true,
                 run: async () => {
                   setFilters({});
                   closeOverlay();
@@ -121,6 +122,7 @@ export function createCatalogControls(options: {
           id: item.value,
           label: item.label,
           value: chosen.includes(item.value) ? "✓" : "",
+          loads: true,
           run: async () => {
             const values = filters().genre ?? [];
             let next: string[];
@@ -155,6 +157,7 @@ export function createCatalogControls(options: {
           id: option.value,
           label: option.label,
           value: option.value === active ? "✓" : "",
+          loads: true,
           run: async () => {
             closeOverlay();
             if (option.value !== active) {
@@ -177,6 +180,7 @@ export function createCatalogControls(options: {
             label: c.name || c.id,
             description: c.connection_name,
             value: key === currentKey ? "✓" : "",
+            loads: true,
             run: async () => {
               options.selectCatalog(c);
               setFilters(defaultFiltersForCatalog(c, options.controls()));

@@ -47,7 +47,7 @@ export function createHomePager(options: {
           ? {
               ...old,
               rows: old.rows.map((r) =>
-                r.id === current.id
+                r.id === current.id && r.next_cursor === current.next_cursor
                   ? {
                       ...r,
                       cards: [...r.cards, ...result.cards],

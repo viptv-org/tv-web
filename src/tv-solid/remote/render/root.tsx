@@ -83,7 +83,7 @@ export function appView(input: {
     detailForDisplay: scenes.detailForDisplay,
     detailHasEpisodes: scenes.detailHasEpisodes,
     detailEpisodes: scenes.detailEpisodes,
-    seasonIndex: scenes.seasonIndex,
+    seasonIndex: scenes.chosenSeason,
     detailColumn: scenes.detailColumn,
     detailActionLabel: scenes.detailActionLabel,
     detailPlayProgress: scenes.detailPlayProgress,
@@ -92,6 +92,7 @@ export function appView(input: {
     searchResults: scenes.searchResults,
     searchError: scenes.searchError,
     library: model.library,
+    libraryQuery: scenes.libraryQuery,
     libraryType: scenes.libraryType,
     librarySort: scenes.librarySort,
     libraryFilters: scenes.libraryFilters,
@@ -121,7 +122,7 @@ export function appView(input: {
     liveChannelIndex: scenes.liveChannelIndex,
     currentProgram: scenes.currentProgram,
     groups: scenes.groups,
-    liveGroup: scenes.liveGroup,
+    liveGroup: scenes.chosenGroup,
     programs: scenes.programs,
     guideRowStart: scenes.guideRowStart,
     guideStart: scenes.guideStart,
@@ -175,7 +176,7 @@ export function appView(input: {
     countdownState: tv.countdownState,
     calibrationValue: tv.calibrationValue,
     notice: tv.notice,
-    pending: tv.pending,
+    pending: tv.busy,
     ...extras,
   };
 }
@@ -191,7 +192,7 @@ export interface AppView {
   detailForDisplay: any; detailHasEpisodes: any; detailEpisodes: any; seasonIndex: any;
   detailColumn: any; detailActionLabel: any; detailPlayProgress: any;
   key: any; search: any; searchCapabilities: any; searchResults: any; searchError: any;
-  library: any; libraryType: any; librarySort: any; libraryFilters: any; catalog: any; discoverControls: any; page: any;
+  library: any; libraryQuery: any; libraryType: any; librarySort: any; libraryFilters: any; catalog: any; discoverControls: any; page: any;
   gridStart: any; gridCount: any; gridColumns: any; gridOffset: any; searchMediaPending: any;
   searchNeedsRetry: any; searchRowIndex: any; searchMediaFocus: () => number; searchRowPositions: any;
   searchChannels: any; edgeRequest: any; searchChannelPages: any; searchChannelFocus: () => number;
@@ -221,7 +222,7 @@ export function RootScreen(props: { view: AppView }) {
     calendarEntry, home, hero, displayHero, row, heroAction, displayedFeatured, heroCycle,
     shelfTitleY, homeRowFocus, isSaved, palette, detailForDisplay, detailHasEpisodes,
     detailEpisodes, seasonIndex, detailColumn, detailActionLabel, detailPlayProgress, key, search,
-    searchCapabilities, searchResults, searchError, library, libraryType, librarySort, libraryFilters,
+    searchCapabilities, searchResults, searchError, library, libraryQuery, libraryType, librarySort, libraryFilters,
     catalog, discoverControls, page, gridStart, gridCount, gridColumns, gridOffset, searchMediaPending, searchNeedsRetry,
     searchRowIndex, searchMediaFocus, searchRowPositions, searchChannels, edgeRequest,
     searchChannelPages, searchChannelFocus, searchChannelsPending, searchChannelPaging,
@@ -292,7 +293,7 @@ export function RootScreen(props: { view: AppView }) {
                 saved: !!detailForDisplay() && isSaved(detailForDisplay()!.item) }} />
               <BrowseScreen screen={screen()} zone={zone} column={column} key={key} search={search}
                 searchCapabilities={searchCapabilities()} searchResults={searchResults()} searchError={searchError}
-                library={library()} libraryType={libraryType()} librarySort={librarySort()} libraryFilters={libraryFilters()}
+                library={library()} libraryQuery={libraryQuery()} libraryType={libraryType()} librarySort={librarySort()} libraryFilters={libraryFilters()}
                 catalog={catalog()} discoverControls={discoverControls()} page={page()} loading={loading}
                 grid={{ start: gridStart, count: gridCount, columns: gridColumns, offset: gridOffset }}
                 gridFocus={{ active: () => zone() === "content", index: column }}

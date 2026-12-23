@@ -27,10 +27,11 @@ export function createDetailPager(options: {
       if (generation !== owner.generation()) return;
       if (next.next_cursor === current.next_cursor)
         throw new Error("The server repeated an episode page.");
-      setDetail({
-        ...next,
-        episodes: [...current.episodes, ...next.episodes],
-      });
+      setDetail((latest) =>
+        latest?.next_cursor === current.next_cursor
+          ? { ...next, episodes: [...latest!.episodes, ...next.episodes] }
+          : latest,
+      );
     } catch (error) {
       if (generation === owner.generation()) {
         owner.cancelFocus();

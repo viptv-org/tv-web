@@ -1,58 +1,8 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { SETTINGS_TABS } from '../../src/tv-solid/remote/settings/groups';
 import { installRemoteBackend } from '../preview/remote-backend';
+import { boot, CHANNELS, chooseHeldGroup, chooseHeldSeason, focused, hold, openLive, press, ready, state } from './held-answers';
 import { openNavigation } from './navigation-helpers';
-
-const CHANNELS = '**/live/channels?**';
-const state = (page: Page) => page.locator('html');
-const ready = (page: Page) => expect(state(page)).toHaveAttribute('data-tv-ready', 'true');
-const focused = (page: Page, focus: string) => expect(state(page)).toHaveAttribute('data-tv-focus', new RegExp(`^${focus}:`));
-
-async function press(page: Page, ...keys: string[]) {
-  for (const key of keys) await page.keyboard.press(key);
-}
-
-async function hold(page: Page, url: string, options: {
-  matches?: (url: URL) => boolean; answer?: { status?: number; json: unknown };
-} = {}) {
-  let release!: () => void, asked = 0;
-  const gate = new Promise<void>(resolve => { release = resolve; });
-  await page.route(url, async route => {
-    if (options.matches && !options.matches(new URL(route.request().url()))) return route.fallback();
-    asked++;
-    await gate;
-    await (options.answer ? route.fulfill(options.answer) : route.fallback()).catch(() => {});
-  });
-  return { release, asked: () => expect.poll(() => asked).toBeGreaterThan(0) };
-}
-
-async function boot(page: Page, baseURL: string, options: Parameters<typeof installRemoteBackend>[2] = {}) {
-  const fixture = await installRemoteBackend(page, baseURL, options);
-  await page.goto('/tv/?platform=vizio&focusdebug=1');
-  await ready(page);
-  return fixture;
-}
-
-async function openLive(page: Page, baseURL: string) {
-  const fixture = await boot(page, baseURL, { liveChannels: 6, liveGroups: 2, liveEmptyGroups: ['group-2'] });
-  const nav = await openNavigation(page, 'live');
-  await expect(state(page)).toHaveAttribute('data-tv-live-spread', 'today');
-  await focused(page, 'content:0');
-  await press(page, 'ArrowDown', 'ArrowDown');
-  await focused(page, 'content:2');
-  await press(page, 'Escape');
-  await focused(page, 'live-groups:0');
-  return { fixture, nav };
-}
-
-async function chooseHeldGroup(page: Page, group: 'group-1' | 'group-2', answer?: { status?: number; json: unknown }) {
-  const channels = await hold(page, CHANNELS, { matches: url => url.searchParams.get('group_id') === group, answer });
-  await press(page, 'Enter');
-  await expect(state(page)).toHaveAttribute('data-tv-overlay', 'choices');
-  await press(page, ...Array(group === 'group-1' ? 2 : 3).fill('ArrowDown'), 'Enter');
-  await channels.asked();
-  return channels;
-}
 
 test.describe('a Live group', () => {
   test('Down pressed before its channels arrive lands on the first one', async ({ page, baseURL }) => {
@@ -129,10 +79,12 @@ test.describe('a Live group', () => {
     const { fixture } = await openLive(page, baseURL!);
     const channels = await chooseHeldGroup(page, 'group-1');
     await press(page, 'ArrowDown', 'Enter');
+    await expect(state(page)).toHaveAttribute('data-tv-overlay', 'choices');
     channels.release();
     await ready(page);
-    await focused(page, 'live-groups:2');
-    await expect(state(page)).toHaveAttribute('data-tv-overlay', '');
+    await expect(state(page)).toHaveAttribute('data-tv-overlay', 'choices');
+    await press(page, 'Escape');
+    await focused(page, 'live-groups:0');
     await expect(state(page)).toHaveAttribute('data-tv-screen', 'live');
     expect(fixture.requests.some(request => /\/sources$|\/api\/playback$/.test(request.path))).toBe(false);
   });
@@ -340,35 +292,6 @@ test('Back from a title that never answers leaves the arrows as they were', asyn
 });
 
 test.describe('a season', () => {
-  async function chooseHeldSeason(page: Page, baseURL: string) {
-    const fixture = await installRemoteBackend(page, baseURL);
-    const series = fixture.cards[0];
-    const episode = (season: number, index: number) => ({
-      ...series, parent_identity: series.identity, title: `Season ${season} episode ${index}`,
-      identity: { ...series.identity, id: `s${season}e${index}`, episode: { season, episode: index, order: `s${season}e${index}` } },
-    });
-    const seasons = [{ season: 1, episode_count: 3, offset: 0 }, { season: 2, episode_count: 3, offset: 3 }];
-    await page.route('**/api/meta/**', route => {
-      const season = new URL(route.request().url()).searchParams.get('offset') === '3' ? 2 : 1;
-      return route.fulfill({ json: { item: series, seasons, episodes: [1, 2, 3].map(index => episode(season, index)), recommendations: [], next_cursor: null } });
-    });
-    await page.goto('/tv/?platform=vizio&focusdebug=1');
-    await ready(page);
-    await press(page, 'ArrowDown', 'Enter');
-    await expect(state(page)).toHaveAttribute('data-tv-screen', 'detail');
-    await ready(page);
-    await press(page, 'ArrowDown', 'ArrowRight');
-    await focused(page, 'episodes:1');
-    await press(page, 'ArrowUp');
-    await focused(page, 'seasons:0');
-    const next = await hold(page, '**/api/meta/**', { matches: url => url.searchParams.get('offset') === '3' });
-    await press(page, 'Enter');
-    await expect(state(page)).toHaveAttribute('data-tv-overlay', 'choices');
-    await press(page, 'ArrowDown', 'Enter');
-    await next.asked();
-    return next;
-  }
-
   test('its old episodes are out of reach and Down lands on its first one', async ({ page, baseURL }) => {
     const next = await chooseHeldSeason(page, baseURL!);
     await press(page, 'ArrowDown');

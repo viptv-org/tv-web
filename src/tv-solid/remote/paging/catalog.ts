@@ -22,10 +22,11 @@ export function createCatalogPager(options: {
       if (generation !== owner.generation()) return;
       if (result.next_cursor === cursor)
         throw new Error("The server repeated a page.");
-      setPage((old) => ({
-        ...result,
-        cards: [...old.cards, ...result.cards],
-      }));
+      setPage((old) =>
+        old.next_cursor === cursor
+          ? { ...result, cards: [...old.cards, ...result.cards] }
+          : old,
+      );
     } catch (e) {
       if (generation === owner.generation()) {
         owner.cancelFocus();

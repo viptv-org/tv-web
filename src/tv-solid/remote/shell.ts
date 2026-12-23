@@ -8,11 +8,12 @@ import type { TvState } from "./state";
 
 /** The shell's ports: one scope, one retry, one failure path.
  *
- * Everything asynchronous in the app goes through these four functions, which is
+ * Everything asynchronous in the app goes through these five functions, which is
  * why they are one object. A request carries the scope's signal; a failure either
  * retires the session (401) or lands on the page's card; a retry is whatever the
- * last request would do again; and `run` is the same failure path for work that
- * toggles a pending state instead of a page load.
+ * last request would do again; `run` is the same failure path for work that must
+ * finish, and holds Select until it has; `load` is for a choice that only replaces
+ * what the page shows, which the viewer may leave or replace by another choice.
  */
 export function createShell(options: {
   api: RemoteTvApi;
@@ -75,6 +76,22 @@ export function createShell(options: {
     }
   };
 
+  let loads = 0;
+  const load = async (work: () => Promise<void>) => {
+    loads++;
+    options.tv.setReplacing(true);
+    options.tv.setError("");
+    options.retry(() => void load(work));
+    try {
+      await work();
+    } catch (e) {
+      fail(e);
+    } finally {
+      loads--;
+      if (alive) options.tv.setReplacing(loads > 0);
+    }
+  };
+
   async function checkPlaybackRevision() {
     const value = await call<Record<string, number | string>>(options.api.scoped("/revisions"));
     if (playbackRevisionKey(value) === options.tv.playbackRevision()) return;
@@ -100,9 +117,9 @@ export function createShell(options: {
 
   const revisions = createRevisionPoller({
     ready: () => !!options.api.profile && document.visibilityState === "visible" &&
-      !(options.tv.screen() !== "player" && options.overlay()) && !options.tv.pending(),
+      !(options.tv.screen() !== "player" && (options.overlay() || options.tv.loading())) && !options.tv.busy(),
     playing: () => options.tv.screen() === "player",
-    blocked: () => !!options.overlay() || options.tv.pending(),
+    blocked: () => !!options.overlay() || options.tv.busy() || (options.tv.screen() !== "player" && options.tv.loading()),
     alive: () => alive,
     profile: () => options.api.profile,
     signal: () => scope.signal,
@@ -124,7 +141,7 @@ export function createShell(options: {
   function dispose() { alive = false; clearTimeout(noticeTimer); }
 
   return {
-    signal: () => scope.signal, controller: () => scope, abort, restart, call, notify, fail, run, checkPlaybackRevision,
+    signal: () => scope.signal, controller: () => scope, abort, restart, call, notify, fail, run, load, checkPlaybackRevision,
     devicePlayback, deviceScope, progressRefresh, progressFreshness, revisions,
     scheduleRevisions: revisions.schedule, dispose,
   };
