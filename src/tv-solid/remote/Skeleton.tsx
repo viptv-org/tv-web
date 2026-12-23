@@ -1,5 +1,5 @@
 /** @jsxImportSource @solidtv/solid */
-import { createMemo, createRenderEffect, createSignal, For, on, onCleanup, onMount, Show, untrack, type JSX } from "solid-js";
+import { createMemo, createRenderEffect, createSignal, Index, on, onCleanup, onMount, Show, untrack, type JSX } from "solid-js";
 import type { ElementNode } from "@solidtv/solid";
 import { tokens } from "../../theme/viptv-tokens.generated";
 import { TvView } from "../runtime";
@@ -30,13 +30,13 @@ function Shimmer(props: { left: number; w: number; h: number }) {
 }
 
 export function Skeleton(props: { blocks: readonly SkeletonBlock[] }) {
-  return <For each={props.blocks}>{block =>
-    <TvView shape={block.shape} x={block.x} y={block.y} w={block.w} h={block.h} color={FILLS[block.fill ?? "ground"]}>
-      <Show when={!still() && block.shape !== "pill" && block.h >= SHIMMER_MIN_HEIGHT}>
-        <Shimmer left={block.x} w={block.w} h={block.h} />
+  return <Index each={props.blocks}>{block =>
+    <TvView shape={block().shape} x={block().x} y={block().y} w={block().w} h={block().h} color={FILLS[block().fill ?? "ground"]}>
+      <Show when={!still() && block().shape !== "pill" && block().h >= SHIMMER_MIN_HEIGHT}>
+        <Shimmer left={block().x} w={block().w} h={block().h} />
       </Show>
     </TvView>
-  }</For>;
+  }</Index>;
 }
 
 /** Content that is on its way: its skeleton from the first frame, then a crossfade in place. */

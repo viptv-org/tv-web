@@ -18,11 +18,12 @@ interface Load {
 }
 
 const SKELETON = { shapes: [0x17171aff, 0x1e1e21ff], panel: 0x161618ff };
+const TALL = 90;
 const CONTENT = /^(Catalog \d+|Updated channel \d+|Fixture channel \d+|The End of Oak Street|Monster|One Piece|Obsession|Naruto|Five Nights at Freddy’s|The Last of Us|Arcane|Severance|Andor|The Bear|Shogun|Fallout|Season \d episode \d)$/;
 const PLACEHOLDER_COPY = /^(Loading|Searching|Preparing|Please wait)/;
 
-const drawn = (page: Page) => page.evaluate(({ shapes, panel }) => {
-  const texts: string[] = [], images: string[] = [], skeleton: string[] = [], panels: string[] = [], boxes: string[] = [], opaque: string[] = [];
+const drawn = (page: Page) => page.evaluate(({ shapes, panel, TALL }) => {
+  const texts: string[] = [], images: string[] = [], skeleton: string[] = [], panels: string[] = [], boxes: string[] = [], opaque: string[] = [], shapeIds: number[] = [];
   let opacity = 0;
   const visit = (node: any) => {
     if (node.worldAlpha <= 0) return;
@@ -31,6 +32,7 @@ const drawn = (page: Page) => page.evaluate(({ shapes, panel }) => {
     else if (node.isRenderable && node.texture?.props?.src) images.push(`${node.texture.props.src} at ${box}`);
     else if (node.isRenderable && shapes.includes(node.props.color)) {
       skeleton.push(box);
+      if (node.height >= TALL) shapeIds.push(node.id);
       opacity = Math.max(opacity, node.worldAlpha);
     }
     else if (node.isRenderable && node.props.color === panel) panels.push(box);
@@ -39,10 +41,10 @@ const drawn = (page: Page) => page.evaluate(({ shapes, panel }) => {
     node.children.forEach(visit);
   };
   visit((window as any).__viptvRenderer.stage.root);
-  return { texts: texts.filter(text => !/^\d{1,2}:\d{2}/.test(text)), images, skeleton, opacity, panels, boxes, opaque };
-}, SKELETON);
+  return { texts: texts.filter(text => !/^\d{1,2}:\d{2}/.test(text)), images, skeleton, opacity, panels, boxes, opaque, shapeIds };
+}, { ...SKELETON, TALL });
 const shapeOf = ({ skeleton, panels }: { skeleton: string[]; panels: string[] }) =>
-  [...skeleton, ...panels].find(box => Number(box.split(',')[3]) >= 90);
+  [...skeleton, ...panels].find(box => Number(box.split(',')[3]) >= TALL);
 const firstFrame = (page: Page) => page.evaluate(() => new Promise<void>(done => {
   requestAnimationFrame(() => requestAnimationFrame(() => done()));
 }));
@@ -279,8 +281,10 @@ for (const renderer of ['WebGL', 'Canvas']) for (const name of ['Movies', 'Detai
     const held = await LOADS[name].arrange(page, baseURL!);
     await press(page, 'Enter');
     await held.asked();
+    await expect.poll(async () => (await drawn(page)).shapeIds.length, 'skeleton on screen').toBeGreaterThan(0);
+    const waiting = await drawn(page);
     await pauseClock(page);
-    const { skeleton, panels } = await drawn(page);
+    await page.clock.runFor(16);
     held.release();
     const frames: Awaited<ReturnType<typeof drawn>>[] = [];
     await expect.poll(async () => {
@@ -291,7 +295,8 @@ for (const renderer of ['WebGL', 'Canvas']) for (const name of ['Movies', 'Detai
     if (reducedMotion === 'reduce') expect(fading).toEqual([]);
     else expect(fading.length).toBeGreaterThan(5);
     expect(fading).toEqual([...fading].sort((a, b) => b - a));
-    for (const frame of frames.slice(0, -1)) expect(frame.skeleton).toEqual(skeleton);
-    expect(frames.at(-1)!.opaque, 'content fully there in the place its shape held').toContain(shapeOf({ skeleton, panels }));
+    for (const frame of frames.slice(0, -1)) expect(frame.shapeIds, 'the same shapes until they are gone').toEqual(waiting.shapeIds);
+    await page.clock.runFor(16);
+    expect((await drawn(page)).opaque, 'content fully there in the place its shape held').toContain(shapeOf(waiting));
   });
 }
