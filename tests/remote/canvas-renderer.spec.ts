@@ -112,7 +112,7 @@ test('automatically renders the shared TV screens and prepared Next with Canvas 
  expect(fixture.requests.filter(r=>r.path==='/api/streams'&&r.body.episode===2)).toHaveLength(1);
 });
 
-test.fixme('Canvas player controls keep their Source label node across timeupdates (#310)',async({page,baseURL})=>{
+test('Canvas player controls keep their Source label node across timeupdates',async({page,baseURL})=>{
  await page.addInitScript(()=>{
   const getContext=HTMLCanvasElement.prototype.getContext;
   HTMLCanvasElement.prototype.getContext=function(this:HTMLCanvasElement,type:string,...args:any[]){
@@ -138,6 +138,8 @@ test.fixme('Canvas player controls keep their Source label node across timeupdat
   await new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));return {before,after:find()};
  });
  expect(stable.before).toBeDefined();expect(stable.after).toBe(stable.before);
+ await focusPlayerTool(page,'sources');await page.keyboard.press('Enter');
+ await expect(state).toHaveAttribute('data-tv-overlay','sources');
 });
 
 test('fits the shared TV canvas inside a console browser viewport without requesting fullscreen',async({page,baseURL},testInfo)=>{

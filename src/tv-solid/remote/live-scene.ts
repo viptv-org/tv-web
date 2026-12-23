@@ -84,14 +84,24 @@ export function createLiveScene(options: {
    * re-request. **Source integrations** needs a proven owner: the server refuses
    * a source write from a member or a paired TV.
    */
-  const recovery = createMemo<{ id: LiveRecoveryAction; label: string }[]>(() =>
-    liveRecoveryActions({
+  const recovery = createMemo((previous: { id: LiveRecoveryAction; label: string }[] | undefined) => {
+    const next = liveRecoveryActions({
       retry: spread() === "failed" || !!livePages()[0]?.reason,
       mayChangeSources: viewer() === "owner",
     }).map(id => ({
       id,
       label: id === "retry" ? LIVE_EMPTY_COPY.retry : LIVE_EMPTY_COPY.sourceIntegrations,
-    })));
+    }));
+    if (!previous) return next;
+    const old = new Map(previous.map(item => [item.id, item]));
+    const reused = next.map(item => {
+      const prior = old.get(item.id);
+      return prior?.label === item.label ? prior : item;
+    });
+    return previous.length === reused.length && reused.every((item, index) => item === previous[index])
+      ? previous
+      : reused;
+  });
   // Focusing the group chips changes column to the chip index. Keep the
   // guide's channel position separately so opening the chips (or leaving and
   // re-entering Live) never jumps the viewer back to channel 0.
