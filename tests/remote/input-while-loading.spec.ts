@@ -235,13 +235,29 @@ test('a new genre opens on its first title', async ({ page, baseURL }) => {
   await focused(page, 'content:0');
 });
 
-test('My List keeps its filters in reach while it loads and Down lands on the first title', async ({ page, baseURL }) => {
+test('My List lands Down on the first title, and its filters stay in reach once they are known', async ({ page, baseURL }) => {
   const fixture = await boot(page, baseURL!);
-  const titles = await hold(page, '**/library?**', { answer: { json: { cards: fixture.cards, complete: true } } });
+  const choice = (id: string, value: string) => ({ id, label: id, kind: 'SingleChoice', required: false, choices: [{ value, label: value }] });
+  const answer = { json: { cards: fixture.cards, complete: true, controls: [choice('type', 'all'), choice('sort', 'date_added')] } };
+  let titles = await hold(page, '**/library?**', { answer });
+  const nav = await openNavigation(page, 'library');
+  await titles.asked();
+  await press(page, 'ArrowUp');
+  await focused(page, `nav:${nav}`);
+  await press(page, 'ArrowDown');
+  titles.release();
+  await ready(page);
+  await focused(page, 'content:0');
+
+  await openNavigation(page, 'home');
+  await ready(page);
+  titles = await hold(page, '**/library?**', { answer });
   await openNavigation(page, 'library');
   await titles.asked();
-  await focused(page, 'library-controls:0');
+  await press(page, 'ArrowRight');
+  await focused(page, 'library-controls:1');
   await press(page, 'ArrowDown');
+  await focused(page, 'library-controls:1');
   titles.release();
   await ready(page);
   await focused(page, 'content:0');
@@ -292,6 +308,35 @@ test('Details lands Down on its first item', async ({ page, baseURL }) => {
   detail.release();
   await ready(page);
   await focused(page, 'episodes:0');
+});
+
+test('Back from a title that never answers leaves the arrows as they were', async ({ page, baseURL }) => {
+  await boot(page, baseURL!);
+  const walk = async () => {
+    const places: (string | null)[] = [];
+    const past = Array(3).fill('ArrowDown'), top = Array(5).fill('ArrowUp');
+    for (const key of ['ArrowRight', ...past, 'ArrowLeft', 'ArrowRight', ...top, 'ArrowDown', 'ArrowDown', 'ArrowLeft']) {
+      await press(page, key);
+      places.push(await state(page).getAttribute('data-tv-focus'));
+    }
+    return places;
+  };
+  await press(page, 'ArrowDown');
+  await focused(page, 'rows:0');
+  await walk();
+  const usual = await walk();
+  expect(new Set(usual).size).toBeGreaterThan(2);
+  await focused(page, 'rows:0');
+  const detail = await hold(page, '**/api/meta/**');
+  await press(page, 'Enter');
+  await detail.asked();
+  await press(page, 'ArrowDown', 'Escape');
+  await expect(state(page)).toHaveAttribute('data-tv-screen', 'home');
+  await focused(page, 'rows:0');
+  expect(await walk()).toEqual(usual);
+  detail.release();
+  await expect(state(page)).toHaveAttribute('data-tv-screen', 'home');
+  await expect(state(page)).toHaveAttribute('data-tv-focus', usual.at(-1)!);
 });
 
 test.describe('a season', () => {
