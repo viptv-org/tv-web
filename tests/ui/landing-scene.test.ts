@@ -37,8 +37,8 @@ function remote(options: {
     screen, zone, setZone, column, setColumn,
     position: () => [screen(), zone(), column(), row(), ...(options.position?.() ?? [])].join(),
     count: options.count,
-    drawn: () => page.drawn,
-    pageControl: () => ({ zone: options.control, column: 0 }),
+    drawn: control => control === "nav" || page.drawn,
+    pageControl: () => (page.drawn ? { zone: options.control, column: 0 } : { zone: "nav", column: 1 }),
     paging: () => page.paging,
     covered: () => page.covered,
     route: options.route(focus),
@@ -47,7 +47,8 @@ function remote(options: {
     landing.drop();
     landing.press(dx, dy, event);
   };
-  return { ...focus, page, landing, press, at: () => `${zone()}:${column()}` };
+  const load = (replaces = false, signal = new AbortController().signal) => landing.begin(signal, replaces);
+  return { ...focus, page, landing, load, press, at: () => `${zone()}:${column()}` };
 }
 
 function focusOf(startScreen: string, startZone: string) {
@@ -86,7 +87,7 @@ describe("a press while content loads", () => {
 
   it("is kept towards missing content and answered once on arrival", () => {
     const page = rooted(() => live());
-    const arrival = page.landing.begin();
+    const arrival = page.load();
     page.press(DOWN);
     expect(page.at()).toBe("live-groups:0");
     page.list.rows = 3;
@@ -99,7 +100,7 @@ describe("a press while content loads", () => {
 
   it("still moves between the controls and only the last one counts", () => {
     const page = rooted(() => live());
-    const arrival = page.landing.begin();
+    const arrival = page.load();
     page.press(DOWN);
     page.press(RIGHT);
     expect(page.at()).toBe("live-groups:1");
@@ -110,7 +111,7 @@ describe("a press while content loads", () => {
 
   it("is forgotten when another key drops it", () => {
     const page = rooted(() => live());
-    const arrival = page.landing.begin();
+    const arrival = page.load();
     page.press(DOWN);
     page.landing.drop();
     page.list.rows = 3;
@@ -120,11 +121,11 @@ describe("a press while content loads", () => {
 
   it("enters rows that stay, but not rows that are being replaced", () => {
     const page = rooted(() => live("live-groups", 3));
-    page.landing.begin();
+    page.load();
     page.press(DOWN);
     expect(page.at()).toBe("content:0");
     page.press(UP);
-    const arrival = page.landing.begin(true);
+    const arrival = page.load(true);
     page.press(DOWN);
     expect(page.at()).toBe("live-groups:0");
     arrival.land();
@@ -133,14 +134,14 @@ describe("a press while content loads", () => {
 
   it("goes from the navigation to the page's own control first", () => {
     const page = rooted(() => live("nav"));
-    page.landing.begin();
+    page.load();
     page.press(DOWN);
     expect(page.at()).toBe("live-groups:0");
   });
 
   it("leaves content that is missing for the page's control", () => {
     const page = rooted(() => live("content"));
-    const arrival = page.landing.begin();
+    const arrival = page.load();
     page.press(UP);
     expect(page.at()).toBe("live-groups:0");
     page.press(UP);
@@ -149,9 +150,29 @@ describe("a press while content loads", () => {
     expect(page.at()).toBe("nav:0");
   });
 
+  it("waits out controls that the answer brings along", () => {
+    const load = (presses: readonly (readonly [number, number])[], zone?: string) => {
+      const page = rooted(() => live(zone));
+      page.page.drawn = false;
+      const arrival = page.load();
+      for (const press of presses) page.press(press);
+      const before = page.at();
+      page.page.drawn = true;
+      page.list.rows = 3;
+      arrival.land(() => { page.setZone("live-groups"); page.setColumn(0); });
+      const after = page.at();
+      dispose();
+      return [before, after];
+    };
+    expect(load([DOWN])).toEqual(["live-groups:0", "content:0"]);
+    expect(load([RIGHT])).toEqual(["live-groups:0", "live-groups:0"]);
+    expect(load([RIGHT, DOWN], "nav")).toEqual(["nav:1", "content:0"]);
+    expect(load([UP])).toEqual(["nav:1", "nav:1"]);
+  });
+
   it("does nothing when the answer is empty", () => {
     const page = rooted(() => live());
-    const arrival = page.landing.begin();
+    const arrival = page.load();
     page.press(DOWN);
     arrival.land();
     expect(page.at()).toBe("live-groups:0");
@@ -159,7 +180,7 @@ describe("a press while content loads", () => {
 
   it("is not answered after the load fails", () => {
     const page = rooted(() => live());
-    const arrival = page.landing.begin();
+    const arrival = page.load();
     page.press(DOWN);
     arrival.end();
     page.list.rows = 3;
@@ -167,9 +188,24 @@ describe("a press while content loads", () => {
     expect(page.at()).toBe("live-groups:0");
   });
 
+  it("is routed as usual once the load is aborted", () => {
+    const page = rooted(() => live());
+    const request = new AbortController();
+    const arrival = page.load(true, request.signal);
+    page.press(DOWN);
+    expect(page.landing.waiting()).toBe(true);
+    request.abort();
+    expect(page.landing.waiting()).toBe(false);
+    page.list.rows = 3;
+    arrival.land(() => { page.setColumn(3); });
+    expect(page.at()).toBe("live-groups:0");
+    page.press(DOWN);
+    expect(page.at()).toBe("content:0");
+  });
+
   it("is not answered on another page, under a dialog or by an older load", () => {
     const page = rooted(() => live());
-    let arrival = page.landing.begin();
+    let arrival = page.load();
     page.press(DOWN);
     page.list.rows = 3;
     page.setScreen("movie");
@@ -178,7 +214,7 @@ describe("a press while content loads", () => {
 
     page.setScreen("live");
     page.list.rows = 0;
-    arrival = page.landing.begin();
+    arrival = page.load();
     page.press(DOWN);
     page.list.rows = 3;
     page.page.covered = true;
@@ -187,8 +223,8 @@ describe("a press while content loads", () => {
 
     page.page.covered = false;
     page.list.rows = 0;
-    const older = page.landing.begin();
-    const newer = page.landing.begin();
+    const older = page.load();
+    const newer = page.load();
     page.press(DOWN);
     page.list.rows = 3;
     older.land();
@@ -199,7 +235,7 @@ describe("a press while content loads", () => {
 
   it("is not kept while the page fetches its own next items", () => {
     const page = rooted(() => live());
-    const arrival = page.landing.begin();
+    const arrival = page.load();
     page.page.paging = true;
     page.press(DOWN);
     page.page.paging = false;
@@ -212,15 +248,16 @@ describe("a press while content loads", () => {
 describe("an arrival", () => {
   it("places the focus unless the viewer moved it to a control that is still there", () => {
     const page = rooted(() => live("live-groups"));
-    page.landing.begin().land(() => { page.setColumn(2); });
+    page.load().land(() => { page.setColumn(2); });
     expect(page.at()).toBe("live-groups:2");
 
-    let arrival = page.landing.begin();
+    let arrival = page.load();
     page.press(UP);
     arrival.land(() => { page.setZone("live-groups"); });
     expect(page.at()).toBe("nav:0");
 
-    arrival = page.landing.begin();
+    page.setZone("live-groups");
+    arrival = page.load();
     page.press(RIGHT);
     page.page.drawn = false;
     arrival.land(() => { page.setZone("content"); page.setColumn(0); });
@@ -230,14 +267,14 @@ describe("an arrival", () => {
   it("stops a held key only where it would run on", () => {
     const page = rooted(() => live());
     const held = { key: "ArrowDown" } as KeyboardEvent;
-    let arrival = page.landing.begin();
+    let arrival = page.load();
     page.press(DOWN, held);
     page.list.rows = 3;
     arrival.land();
     expect(suppressKeyUntilRelease).toHaveBeenCalledExactlyOnceWith(held);
 
     page.setZone("nav");
-    arrival = page.landing.begin();
+    arrival = page.load();
     page.press(RIGHT, { key: "ArrowRight" } as KeyboardEvent);
     arrival.land();
     expect(suppressKeyUntilRelease).toHaveBeenCalledTimes(1);
@@ -354,7 +391,7 @@ describe("Search results that arrive in two halves", () => {
   it("answer Right with whichever half is first", () => {
     for (const [half, zone] of [["titles", "content"], ["channels", "search-channels"]] as const) {
       const page = search();
-      const arrival = page.landing.begin();
+      const arrival = page.load();
       page.press(RIGHT);
       expect(page.zone()).toBe("keyboard");
       page.found[half] = 2;
@@ -367,7 +404,7 @@ describe("Search results that arrive in two halves", () => {
   it("let Right reach the channels while the titles still load", () => {
     const page = search();
     page.found.channels = 2;
-    page.landing.begin();
+    page.load();
     page.press(RIGHT);
     expect(page.at()).toBe("search-channels:0");
   });

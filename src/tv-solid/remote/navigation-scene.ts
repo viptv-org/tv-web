@@ -139,7 +139,7 @@ export function createNavigationScene(options: {
     }
     if (!previous.stale) return;
     options.retry(() => void restore(previous));
-    const arrival = options.landing.begin();
+    const arrival = options.landing.begin(signal);
     try {
       if (previous.screen === "home") {
         const rows = options.home()?.rows ?? [];
@@ -223,7 +223,7 @@ export function createNavigationScene(options: {
       if (signal.aborted) return;
       batch(() => {
         options.setScreen(target);
-        options.landing.begin().land(() => {
+        options.landing.begin(signal).land(() => {
           options.setZone("settings-nav");
           options.setColumn(0);
           options.setRow(0);
@@ -250,7 +250,7 @@ export function createNavigationScene(options: {
     options.setHeroAction(0);
     if (target === "calendar") options.calendarHeader.set(1);
     options.retry(() => void navigate(target));
-    const arrival = options.landing.begin();
+    const arrival = options.landing.begin(signal);
     try {
       if (target === "home") {
         if (options.home() && options.api.v4Supported) {
@@ -295,11 +295,11 @@ export function createNavigationScene(options: {
               : {}),
           } as never, signal));
         }
-        arrival.land(() => { options.setZone("filters"); });
+        arrival.land(() => { options.setZone("filters");options.setColumn(0); });
       } else if (target === "library") {
         options.setLoading(true);
         options.setPage(await options.loadLibraryFirst(signal));
-        arrival.land(() => { if (options.libraryControlCount()) options.setZone("library-controls"); });
+        arrival.land(() => { options.setZone(options.libraryControlCount() ? "library-controls" : "content");options.setColumn(0); });
       } else if (target === "calendar") {
         const currentMonth = calendarMonthKey();
         options.setLoading(true);
@@ -360,7 +360,7 @@ export function createNavigationScene(options: {
     options.setDetailAction(undefined);
     options.setSeasonIndex(0);
     options.retry(() => void openDetail(card));
-    let arrival = options.landing.begin();
+    let arrival = options.landing.begin(signal);
     try {
       let value: Detail;
       let intent: TitleAction;
@@ -395,7 +395,7 @@ export function createNavigationScene(options: {
       });
       if (loadRecsAsync) {
         const loadedDetail = value;
-        if (value.episodes.length || value.recommendations.length) arrival = options.landing.begin();
+        if (value.episodes.length || value.recommendations.length) arrival = options.landing.begin(signal);
         void options.api.detailRecommendationsV4(card, signal).then(
           (recs) => {
             if (!signal.aborted && recs.length > 0) {
@@ -431,7 +431,7 @@ export function createNavigationScene(options: {
       options.setCalendarEntry(0);
     }
     options.retry(() => void loadCalendarMonth(targetMonth, loadOptions));
-    const arrival = options.landing.begin();
+    const arrival = options.landing.begin(signal);
     try {
       const value = await options.api.calendar({ month: targetMonth }, signal);
       if (signal.aborted) return;

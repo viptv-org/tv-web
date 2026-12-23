@@ -237,7 +237,7 @@ export function createSettingsScene(options: {
         options.loading(true);
       }
     }
-    const own = arrival = preserveItems || cached !== undefined ? undefined : options.landing.begin();
+    const own = arrival = preserveItems || cached !== undefined ? undefined : options.landing.begin(signal);
 
     try {
       const nextItems = await buildTabItems(next, signal);

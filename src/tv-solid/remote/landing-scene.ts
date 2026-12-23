@@ -19,6 +19,7 @@ interface Arrow { dx: number; dy: number; event?: KeyboardEvent }
 interface Place { zone: string; column: number }
 
 interface Wait {
+  signal: AbortSignal;
   screen: string;
   start: string;
   replaces: boolean;
@@ -48,6 +49,8 @@ export function createLandingScene(options: {
   let wait: Wait | undefined;
   let lastArrow: Arrow | undefined;
 
+  const active = () => (wait?.signal.aborted ? undefined : wait);
+
   const isControl = (zone: string) =>
     (isCatalogScreen(options.screen()) ? CATALOG_CONTROLS : PAGE_CONTROLS[options.screen()] ?? []).includes(zone);
 
@@ -72,9 +75,9 @@ export function createLandingScene(options: {
 
   function press(dx: number, dy: number, event?: KeyboardEvent): void {
     const arrow = lastArrow = { dx, dy, event };
-    const current = wait;
+    const current = active();
     if (!current) { options.route(dx, dy); return; }
-    const missing = (zone: string) => !isControl(zone) && (current.replaces || !options.count(zone));
+    const missing = (zone: string) => isControl(zone) ? !options.drawn(zone) : current.replaces || !options.count(zone);
     const from = options.zone(), control = options.pageControl();
     if (missing(from)) {
       if (dy < 0 || (dx < 0 && CONTENT_ON_THE_RIGHT.includes(control.zone))) focus(control);
@@ -82,29 +85,30 @@ export function createLandingScene(options: {
       return;
     }
     if (moveIf(arrow, () => !missing(options.zone()))) return;
-    if (wait !== current || options.paging() || !pointsAtContent(from, arrow)) return;
+    if (active() !== current || options.paging() || !pointsAtContent(from, arrow)) return;
     if (from === "nav" && control.zone !== "nav") focus(control);
     else current.kept = { ...arrow, inside: false };
   }
 
   function land(arrival: Wait, place: () => void): void {
-    if (wait !== arrival) return;
+    if (active() !== arrival) return;
     wait = undefined;
     const from = options.zone(), before = options.position();
-    const stays = before !== arrival.start && isControl(from) && options.drawn(from);
-    if (!stays) place();
     const kept = options.covered() || options.screen() !== arrival.screen ? undefined : arrival.kept;
+    const enters = from === "nav" && !!kept;
+    const stays = before !== arrival.start && isControl(from) && options.drawn(from) && !enters;
+    if (!stays) place();
     if (lastArrow?.event &&
       (kept || options.position() !== before || (isControl(from) && pointsAtContent(from, lastArrow))))
       suppressKeyUntilRelease(lastArrow.event);
-    if (!kept || kept.inside || (options.zone() !== from && !isControl(options.zone()))) return;
     const zone = options.zone();
+    if (!kept || !pointsAtContent(zone, kept) || (!isControl(zone) && (kept.inside || zone !== from))) return;
     const entered = moveIf(kept, () => options.zone() === zone || options.count(options.zone()) > 0);
     if (!entered && stays) place();
   }
 
-  function begin(replaces = false): Arrival {
-    const arrival: Wait = { screen: options.screen(), start: options.position(), replaces };
+  function begin(signal: AbortSignal, replaces = false): Arrival {
+    const arrival: Wait = { signal, screen: options.screen(), start: options.position(), replaces };
     wait = arrival;
     return {
       moved: () => options.position() !== arrival.start,
@@ -115,9 +119,8 @@ export function createLandingScene(options: {
 
   return {
     begin, press,
-    waiting: () => !!wait,
+    waiting: () => !!active(),
     drop: () => { if (wait) wait.kept = undefined; },
-    reset: () => { wait = undefined; },
   };
 }
 

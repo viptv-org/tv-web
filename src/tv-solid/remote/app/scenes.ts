@@ -132,17 +132,18 @@ export function createAppScenes(options: {
       },
       drawn: control =>
         control === "filters" ? column() < catalogControlCount()
+          : control === "library-controls" ? !!libraryType()
           : control === "live-groups" ? liveChipDrawn()
             : control === "seasons" ? !!detail()?.seasons.length
               : control !== "calendar-days" || calendarHeaderFocus() < CALENDAR_HEADER_CONTROLS + calendarDaysList().length,
       pageControl: () => {
-        const control = {
-          home: "hero", library: "library-controls", calendar: "calendar-days", search: "keyboard", settings: "settings-nav",
-        }[screen() as string];
+        const control = { home: "hero", calendar: "calendar-days", search: "keyboard", settings: "settings-nav" }[screen() as string];
         if (control) return { zone: control, column: 0 };
         if (screen() === "detail") return detail()?.seasons.length ? { zone: "seasons", column: seasonIndex() } : { zone: "hero", column: 0 };
-        if (screen() !== "live") return { zone: "filters", column: 0 };
-        return liveChipDrawn() ? { zone: "live-groups", column: liveGroupChip() } : { zone: "nav", column: navIndex("live") };
+        if (screen() === "live" && liveChipDrawn()) return { zone: "live-groups", column: liveGroupChip() };
+        if (screen() === "library" && libraryType()) return { zone: "library-controls", column: 0 };
+        if (isCatalogScreen(screen()) && catalogControlCount()) return { zone: "filters", column: 0 };
+        return { zone: "nav", column: navIndex(screen()) };
       },
       paging: () => paging.waiting(),
       covered: () => (!!overlay() && !overlayClosing()) || !!error() || !!openingSource(),

@@ -25,7 +25,7 @@ export function createSeasonPicker(options: {
         if (index === seasonIndex()) { setColumn(options.rememberedEpisode());setZone("episodes");return; }
         const signal = restartPaging();
         setLoading(true);
-        const arrival = options.landing.begin(true);
+        const arrival = options.landing.begin(signal, true);
         try {
           const next = await options.request(value.item, String(season.offset), signal);
           if (signal.aborted) return;

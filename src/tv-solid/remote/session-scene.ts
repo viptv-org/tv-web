@@ -42,7 +42,7 @@ export function createSessionScene(options: {
   player: { reset: () => void; player: { stop: () => Promise<void>; leaseId?: string } };
   settings: { reset: () => void };
   paging: { reset: () => void };
-  landing: Pick<LandingScene, "begin" | "reset">;
+  landing: Pick<LandingScene, "begin">;
   overlays: { retireAnimations: () => void; hide: () => void };
   cancelHold: () => void;
   abortScope: () => void;
@@ -64,7 +64,7 @@ export function createSessionScene(options: {
   setDiscoveryTypes?: (value: undefined) => void;
   setCalendarAvailable?: (value: boolean | undefined) => void;
   adoptDiscoveryControls?: (controls: Controls, replace?: boolean) => void;
-  scopeSignal?: () => AbortSignal;
+  scopeSignal: () => AbortSignal;
   setPreferences: (value: Preferences | undefined) => void;
   setHome: (value: Bootstrap["home"] | undefined) => void;
   setLibrary: (value: unknown) => void;
@@ -100,7 +100,6 @@ export function createSessionScene(options: {
     options.abortScope();
     options.settings.reset();
     options.paging.reset();
-    options.landing.reset();
     const signal = options.newScope();
     options.picker.reset();
     options.setLoading(false);
@@ -166,7 +165,7 @@ export function createSessionScene(options: {
     options.scheduleRevisions();
     if (options.api.profile) {
       const profileId = options.api.profile;
-      const signal = options.scopeSignal?.();
+      const signal = options.scopeSignal();
       const summary = options.api.lastDiscoverySummary;
       if (summary && options.adoptDiscoveryControls) {
         // v4 boot already supplied media_types & calendar_available — zero extra RTT!
@@ -188,7 +187,7 @@ export function createSessionScene(options: {
       } else if (options.adoptDiscoveryControls) {
         void options.api.controls(undefined, signal).then(
           (result) => {
-            if (!signal?.aborted && options.api.profile === profileId) {
+            if (!signal.aborted && options.api.profile === profileId) {
               options.adoptDiscoveryControls?.(result, true);
             }
           },
@@ -199,10 +198,10 @@ export function createSessionScene(options: {
       const nextOffset = options.api.nextHomeRowOffset;
       if (options.api.v4Supported && typeof nextOffset === "number" && value.home) {
         const baseHome = stremioHome(value.home);
-        const arrival = options.landing.begin();
+        const arrival = options.landing.begin(signal);
         void options.api.homeRowsV4(nextOffset, signal).then(
           (more) => {
-            if (signal?.aborted || options.api.profile !== profileId || !baseHome) return;
+            if (signal.aborted || options.api.profile !== profileId || !baseHome) return;
             const existing = new Set(baseHome.rows.map((r) => r.id));
             const appended = more.rows.filter((r) => !existing.has(r.id));
             if (appended.length > 0) {

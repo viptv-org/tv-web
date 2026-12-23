@@ -87,7 +87,7 @@ export function createCatalogControls(options: {
     setLoading(true);
     setPage({ cards: [], complete: true });
     options.forgetCard();
-    const arrival = options.landing.begin();
+    const arrival = options.landing.begin(signal);
     try {
       setPage(await options.discover(browseQuery(), signal));
       arrival.land(() => { setColumn(0); });

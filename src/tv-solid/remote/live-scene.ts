@@ -207,7 +207,7 @@ export function createLiveScene(options: {
   async function loadFirstPage(signal: AbortSignal): Promise<void> {
     options.setLoading(true);
     setLiveFailure("");
-    const arrival = options.landing.begin();
+    const arrival = options.landing.begin(signal);
     // Bound the visible loading state so the page offers retry instead of
     // sitting on a permanent "Loading Live TV…" when discovery stalls.
     const request = new AbortController();
@@ -270,7 +270,7 @@ export function createLiveScene(options: {
     if (signal.aborted) return;
     batch(() => {
       options.setScreen("settings");
-      options.landing.begin().land(() => {
+      options.landing.begin(signal).land(() => {
         options.setZone("settings-nav");
         options.setColumn(0);
         options.setRow(0);
@@ -299,7 +299,7 @@ export function createLiveScene(options: {
     const owner = options.scope();
     options.setLoading(true);
     setLiveFailure("");
-    const arrival = options.landing.begin(true);
+    const arrival = options.landing.begin(signal, true);
     try {
       const value = await options.api.live("0", group, signal);
       if (signal.aborted || owner !== options.scope()) return;

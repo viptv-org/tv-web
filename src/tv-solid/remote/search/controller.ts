@@ -54,14 +54,14 @@ export function createSearchController(options: {
       requests.scope?.signal === signal &&
       options.screen() === "search" &&
       search() === value;
-    let arrival = options.landing.begin();
+    let arrival = options.landing.begin(signal);
     const settle = () => {
       const found = page().cards.length > 0 || searchChannels().length > 0;
       const pending = searchMediaPending() || searchChannelsPending();
       setLoading(!found && pending);
       if (!found && pending) return;
       arrival.land();
-      if (pending) arrival = options.landing.begin();
+      if (pending) arrival = options.landing.begin(signal);
     };
     batch(() => {
       setSearch(value);
