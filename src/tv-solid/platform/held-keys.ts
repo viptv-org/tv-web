@@ -7,11 +7,7 @@ interface KeyHistory { lastDown?: number; releases: boolean; repeats: boolean }
 const identities = ({ key, keyCode }: KeyboardEvent): KeyId[] =>
   [key, keyCode].filter(id => id && id !== "Unidentified");
 
-/**
- * Marks the key-downs of a held key as repeats on a TV that doesn't do so itself.
- * Only a key that is known to send a key-up can be told apart from quick taps:
- * webOS, for one, never sends the key-up of OK.
- */
+/** Only a key known to send key-ups can be held: webOS never sends the one of OK. */
 export function installHeldKeys(): () => void {
   const keys = new Map<KeyId, KeyHistory>();
   const history = (event: KeyboardEvent): KeyHistory => {
