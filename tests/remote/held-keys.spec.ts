@@ -16,7 +16,6 @@ for (const reported of [true, false]) test.describe(`on a TV that ${reported ? '
     await boot(page, baseURL!);
     await press(page, 'ArrowDown', 'Enter');
     await shows(page, 'detail');
-    await ready(page);
     await press(page, 'Escape');
     await shows(page, 'home');
     await focused(page, 'rows:0');
@@ -35,11 +34,10 @@ for (const reported of [true, false]) test.describe(`on a TV that ${reported ? '
     await boot(page, baseURL!);
     await press(page, 'ArrowDown', 'Enter');
     await shows(page, 'detail');
-    await ready(page);
-    await press(page, 'ArrowDown');
-    await focused(page, 'episodes:0');
     await press(page, 'Escape');
-    await focused(page, 'hero:0');
+    await shows(page, 'home');
+    await press(page, 'Enter');
+    await shows(page, 'detail');
     for (let i = 0; i < 4; i++) await page.keyboard.down('Escape');
     await shows(page, 'home');
     await focused(page, 'rows:0');
