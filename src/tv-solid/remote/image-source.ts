@@ -1,16 +1,66 @@
 import { createSignal } from "solid-js";
+import type { Identity } from "./types";
 
+export interface TitleLogoInput {
+  logo?: string | null;
+  identity?: Identity | null;
+  parent_identity?: Identity | null;
+}
+export interface TitleLogoRequest {
+  kind: "route" | "raw";
+  url: string;
+  raw: string;
+  key: string;
+}
 /** Bumped after an idle saver or a hidden tab is dismissed. The renderer may
  * have freed image textures under memory pressure while the page was covered;
  * a new URL is what makes an existing node request its artwork again. */
 const [imageEpoch, setImageEpoch] = createSignal(0);
 const [clearlogosSupported, setClearlogosSupported] = createSignal(false);
-export function configureImageDelivery(clearlogos: boolean) { setClearlogosSupported(clearlogos); }
+const TITLE_LOGO_FAILURE_TTL_MS = 10 * 60_000;
+const TITLE_LOGO_FAILURE_LIMIT = 256;
+const failedTitleLogos = new Map<string, number>();
+export function clearTitleLogoFailures() { failedTitleLogos.clear(); }
+function pruneTitleLogoFailures(now: number) {
+  for (const [key, expiresAt] of failedTitleLogos) {
+    if (expiresAt <= now) failedTitleLogos.delete(key);
+  }
+}
+export function titleLogoFailed(request: TitleLogoRequest | undefined) {
+  if (!request) return false;
+  const expiresAt = failedTitleLogos.get(request.key);
+  if (expiresAt === undefined) return false;
+  if (expiresAt > Date.now()) return true;
+  failedTitleLogos.delete(request.key);
+  return false;
+}
+export function markTitleLogoFailed(request: TitleLogoRequest | undefined) {
+  if (!request) return;
+  const now = Date.now();
+  pruneTitleLogoFailures(now);
+  failedTitleLogos.delete(request.key);
+  failedTitleLogos.set(request.key, now + TITLE_LOGO_FAILURE_TTL_MS);
+  while (failedTitleLogos.size > TITLE_LOGO_FAILURE_LIMIT) {
+    const oldest = failedTitleLogos.keys().next().value;
+    if (oldest === undefined) break;
+    failedTitleLogos.delete(oldest);
+  }
+}
+if (typeof window !== "undefined" && typeof window.addEventListener === "function")
+  window.addEventListener("online", clearTitleLogoFailures);
+export function configureImageDelivery(clearlogos: boolean) {
+  const next = clearlogos === true;
+  if (clearlogosSupported() !== next) {
+    setClearlogosSupported(next);
+    clearTitleLogoFailures();
+  }
+}
 const IMAGE_SOURCE_CACHE_LIMIT = 256;
 const imageSourceCache = new Map<string, string>();
 let imageApiOrigin: string | undefined;
 export function configureImageApiOrigin(origin?: string) {
   imageSourceCache.clear();
+  clearTitleLogoFailures();
   if (origin === undefined) { imageApiOrigin = undefined; return; }
   const url = new URL(origin);
   if (url.protocol !== "https:" || url.username || url.password || url.pathname !== "/" || url.search || url.hash)
@@ -18,8 +68,17 @@ export function configureImageApiOrigin(origin?: string) {
   imageApiOrigin = url.origin;
 }
 
-export function clearlogoSource(raw: string): string | undefined {
-  if (!clearlogosSupported()) return;
+function imdbId(value: string | undefined) {
+  return value && /^tt\d{1,16}$/.test(value) ? value : undefined;
+}
+function identityImdb(identity: Identity | null | undefined) {
+  if (!identity) return;
+  return imdbId(identity.id) ?? identity.ids?.find(entry => entry.namespace === "imdb" && imdbId(entry.value))?.value;
+}
+function clearlogoRoute(imdb: string) {
+  return versioned(new URL(`/api/images/clearlogo/v1/${imdb}.png`, imageApiOrigin ?? location.origin).toString(), imageEpoch());
+}
+function metahubLogoImdb(raw: string) {
   try {
     let url = new URL(raw, location.href);
     if (url.hostname === "wsrv.nl" && url.protocol === "https:" && !url.username && !url.password)
@@ -27,8 +86,22 @@ export function clearlogoSource(raw: string): string | undefined {
     const match = /^\/logo\/(?:small|medium|large)\/(tt\d{1,16})\/img$/.exec(url.pathname);
     if (url.protocol !== "https:" || url.hostname !== "images.metahub.space" || url.port ||
         url.username || url.password || url.search || url.hash || !match) return;
-    return versioned(new URL(`/api/images/clearlogo/v1/${match[1]}.png`, imageApiOrigin ?? location.origin).toString(), imageEpoch());
+    return match[1];
   } catch { return; }
+}
+export function clearlogoSource(raw: string, identity?: Identity | null, parentIdentity?: Identity | null): string | undefined {
+  if (!clearlogosSupported()) return;
+  const imdb = metahubLogoImdb(raw) ?? identityImdb(parentIdentity) ?? identityImdb(identity);
+  if (!imdb) return;
+  return clearlogoRoute(imdb);
+}
+export function titleLogoRequest(input: TitleLogoInput): TitleLogoRequest | undefined {
+  const raw = input.logo?.trim();
+  if (!raw) return;
+  const route = clearlogoSource(raw, input.identity, input.parent_identity);
+  if (route) return { kind: "route", url: route, raw, key: `route:${route}` };
+  if (clearlogosSupported()) return;
+  return { kind: "raw", url: raw, raw, key: `raw:${raw}` };
 }
 export function reloadImages() {
   imageSourceCache.clear();

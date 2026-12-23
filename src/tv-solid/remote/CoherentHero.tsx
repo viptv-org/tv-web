@@ -5,7 +5,7 @@ import { KeyedFor, TvView } from "../runtime";
 import { palette } from "./visuals";
 import { HeroBranding } from "./HeroBranding";
 import { heroArtworkImages, heroArtworkLayout, heroBackdropDecode, shouldRetainRetiringHeroFrame, type HeroLogoBox, type HeroMode } from "./hero-layout";
-import { imagePixels, imageSource } from "./image-source";
+import { imagePixels, imageSource, titleLogoFailed, titleLogoRequest } from "./image-source";
 import { presentationCard, presentationKey } from "./presentation-card";
 import { backdropScrimSource, bandScrimSource } from "./tv-artwork.generated";
 import { reducedMotion } from "./motion";
@@ -46,10 +46,12 @@ export function createCoherentHero(source: Accessor<Card | undefined>, scope: Ac
         retireTimer=setTimeout(() => {if (old) retire(old.id);},reducedMotion() ? 0 : 160);
     }
     setShown(previous => {
-      const card=presentationCard(previous,value.card);
-      return !failed.size ? card : {...card,logo:failed.has("logo") ? null : card.logo,
-        landscape:failed.has("background") ? null : card.landscape,
-        poster:failed.has("background") || failed.has("poster") ? null : card.poster};
+      const shownCard=presentationCard(previous,value.card);
+      const logo=shownCard ? titleLogoRequest(shownCard) : undefined;
+      const card=shownCard && (!logo || titleLogoFailed(logo) || failed.has("logo"))
+        ? {...shownCard,logo:null} : shownCard;
+      return !failed.size ? card : {...card,landscape:failed.has("background") ? null : card?.landscape,
+        poster:failed.has("background") || failed.has("poster") ? null : card?.poster};
     });
   }), request => {
     if (request) {clearTimeout(retireTimer);setRetiring(undefined);}
@@ -64,13 +66,16 @@ export function createCoherentHero(source: Accessor<Card | undefined>, scope: Ac
     const card=next ? presentationCard(sameScope ? untrack(shown) : undefined, next,
       sameScope ? untrack(pending)?.value.card : undefined) : undefined;
     previousScope=currentScope;
-    const images = heroArtworkImages(card, kind);
+    const logo=card ? titleLogoRequest(card) : undefined;
+    const waitingLogo=!!logo && !titleLogoFailed(logo);
+    const displayCard=card && !waitingLogo && card.logo ? {...card,logo:null} : card;
+    const images = heroArtworkImages(displayCard, kind);
     const background = images.background;
     const poster = images.poster;
-    const key = JSON.stringify([card && presentationKey(card),background,poster,card?.logo,kind,top]);
+    const key = JSON.stringify([displayCard && presentationKey(displayCard),background,poster,displayCard?.logo,kind,top]);
     gate.request(currentScope,key,
-      card ? {card,background:background ?? undefined,poster,kind,logoBox:box,carouselTop:top} : undefined,
-      [...(background ? ["background"] : []),...(poster ? ["poster"] : []),...(card?.logo ? ["logo"] : [])]);
+      displayCard ? {card:displayCard,background:background ?? undefined,poster,kind,logoBox:box,carouselTop:top} : undefined,
+      [...(background ? ["background"] : []),...(poster ? ["poster"] : []),...(waitingLogo ? ["logo"] : [])]);
   });
   onCleanup(() => {clearTimeout(retireTimer);gate.request("disposed","",undefined,[]);});
   const frames=createMemo(() => {

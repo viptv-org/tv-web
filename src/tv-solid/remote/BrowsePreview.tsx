@@ -8,6 +8,7 @@ import { BRANDING_MOTION, homePreviewTop } from "./hero-layout";
 import { reducedMotion } from "./motion";
 import type { Card } from "./types";
 import { LAYOUT } from "./layout";
+import { titleLogoRequest } from "./image-source";
 
 export function BrowsePreview(props: { card: Card; summaryBottom?: number; externalLogo?: boolean }) {
   /** The summary sits in the space between the navigation and the focused
@@ -23,7 +24,7 @@ export function BrowsePreview(props: { card: Card; summaryBottom?: number; exter
   return (
     <TvView x={LAYOUT.inset} y={summaryY()} transition={reducedMotion() ? undefined : BRANDING_MOTION}>
       <Show
-        when={props.card.logo}
+        when={titleLogoRequest(props.card)}
         fallback={
           <Label
             y={titleY()}
@@ -36,14 +37,24 @@ export function BrowsePreview(props: { card: Card; summaryBottom?: number; exter
           />
         }
       >
-        <Show when={!props.externalLogo}><Logo
-          src={props.card.logo!}
-          w={640}
-          h={120}
-          title={props.card.title}
-          size={44}
-          boxH={120}
-        /></Show>
+        <Show when={!props.externalLogo}>
+          <Logo
+            card={props.card}
+            w={640}
+            h={120}
+            title={props.card.title}
+            size={48}
+            boxH={120}
+            label={{
+              y: titleY(),
+              size: 48,
+              font: "Onest700",
+              lineheight: 1.2,
+              maxwidth: 1000,
+              maxlines: 2,
+            }}
+          />
+        </Show>
       </Show>
       <TitleMetadata card={props.card} y={144} detail />
       <Label

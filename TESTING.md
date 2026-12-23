@@ -4,6 +4,12 @@
 
 Evidence: `tests/build/workflow-browser-tests.test.ts` walks every workflow, asserting browser installs happen only in the shared action, each browser step runs through the fixture-aware runner with its own limit, and the focused pull-request step stays at 15 minutes; `npm run typecheck` passed; the runner exits with the fixture error and the server log tail when the fixture process exits. CI step times before and after are in PR #317.
 
+# Readable title logos (#308)
+
+Every title logo surface uses one resolver and loader: `titleLogoRequest` in `src/tv-solid/remote/image-source.ts` chooses `/api/images/clearlogo/v1/tt<id>.png` when the backend advertises `clearlogo_image_supported` and the title has an IMDb id, preferring the id in a Metahub logo URL, then the parent identity, then the card identity, even when the supplied logo is another host or a wsrv.nl URL. A route-capable server draws the text title for a logo with no IMDb id; an older server keeps raw logo loading with matte conversion. The browser loader in `title-logo.ts` and the Roku branch share in-flight dedupe and a bounded failure cache that expires after ten minutes and clears on `online`, so a 404 or network failure shows text without a retry loop inside the window and is retried on the next mount or focus without changing the title already on screen. Late failures mark only their own request. Home hero, shelf preview, Details, media tiles, source preparation and the idle saver use this path; player controls show title text only. Live draws channel emblems, not title logos.
+
+Evidence: Vitest `title-logo` holds route selection order, no-IMDb text, the ten-minute expiry and retry, `online` clearing, bounded failures, slow replaced 404 and cached returns; `title-logo-roku` holds the Roku error, pending and expiry fallbacks. Playwright `title-logos.spec.ts` holds Home and Details 404 and cached return in WebGL and Canvas, provider-logo route 200, slow 404 after focus moved on, network failure, no-IMDb text and source-preparation 404. Browser and Roku-branch renders are review evidence only; physical Roku remains unverified. The native `rk build` type check fails on a pre-existing `caption-style.ts` / `caption-backing.ts` TS6307 include error unrelated to this change (#322).
+
 # Player state before the engine loads (#307)
 
 `DeferredPlayer` state is readable at any time: until the engine chunk arrives

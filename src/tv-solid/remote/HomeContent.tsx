@@ -10,6 +10,7 @@ import { bottomTitleY } from "./title-layout";
 import { homeCardSize } from "./focus-frame";
 import { LAYOUT } from "./layout";
 import { Button, Label, palette } from "./visuals";
+import { titleLogoRequest } from "./image-source";
 import type { Card, Home, Row } from "./types";
 
 interface HomeFocus { zone: Accessor<string>; row: Accessor<number>; column: Accessor<number>; action: Accessor<number> }
@@ -70,7 +71,7 @@ export function HomeContent(props: HomeContentProps) {
           transition={HERO_COPY_TRANSITION}
           show={props.focus.zone() !== "rows"}
         >
-          <Show when={!card().logo}><Label
+          <Show when={!titleLogoRequest(card())}><Label
                 content={card().title}
                 font="Onest700"
                 y={bottomTitleY(card().title, 48, 800, 160)}

@@ -1,7 +1,8 @@
 /** @jsxImportSource @solidtv/solid */
-import { createEffect, createMemo, createSignal, onCleanup, untrack, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, untrack, Show } from "solid-js";
 import { TvView, TvText } from "../runtime";
-import { clearlogoSource, imageSource, imageVersion } from "./image-source";
+import { imageSource, markTitleLogoFailed, titleLogoFailed, titleLogoRequest, type TitleLogoInput } from "./image-source";
+import { clearTitleLogoImages, createTitleLogoBrowser } from "./title-logo";
 import { logoLayout } from "../platform/logo-layout";
 import { reducedMotion } from "./motion";
 import { tokens } from "../../theme/viptv-tokens.generated";
@@ -263,92 +264,15 @@ export function livePreviewScrim() {
   return liveScrim;
 }
 
-/** The reference uses lighten blending for monochrome title artwork. Convert
- * the black matte to alpha in a bounded render texture, preserving its aspect. */
-type LogoPixels = { pixels: ImageData | HTMLCanvasElement; w: number; h: number };
-const logoCache = new Map<string, LogoPixels>();
-function releaseLogoCanvas(entry: LogoPixels | undefined) {
-  if (entry && typeof HTMLCanvasElement !== "undefined" && entry.pixels instanceof HTMLCanvasElement) {
-    delete (entry.pixels as HTMLCanvasElement & { __sharedCanvas?: boolean }).__sharedCanvas;
-  }
-}
-/** An idle wake invalidates converted logo pixels too; the source URLs are not
- * enough because a cached logo never reaches the renderer's texture loader. */
 export function clearLogoCache() {
-  for (const entry of logoCache.values()) releaseLogoCanvas(entry);
-  logoCache.clear();
+  clearTitleLogoImages();
 }
 
-type LogoLoad = {
-  height: number;
-  width?: number;
-  maxWidth: number;
-};
-
-function convertLogo(image: HTMLImageElement, load: LogoLoad): LogoPixels {
-  const aspect = image.width / image.height;
-  const h = load.width
-      ? Math.min(load.height, load.width / aspect)
-      : Math.max(1, Math.round(Math.min(load.height, load.maxWidth / aspect))),
-    w = load.width
-      ? h * aspect
-      : Math.max(1, Math.round(aspect * h));
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.ceil(w);
-  canvas.height = Math.ceil(h);
-  const context = canvas.getContext("2d", { willReadFrequently: true })!;
-  context.drawImage(image, 0, 0, canvas.width, canvas.height);
-  const data = context.getImageData(0, 0, canvas.width, canvas.height);
-  // A transparent wordmark already carries its alpha; treating its dark RGB
-  // as a black matte erased black logos completely. Only remove a matte when
-  // the source is fully opaque.
-  let hasAlpha = false;
-  const pixels32 = new Uint32Array(data.data.buffer);
-  for (let i = 0; i < pixels32.length; i++) {
-    if ((pixels32[i] >>> 24) < 250) {
-      hasAlpha = true;
-      break;
-    }
-  }
-  if (!hasAlpha) {
-    const bytes = data.data;
-    for (let i = 0; i < bytes.length; i += 4) {
-      const r = bytes[i], g = bytes[i + 1], b = bytes[i + 2];
-      const white = r >= g ? (r >= b ? r : b) : (g >= b ? g : b);
-      bytes[i + 3] = Math.round((bytes[i + 3] * white) / 255);
-      if (white) {
-        const scale = 255 / white;
-        bytes[i] = r * scale;
-        bytes[i + 1] = g * scale;
-        bytes[i + 2] = b * scale;
-      }
-    }
-  }
-  if (typeof document !== "undefined" && document.documentElement.dataset.rendererBackend === "canvas") {
-    if (!hasAlpha) context.putImageData(data, 0, 0);
-    (canvas as HTMLCanvasElement & { __sharedCanvas?: boolean }).__sharedCanvas = true;
-    return { pixels: canvas, w, h };
-  }
-  return { pixels: data, w, h };
-}
-function loadLogo(url: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const image = new Image();
-    image.crossOrigin = "anonymous";
-    image.onload = () => resolve(image);
-    image.onerror = () => reject(new Error("Logo failed to load"));
-    image.src = url;
-  });
-}
-/** Convert the black matte to alpha once per URL and size. A replacement logo
- * stays behind the old one until it decodes, so metadata refreshes never flash
- * the title fallback. The original URL is tried first for speed; the public
- * artwork proxy is the fallback for hosts that intermittently omit CORS
- * headers, which would otherwise taint the canvas and drop the logo. */
 const LOGO_FADE_TRANSITION = { alpha: { duration: 150, easing: "ease-out" } } as const;
 
 export function Logo(props: {
-  src: string;
+  src?: string;
+  card?: TitleLogoInput;
   h: number;
   w?: number;
   maxWidth?: number;
@@ -359,165 +283,160 @@ export function Logo(props: {
   centered?: boolean;
   alpha?: number;
   fade?: boolean;
+  pendingText?: boolean;
+  fallback?: boolean;
+  label?: Record<string, any>;
   onReady?: (geometry?: {width:number;height:number}) => void;
   onError?: () => void;
 }) {
-  const prepared = createMemo(() => clearlogoSource(props.src));
-  if (typeof (globalThis as any).__SolidTVRokuRenderer === "undefined" && prepared()) {
-    const width = () => Math.max(1, props.w ?? props.maxWidth ?? 800);
-    const [bitmap, setBitmap] = createSignal<{width:number;height:number}>();
-    const geometry=createMemo(() => bitmap() ? logoLayout(width(),props.h,bitmap()!.width,bitmap()!.height,props.centered) : undefined);
-    const [ready, setReady] = createSignal(false), [failed, setFailed] = createSignal(false);
-    createEffect(() => {
-      const src = prepared();setBitmap(undefined);setReady(false);setFailed(false);
-      if (!src) { setFailed(true);props.onError?.();return; }
-      const image = new Image();
-      image.onload = () => setBitmap({width:image.naturalWidth,height:image.naturalHeight});
-      image.onerror = () => { setFailed(true);props.onError?.(); };
-      image.src = src;
-      onCleanup(() => { image.onload = image.onerror = null; });
-    });
-    return <TvView w={width()} h={props.boxH ?? props.h} alpha={props.alpha ?? 1}>
-      <Show when={!failed() && geometry()}>{box => <TvView x={box().x ?? 0} w={box().width} h={box().height} preload
-        y={props.centered ? box().y : Math.max(0, (props.boxH ?? props.h) - box().height)} src={prepared()}
-        alpha={ready() ? 1 : 0} transition={props.fade === false || reducedMotion() ? undefined : LOGO_FADE_TRANSITION}
-        onLoad={() => { setReady(true);untrack(() => props.onReady?.(geometry())); }}
-        onError={() => { setFailed(true);props.onError?.(); }} />}</Show>
-      <Show when={failed()}><Label size={props.size ?? 56} font="Onest700" maxwidth={width()}
-        maxlines={2} content={props.title ?? ""} /></Show>
-    </TvView>;
-  }
+  const input = (): TitleLogoInput => props.card
+    ? { logo: props.card.logo ?? props.src, identity: props.card.identity, parent_identity: props.card.parent_identity }
+    : { logo: props.src };
+  const request = createMemo(() => titleLogoRequest(input()), undefined, {
+    equals: (previous, next) => previous?.key === next?.key,
+  });
+  const width = () => Math.max(1, props.w ?? props.maxWidth ?? 800);
+  const height = () => Math.max(1, props.h);
+  const slotHeight = () => props.boxH ?? height();
+  const labelProps = () => ({
+    content: props.title ?? "",
+    size: props.size ?? 56,
+    font: "Onest700",
+    maxwidth: width(),
+    maxlines: 2,
+    ...(props.label ?? {}),
+  });
   if (typeof (globalThis as any).__SolidTVRokuRenderer !== "undefined") {
-    // SceneGraph can load the transparent wordmark directly. The browser
-    // loader below needs canvas pixels, which Roku cannot provide.
-    const width = () => Math.max(1, props.w ?? props.maxWidth ?? 800);
-    const src = createMemo(() => prepared() ?? imageSource(props.src, width(), Math.max(1, props.h), "inside"));
-    const [ready, setReady] = createSignal(false), [failed, setFailed] = createSignal(false);
-    createEffect(() => { src();setReady(false);setFailed(false); });
-    return (
-      <Show
-        when={props.src && !failed()}
-        fallback={
-          <Label
-            size={props.size ?? 56}
-            font="Onest700"
-            maxwidth={width()}
-            maxlines={2}
-            content={props.title ?? ""}
-            alpha={props.alpha ?? 1}
-          />
-        }
-      >
-        <TvView w={width()} h={Math.max(1, props.h)} alpha={props.alpha ?? 1}>
-
+    const [stateKey, setStateKey] = createSignal("");
+    const [readyKey, setReadyKey] = createSignal("");
+    const failed = () => {
+      const value = request();
+      return !value || titleLogoFailed(value) || stateKey() === `failed:${value.key}`;
+    };
+    const ready = () => {
+      const value = request();
+      return !!value && readyKey() === value.key;
+    };
+    createEffect(() => {
+      request()?.key;
+      setStateKey("");
+      setReadyKey("");
+    });
+    let notifiedKey = "";
+    createEffect(() => {
+      const value = request();
+      if (value && failed() && notifiedKey !== value.key) {
+        notifiedKey = value.key;
+        untrack(() => props.onError?.());
+      }
+    });
+    return <TvView w={width()} h={slotHeight()} alpha={props.alpha ?? 1}>
+      <Show when={failed() ? undefined : request()} keyed>
+        {(value) => (
           <TvView
             w={width()}
-            h={Math.max(1, props.h)}
-            src={src()}
+            h={height()}
+            src={value.kind === "route" ? value.url : imageSource(value.raw, width(), height(), "inside")}
             fit="contain"
             preload
             alpha={ready() ? 1 : 0}
             transition={props.fade === false || reducedMotion() ? undefined : LOGO_FADE_TRANSITION}
-            onLoad={() => { setReady(true);untrack(() => props.onReady?.()); }}
-            onError={() => { setFailed(true);props.onError?.(); }}
-            logo centeredLogo={props.centered}
+            onLoad={() => {
+              if (ready()) return;
+              setReadyKey(value.key);
+              untrack(() => props.onReady?.());
+            }}
+            onError={() => {
+              markTitleLogoFailed(value);
+              setStateKey(`failed:${value.key}`);
+              setReadyKey("");
+            }}
+            logo
+            centeredLogo={props.centered}
           />
-        </TvView>
+        )}
       </Show>
-    );
+      <Show when={props.fallback !== false && (failed() || (props.pendingText && !ready()))}>
+        <Label {...labelProps()} />
+      </Show>
+    </TvView>;
   }
-  const key = () =>
-    `${props.src}|${props.h}|${props.w ?? ""}|${props.maxWidth ?? 800}`;
-  const [art, setArt] = createSignal<LogoPixels | undefined>(
-    logoCache.get(key()),
-  );
-  const [failed, setFailed] = createSignal(false);
-  let renderedKey = "";
+  const browser = createTitleLogoBrowser({
+    request,
+    height,
+    width: () => props.w,
+    maxWidth: () => props.maxWidth ?? 800,
+  });
+  const [readyKey, setReadyKey] = createSignal("");
+  const [renderFailedKey, setRenderFailedKey] = createSignal("");
+  let notifiedKey = "";
   createEffect(() => {
-    imageVersion();
-    const src = props.src,
-      load = {
-        height: props.h,
-        width: props.w,
-        maxWidth: props.maxWidth ?? 800,
-      },
-      cacheKey = key();
-    if (renderedKey !== cacheKey) {
-      renderedKey = cacheKey;
-      setArt(undefined);
-      setFailed(false);
-    }
-    const cached = logoCache.get(cacheKey);
-    if (cached) {
-      setArt(cached);
-      setFailed(false);
-      untrack(() => props.onReady?.({width:cached.w,height:cached.h}));
+    request()?.key;
+    setReadyKey("");
+    setRenderFailedKey("");
+    notifiedKey = "";
+  });
+  const effectiveStatus = () => {
+    const value = request();
+    if (!value) return "absent";
+    if (renderFailedKey() === value.key) return "failed";
+    return browser.status();
+  };
+  const geometry = createMemo(() => {
+    const value = browser.art();
+    return value ? logoLayout(width(), height(), value.width, value.height, props.centered) : undefined;
+  });
+  createEffect(() => {
+    const value = request();
+    if (!value) return;
+    const status = effectiveStatus();
+    if (status === "failed") {
+      if (notifiedKey !== value.key) {
+        notifiedKey = value.key;
+        untrack(() => props.onError?.());
+      }
       return;
     }
-    // A logo that is still loading draws nothing: the title fallback only
-    // appears once the artwork has definitively failed, so a slow refresh never
-    // flashes text over a logo that is about to arrive.
-    setFailed(false);
-    let cancelled = false;
-    const proxied = imageSource(src, 800);
-    const urls = proxied && proxied !== src ? [proxied, src] : [src];
-    void (async () => {
-      for (const url of urls) {
-        try {
-          const value = convertLogo(await loadLogo(url), load);
-          if (cancelled) return;
-          if (logoCache.size >= 48) {
-            const oldestKey = logoCache.keys().next().value!;
-            releaseLogoCanvas(logoCache.get(oldestKey));
-            logoCache.delete(oldestKey);
-          }
-          logoCache.set(cacheKey, value);
-          setArt(value);
-          setFailed(false);
-          untrack(() => props.onReady?.({width:value.w,height:value.h}));
-          return;
-        } catch {
-          /* try the proxy, then fall back to the title */
-        }
+    if (status === "ready" && readyKey() !== value.key) {
+      const box = geometry();
+      if (box) {
+        setReadyKey(value.key);
+        untrack(() => props.onReady?.(box));
       }
-      if (!cancelled && !art()) { setFailed(true);props.onError?.(); }
-    })();
-    onCleanup(() => {
-      cancelled = true;
-    });
+    }
   });
-  return (
-    <Show
-      when={art()}
-      fallback={
-        <Show when={failed()}>
-          <Label
-            size={props.size ?? 56}
-            font="Onest700"
-            maxwidth={props.maxWidth ?? 800}
-            maxlines={2}
-            content={props.title ?? ""}
-            alpha={props.alpha ?? 1}
-          />
+  const onRendererError = (value: NonNullable<ReturnType<typeof request>>) => {
+    markTitleLogoFailed(value);
+    setRenderFailedKey(value.key);
+    setReadyKey("");
+  };
+  const showLabel = () => {
+    if (props.fallback === false) return false;
+    const status = effectiveStatus();
+    return status === "absent" || status === "failed" || (props.pendingText === true && status === "pending");
+  };
+  const ready = createMemo(() => effectiveStatus() === "ready" ? geometry() : undefined);
+  const art = () => browser.art();
+  return <TvView w={width()} h={slotHeight()} alpha={props.alpha ?? 1}>
+    <Show when={request()} keyed>
+      {(value) => (
+        <Show when={ready()}>
+          {(box) => (
+            <TvView
+              x={box().x ?? 0}
+              y={props.centered ? box().y : Math.max(0, slotHeight() - box().height)}
+              w={box().width}
+              h={box().height}
+              preload={art()?.kind === "route"}
+              src={art()?.src}
+              alpha={art()?.kind === "route" ? (readyKey() === value.key ? 1 : 0) : 1}
+              transition={art()?.kind === "route" && props.fade !== false && !reducedMotion() ? LOGO_FADE_TRANSITION : undefined}
+              onError={art()?.kind === "route" ? () => onRendererError(value) : undefined}
+            />
+          )}
         </Show>
-      }
-    >
-      {(data) => (
-        <TvView
-          w={props.maxWidth ?? props.w ?? 800}
-          h={props.boxH ?? props.h}
-          alpha={props.alpha ?? 1}
-        >
-
-          <TvView
-            x={props.centered ? ((props.maxWidth ?? props.w ?? 800) - data().w) / 2 : 0}
-            y={props.boxH ? Math.max(0, props.boxH - data().h) / (props.centered ? 2 : 1) : 0}
-            w={data().w}
-            h={data().h}
-            src={data().pixels}
-          />
-        </TvView>
       )}
     </Show>
-  );
+    <Show when={showLabel()}><Label {...labelProps()} /></Show>
+  </TvView>;
 }
