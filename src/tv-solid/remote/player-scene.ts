@@ -139,7 +139,7 @@ export function createPlayerScene(options: {
     (card, source, positionMillis) => expectedTitleFor(card, options.detail(), source, positionMillis),
   );
   const transport = createPlayerTransport({
-    play: () => player.player.play(), pause: () => player.player.pause(), pending: options.setPauseRequested,
+    play: () => player.setPlaying(true), pause: () => player.setPlaying(false), pending: options.setPauseRequested,
     reveal: () => { options.setShowControls(true); options.setChoice(0); },
     activity: () => options.hideControls(), active: () => options.screen() === "player",
   });

@@ -35,6 +35,7 @@ const UNLOADED_CAPABILITIES: PlayerCapabilities = {
 export class DeferredPlayer implements Player {
   private engine?: Player;
   private pending?: Promise<Player>;
+  private pendingControl?: { operation: number; playing?: boolean };
   private detach?: () => void;
   private latest: PlayerSnapshot = IDLE_SNAPSHOT;
   private operation = 0;
@@ -100,16 +101,27 @@ export class DeferredPlayer implements Player {
 
   async open(request: OpenPlayerRequest) {
     const operation = ++this.operation;
-    const engine = await this.load();
+    const pendingControl: { operation: number; playing?: boolean } = { operation };
+    this.pendingControl = pendingControl;
+    let engine: Player;
+    try {
+      engine = await this.load();
+    } finally {
+      if (this.pendingControl === pendingControl) this.pendingControl = undefined;
+    }
     if (operation !== this.operation) return;
-    await engine.open(request);
+    await engine.open(pendingControl.playing === undefined
+      ? request
+      : { ...request, paused: !pendingControl.playing });
   }
 
   async play() {
+    if (this.pendingControl) { this.pendingControl.playing = true; return; }
     await this.engine?.play();
   }
 
   async pause() {
+    if (this.pendingControl) { this.pendingControl.playing = false; return; }
     await this.engine?.pause();
   }
 
@@ -127,11 +139,13 @@ export class DeferredPlayer implements Player {
 
   async stop() {
     this.operation++;
+    this.pendingControl = undefined;
     await this.engine?.stop();
   }
 
   async dispose() {
     this.operation++;
+    this.pendingControl = undefined;
     this.disposed = true;
     this.detach?.();
     this.detach = undefined;

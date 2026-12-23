@@ -117,7 +117,9 @@ export class RemotePlayback {
   private firstVideo = false;
   private presentedNotified = false;
   private videoEvidence?: VideoEvidence;
-  private pausedForTransition = false;
+  private wantedPlaying = true;
+  private pending?: { intent: number; playing: boolean; committed: boolean };
+  private transitionHeld = false;
   private transitionMuted = false;
   private mutedBeforeTransition = false;
   private awaitingFirstFrame = false;
@@ -133,7 +135,6 @@ export class RemotePlayback {
     source: Source;
     resume: boolean;
     selection: { audio_track?: number; subtitle_track?: number; subtitles_off?: boolean };
-    paused: boolean;
   };
   private suspended?: {
     card: Card;
@@ -389,23 +390,48 @@ export class RemotePlayback {
       if (this.video.readyState >= 2 && !this.video.paused && !this.video.ended) this.revealVideo();
     }, fallbackDelayMs);
   };
+  async setPlaying(playing: boolean): Promise<void> {
+    const pending = this.pending;
+    if (pending) {
+      pending.playing = playing;
+      if (pending.committed) this.wantedPlaying = playing;
+    } else {
+      this.wantedPlaying = playing;
+    }
+    if (!this.lease || this.fallbackInProgress) return;
+    if (playing) {
+      if (this.transitionHeld || (pending && !pending.committed)) return;
+      await this.player.play();
+    } else {
+      await this.player.pause();
+    }
+  }
+  private discardPending(intent: number): void {
+    if (this.pending?.intent !== intent) return;
+    this.pending = undefined;
+  }
+  private async applyPlaybackIntent(current: () => boolean): Promise<void> {
+    for (;;) {
+      if (!current()) return;
+      const playing = this.wantedPlaying;
+      if (playing) await this.player.play();
+      else await this.player.pause();
+      if (!current() || playing === this.wantedPlaying) return;
+    }
+  }
   /** Silence the outgoing stream the moment the viewer commits to a transition.
    * The lease stays alive so a cancelled admission can restore its picture. */
   pauseForTransition(): void {
     if (!this.lease) return;
-    if (!this.pausedForTransition)
-      this.pausedForTransition = !this.video.paused && !this.video.ended &&
-        this.player.snapshot.state !== "paused" && this.player.snapshot.state !== "ended";
+    this.transitionHeld = true;
     if (!this.video.paused) {
       try { this.video.pause(); } catch { /* native surfaces own the media element */ }
     }
     void this.player.pause().catch(() => {});
   }
-  /** Resume only what the transition itself paused; a viewer's own pause stays. */
   async resumeFromCancelledTransition(): Promise<void> {
-    const resume = this.pausedForTransition;
-    this.pausedForTransition = false;
-    if (!resume) return;
+    this.transitionHeld = false;
+    if (!this.wantedPlaying || !this.lease || this.player.snapshot.state === "ended") return;
     try { await this.player.play(); } catch { /* the retained lease may have ended */ }
   }
   // The decoder clock is 0 until it is positioned; a real 0 after playback started must stay 0.
@@ -528,14 +554,13 @@ export class RemotePlayback {
     const context = this.sourceRetry ?? this.replacementObservation();
     if (!context)
       throw new Error("Source changes are unavailable for this playback.");
-    await this.replaceWith(source, context, {}, forceGateway, false, direct);
+    await this.replaceWith(source, context, {}, forceGateway, direct);
   }
   private async replaceWith(
     source: Source,
     context: { card: Card; request: SourceReplacement },
     selection: typeof this.selection = {},
     forceGateway = false,
-    keepPaused = true,
     direct = false,
   ) {
     this.sourceRetry = context;
@@ -548,12 +573,11 @@ export class RemotePlayback {
         selection,
         context.request,
         direct,
-        // Choosing a new source always intends to start playing it. Track
-        // switches preserve a viewer's explicit pause (not the transition pause).
-        keepPaused && this.player.snapshot.state === "paused" && !this.pausedForTransition,
+        false,
         false,
         false,
         forceGateway,
+        true,
       );
       if (this.sourceRetry === context) this.sourceRetry = undefined;
     } catch (error) {
@@ -781,7 +805,6 @@ export class RemotePlayback {
     const retryExternal = this.externalIntent;
     const live = source.live === true || this.lease?.delivery?.live === true;
     const position = live ? 0 : this.playbackPosition();
-    const paused = this.player.snapshot.state === "paused";
     const selection = { ...this.selection };
     const retainedProvider = this.providerCaption?.intent;
     const directMode = this.directMode, forceGatewayMode = this.forceGatewayMode, conversionMode = this.conversionMode;
@@ -813,13 +836,14 @@ export class RemotePlayback {
         selection,
         undefined,
         directMode,
-        paused,
+        false,
         false,
         false,
         forceGatewayMode,
         true,
         conversionMode,
         retainedProvider,
+        true,
       );
       return true;
     } catch (error) {
@@ -959,7 +983,6 @@ export class RemotePlayback {
       const live = this.lease?.delivery?.live === true;
       const position = live ? 0 : this.playbackPosition();
       const selection = { ...this.selection };
-      const paused = this.player.snapshot.state === "paused";
       const retainedProvider = this.providerCaption?.intent;
       const retryIntent = this.intentGeneration;
       const retryExternal = this.externalIntent;
@@ -979,13 +1002,14 @@ export class RemotePlayback {
             selection,
             undefined,
             false,
-            paused,
+            false,
             false,
             false,
             true,
             true,
             undefined,
             retainedProvider,
+            true,
           );
         } catch (retryError) {
           if (isAbortError(retryError)) return;
@@ -1012,7 +1036,6 @@ export class RemotePlayback {
       const live = this.lease?.delivery?.live === true;
       const position = live ? 0 : this.playbackPosition();
       const selection = { ...this.selection };
-      const paused = this.player.snapshot.state === "paused";
       const retainedProvider = this.providerCaption?.intent;
       const retryIntent = this.intentGeneration;
       const retryExternal = this.externalIntent;
@@ -1033,13 +1056,14 @@ export class RemotePlayback {
             selection,
             undefined,
             false,
-            paused,
+            false,
             false,
             resetBaseline,
             true,
             true,
             "video",
             retainedProvider,
+            true,
           );
         } catch (retryError) {
           if (isAbortError(retryError)) return;
@@ -1082,10 +1106,13 @@ export class RemotePlayback {
               retry.selection,
               undefined,
               false,
-              retry.paused,
+              false,
               false,
               stage === "baseline",
               stage === "gateway",
+              true,
+              undefined,
+              undefined,
               true,
             );
           } catch (retryError) {
@@ -1207,6 +1234,7 @@ export class RemotePlayback {
     retireForSeek = false,
     safeBaseline = false,
     forceGateway = false,
+    preserveIntent = false,
   ): Promise<void> {
     this.readmitUsed = false;
     return this.startInternal(
@@ -1222,6 +1250,9 @@ export class RemotePlayback {
       safeBaseline,
       forceGateway,
       false,
+      undefined,
+      undefined,
+      preserveIntent,
     );
   }
   private async startInternal(
@@ -1239,6 +1270,7 @@ export class RemotePlayback {
     isFallback = false,
     conversion?: "video",
     preservedProvider?: ProviderSubtitleIntent,
+    preserveIntent = false,
   ): Promise<void> {
     this.pendingStandIn = undefined;
     this.seekView = undefined;
@@ -1252,6 +1284,11 @@ export class RemotePlayback {
       this.fallbackInProgress = false;
     }
     const intent = ++this.intentGeneration;
+    this.pending = {
+      intent,
+      playing: preserveIntent ? (this.pending?.playing ?? this.wantedPlaying) : !paused,
+      committed: preserveIntent,
+    };
     if (!replacement) this.sourceRetry = undefined;
     this.failing = false;
     // Admit the replacement while the current picture is still playing. A
@@ -1262,14 +1299,19 @@ export class RemotePlayback {
     if (retireForSeek && this.lease) {
       // Hold the paused decoder picture while freeing the old gateway slot.
       // Managed seeks need a new producer; overlapping leases can exhaust it.
-      if (this.player.snapshot.state !== "paused") await this.player.pause();
-      if (intent !== this.intentGeneration) throw new DOMException("Playback cancelled", "AbortError");
-      const outgoing = this.lease;
-      this.event("stop");
-      this.retireHeartbeat();
-      this.lease = undefined;
-      if (outgoing) await this.api.release(`/api/playback/${segment(outgoing.id)}`);
-      if (intent !== this.intentGeneration) throw new DOMException("Playback cancelled", "AbortError");
+      try {
+        if (this.player.snapshot.state !== "paused") await this.player.pause();
+        if (intent !== this.intentGeneration) throw new DOMException("Playback cancelled", "AbortError");
+        const outgoing = this.lease;
+        this.event("stop");
+        this.retireHeartbeat();
+        this.lease = undefined;
+        if (outgoing) await this.api.release(`/api/playback/${segment(outgoing.id)}`);
+        if (intent !== this.intentGeneration) throw new DOMException("Playback cancelled", "AbortError");
+      } catch (error) {
+        this.discardPending(intent);
+        throw error;
+      }
     }
     const admitScope = new AbortController();
     this.operation = admitScope;
@@ -1300,11 +1342,15 @@ export class RemotePlayback {
       lease = admitOptions
         ? await this.api.admit(source, resume, admitScope.signal, position, selection, replacement, directMode, admitOptions)
         : await this.api.admit(source, resume, admitScope.signal, position, selection, replacement, directMode);
+    } catch (error) {
+      this.discardPending(intent);
+      throw error;
     } finally {
       if (this.operation === admitScope) this.admitting = false;
     }
     if (intent !== this.intentGeneration) {
       void this.api.release(`/api/playback/${segment(lease.id)}`);
+      this.discardPending(intent);
       throw new DOMException("Playback cancelled", "AbortError");
     }
     const admittedDelivery = lease.delivery!;
@@ -1316,6 +1362,7 @@ export class RemotePlayback {
       if (admittedLength !== null &&
           standInClip(admittedLength, this.expectedTitle(card, source, admittedPositionMillis))) {
         await this.api.release(`/api/playback/${segment(lease.id)}`).catch(() => {});
+        this.discardPending(intent);
         throw new StandInClipError({ card, source, positionMillis: admittedPositionMillis });
       }
     }
@@ -1331,9 +1378,14 @@ export class RemotePlayback {
         throw new DOMException("Playback cancelled", "AbortError");
     } catch (error) {
       void this.api.release(`/api/playback/${segment(lease.id)}`);
+      this.discardPending(intent);
       throw error;
     } finally {
       if (this.operation === handoff) this.admitting = false;
+    }
+    if (this.pending?.intent === intent) {
+      this.wantedPlaying = this.pending.playing;
+      this.pending = undefined;
     }
     const generation = ++this.generation,
       scope = new AbortController();
@@ -1351,7 +1403,6 @@ export class RemotePlayback {
     this.firstVideo = false;
     this.presentedNotified = false;
     this.videoEvidence = undefined;
-    this.pausedForTransition = false;
     const delivery = lease.delivery!;
     const autoDirectAttempt = !directMode && !effectiveForceGateway && !safeBaseline && delivery.kind === "direct";
     const enhancedAttempt = !directMode && !safeBaseline && capabilities?.enhanced === true && delivery.kind === "gateway";
@@ -1364,7 +1415,6 @@ export class RemotePlayback {
           source,
           resume: replacement ? false : resume,
           selection: { ...selection },
-          paused,
         }
       : undefined;
     this.startPosition =
@@ -1385,7 +1435,7 @@ export class RemotePlayback {
         timelineDurationSeconds: delivery.duration,
         deliveryMode: delivery.kind === "direct" ? "direct" : "managed",
         deliveryFormat: delivery.format === "original" ? (delivery.container ?? undefined) : delivery.format,
-        paused,
+        paused: !this.wantedPlaying,
         // The gateway publishes only the server-selected subtitle rendition.
         // Language carries that presentation intent without passing input-track
         // indices to a native output-track API.
@@ -1410,8 +1460,7 @@ export class RemotePlayback {
           throw new DOMException("Playback cancelled", "AbortError");
         }
       }
-      if (paused) await this.player.pause();
-      else await this.player.play();
+      await this.applyPlaybackIntent(() => generation === this.generation && intent === this.intentGeneration);
       const refusedAfterPlay = this.takePendingStandIn();
       if (refusedAfterPlay) {
         await this.dropIncoming(lease);
@@ -1462,13 +1511,14 @@ export class RemotePlayback {
           { ...selection },
           undefined,
           false,
-          paused,
+          false,
           false,
           false,
           true,
           true,
           "video",
           retainedProvider,
+          true,
         );
       }
       if (canFallback && stage && retry && intent === this.intentGeneration) {
@@ -1480,10 +1530,13 @@ export class RemotePlayback {
           retry.selection,
           undefined,
           false,
-          retry.paused,
+          false,
           false,
           stage === "baseline",
           stage === "gateway",
+          true,
+          undefined,
+          undefined,
           true,
         );
       }
@@ -1525,9 +1578,10 @@ export class RemotePlayback {
    * server session teardown and re-admission. */
   async seek(
     positionSeconds: number,
-    paused = this.player.snapshot.state !== "playing",
+    paused = !this.wantedPlaying,
   ): Promise<void> {
     if (!this.lease || !this.card || !this.source) return;
+    this.wantedPlaying = !paused;
     const delivery = this.lease.delivery;
     const duration = this.player.snapshot.time.durationSeconds ?? delivery?.duration ?? null;
     const clampedTarget = Math.max(
@@ -1554,13 +1608,13 @@ export class RemotePlayback {
       if (isDirectOrRangeProxied || inBufferedWindow) {
         try {
           await this.player.seek(clampedTarget);
-          if (paused && this.player.snapshot.state === "playing") {
-            await this.player.pause().catch(() => {});
-          } else if (!paused && this.player.snapshot.state === "paused") {
+          if (this.wantedPlaying && this.player.snapshot.state === "paused") {
             await this.player.play().catch(() => {});
+          } else if (!this.wantedPlaying && this.player.snapshot.state === "playing") {
+            await this.player.pause().catch(() => {});
           }
           this.lastProgress = Date.now();
-          this.event(paused ? "pause" : "start");
+          this.event(this.wantedPlaying ? "start" : "pause");
           this.present(this.player.snapshot);
           return;
         } catch {
@@ -1571,7 +1625,7 @@ export class RemotePlayback {
     const held = { time: { ...(this.seekView?.time ?? this.player.snapshot.time), positionSeconds: clampedTarget }, actions: this.actions, lease: this.lease, opened: false };
     const opening = this.start(
       this.card, this.source, false, clampedTarget, this.selection,
-      undefined, this.directMode, paused, true, false, this.forceGatewayMode,
+      undefined, this.directMode, false, true, false, this.forceGatewayMode, true,
     );
     this.seekView = held;
     this.present(this.player.snapshot);
@@ -1597,6 +1651,8 @@ export class RemotePlayback {
     this.pendingStandIn = undefined;
     this.externalIntent++;
     this.fallbackInProgress = false;
+    this.pending = undefined;
+    this.transitionHeld = false;
     this.intentGeneration++;
     this.sourceRetry = undefined;
     this.directMode = false;
@@ -1614,6 +1670,7 @@ export class RemotePlayback {
   /** Cancel an incoming admission without stopping its outgoing picture. */
   cancelPendingStart(): boolean {
     if (!this.admitting) return false;
+    this.pending = undefined;
     this.intentGeneration++;
     this.operation?.abort();
     return true;
@@ -1622,7 +1679,7 @@ export class RemotePlayback {
     this.clearStallWatchdogs();
     this.providerOperation++; this.providerCaption?.dispose(); this.providerCaption = undefined; this.embeddedCaptionSuppressed = false;
     this.onSubtitleCue?.("");
-    this.pausedForTransition = false;
+    this.transitionHeld = false;
     this.firstVideo = false;
     this.presentedNotified = false;
     this.videoEvidence = undefined;

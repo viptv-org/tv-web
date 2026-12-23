@@ -127,6 +127,29 @@ describe('DeferredPlayer', () => {
     expect(inner.calls).toEqual(['open', 'play', 'pause', 'seek', 'audio', 'text', 'stop', 'dispose']);
   });
 
+  it('opens paused when Pause arrives before the engine finishes loading', async () => {
+    const inner = engine();
+    let loaded!: (value: Player) => void;
+    const player = new DeferredPlayer(() => new Promise(resolve => { loaded = resolve; }));
+    const opening = player.open(request);
+    await player.pause();
+    loaded(inner);
+    await opening;
+    expect(inner.open).toHaveBeenCalledWith(expect.objectContaining({ paused: true }));
+    expect(inner.play).not.toHaveBeenCalled();
+  });
+
+  it('opens playing when Play arrives after Pause before the engine finishes loading', async () => {
+    const inner = engine();
+    let loaded!: (value: Player) => void;
+    const player = new DeferredPlayer(() => new Promise(resolve => { loaded = resolve; }));
+    const opening = player.open({ ...request, paused: true });
+    await player.play();
+    loaded(inner);
+    await opening;
+    expect(inner.open).toHaveBeenCalledWith(expect.objectContaining({ paused: false }));
+  });
+
   it('keeps subscribers registered before the engine exists', async () => {
     const inner = engine();
     const player = new DeferredPlayer(async () => inner);

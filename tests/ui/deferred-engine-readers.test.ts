@@ -152,6 +152,17 @@ describe.each([["live", true], ["VOD", false]])("a %s start whose engine is stil
   });
 });
 
+it("opens paused and never plays when Pause arrives before the held engine", async () => {
+  const { controller, starting } = await startBeforeEngine();
+  await controller.setPlaying(false);
+  const engine = htmlEngine();
+  arrive(engine);
+  await starting;
+  expect(engine.open).toHaveBeenCalledWith(expect.objectContaining({ paused: true }));
+  expect(engine.play).not.toHaveBeenCalled();
+  expect(controller.leaseId).toBe("1");
+});
+
 it("applies the remembered audio language once the engine arrives", async () => {
   const { starting } = await startBeforeEngine({
     delivery: { kind: "direct" }, source: { id: "source", reuse_audio_language: "fr" },
