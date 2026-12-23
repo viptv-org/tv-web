@@ -581,6 +581,7 @@ describe("calendar month switching, focus navigation, and opening episode detail
             overlayClosing: () => false,
             pending: () => false,
             loading,
+            replacing: () => false,
             error,
             setError,
             notReady: () => false,
@@ -619,11 +620,14 @@ describe("calendar month switching, focus navigation, and opening episode detail
             run: async (w) => {
               await w();
             },
+            load: async (w) => {
+              await w();
+            },
             paging: {
               channelPending: { current: () => undefined, set: vi.fn() },
               channelRetry: { current: () => undefined, set: vi.fn() },
             } as never,
-            liveScene: { activateLiveSpread: vi.fn(), loadGroup: vi.fn(), group: () => undefined },
+            liveScene: { activateLiveSpread: vi.fn(), loadGroup: vi.fn(), chosenGroup: () => undefined },
             closeOverlay: vi.fn(),
             openOverlay: vi.fn(),
             navigate: nav.navigate,

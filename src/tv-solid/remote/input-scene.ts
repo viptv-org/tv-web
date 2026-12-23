@@ -19,7 +19,6 @@ export function createMoveScene(options: {
   setZone: (value: string) => void;
   setColumn: (value: number | ((value: number) => number)) => void;
   overlay: Accessor<Overlay | undefined>;
-  overlayClosing: Accessor<boolean>;
   openingSource: Accessor<unknown>;
   notReady: Accessor<boolean>;
   choice: Accessor<number>;
@@ -28,7 +27,7 @@ export function createMoveScene(options: {
   loading: Accessor<boolean>;
   countdown: { cancel: () => void };
   paging: Pick<PagingScene, "channelPending" | "cancelFocus">;
-  landing: Pick<LandingScene, "press" | "drop" | "waiting">;
+  landing: Pick<LandingScene, "press" | "drop">;
   liveScene: Pick<LiveScene, "focusSpread"> & { spread: Accessor<string>; viewer: Accessor<unknown>; recovery: Accessor<unknown[]> };
   restartHeroCycling: () => void;
   revealEndedControls: () => boolean;
@@ -73,15 +72,14 @@ export function createMoveScene(options: {
       if (dx) options.setColumn(i => Math.max(0, Math.min(1, i + dx)));
       return;
     }
-    const closing = options.overlayClosing();
-    if ((closing && !options.landing.waiting()) || options.error()) return;
+    if (options.error()) return;
     // The picker is terminal while the chosen stream opens.
     if (options.openingSource()) return;
     if (options.revealEndedControls()) return;
     options.paging.cancelFocus();
     options.restartHeroCycling();
     if (options.loading() && options.screen() === "welcome") return;
-    if (options.overlay() && !closing) { options.navigateOverlay(options.overlay()!, dx, dy); return; }
+    if (options.overlay()) { options.navigateOverlay(options.overlay()!, dx, dy); return; }
     if (options.screen() === "welcome") {
       options.setColumn(i => Math.max(0, Math.min(options.welcomeChoices() - 1, Math.min(i, options.welcomeChoices() - 1) + (dy || dx))));
       return;
@@ -214,31 +212,26 @@ export function createRootInput(options: {
   restartHeroCycling: () => void;
   playerNavigation: { cancel: () => void };
   overlay: () => { kind: string } | undefined;
+  passOverlay: () => void;
   manualSourceSelection: () => void;
   press: () => unknown;
 }) {
+  const arrow = (dx: number, dy: number) => (event?: KeyboardEvent) => {
+    if (options.handleIdleInput()) return;
+    options.passOverlay();
+    options.move(dx, dy, event);
+  };
   return {
-    left(event?: KeyboardEvent) {
-      if (options.handleIdleInput()) return;
-      return options.move(-1, 0, event);
-    },
-    right(event?: KeyboardEvent) {
-      if (options.handleIdleInput()) return;
-      return options.move(1, 0, event);
-    },
-    up(event?: KeyboardEvent) {
-      if (options.handleIdleInput()) return;
-      options.move(0, -1, event);
-    },
-    down(event?: KeyboardEvent) {
-      if (options.handleIdleInput()) return;
-      options.move(0, 1, event);
-    },
+    left: arrow(-1, 0),
+    right: arrow(1, 0),
+    up: arrow(0, -1),
+    down: arrow(0, 1),
     back(event?: KeyboardEvent) {
       if (event?.repeat) return;
       options.landing.drop();
       options.countdown.cancel();
       if (options.handleIdleInput()) return;
+      options.passOverlay();
       void options.back().catch(options.fail);
     },
     menu() {
@@ -246,6 +239,7 @@ export function createRootInput(options: {
       options.playerNavigation.cancel();
       options.countdown.cancel();
       if (options.handleIdleInput()) return;
+      options.passOverlay();
       options.menu();
     },
     enter(event?: KeyboardEvent) {

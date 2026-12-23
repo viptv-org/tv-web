@@ -3,6 +3,7 @@ import type { RemoteTvApi } from "./api";
 import { cardKey, type Card, type Detail, type TitleAction } from "./types";
 import { initialSeasonIndex, seasonEpisodes } from "./seasons";
 import { presentationCard } from "./presentation-card";
+import { keepRecommendations } from "./known-recommendations";
 import type { NavigationFocus } from "./navigation/focus";
 
 export function createDetailRefresh(options: {
@@ -19,11 +20,12 @@ export function createDetailRefresh(options: {
   return async (signal: AbortSignal, profile: string, commit: () => void, authority: () => boolean = () => true) => {
     const previous = detail(), selectedCard = selected()!, generation = options.generation();
     const season = previous?.seasons[seasonIndex()];
-    const [value, intent] = await Promise.all([
+    const [answer, intent] = await Promise.all([
       options.api.detail(selectedCard, String(season?.offset ?? 0), signal),
       options.api.titleAction(selected()!, false, signal),
     ]);
     if (!authority() || !options.current(signal, profile, generation, selectedCard)) return;
+    const value = keepRecommendations(detail(), answer);
     const key = focusedCard() ? cardKey(focusedCard()!) : undefined;
     const nextSeason = season ? value.seasons.findIndex(item => item.season === season.season) : -1;
     batch(() => {

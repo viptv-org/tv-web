@@ -27,6 +27,7 @@ export function createOverlayController(options: { focus: OverlayUi; text: Overl
   const [entered, setEntered] = createSignal(false);
   const [closing, setClosing] = createSignal(false);
   const [settled, setSettled] = createSignal(false);
+  const [passed, setPassed] = createSignal(false);
   const parents: { value: Overlay; choice: number }[] = [];
   let origin: OverlayFocus = { zone: "hero", column: 0, row: 0, choice: 0 };
   let frame = 0, timer: ReturnType<typeof setTimeout> | undefined;
@@ -37,6 +38,10 @@ export function createOverlayController(options: { focus: OverlayUi; text: Overl
     dispose(); parents.length = 0;
     setClosing(false); setSettled(false); setEntered(false);
   }
+  /** Keeps Select while it slides away: a double press on a choice must not open it again. */
+  const lingering = () => closing() && !passed();
+  const front = () => (closing() && passed() ? undefined : current());
+  const pass = () => { if (closing()) setPassed(true); };
   const captureOrigin = () => { origin = options.focus.capture(); };
   function open(value: Overlay, child = false, preserveOrigin = false) {
     dispose(); setClosing(false);
@@ -72,12 +77,12 @@ export function createOverlayController(options: { focus: OverlayUi; text: Overl
       options.text.clear(); options.errors.restore();
       if (restore) options.focus.restore(focus);
     };
-    if (slidesIn(layer) && !reducedMotion()) {
+    if (slidesIn(layer) && entered() && !reducedMotion()) {
       // The drawer owns the slide and reports its own end. The overlay stays
       // up until the drawer says it is gone, so the close is never cut short
       // by a guess about how long the slide takes.
       pendingClose = finish;
-      setClosing(true);
+      setPassed(false); setClosing(true);
       return;
     }
     finish();
@@ -106,6 +111,6 @@ export function createOverlayController(options: { focus: OverlayUi; text: Overl
     options.text.clear(); options.errors.clear();
     return true;
   }
-  return { current, entered, closing, settled, open, replace, update, close, restoreParent, captureOrigin,
+  return { current, front, lingering, pass, entered, closing, settled, open, replace, update, close, restoreParent, captureOrigin,
     origin: () => origin, hide: () => setCurrent(undefined), retireAnimations, dispose, reportSettled };
 }

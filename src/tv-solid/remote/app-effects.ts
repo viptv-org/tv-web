@@ -18,7 +18,7 @@ export function createAppEffects(options: {
   signal: () => AbortSignal;
   screen: Accessor<string>;
   home: Accessor<Home | undefined>;
-  pending: Accessor<boolean>;
+  busy: Accessor<boolean>;
   overlay: Accessor<unknown>;
   selected: Accessor<Card | undefined>;
   seasonIndex: Accessor<number>;
@@ -72,7 +72,7 @@ export function createAppEffects(options: {
     const view = options.screen();
     const signal = options.signal();
     const profile = options.api.profile;
-    if (!profile || options.pending() || options.overlay()) return;
+    if (!profile || options.busy() || options.overlay()) return;
     if (view === "home") {
       options.progressRefresh.refresh("home", signal, false, async current => {
         const value = await options.api.home(signal);

@@ -1,16 +1,23 @@
-import { createMemo, type Accessor, type Setter } from "solid-js";
+import { batch, createMemo, createSignal, type Accessor, type Setter } from "solid-js";
 import type { Control, LibraryPage, LibraryQuery } from "../types";
 import type { DialogActions } from "../feature-ports";
+import type { LandingScene } from "../landing-scene";
 
 export function createLibraryControls(options: {
   current: Accessor<LibraryPage | undefined>;
-  apply: (values: LibraryQuery) => Promise<void>;
+  read: (values: LibraryQuery, signal: AbortSignal) => Promise<LibraryPage>;
+  adopt: (page: LibraryPage) => void;
+  restart: () => AbortSignal;
+  loading: Setter<boolean>;
+  landing: Pick<LandingScene, "begin">;
   dialogs: Pick<DialogActions, "open" | "close">;
   selection: {current: Accessor<number>; set: Setter<number>};
 }) {
   const {current: library} = options;
   const {open: openOverlay, close: closeOverlay} = options.dialogs;
   const {current: choice, set: setChoice} = options.selection;
+  const [asked, setAsked] = createSignal<LibraryQuery>();
+  const query = () => asked() ?? library()?.query;
   const libraryType = createMemo(() =>
     library()?.controls?.find((c) => c.id === "type"),
   );
@@ -30,11 +37,20 @@ export function createLibraryControls(options: {
     ),
   );
   const libraryControlCount = () => 2 + 1;
-  let libraryApplying = false;
   async function applyLibrary(values: LibraryQuery) {
-    libraryApplying = true;
-    try { await options.apply(values); }
-    finally { libraryApplying = false; }
+    const signal = options.restart();
+    setAsked(values);
+    options.loading(true);
+    const arrival = options.landing.begin(signal, true);
+    try {
+      const page = await options.read(values, signal);
+      if (signal.aborted) return;
+      batch(() => { options.adopt(page); arrival.land(); });
+    } finally {
+      arrival.end();
+      setAsked(current => current === values ? undefined : current);
+      if (!signal.aborted) options.loading(false);
+    }
   }
   function chooseLibrary(control: Control) {
     openOverlay({
@@ -45,15 +61,13 @@ export function createLibraryControls(options: {
           id: item.value,
           label: item.label,
           value:
-            String(library()?.query?.[control.id] ?? "") === item.value
+            String(query()?.[control.id] ?? "") === item.value
               ? "✓"
               : "",
+          loads: true,
           run: async () => {
-            await applyLibrary({
-              ...library()?.query,
-              [control.id]: item.value,
-            });
             closeOverlay();
+            await applyLibrary({ ...query(), [control.id]: item.value });
           },
         })),
         ...(libraryFilters().length
@@ -66,13 +80,13 @@ export function createLibraryControls(options: {
         0,
         control.choices.findIndex(
           (item) =>
-            item.value === String(library()?.query?.[control.id] ?? ""),
+            item.value === String(query()?.[control.id] ?? ""),
         ),
       ),
     );
   }
   function libraryFilterDialog() {
-    let draft = { ...library()?.query };
+    let draft = { ...query() };
     const show = (focused = 0) => {
       openOverlay({
         kind: "choices",
@@ -131,9 +145,10 @@ export function createLibraryControls(options: {
           {
             id: "apply",
             label: "Apply",
+            loads: true,
             run: async () => {
-              await applyLibrary(draft);
               closeOverlay();
+              await applyLibrary(draft);
             },
           },
         ],
@@ -143,5 +158,5 @@ export function createLibraryControls(options: {
     show();
   }
   return {type: libraryType, sort: librarySort, filters: libraryFilters, defaults: libraryDefaultQuery,
-    count: libraryControlCount, applying: () => libraryApplying, apply: applyLibrary, choose: chooseLibrary};
+    query, count: libraryControlCount, apply: applyLibrary, choose: chooseLibrary};
 }

@@ -5526,19 +5526,45 @@ press while a page or part of it loads. The controls on screen stay reachable;
 the last arrow towards missing content (or a control that isn't drawn yet) is
 kept and applied once when the content arrives. A later press, Back, leaving the
 page, or an empty or failed answer drops it, and an aborted request ends its
-wait. Select is never kept. The old rows of a Live group or season can't be
-entered while the new ones load. An arrival leaves the focus alone when the
+wait. The old rows of a Live group or season can't be entered while the new ones
+load. An arrival leaves the focus alone when the
 viewer moved it to a control that is still drawn, and a held arrow stops there
 until it is released.
 
-Unit tests: `tests/ui/landing-scene.test.ts` (the rule, and with the real page
-controllers: Home rows and Details recommendations that arrive late, the two
-halves of Search, the Calendar header).
+Select is never kept: it is answered at once or not at all. The shell knows two
+kinds of work. `run` must finish (saving, signing out) and holds Select. `load`
+only replaces what the page shows, so the navigation, the dialogs, the control
+that asked and the actions on Details keep answering; a second choice replaces the
+first, and leaving the page or starting playback drops the load. The control
+names the choice while it loads. Only what the load replaces ignores Select
+(`outlivesLoad` in `src/tv-solid/remote/activate-scene.ts`). On the first load of
+a catalog page only the navigation and Type answer.
+
+A dialog that is sliding away doesn't take presses: an arrow, Back or Menu does
+what it does once the dialog is gone. Only a second Select straight after a choice
+is ignored, so a double press counts once (`front` and `lingering` in
+`src/tv-solid/remote/overlay-controller.ts`).
+
+Late answers (Details recommendations, Home's later rows, next pages) join what
+is on screen when they arrive, not the copy from when they were asked for.
+Recommendations a title already shows stay when a later answer for it (season,
+next page, refresh) has none; unit tests in `tests/ui/known-recommendations.test.ts`.
+
+Unit tests: `tests/ui/landing-scene.test.ts` (the arrow rule, and with the real
+page controllers: Home rows and Details recommendations that arrive late, the two
+halves of Search, the Calendar header) and
+`tests/ui/answers-while-loading.test.ts` (the two kinds of work, what answers
+Select during a load, a second choice in My List, Live and Seasons, next pages of
+a list that was replaced).
 
 Browser: `tests/remote/input-while-loading.spec.ts` holds the answer of each page
 and releases it from the test: Live (group change, first load), Movies, genre
 change, My List, Calendar, Details (and Back before it answers), season change,
 Search and Settings.
+`tests/remote/answers-while-loading.spec.ts` holds a group, genre, season and My
+List choice and presses Select on the navigation, the profile menu, the control
+that asked and Watch. It also presses arrows, Select and Back within the frames in
+which a menu slides away, and Back before a menu's first frame.
 
 The Roku host renders the same app, so it runs the same rule; no Roku or other
 physical TV was used. Holding a key on a TV that doesn't report key repeat is

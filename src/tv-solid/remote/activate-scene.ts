@@ -32,6 +32,7 @@ export function createActivateScene(options: {
   overlayClosing: Accessor<boolean>;
   pending: Accessor<boolean>;
   loading: Accessor<boolean>;
+  replacing: Accessor<boolean>;
   notReady: Accessor<boolean>;
   activateNotReady: (choice: number) => Promise<void> | void;
   error: Accessor<string>;
@@ -69,8 +70,9 @@ export function createActivateScene(options: {
   restartHeroCycling: () => void;
   retry: () => void;
   run: (work: () => Promise<void>) => Promise<void>;
+  load: (work: () => Promise<void>) => Promise<void>;
   paging: Pick<PagingScene, "channelPending" | "channelRetry">;
-  liveScene: Pick<LiveScene, "activateLiveSpread" | "loadGroup" | "group">;
+  liveScene: Pick<LiveScene, "activateLiveSpread" | "loadGroup" | "chosenGroup">;
   closeOverlay: (restoreFocus?: boolean) => void;
   openOverlay: (value: Overlay) => void;
   navigate: NavigationScene["navigate"];
@@ -102,16 +104,30 @@ export function createActivateScene(options: {
   nativeTextEditing: () => { open: (target: unknown) => void } | undefined;
   chrome: PlayerChrome;
 }) {
+  /** What still answers while the page loads: everything the load leaves in place. */
+  function outlivesLoad(): boolean {
+    const dialog = options.overlay(), screen = options.screen();
+    if (dialog) return dialog.kind !== "sources" && screen !== "player";
+    switch (options.zone()) {
+      case "nav": return !["welcome", "pairing"].includes(screen);
+      case "keyboard": return screen === "search";
+      case "calendar-days": return true;
+      case "library-controls": return !!options.libraryType();
+      case "filters": return options.replacing() || options.column() === 0;
+      case "live-groups": return options.replacing();
+      case "hero": case "seasons": return options.replacing() && screen === "detail" && !!options.detail();
+      default: return false;
+    }
+  }
+
+  const blocked = () => options.pending() || (options.loading() && !outlivesLoad());
+
   async function activate(): Promise<void> {
     options.countdown.cancel();
     if (options.revealEndedControls()) return;
     options.paging.channelPending.set(undefined);
     options.restartHeroCycling();
-    const canLeaveLoading =
-      !options.overlay() &&
-      ((options.zone() === "nav" && !["welcome", "pairing"].includes(options.screen())) ||
-        (options.screen() === "search" && options.zone() === "keyboard"));
-    if (options.pending() || options.overlayClosing() || (options.loading() && !canLeaveLoading)) return;
+    if (options.overlayClosing() || blocked()) return;
     if (options.error()) {
       const unavailable = options.unavailable?.();
       options.setError("");
@@ -143,7 +159,10 @@ export function createActivateScene(options: {
         else options.keyboardActivate(true);
       } else if (modal.kind === "sources") await options.activateSources();
       else if (modal.kind === "avatar") await options.activateAvatar(modal);
-      else await options.run(async () => { await modal.items[options.choice()]?.run(); });
+      else {
+        const item = modal.items[options.choice()];
+        await (item?.loads ? options.load : options.run)(async () => { await item?.run(); });
+      }
       return;
     }
     if (options.screen() === "calendar") {
@@ -186,11 +205,11 @@ export function createActivateScene(options: {
           title: "Your profile",
           items: [
             {
-              id: "profiles", label: "Switch profile",
+              id: "profiles", label: "Switch profile", loads: true,
               run: async () => { options.closeOverlay(); await options.navigate("profiles"); },
             },
             {
-              id: "settings", label: "Settings",
+              id: "settings", label: "Settings", loads: true,
               run: async () => { options.closeOverlay(); await options.navigate("settings"); },
             },
           ],
@@ -240,7 +259,7 @@ export function createActivateScene(options: {
     if (options.zone() === "library-controls") {
       if (options.column() === 0 && options.libraryType()) options.chooseLibrary(options.libraryType()!);
       else if (options.column() === 1 && options.librarySort()) options.chooseLibrary(options.librarySort()!);
-      else await options.run(() => options.applyLibrary(options.libraryDefaultQuery()));
+      else await options.load(() => options.applyLibrary(options.libraryDefaultQuery()));
       return;
     }
     if (options.zone() === "filters") { options.activateCatalog(options.column()); return; }
@@ -268,7 +287,7 @@ export function createActivateScene(options: {
       return;
     }
     if (options.screen() === "live" && options.zone() === "live-groups") {
-      const current = options.liveScene.group();
+      const current = options.liveScene.chosenGroup();
       const choices = [
         { id: "all", label: "All" },
         ...options.groups(),
@@ -283,6 +302,7 @@ export function createActivateScene(options: {
             (group.id === "all" ? current === undefined : current === group.id)
               ? "✓"
               : "",
+          loads: true,
           run: async () => {
             options.closeOverlay(false);
             await options.liveScene.loadGroup(group.id === "all" ? undefined : group.id);
@@ -329,7 +349,7 @@ export function createActivateScene(options: {
     void STREMIO_ONLY;
     void options.chrome;
   }
-  return { activate };
+  return { activate, blocked };
 }
 
 export type ActivateScene = ReturnType<typeof createActivateScene>;

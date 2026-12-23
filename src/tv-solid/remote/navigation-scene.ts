@@ -3,6 +3,7 @@ import type { RemoteTvApi } from "./api";
 import { stremioHome } from "./stremio-home";
 import { defaultFiltersForCatalog, discoveryCatalogs } from "./discovery-types";
 import { initialSeasonIndex, seasonEpisodes } from "./seasons";
+import { keepRecommendations } from "./known-recommendations";
 import { lookupSelector } from "./api";
 import { calendarMonthKey } from "./calendar-model";
 import type { CalendarSnapshot, Card, Catalog, Controls, Detail, Home, Management, Page, TitleAction } from "./types";
@@ -82,7 +83,7 @@ export function createNavigationScene(options: {
   focusIndex: (cards: readonly Card[], key: string | undefined, fallback: number) => number;
   browseQuery: () => Record<string, unknown>;
   /** The whole first library load, including its default sort. */
-  loadLibraryFirst: (signal: AbortSignal) => Promise<Page>;
+  loadLibraryFirst: () => Promise<Page>;
   libraryControlCount: () => number;
   search: Accessor<string>;
   updateSearch: (value: string, immediate?: boolean) => void;
@@ -140,6 +141,7 @@ export function createNavigationScene(options: {
     if (!previous.stale) return;
     options.retry(() => void restore(previous));
     const arrival = options.landing.begin(signal);
+    let superseded = false;
     try {
       if (previous.screen === "home") {
         const rows = options.home()?.rows ?? [];
@@ -158,19 +160,19 @@ export function createNavigationScene(options: {
         const season = value.seasons[index];
         if (season && season.offset !== 0 &&
           !value.episodes.some(card => card.identity.episode?.season === season.season))
-          value = await options.api.detail(previous.selected, String(season.offset), signal);
+          value = keepRecommendations(value, await options.api.detail(previous.selected, String(season.offset), signal));
         if (signal.aborted) return;
         batch(() => {
           options.setDetail(value);
           options.setDetailAction(intent);
           options.setSeasonIndex(index);
           arrival.land(() => {
-            if (previous.zone === "episodes" || previous.zone === "recommendations")
-              options.setColumn(options.focusIndex(
-                previous.zone === "recommendations" || !(value.seasons.length || value.episodes.length)
-                  ? value.recommendations
-                  : seasonEpisodes(value, index),
-                previous.focusKey, previous.column));
+            if (previous.zone !== "episodes" && previous.zone !== "recommendations") return;
+            const cards = previous.zone === "recommendations" || !(value.seasons.length || value.episodes.length)
+              ? value.recommendations
+              : seasonEpisodes(value, index);
+            if (!cards.length) options.setZone("hero");
+            options.setColumn(cards.length ? options.focusIndex(cards, previous.focusKey, previous.column) : 0);
           });
         });
       } else if (previous.screen === "live") {
@@ -187,7 +189,7 @@ export function createNavigationScene(options: {
         arrival.land();
       } else if (isCatalogScreen(previous.screen) || previous.screen === "library") {
         const value = previous.screen === "library"
-          ? await options.loadLibraryFirst(signal)
+          ? await options.loadLibraryFirst()
           : await options.api.discover(options.browseQuery() as never, signal);
         batch(() => {
           options.setPage(value);
@@ -198,10 +200,11 @@ export function createNavigationScene(options: {
         });
       }
     } catch (error) {
+      superseded = error instanceof DOMException && error.name === "AbortError";
       options.fail(error);
     } finally {
       arrival.end();
-      if (!signal.aborted) options.setLoading(false);
+      if (!signal.aborted && !superseded) options.setLoading(false);
     }
   }
 
@@ -298,7 +301,7 @@ export function createNavigationScene(options: {
         arrival.land(() => { options.setZone("filters");options.setColumn(0); });
       } else if (target === "library") {
         options.setLoading(true);
-        options.setPage(await options.loadLibraryFirst(signal));
+        options.setPage(await options.loadLibraryFirst());
         arrival.land(() => { options.setZone(options.libraryControlCount() ? "library-controls" : "content");options.setColumn(0); });
       } else if (target === "calendar") {
         const currentMonth = calendarMonthKey();
@@ -382,9 +385,9 @@ export function createNavigationScene(options: {
       const season = value.seasons[index];
       if (season && season.offset !== 0 &&
         !value.episodes.some(episode => episode.identity.episode?.season === season.season))
-        value = options.api.v4Supported
+        value = keepRecommendations(value, options.api.v4Supported
           ? (await options.api.detailV4(card, String(season.offset), signal)).detail
-          : await options.api.detail(card, String(season.offset), signal);
+          : await options.api.detail(card, String(season.offset), signal));
       if (signal.aborted) return false;
       batch(() => {
         options.setDetail(value);
@@ -394,12 +397,11 @@ export function createNavigationScene(options: {
         if (!loadRecsAsync || value.episodes.length || value.recommendations.length) arrival.land();
       });
       if (loadRecsAsync) {
-        const loadedDetail = value;
         if (value.episodes.length || value.recommendations.length) arrival = options.landing.begin(signal);
         void options.api.detailRecommendationsV4(card, signal).then(
           (recs) => {
             if (!signal.aborted && recs.length > 0) {
-              options.setDetail({ ...loadedDetail, recommendations: recs });
+              options.setDetail(current => current && { ...current, recommendations: recs });
               arrival.land();
             }
           },

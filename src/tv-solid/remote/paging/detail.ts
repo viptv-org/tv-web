@@ -2,6 +2,7 @@ import type { Accessor, Setter } from "solid-js";
 import type { RemoteTvApi } from "../api";
 import type { Card, Detail } from "../types";
 import type { PageRequestOwner } from "./owner";
+import { keepRecommendations } from "../known-recommendations";
 
 export function createDetailPager(options: {
   owner: PageRequestOwner;
@@ -27,10 +28,11 @@ export function createDetailPager(options: {
       if (generation !== owner.generation()) return;
       if (next.next_cursor === current.next_cursor)
         throw new Error("The server repeated an episode page.");
-      setDetail({
-        ...next,
-        episodes: [...current.episodes, ...next.episodes],
-      });
+      setDetail((latest) =>
+        latest?.next_cursor === current.next_cursor
+          ? keepRecommendations(latest, { ...next, episodes: [...latest!.episodes, ...next.episodes] })
+          : latest,
+      );
     } catch (error) {
       if (generation === owner.generation()) {
         owner.cancelFocus();

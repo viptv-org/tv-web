@@ -94,7 +94,7 @@ export function createScreenLayer(options: {
     text, setText, key, setKey, keyboardUpper, setKeyboardUpper, keyboardSymbols, setKeyboardSymbols, keyboardCharacters,
   } = options.keyboardText;
   const {
-    loading, setLoading, error, setError, playbackError, setPlaybackError, pending, screen, setScreen, zone, setZone,
+    loading, setLoading, error, setError, playbackError, setPlaybackError, busy, screen, setScreen, zone, setZone,
     column, setColumn, row, setRow, heroAction, setHeroAction, choice, setChoice, page, setPage, 
     selected, 
     setPairingFocused, accountEmail, canManageAccount,
@@ -119,11 +119,11 @@ export function createScreenLayer(options: {
     moveToItem, moveSearchRow, rememberSearchRow, setProgramIndex, contentRow, paging, liveScene, restartHeroCycling, openTracks,
     scopeSignal, restartPaging, shell, focusedCard, calendar, setHeroVisible, revisions, controlsTimer, updateSearch, closeOverlay,
     dismissOverlay, confirmExit, finishSignIn, start, resetScope, hidePlayerControls, liveIdentity, setLiveIdentity, applyBootstrap, clearProfileView,
-    beginPairing, detailEpisodes, detailHasEpisodes, detailCursor, detailTarget, detailRow, detailFocus, seasonIndex, setSeasonIndex,
+    beginPairing, detailEpisodes, detailHasEpisodes, detailCursor, detailTarget, detailRow, detailFocus, seasonIndex, setSeasonIndex, askedSeason, setAskedSeason,
     setDetail, searchScene, displayHero, heroCycle, heroIntentCard,
     isSaved, savedList, call, fail, notify, run, devicePlayback, deviceScope,
     session, history, navigate, openDetail, restorePrevious, rememberHomeRow, rememberContentFocus, rememberDetailFocus,
-    libraryType, librarySort, libraryDefaultQuery, libraryApplying,
+    libraryType, librarySort, libraryDefaultQuery, load,
     libraryControlCount, applyLibrary, chooseLibrary, moreChannels, moveChannel, loadHomePage,
     activateCatalog, catalogControlCount, activateSources, sourceProviders, visibleSources, focusedSource, sourceSpread,
     sources, sourcePage, sourceActions, sourceMenu, sourceMenuChoice, sourceMenuOptions, sourceFilterFocus, sourceFacet, sourceProviderFilter,
@@ -133,12 +133,17 @@ export function createScreenLayer(options: {
   const overlay = overlays.current;
   const overlayClosing = overlays.closing;
   const openOverlay = overlays.open;
+  const leavePage = () => {
+    if (!tv.replacing() || !loading()) return;
+    restartPaging();
+    setLoading(false);
+  };
   const liveGroupChip = () => Math.max(0, groups().findIndex((value) => value.id === liveScene.group()) + 1);
     const heldSelect = createHeldSelect({
-      target: () => menuScene.pressTarget(), layer: overlay,
-      allowed: () => !overlay() || overlay()?.kind === "sources" || overlay()?.kind === "next",
-      blocked: () => pending() || (loading() && !(screen() === "player" && !overlay())),
-      onTimer: () => { (window as any).__holdPending = pending(); (window as any).__holdLoading = loading(); },
+      target: () => menuScene.pressTarget(), layer: overlays.front,
+      allowed: () => !overlays.front() || ["sources", "next"].includes(overlays.front()!.kind),
+      blocked: () => activateScene.blocked() && (tv.pending() || screen() !== "player" || !!overlay()),
+      onTimer: () => { (window as any).__holdPending = tv.pending(); (window as any).__holdLoading = loading(); },
       hold: () => {
         // On the player, long hold always asks for the active title's sources;
         // never route an active live channel through the home/detail hero card.
@@ -155,7 +160,7 @@ export function createScreenLayer(options: {
       screen, setScreen, zone, setZone, column, setColumn, row, setRow,
       setPlaybackError, setError, setLoading, activeAction, setActiveAction,
       activeChannel, setActiveChannel, activeSource, setActiveSource,
-      openingSource: () => openingSource(), setOpeningSource, setNotReady,
+      openingSource: () => openingSource(), setOpeningSource, setNotReady, leavePage,
       overlays: { captureOrigin: () => overlays.captureOrigin(), hide: () => overlays.hide(), origin: () => overlays.origin() },
       overlay: () => overlay(), notify: message => notify(message), fail: error => fail(error),
       retry: work => { setRetry(work); },
@@ -203,12 +208,11 @@ export function createScreenLayer(options: {
     const backScene = createBackScene({
       platform, screen, zone, setZone, setColumn, history,
       restorePrevious, navigate, navs, error, setError, loading, setLoading,
-      overlay: () => overlay(),
+      overlay: overlays.front,
       overlays: { close: focus => overlays.close(focus), restoreParent: () => overlays.restoreParent() },
       picker, sourceLoading, sourceActions, setSourceActions, sourceMenu, setSourceMenu,
       openingSource: () => openingSource(), setOpeningSource: value => setOpeningSource(value),
       notReady: () => !!notReady(), clearNotReady: () => setNotReady(undefined), sourcePlay,
-      libraryApplying, restartPaging: () => restartPaging(),
       player: { stop: () => player.stop(), cancelPendingStart: () => player.cancelPendingStart(),
         get leaseId() { return player.leaseId; }, flushProgress: () => player.flushProgress() },
       transport: { retire: () => playerTransport.retire() },
@@ -423,7 +427,7 @@ export function createScreenLayer(options: {
       search: {needsRetry: searchNeedsRetry, remember: index => {scenes.searchFocus.media.set(index);}},
       paging: {move: moveToItem, more: () => {void more();}}, loadGuide: index => {void liveScene.guides.load(index);}});
     const inputScene = createMoveScene({
-      screen, zone, setZone, setColumn, overlay: () => overlay(), overlayClosing, openingSource: () => openingSource(),
+      screen, zone, setZone, setColumn, overlay: overlays.front, openingSource: () => openingSource(),
       notReady: () => !!notReady(), choice, setChoice,
       error, loading, countdown, paging, landing: scenes.landing, liveScene, restartHeroCycling: () => restartHeroCycling(),
       revealEndedControls: () => revealEndedControls(),
@@ -461,20 +465,20 @@ export function createScreenLayer(options: {
       skipEnabled: () => preferences()?.preferences.skip_intros !== false, next: advanceEpisode, tracks: openTracks, play: playIntent,
       toggleAspect: () => { player.toggleAspectMode(); },
       details: card => api.detail(card, "0", scopeSignal()), dialogs: {open: openOverlay}});
-    const chooseSeason = createSeasonPicker({current: detail, adopt: setDetail, season: {current: seasonIndex, set: setSeasonIndex},
+    const chooseSeason = createSeasonPicker({current: detail, adopt: setDetail, season: {current: seasonIndex, set: setSeasonIndex, asked: {current: askedSeason, set: setAskedSeason}},
       focus: navigationFocus, choice: setChoice, loading: setLoading, rememberedEpisode: () => detailFocus.resolve(detailRow("episodes")), restart: restartPaging, landing: scenes.landing,
       request: (card, cursor, signal) => api.detail(card, cursor, signal), open: openOverlay, close: closeOverlay});
     const activateScene = createActivateScene({
       api, signal: () => scopeSignal(), screen, zone, column, row, choice, key, heroAction,
       notReady: () => !!notReady(), activateNotReady,
-      overlay: () => overlay(), overlayClosing, pending, loading, error, unavailable: () => tv.errorCode() === "metadata_not_found", setError: value => setError(value),
+      overlay: overlays.front, overlayClosing: overlays.lingering, pending: tv.pending, loading, replacing: tv.replacing, error, unavailable: () => tv.errorCode() === "metadata_not_found", setError: value => setError(value),
       setZone: value => setZone(value), setColumn: value => setColumn(value), setChoice: value => setChoice(value), setHome: value => setHome(value),
       home, page, detail, management, navs, groups, channels, searchChannels, search,
       searchChannelFocus, settingsItems: () => settingsItems(),
       libraryType, librarySort, calendarDayEntries, calendarEntry, activateCalendarHeader, detailTarget, displayHero,
       detailHasEpisodes, detailEpisodes, trackColumn, calibrationValue, searchLetters,
       countdown, revealEndedControls: () => revealEndedControls(), restartHeroCycling: () => restartHeroCycling(),
-      retry: () => retryNow(), run: work => run(work), paging, liveScene,
+      retry: () => retryNow(), run: work => run(work), load: work => load(work), paging, liveScene,
       closeOverlay: (restoreFocus?: boolean) => closeOverlay(restoreFocus), openOverlay: value => openOverlay(value),
       navigate: target => navigate(target), openDetail: card => openDetail(card),
       beginPairing: () => beginPairing(), activatePairing: () => activatePairing(), finishSignIn: () => finishSignIn(),
@@ -503,7 +507,7 @@ export function createScreenLayer(options: {
     const showCardMenu = createCardMenu({dialogs: {open: openOverlay, close: closeOverlay}, details: openDetail,
       play: playIntent, saved: isSaved, toggleSaved});
     const menuScene = createMenuScene({
-      screen, zone, column, row, choice, key, heroAction, overlay: () => overlay(), focusedSource,
+      screen, zone, column, row, choice, key, heroAction, overlay: overlays.front, focusedSource,
       sourceFilterFocus, sourceFacet, sourcePage, selected, focusedCard, heroIntentCard, isSaved, cardKey,
       channels, searchChannels, settingsItems: () => settingsItems(), visibleSources, sourceActions, sourceMenu,
       setSourceActions: value => setSourceActions(value), setSourceActionChoice: value => setSourceActionChoice(value),
@@ -536,7 +540,7 @@ export function createScreenLayer(options: {
         sourceMenuChoice: sourceMenuChoice(), sourceFilter: sourceProviderFilter(), sourceFailure: picker.failure(),
         librarySort: String(library()?.query?.sort ?? ""), calendarEntries: calendar()?.entries.length ?? 0,
         calendarMonth: screen() === "calendar" ? calendarMonth() : "",
-        sourceStatus: String(sourceSpread()), ready: !loading() && !pending(),
+        sourceStatus: String(sourceSpread()), ready: !loading() && !busy(),
         channelId: (state === "live" && zone() === "content" ? channels()[column()]
           : state === "search" && zone() === "search-channels" ? searchChannels()[column()] : undefined)?.id ?? "",
         searchRow: state === "search" ? activeSearchRow()?.id ?? "" : "",

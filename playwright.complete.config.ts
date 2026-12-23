@@ -4,6 +4,7 @@ import base from "./playwright.remote.config";
 export const REMOTE_SPECS = [
     "accent-confirmation.spec.ts",
     "account-setup.spec.ts",
+    "answers-while-loading.spec.ts",
     "audit.spec.ts",
     "billboard.spec.ts",
     "browse.spec.ts",

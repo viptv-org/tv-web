@@ -16,6 +16,7 @@ export function createCardMenu(options: {
         {
           id: "detail",
           label: "More information",
+          loads: true,
           run: async () => {
             closeOverlay();
             await openDetail(card);
@@ -24,6 +25,7 @@ export function createCardMenu(options: {
         {
           id: "sources",
           label: "Choose a source",
+          loads: true,
           run: () => playIntent(card, true),
         },
         {

@@ -13,11 +13,9 @@ import { createHomeRowsNavigation } from "../../src/tv-solid/remote/navigation/h
 import { createSearchNavigation } from "../../src/tv-solid/remote/navigation/search";
 import { createSessionScene } from "../../src/tv-solid/remote/session-scene";
 import type { CalendarSnapshot, Card, Detail, Home, Row } from "../../src/tv-solid/remote/types";
+import { stubs } from "./landing-fixture";
 
 const DOWN = [0, 1] as const, UP = [0, -1] as const, LEFT = [-1, 0] as const, RIGHT = [1, 0] as const;
-const anything: any = new Proxy(() => anything, { get: (_, key) => (key === "then" ? undefined : anything) });
-const stubs = <T>(given: object) =>
-  new Proxy(given, { get: (target, key) => (key in target ? target[key as keyof typeof target] : anything) }) as T;
 
 let dispose = () => {};
 beforeEach(() => { vi.mocked(suppressKeyUntilRelease).mockClear(); });
@@ -193,9 +191,7 @@ describe("a press while content loads", () => {
     const request = new AbortController();
     const arrival = page.load(true, request.signal);
     page.press(DOWN);
-    expect(page.landing.waiting()).toBe(true);
     request.abort();
-    expect(page.landing.waiting()).toBe(false);
     page.list.rows = 3;
     arrival.land(() => { page.setColumn(3); });
     expect(page.at()).toBe("live-groups:0");
@@ -285,7 +281,7 @@ const card = (id: string) => ({ identity: { kind: "series", id, ids: [] }, provi
 const shelf = (id: string) => ({ id, title: id, cards: [card(id)] }) as unknown as Row;
 
 describe("Home rows that arrive after the first ones", () => {
-  async function boot(rows: Row[], presses: readonly (readonly [number, number])[]) {
+  async function boot(rows: Row[], presses: readonly (readonly [number, number])[], meanwhile: (home: Home) => Home | undefined = home => home) {
     let answer!: (value: { rows: Row[]; complete: boolean }) => void;
     const [home, setHome] = createSignal<Home>();
     const page = rooted(() => remote({
@@ -314,26 +310,40 @@ describe("Home rows that arrive after the first ones", () => {
     session.applyBootstrap(stubs({ home: { rows, featured: [], hero: null }, preferences: undefined, revisions: {} }));
     for (const press of presses) page.press(press);
     const before = `${page.zone()}:${page.row()}`;
+    setHome(current => meanwhile(current!));
     answer({ rows: [shelf("late")], complete: true });
-    await vi.waitFor(() => expect(home()!.rows).toHaveLength(rows.length + 1));
-    return { before, after: `${page.zone()}:${page.row()}` };
+    await new Promise(resolve => { setTimeout(resolve); });
+    return { before, after: `${page.zone()}:${page.row()}`, rows: home()?.rows };
   }
 
   it("answer Down from the hero", async () => {
-    expect(await boot([], [DOWN])).toEqual({ before: "hero:0", after: "rows:0" });
+    expect(await boot([], [DOWN])).toMatchObject({ before: "hero:0", after: "rows:0" });
   });
 
   it("answer Down from the last row", async () => {
-    expect(await boot([shelf("first")], [DOWN, DOWN])).toEqual({ before: "rows:0", after: "rows:1" });
+    expect(await boot([shelf("first")], [DOWN, DOWN])).toMatchObject({ before: "rows:0", after: "rows:1" });
   });
 
   it("leave the focus alone without a kept press", async () => {
-    expect(await boot([shelf("first")], [DOWN, DOWN, UP])).toEqual({ before: "hero:0", after: "hero:0" });
+    expect(await boot([shelf("first")], [DOWN, DOWN, UP])).toMatchObject({ before: "hero:0", after: "hero:0" });
+  });
+
+  it("join Home as it is now", async () => {
+    const watched = { ...shelf("continue"), cards: [card("watched-since")] } as Row;
+    const longer = { ...shelf("first"), cards: [card("first"), card("next-page")] } as Row;
+    const { rows } = await boot([shelf("continue"), shelf("first")], [], home => ({ ...home, rows: [watched, longer] }));
+    expect(rows).toEqual([watched, longer, shelf("late")]);
+  });
+
+  it("aren't added twice, nor to a Home that is gone", async () => {
+    const both = [shelf("first"), shelf("late")];
+    expect((await boot([shelf("first")], [], home => ({ ...home, rows: both }))).rows).toEqual(both);
+    expect((await boot([shelf("first")], [], () => undefined)).rows).toBeUndefined();
   });
 });
 
 describe("Details recommendations that arrive after the title", () => {
-  async function open(presses: readonly (readonly [number, number])[]) {
+  async function open(presses: readonly (readonly [number, number])[], meanwhile: (title: Detail) => Detail = title => title) {
     let answer!: (value: Card[]) => void;
     const [detail, setDetail] = createSignal<Detail>();
     const recommendations = () => detail()?.recommendations.length ?? 0;
@@ -363,13 +373,20 @@ describe("Details recommendations that arrive after the title", () => {
     await navigation.openDetail(card("title"));
     for (const press of presses) page.press(press);
     expect(page.at()).toBe("hero:0");
+    setDetail(current => meanwhile(current!));
     answer([card("next")]);
     await vi.waitFor(() => expect(recommendations()).toBe(1));
-    return page.at();
+    return { at: page.at(), detail: detail()! };
   }
 
-  it("answer Down from the actions", async () => { expect(await open([DOWN])).toBe("episodes:0"); });
-  it("leave the focus alone after a later press", async () => { expect(await open([DOWN, LEFT])).toBe("hero:0"); });
+  it("answer Down from the actions", async () => { expect((await open([DOWN])).at).toBe("episodes:0"); });
+  it("leave the focus alone after a later press", async () => { expect((await open([DOWN, LEFT])).at).toBe("hero:0"); });
+
+  it("join the season the viewer chose meanwhile", async () => {
+    const chosen = { episodes: [card("s2e1"), card("s2e2")], next_cursor: "more" };
+    const { detail } = await open([], title => ({ ...title, ...chosen }));
+    expect(detail).toMatchObject({ ...chosen, recommendations: [card("next")] });
+  });
 });
 
 describe("Search results that arrive in two halves", () => {

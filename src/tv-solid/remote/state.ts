@@ -31,6 +31,8 @@ export function createTvState(options: { initialLoading?: boolean }) {
   const setError: Setter<string> = value => batch(() => { setErrorCode(""); return writeError(value); });
   const [playbackError, setPlaybackError] = createSignal("");
   const [pending, setPending] = createSignal(false);
+  const [replacing, setReplacing] = createSignal(false);
+  const busy = () => pending() || replacing();
 
   // Focus. `choice` is the selected control inside a row, the overlay or the
   // player's toolbar; the rest is the position in the page.
@@ -96,6 +98,7 @@ export function createTvState(options: { initialLoading?: boolean }) {
 
   return {
     loading, setLoading, error, setError, errorCode, setErrorCode, playbackError, setPlaybackError, pending, setPending,
+    replacing, setReplacing, busy,
     screen, setScreen, zone, setZone, column, setColumn, row, setRow, heroAction, setHeroAction, choice, setChoice,
     page, setPage, controls, setControls, catalog, setCatalog, filters, setFilters, selected, setSelected,
     pairing, setPairing, pairingDeadline, setPairingDeadline, pairingFocused, setPairingFocused,

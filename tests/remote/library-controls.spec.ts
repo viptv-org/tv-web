@@ -49,20 +49,21 @@ test("Library Clear previews server defaults; Back cancels and Apply confirms th
   await expect(page.locator("html")).toHaveAttribute("data-tv-overlay", "");
 });
 
-test("failed Library filtering stays in its picker and retries the same intent", async ({ page, baseURL }) => {
+test("a failed Library choice says so on the page and retries the same intent", async ({ page, baseURL }) => {
   const fixture = await installRemoteBackend(page, baseURL!, { rejectLibraryFilterOnce: true });
   await library(page);
   await keys(page, "ArrowRight", "Enter", "ArrowDown", "ArrowDown", "Enter");
+  await expect(page.locator("html")).toHaveAttribute("data-tv-overlay", "");
   await expect.poll(() => fixture.libraryQueries.length).toBe(3);
   await expect(page.locator("html")).toHaveAttribute("data-tv-ready", "true");
-  await expect(page.locator("html")).toHaveAttribute("data-tv-overlay", "choices");
   await keys(page, "Enter");
   await expect.poll(() => fixture.libraryQueries.length).toBe(4);
   expect(fixture.libraryQueries[3]).toEqual(fixture.libraryQueries[2]);
-  await expect(page.locator("html")).toHaveAttribute("data-tv-overlay", "");
+  await expect(page.locator("html")).toHaveAttribute("data-tv-ready", "true");
+  await expect(page.locator("html")).toHaveAttribute("data-tv-focus", /^library-controls:1:/);
 });
 
-test("Back cancels a pending Library read and rejects its late query receipt", async ({ page, baseURL }) => {
+test("leaving My List drops a pending read and rejects its late query receipt", async ({ page, baseURL }) => {
   await installRemoteBackend(page, baseURL!);
   let release!: () => void;
   let started = false;
@@ -77,11 +78,13 @@ test("Back cancels a pending Library read and rejects its late query receipt", a
   await keys(page, "ArrowRight", "Enter", "ArrowDown", "ArrowDown", "Enter");
   await expect.poll(() => started).toBe(true);
   await expect(page.locator("html")).toHaveAttribute("data-tv-ready", "false");
-  await keys(page, "Escape");
+  await openNavigation(page, 'movie');
+  await expect(page.locator("html")).toHaveAttribute("data-tv-screen", "movie");
   await expect(page.locator("html")).toHaveAttribute("data-tv-ready", "true");
   release();
-  await page.waitForTimeout(100);
+  await openNavigation(page, 'library');
+  await expect(page.locator("html")).toHaveAttribute("data-tv-ready", "true");
+  await expect(page.locator("html")).toHaveAttribute("data-tv-library-sort", "last_watched");
   await keys(page, "Enter");
   await expect(page.locator("html")).toHaveAttribute("data-tv-overlay", "choices");
-  await expect(page.locator("html")).toHaveAttribute("data-tv-focus", /:0$/);
 });

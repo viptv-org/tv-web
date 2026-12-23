@@ -23,7 +23,7 @@ export function createDetailScene(options: {
   column: Accessor<number>;
   setColumn: Setter<number>;
   overlayVisible: Accessor<boolean>;
-  pending: Accessor<boolean>;
+  busy: Accessor<boolean>;
   signal: Accessor<AbortSignal>;
   profile: Accessor<string>;
   pageGeneration: Accessor<number>;
@@ -33,6 +33,7 @@ export function createDetailScene(options: {
   const [detail, setDetail] = createSignal<Detail>();
   const [detailAction, setDetailAction] = createSignal<TitleAction>();
   const [seasonIndex, setSeasonIndex] = createSignal(0);
+  const [askedSeason, setAskedSeason] = createSignal<number>();
   const presentation = createDetailPresentation({
     home: options.home, detail, action: detailAction, selected: options.selected, season: seasonIndex,
   });
@@ -58,7 +59,7 @@ export function createDetailScene(options: {
     selected: options.selected, focused: options.focusedCard,
     season: { current: seasonIndex, set: setSeasonIndex }, generation: options.pageGeneration,
     current: (signal, profile, generation, card) =>
-      !options.overlayVisible() && !options.pending() && !signal.aborted && options.signal() === signal &&
+      !options.overlayVisible() && !options.busy() && !signal.aborted && options.signal() === signal &&
       options.screen() === "detail" && options.pageGeneration() === generation &&
       options.profile() === profile && !!options.selected() && cardKey(options.selected()!) === cardKey(card),
     focus: { zone: options.zone, column: options.column, setColumn: options.setColumn },
@@ -71,6 +72,7 @@ export function createDetailScene(options: {
   return {
     reset,
     detail, setDetail, detailAction, setDetailAction, seasonIndex, setSeasonIndex, presentation,
+    askedSeason, setAskedSeason, chosenSeason: () => askedSeason() ?? seasonIndex(),
     row, column, rememberFocus, refresh, focus,
   };
 }

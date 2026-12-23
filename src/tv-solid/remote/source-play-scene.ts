@@ -66,6 +66,7 @@ export function createSourcePlayScene(options: {
   hideControls: () => void;
   chrome: PlayerChrome;
   countdown: AutoplayCountdown;
+  leavePage: () => void;
   snapshot: Accessor<PlayerSnapshot | undefined>;
   deviceScope: () => string;
   deviceTitleKey: (scope: string, card: Card) => string;
@@ -95,6 +96,7 @@ export function createSourcePlayScene(options: {
   const intentPlay = createSourceIntent({
     api: options.api,
     begin: (card, restart, channel, replaceCurrent, position) => {
+      options.leavePage();
       const id = ++sourceIntent, epoch = options.api.scopeEpoch;
       intentSignal = options.signal();
       if (options.screen() === "player" && !replaceCurrent) options.player.pauseForTransition();

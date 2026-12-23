@@ -119,7 +119,6 @@ export function createLandingScene(options: {
 
   return {
     begin, press,
-    waiting: () => !!active(),
     drop: () => { if (wait) wait.kept = undefined; },
   };
 }

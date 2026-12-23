@@ -40,8 +40,6 @@ export function createBackScene(options: {
   notReady: Accessor<boolean>;
   clearNotReady: () => void;
   sourcePlay: SourcePlayScene;
-  libraryApplying: Accessor<boolean>;
-  restartPaging: () => AbortSignal;
   player: { stop: () => Promise<void>; cancelPendingStart: () => boolean; leaseId?: string; flushProgress: () => Promise<void> | void };
   transport: { retire: () => void };
   playerScene: Pick<PlayerScene, "next" | "dismissedEnd" | "endScope" | "dismissNext" | "player">;

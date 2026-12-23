@@ -31,6 +31,7 @@ export function BrowseScreen(props: {
   searchResults: { rows: SearchRow[] };
   searchError: Accessor<string>;
   library: LibraryPage | undefined;
+  libraryQuery: LibraryPage["query"];
   libraryType: Control | undefined;
   librarySort: Control | undefined;
   libraryFilters: unknown[];
@@ -67,7 +68,7 @@ export function BrowseScreen(props: {
           type={props.libraryType}
           sort={props.librarySort}
           filters={props.libraryFilters.length > 0}
-          query={props.library?.query}
+          query={props.libraryQuery}
           defaultQuery={props.library?.default_query}
           focused={props.zone() === "library-controls"}
           index={props.column()}
