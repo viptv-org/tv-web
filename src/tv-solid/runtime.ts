@@ -784,7 +784,7 @@ export function TvText(props: Record<string, any>): JSX.Element {
     onMount(() => {
       if (debugNode?.lng)
         Object.defineProperty(debugNode.lng, "viptvText", {
-          get: () => String(props.content ?? ""),
+          get: () => textProps().text,
         });
     });
   // Roku's native text node does not receive the solidtv text props through

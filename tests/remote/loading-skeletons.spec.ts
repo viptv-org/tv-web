@@ -222,7 +222,7 @@ const LOADS: Record<string, Load> = {
     await calendar(page, baseURL);
     await openNavigation(page, 'calendar');
     await ready(page);
-    await press(page, ...Array(4).fill('ArrowLeft'));
+    await press(page, ...Array(6).fill('ArrowLeft'));
     await focused(page, 'calendar-days:0');
     return hold(page, '**/api/calendar*');
   } },
