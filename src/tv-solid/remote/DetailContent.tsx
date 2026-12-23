@@ -141,56 +141,56 @@ export function DetailContent(props: DetailContentProps) {
             atlasGroup="detail-cards"
           >
             <Loading when={headerPending()} blocks={detailListHeaderSkeleton(props.hasEpisodes)}>
-            <Show when={!value().seasons.length && (props.hasEpisodes || value().recommendations.length > 0)}>
-              <Label
-                size={30}
-                font="Onest600"
-                content={props.hasEpisodes ? "Episodes" : "More Like This"}
-              />
-            </Show>
-            <Show when={value().seasons.length}>
-              <Label x={0} centerY={26} size={30} font="Onest600" content="Episodes" />
-              <TvView x={192}>
-                <Button x={0} y={0} w={260} h={52}
-                  label={seasonLabel(value().seasons[props.seasonIndex]?.season)}
-                  focused={props.zone === "seasons"} />
-                <TvView x={220} y={14} w={24} h={24} src={icon("down", props.zone === "seasons")} />
-              </TvView>
-              <Label x={480} centerY={26} size={22} color={palette.muted}
-                content={`${value().seasons[props.seasonIndex]?.episode_count ?? 0} episodes`} />
-            </Show>
+              <Show when={!value().seasons.length && (props.hasEpisodes || value().recommendations.length > 0)}>
+                <Label
+                  size={30}
+                  font="Onest600"
+                  content={props.hasEpisodes ? "Episodes" : "More Like This"}
+                />
+              </Show>
+              <Show when={value().seasons.length}>
+                <Label x={0} centerY={26} size={30} font="Onest600" content="Episodes" />
+                <TvView x={192}>
+                  <Button x={0} y={0} w={260} h={52}
+                    label={seasonLabel(value().seasons[props.seasonIndex]?.season)}
+                    focused={props.zone === "seasons"} />
+                  <TvView x={220} y={14} w={24} h={24} src={icon("down", props.zone === "seasons")} />
+                </TvView>
+                <Label x={480} centerY={26} size={22} color={palette.muted}
+                  content={`${value().seasons[props.seasonIndex]?.episode_count ?? 0} episodes`} />
+              </Show>
             </Loading>
             <Loading when={cardsPending()} blocks={detailCardsSkeleton(props.hasEpisodes, cardsY())}>
-            <Show when={props.loaded && props.hasEpisodes && !props.episodes.length}>
-              <Label y={96} size={26} color={palette.muted} content="No episodes in this season yet." />
-            </Show>
-            <KeyedFor
-              each={(props.hasEpisodes
-                ? props.episodes
-                : value().recommendations
-              ).slice(
-                Math.floor(props.episodeColumn / (props.hasEpisodes ? detailEpisodeLayout.columns : 7)) * (props.hasEpisodes ? detailEpisodeLayout.columns : 7),
-                Math.floor(props.episodeColumn / (props.hasEpisodes ? detailEpisodeLayout.columns : 7)) * (props.hasEpisodes ? detailEpisodeLayout.columns : 7) + 8,
-              )}
-              keyOf={cardKey}
-            >
-              {(card, i) => (
-                <Tile
-                  card={card()}
-                  x={i() * (props.hasEpisodes ? detailEpisodeLayout.step : 248)}
-                  y={cardsY()}
-                  w={props.hasEpisodes ? detailEpisodeLayout.width : 232}
-                  h={props.hasEpisodes ? detailEpisodeLayout.height : 348}
-                  poster={!props.hasEpisodes}
-                  fallbackArtwork={props.hasEpisodes ? value().item.landscape : undefined}
-                  focused={
-                    props.zone === "episodes" &&
-                    i() ===
-                      props.column % (props.hasEpisodes ? detailEpisodeLayout.columns : 7)
-                  }
-                />
-              )}
-            </KeyedFor>
+              <Show when={props.loaded && props.hasEpisodes && !props.episodes.length}>
+                <Label y={96} size={26} color={palette.muted} content="No episodes in this season yet." />
+              </Show>
+              <KeyedFor
+                each={(props.hasEpisodes
+                  ? props.episodes
+                  : value().recommendations
+                ).slice(
+                  Math.floor(props.episodeColumn / (props.hasEpisodes ? detailEpisodeLayout.columns : 7)) * (props.hasEpisodes ? detailEpisodeLayout.columns : 7),
+                  Math.floor(props.episodeColumn / (props.hasEpisodes ? detailEpisodeLayout.columns : 7)) * (props.hasEpisodes ? detailEpisodeLayout.columns : 7) + 8,
+                )}
+                keyOf={cardKey}
+              >
+                {(card, i) => (
+                  <Tile
+                    card={card()}
+                    x={i() * (props.hasEpisodes ? detailEpisodeLayout.step : 248)}
+                    y={cardsY()}
+                    w={props.hasEpisodes ? detailEpisodeLayout.width : 232}
+                    h={props.hasEpisodes ? detailEpisodeLayout.height : 348}
+                    poster={!props.hasEpisodes}
+                    fallbackArtwork={props.hasEpisodes ? value().item.landscape : undefined}
+                    focused={
+                      props.zone === "episodes" &&
+                      i() ===
+                        props.column % (props.hasEpisodes ? detailEpisodeLayout.columns : 7)
+                    }
+                  />
+                )}
+              </KeyedFor>
             </Loading>
           </TvView>
           <Show
@@ -210,33 +210,33 @@ export function DetailContent(props: DetailContentProps) {
               atlasGroup="detail-cards"
             >
               <Loading when={recommendationsPending()} blocks={[...detailListHeaderSkeleton(false), ...detailCardsSkeleton(false, 52)]}>
-              <Label
-                size={30}
-                font="Onest600"
-                content="More Like This"
-              />
-              <KeyedFor
-                each={value().recommendations.slice(
-                  Math.floor(props.recommendationColumn / 7) * 7,
-                  Math.floor(props.recommendationColumn / 7) * 7 + 8,
-                )}
-                keyOf={cardKey}
-              >
-                {(card, i) => (
-                  <Tile
-                    card={card()}
-                    x={i() * 248}
-                    y={52}
-                    w={232}
-                    h={348}
-                    poster
-                    focused={
-                      props.zone === "recommendations" &&
-                      props.column % 7 === i()
-                    }
-                  />
-                )}
-              </KeyedFor>
+                <Label
+                  size={30}
+                  font="Onest600"
+                  content="More Like This"
+                />
+                <KeyedFor
+                  each={value().recommendations.slice(
+                    Math.floor(props.recommendationColumn / 7) * 7,
+                    Math.floor(props.recommendationColumn / 7) * 7 + 8,
+                  )}
+                  keyOf={cardKey}
+                >
+                  {(card, i) => (
+                    <Tile
+                      card={card()}
+                      x={i() * 248}
+                      y={52}
+                      w={232}
+                      h={348}
+                      poster
+                      focused={
+                        props.zone === "recommendations" &&
+                        props.column % 7 === i()
+                      }
+                    />
+                  )}
+                </KeyedFor>
               </Loading>
             </TvView>
           </Show>

@@ -64,55 +64,55 @@ export function SearchChannels(props: {
         />
       </Show>
       <Loading when={props.pending && !props.channels.length} blocks={searchChannelsSkeleton()}>
-      <Show when={!props.error && !props.pending && !props.channels.length}>
-        <Label
-          y={56}
-          size={26}
-          color={palette.muted}
-          content="No matching channels"
-        />
-      </Show>
-      <For each={props.channels.slice(first(), start() + 3)}>
-        {(channel, i) => (
-          <TvView x={(first() - start() + i()) * 376} y={56}>
-            <TvView shape="channel" w={356} h={200} src={native ? undefined : channelBackdrop()} color={native ? "#1D2230" : "#FFFFFF"}>
-              <ChannelEmblem card={channel.card} x={20} y={20} w={316} h={160} shape="thumbnail" size={56} />
-              <TvView shape="tag" x={12} y={12} w={60} h={28} color="#E5484D">
-                <Label
-                  w={60}
-                  centerY={14}
-                  align="center"
-                  size={17}
-                  font="Bricolage800"
-                  letterspacing={1.02}
-                  content="LIVE"
-                />
+        <Show when={!props.error && !props.pending && !props.channels.length}>
+          <Label
+            y={56}
+            size={26}
+            color={palette.muted}
+            content="No matching channels"
+          />
+        </Show>
+        <For each={props.channels.slice(first(), start() + 3)}>
+          {(channel, i) => (
+            <TvView x={(first() - start() + i()) * 376} y={56}>
+              <TvView shape="channel" w={356} h={200} src={native ? undefined : channelBackdrop()} color={native ? "#1D2230" : "#FFFFFF"}>
+                <ChannelEmblem card={channel.card} x={20} y={20} w={316} h={160} shape="thumbnail" size={56} />
+                <TvView shape="tag" x={12} y={12} w={60} h={28} color="#E5484D">
+                  <Label
+                    w={60}
+                    centerY={14}
+                    align="center"
+                    size={17}
+                    font="Bricolage800"
+                    letterspacing={1.02}
+                    content="LIVE"
+                  />
+                </TvView>
               </TvView>
-            </TvView>
-            <Show when={props.focused && props.index === first() + i()}>
-              <TvView w={356} h={200} src={cardOutline(356, 200, true, 10)} />
-            </Show>
-            <Label
-              y={212}
-              size={22}
-              font="Onest600"
-              maxwidth={356}
-              maxlines={1}
-              content={channel.card.title}
-            />
-            <Show when={channel.card.subtitle}>
+              <Show when={props.focused && props.index === first() + i()}>
+                <TvView w={356} h={200} src={cardOutline(356, 200, true, 10)} />
+              </Show>
               <Label
-                y={242}
-                size={20}
-                color={palette.muted}
+                y={212}
+                size={22}
+                font="Onest600"
                 maxwidth={356}
                 maxlines={1}
-                content={channel.card.subtitle}
+                content={channel.card.title}
               />
-            </Show>
-          </TvView>
-        )}
-      </For>
+              <Show when={channel.card.subtitle}>
+                <Label
+                  y={242}
+                  size={20}
+                  color={palette.muted}
+                  maxwidth={356}
+                  maxlines={1}
+                  content={channel.card.subtitle}
+                />
+              </Show>
+            </TvView>
+          )}
+        </For>
       </Loading>
     </TvView>
   );

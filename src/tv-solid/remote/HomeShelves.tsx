@@ -137,17 +137,17 @@ export function HomeShelves(props: {
               </Show>
             </TvView>
             <TvView y={y() + 52} alpha={alpha()} atlasGroup={`shelf:${model().row.id}`}>
-            <Loading when={onItsWay(model().row)} blocks={homeCardsSkeleton(portrait())}>
-            <TvView nodeRef={setRailNode} x={-layout().offset} transition={motion}>
-              <KeyedFor each={rendered()} keyOf={entry => entry.index % CARD_SLOTS}>
-                {entry => {
-                  const absolute = createMemo(() => entry().index);
-                  const shouldPreload = createMemo(() => (selected() || moving()) && Math.abs(absolute() - index()) <= 4);
-                  return props.renderTile(() => entry().card, absolute, () => absolute() * step(), () => selected() && props.focused && absolute() === props.column, portrait, shouldPreload);
-                }}
-              </KeyedFor>
-            </TvView>
-            </Loading>
+              <Loading when={onItsWay(model().row)} blocks={homeCardsSkeleton(portrait())}>
+                <TvView nodeRef={setRailNode} x={-layout().offset} transition={motion}>
+                  <KeyedFor each={rendered()} keyOf={entry => entry.index % CARD_SLOTS}>
+                    {entry => {
+                      const absolute = createMemo(() => entry().index);
+                      const shouldPreload = createMemo(() => (selected() || moving()) && Math.abs(absolute() - index()) <= 4);
+                      return props.renderTile(() => entry().card, absolute, () => absolute() * step(), () => selected() && props.focused && absolute() === props.column, portrait, shouldPreload);
+                    }}
+                  </KeyedFor>
+                </TvView>
+              </Loading>
             </TvView>
             <TvView y={y() + 52} atlasGroup="chrome">
             <TvView nodeRef={setFocusNode} x={layout().focus} w={width()} h={height()} alpha={selected() && props.focused ? 1 : 0} transition={motion} zIndex={1}>

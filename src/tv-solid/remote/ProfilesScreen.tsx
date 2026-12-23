@@ -262,110 +262,110 @@ export function ProfilesScreen(props: {
         <Label y={306} w={1920} align="center" size={28} color={palette.muted} content="Ask the account owner to add profiles." />
       </Show>
       <Loading when={!!props.loading && !items().length} blocks={profilesSkeleton(profileRailLayout(3, 0).tileX)}>
-      <Show when={!items().length && !props.loading}>
-        <TvView shape="button"
-          x={810}
-          y={780}
-          w={300}
-          h={72}
-          color={palette.text}
-        >
-          <Label
+        <Show when={!items().length && !props.loading}>
+          <TvView shape="button"
+            x={810}
+            y={780}
             w={300}
-            centerY={36}
-            align="center"
-            size={26}
-            font="Onest700"
-            color="#111113"
-            content="Retry"
-          />
-        </TvView>
-      </Show>
-      <Show
-        when={layout().overflow}
-        fallback={
-          <KeyedFor each={items()} keyOf={(profile) => profile.id}>
-            {(profile, i) => (
-              <ProfileTile
-                profile={profile()}
-                x={layout().tileX(i())}
-                y={380}
-                focused={props.zone === "profiles" && props.index === i()}
-              />
-            )}
-          </KeyedFor>
-        }
-      >
-        <TvView
-          x={layout().viewportX}
-          y={VIEW_Y}
-          w={layout().viewportW}
-          h={VIEW_H}
-          clipping={true}
-        >
-          <TvView x={layout().stripX} transition={motion()}>
+            h={72}
+            color={palette.text}
+          >
+            <Label
+              w={300}
+              centerY={36}
+              align="center"
+              size={26}
+              font="Onest700"
+              color="#111113"
+              content="Retry"
+            />
+          </TvView>
+        </Show>
+        <Show
+          when={layout().overflow}
+          fallback={
             <KeyedFor each={items()} keyOf={(profile) => profile.id}>
               {(profile, i) => (
                 <ProfileTile
                   profile={profile()}
                   x={layout().tileX(i())}
-                  y={20}
-                  focused={props.zone === "profiles" && clampedIndex() === i()}
+                  y={380}
+                  focused={props.zone === "profiles" && props.index === i()}
                 />
               )}
             </KeyedFor>
+          }
+        >
+          <TvView
+            x={layout().viewportX}
+            y={VIEW_Y}
+            w={layout().viewportW}
+            h={VIEW_H}
+            clipping={true}
+          >
+            <TvView x={layout().stripX} transition={motion()}>
+              <KeyedFor each={items()} keyOf={(profile) => profile.id}>
+                {(profile, i) => (
+                  <ProfileTile
+                    profile={profile()}
+                    x={layout().tileX(i())}
+                    y={20}
+                    focused={props.zone === "profiles" && clampedIndex() === i()}
+                  />
+                )}
+              </KeyedFor>
+            </TvView>
+            <Show when={layout().canScrollLeft}>
+              <TvView w={120} h={VIEW_H} src={railEdgeScrim(true)} />
+            </Show>
+            <Show when={layout().canScrollRight}>
+              <TvView x={VIEW_W - 120} w={120} h={VIEW_H} src={railEdgeScrim(false)} />
+            </Show>
           </TvView>
           <Show when={layout().canScrollLeft}>
-            <TvView w={120} h={VIEW_H} src={railEdgeScrim(true)} />
-          </Show>
-          <Show when={layout().canScrollRight}>
-            <TvView x={VIEW_W - 120} w={120} h={VIEW_H} src={railEdgeScrim(false)} />
-          </Show>
-        </TvView>
-        <Show when={layout().canScrollLeft}>
-          <TvView
-            shape="pill"
-            x={152}
-            y={452}
-            w={56}
-            h={56}
-            color="rgba(255,255,255,.14)"
-          >
-            <TvView x={14} y={14} w={28} h={28} src={icon("back", false, 2.4, palette.text)} />
-          </TvView>
-        </Show>
-        <Show when={layout().canScrollRight}>
-          <TvView
-            shape="pill"
-            x={1712}
-            y={452}
-            w={56}
-            h={56}
-            color="rgba(255,255,255,.14)"
-          >
-            <TvView x={14} y={14} w={28} h={28} src={icon("chevron", false, 2.4, palette.text)} />
-          </TvView>
-        </Show>
-        <Index each={indicator().dots}>
-          {(dot) => (
             <TvView
               shape="pill"
-              x={dot().x}
-              y={664}
-              w={dot().width}
-              h={8}
-              color={dot().active ? palette.text : "rgba(255,255,255,.28)"}
-            />
-          )}
-        </Index>
-        <Label
-          x={indicator().labelX}
-          centerY={668}
-          size={18}
-          color={palette.muted}
-          content={indicator().label}
-        />
-      </Show>
+              x={152}
+              y={452}
+              w={56}
+              h={56}
+              color="rgba(255,255,255,.14)"
+            >
+              <TvView x={14} y={14} w={28} h={28} src={icon("back", false, 2.4, palette.text)} />
+            </TvView>
+          </Show>
+          <Show when={layout().canScrollRight}>
+            <TvView
+              shape="pill"
+              x={1712}
+              y={452}
+              w={56}
+              h={56}
+              color="rgba(255,255,255,.14)"
+            >
+              <TvView x={14} y={14} w={28} h={28} src={icon("chevron", false, 2.4, palette.text)} />
+            </TvView>
+          </Show>
+          <Index each={indicator().dots}>
+            {(dot) => (
+              <TvView
+                shape="pill"
+                x={dot().x}
+                y={664}
+                w={dot().width}
+                h={8}
+                color={dot().active ? palette.text : "rgba(255,255,255,.28)"}
+              />
+            )}
+          </Index>
+          <Label
+            x={indicator().labelX}
+            centerY={668}
+            size={18}
+            color={palette.muted}
+            content={indicator().label}
+          />
+        </Show>
       </Loading>
       <Show when={props.manage}>
         <TvView shape="button"

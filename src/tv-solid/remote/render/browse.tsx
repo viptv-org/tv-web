@@ -91,7 +91,7 @@ export function BrowseScreen(props: {
           query={props.search()}
           selected={props.key()}
           keyboardFocused={props.zone() === "keyboard"}
-          media={props.searchCapabilities.media && !props.searchResults.rows.length}
+          media={props.searchCapabilities.media && !props.searchResults.rows.length && !props.searchMediaPending()}
           retry={!!props.searchError() && !props.searchResults.rows.length}
           resultCount={props.page.cards.length}
           error={props.searchError()}

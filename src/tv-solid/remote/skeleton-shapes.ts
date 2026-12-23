@@ -17,16 +17,12 @@ const line = (x: number, y: number, w: number, h: number, fill?: SkeletonBlock["
 const art = (x: number, y: number, w: number, h: number): SkeletonBlock => ({ x, y, w, h, shape: "catalogArt" });
 const captions = (x: number, y: number, w: number) => [line(x, y + 18, w * 0.8, 20), line(x, y + 51, w * 0.5, 16)];
 
-function posterRow(x: number, y: number, count: number, step: number, w: number, h: number): SkeletonBlock[] {
-  return repeat(count, index => [art(x + index * step, y, w, h), ...captions(x + index * step, y + h, w)]).flat();
-}
-
 export const libraryControlsSkeleton = (): SkeletonBlock[] => [
-  line(LAYOUT.inset, 140, 220, 64), line(LAYOUT.inset + 220 + LAYOUT.controlGap, 140, 340, 64),
+  line(LAYOUT.inset, 140, 176, 64), line(LAYOUT.inset + 176 + LAYOUT.controlGap, 140, 300, 64),
 ];
 
 export const gridSkeleton = (library: boolean): SkeletonBlock[] => repeat(2, row =>
-  posterRow(LAYOUT.inset, library ? 208 + row * 418 : 212 + row * 424, 7, 248, 232, 324)).flat();
+  repeat(7, index => art(LAYOUT.inset + index * 248, library ? 208 + row * 418 : 212 + row * 424, 232, 324))).flat();
 
 const LIVE_ROWS = 6;
 
@@ -56,7 +52,8 @@ export const calendarSkeleton = (): SkeletonBlock[] => [
   { x: 1292, y: 858, w: 320, h: 64, shape: "button" },
 ];
 
-export const searchCardsSkeleton = (): SkeletonBlock[] => posterRow(0, 68, 5, 228, 212, 318);
+export const searchCardsSkeleton = (): SkeletonBlock[] =>
+  repeat(5, index => [art(index * 228, 68, 212, 318), ...captions(index * 228, 386, 212)]).flat();
 
 export const searchRowSkeleton = (): SkeletonBlock[] => [line(0, 14, 260, 28), ...searchCardsSkeleton()];
 
@@ -70,14 +67,15 @@ export const homeCardsSkeleton = (portrait: boolean): SkeletonBlock[] => {
 };
 
 export const homeSkeleton = (shelfTop: number): SkeletonBlock[] => [
-  line(LAYOUT.inset, 410, 520, 60), line(LAYOUT.inset, 522, 420, 22),
+  line(LAYOUT.inset, 426, 520, 60), line(LAYOUT.inset, 522, 420, 22),
   line(LAYOUT.inset, 574, 760, 20), line(LAYOUT.inset, 612, 600, 20),
+  ...[[0, 220], [240, 72], [332, 72]].map(([x, w]) => ({ x: LAYOUT.inset + x, y: 668, w, h: 72, shape: "button" as const })),
   ...homeShelfSkeleton(shelfTop),
 ];
 
 const homeShelfSkeleton = (top: number): SkeletonBlock[] => [
   line(LAYOUT.inset, top + 4, 300, 28),
-  ...homeCardsSkeleton(true).map(block => ({ ...block, x: block.x + LAYOUT.inset, y: top + LAYOUT.sectionGap })),
+  ...homeCardsSkeleton(false).map(block => ({ ...block, x: block.x + LAYOUT.inset, y: top + LAYOUT.sectionGap })),
 ];
 
 export const detailMetadataSkeleton = (y: number): SkeletonBlock[] => [line(0, y + 4, 440, 22)];

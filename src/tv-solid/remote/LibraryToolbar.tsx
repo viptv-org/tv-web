@@ -103,56 +103,56 @@ export function LibraryToolbar(props: {
   const clearX = () => sortX() + sortWidth() + 24;
   return (
     <Loading when={props.waiting && !props.type} blocks={libraryControlsSkeleton()}>
-    <TvView y={140}>
-      <Show when={props.type}>
-        <FilterPill
-          x={LAYOUT.inset}
-          title="Type"
-          value={typeValue()}
-          focused={props.focused && props.index === 0}
-        />
-      </Show>
-      <Show when={props.sort}>
-        <FilterPill
-          x={sortX()}
-          title="Sort"
-          value={sortValue()}
-          focused={props.focused && props.index === 1}
-        />
-      </Show>
-      <Show when={props.type}>
-        <TvView shape="button"
-          x={clearX()}
-          y={0}
-          w={138}
-          h={64}
-          color={props.focused && props.index === 2 ? palette.text : "rgba(0,0,0,0)"}
-        >
-          <TvView
-            x={18}
-            y={20}
-            w={24}
-            h={24}
-            src={icon(
-              "close",
-              props.focused && props.index === 2,
-            )}
+      <TvView y={140}>
+        <Show when={props.type}>
+          <FilterPill
+            x={LAYOUT.inset}
+            title="Type"
+            value={typeValue()}
+            focused={props.focused && props.index === 0}
           />
-          <Label
-            x={52}
-            centerY={32}
-            size={24}
-            font="Onest600"
-            content="Clear"
-            color={
-              props.focused && props.index === 2
-                ? "#111113"
-                : palette.muted
-            }
+        </Show>
+        <Show when={props.sort}>
+          <FilterPill
+            x={sortX()}
+            title="Sort"
+            value={sortValue()}
+            focused={props.focused && props.index === 1}
           />
-        </TvView>
-      </Show>
-    </TvView>
+        </Show>
+        <Show when={props.type}>
+          <TvView shape="button"
+            x={clearX()}
+            y={0}
+            w={138}
+            h={64}
+            color={props.focused && props.index === 2 ? palette.text : "rgba(0,0,0,0)"}
+          >
+            <TvView
+              x={18}
+              y={20}
+              w={24}
+              h={24}
+              src={icon(
+                "close",
+                props.focused && props.index === 2,
+              )}
+            />
+            <Label
+              x={52}
+              centerY={32}
+              size={24}
+              font="Onest600"
+              content="Clear"
+              color={
+                props.focused && props.index === 2
+                  ? "#111113"
+                  : palette.muted
+              }
+            />
+          </TvView>
+        </Show>
+      </TvView>
     </Loading>
   );
 }
