@@ -8,6 +8,7 @@ import { calendarMonthKey } from "./calendar-model";
 import type { CalendarSnapshot, Card, Catalog, Controls, Detail, Home, Management, Page, TitleAction } from "./types";
 import { isCatalogScreen, type Screen } from "./app-types";
 import { SETTINGS_TABS } from "./settings/groups";
+import type { Arrival, LandingScene } from "./landing-scene";
 
 
 export interface HistoryEntry {
@@ -70,6 +71,8 @@ export function createNavigationScene(options: {
     month: string,
     options?: { preserveFocus?: boolean; headerSlot?: number },
   ) => void;
+  calendarHeader: { index: Accessor<number>; set: Setter<number> };
+  landing: Pick<LandingScene, "begin">;
   navs: Accessor<readonly { id: string }[]>;
   resetScope: () => AbortSignal;
   /** Rebuild Home's remembered row and column. */
@@ -136,6 +139,7 @@ export function createNavigationScene(options: {
     }
     if (!previous.stale) return;
     options.retry(() => void restore(previous));
+    const arrival = options.landing.begin(signal);
     try {
       if (previous.screen === "home") {
         const rows = options.home()?.rows ?? [];
@@ -160,12 +164,14 @@ export function createNavigationScene(options: {
           options.setDetail(value);
           options.setDetailAction(intent);
           options.setSeasonIndex(index);
-          if (previous.zone === "episodes" || previous.zone === "recommendations")
-            options.setColumn(options.focusIndex(
-              previous.zone === "recommendations" || !(value.seasons.length || value.episodes.length)
-                ? value.recommendations
-                : seasonEpisodes(value, index),
-              previous.focusKey, previous.column));
+          arrival.land(() => {
+            if (previous.zone === "episodes" || previous.zone === "recommendations")
+              options.setColumn(options.focusIndex(
+                previous.zone === "recommendations" || !(value.seasons.length || value.episodes.length)
+                  ? value.recommendations
+                  : seasonEpisodes(value, index),
+                previous.focusKey, previous.column));
+          });
         });
       } else if (previous.screen === "live") {
         await options.liveScene.loadFirstPage(signal);
@@ -178,19 +184,23 @@ export function createNavigationScene(options: {
         } else {
           options.setCalendar(value);
         }
+        arrival.land();
       } else if (isCatalogScreen(previous.screen) || previous.screen === "library") {
         const value = previous.screen === "library"
           ? await options.loadLibraryFirst(signal)
           : await options.api.discover(options.browseQuery() as never, signal);
         batch(() => {
           options.setPage(value);
-          if (previous.zone === "content")
-            options.setColumn(options.focusIndex(value.cards, previous.focusKey, previous.column));
+          arrival.land(() => {
+            if (previous.zone === "content")
+              options.setColumn(options.focusIndex(value.cards, previous.focusKey, previous.column));
+          });
         });
       }
     } catch (error) {
       options.fail(error);
     } finally {
+      arrival.end();
       if (!signal.aborted) options.setLoading(false);
     }
   }
@@ -205,15 +215,20 @@ export function createNavigationScene(options: {
       // caller that waits for the screen sees ready content, not an empty column
       // that swallows the first confirm.
       options.setLoading(true);
-      options.setZone("settings-nav");
-      options.setColumn(0);
-      options.setRow(0);
       try {
         await options.loadSettings(SETTINGS_TABS.indexOf("Playback"), signal);
       } catch (e) {
         options.fail(e);
       }
-      options.setScreen(target);
+      if (signal.aborted) return;
+      batch(() => {
+        options.setScreen(target);
+        options.landing.begin(signal).land(() => {
+          options.setZone("settings-nav");
+          options.setColumn(0);
+          options.setRow(0);
+        });
+      });
       options.setLoading(false);
       return;
     }
@@ -227,9 +242,15 @@ export function createNavigationScene(options: {
     }
     options.setColumn(0);
     options.setRow(0);
-    options.setZone(target === "home" ? "hero" : target === "profiles" ? "profiles" : "content");
+    options.setZone(target === "home" ? "hero"
+      : target === "profiles" ? "profiles"
+        : target === "library" && options.libraryControlCount() ? "library-controls"
+          : target === "calendar" ? "calendar-days"
+            : isCatalogScreen(target) ? "filters" : "content");
     options.setHeroAction(0);
+    if (target === "calendar") options.calendarHeader.set(1);
     options.retry(() => void navigate(target));
+    const arrival = options.landing.begin(signal);
     try {
       if (target === "home") {
         if (options.home() && options.api.v4Supported) {
@@ -237,6 +258,7 @@ export function createNavigationScene(options: {
         } else {
           if (!options.home()) options.setLoading(true);
           options.setHome(stremioHome(await options.api.home(signal)));
+          arrival.land();
         }
       } else if (target === "profiles") {
         options.setManagement(await options.api.profiles(signal));
@@ -256,7 +278,6 @@ export function createNavigationScene(options: {
             options.setFilters(initialFilters);
           }
           options.setPage(browsePage);
-          options.setZone("filters");
         } else {
           const result = await options.api.controls(target, signal);
           options.setControls(result);
@@ -273,12 +294,12 @@ export function createNavigationScene(options: {
               ? { values: [{ id: "genre", values: initialFilters.genre }] }
               : {}),
           } as never, signal));
-          options.setZone("filters");
         }
+        arrival.land(() => { options.setZone("filters");options.setColumn(0); });
       } else if (target === "library") {
         options.setLoading(true);
         options.setPage(await options.loadLibraryFirst(signal));
-        if (options.libraryControlCount()) options.setZone("library-controls");
+        arrival.land(() => { options.setZone(options.libraryControlCount() ? "library-controls" : "content");options.setColumn(0); });
       } else if (target === "calendar") {
         const currentMonth = calendarMonthKey();
         options.setLoading(true);
@@ -286,15 +307,10 @@ export function createNavigationScene(options: {
         options.setCalendar(undefined);
         options.setCalendarDay(0);
         options.setCalendarEntry(0);
-        options.setZone("calendar-days");
         try {
           const value = await options.api.calendar({ month: currentMonth }, signal);
           if (signal.aborted) return;
-          if (options.adoptCalendar) {
-            options.adoptCalendar(value, currentMonth);
-          } else {
-            options.setCalendar(value);
-          }
+          landCalendar(arrival, value, currentMonth);
         } finally {
           if (!signal.aborted) options.setLoading(false);
         }
@@ -311,7 +327,23 @@ export function createNavigationScene(options: {
       options.setLoading(false);
     } catch (e) {
       options.fail(e);
+    } finally {
+      arrival.end();
     }
+  }
+
+  function landCalendar(
+    arrival: Arrival, value: CalendarSnapshot, month: string, adoption?: { preserveFocus?: boolean; headerSlot?: number },
+  ): void {
+    batch(() => {
+      if (options.adoptCalendar) {
+        const chosen = arrival.moved() && options.zone() === "calendar-days";
+        options.adoptCalendar(value, month, chosen ? { ...adoption, headerSlot: options.calendarHeader.index() } : adoption);
+      } else {
+        options.setCalendar(value);
+      }
+      arrival.land();
+    });
   }
 
   async function openDetail(card: Card): Promise<boolean> {
@@ -328,6 +360,7 @@ export function createNavigationScene(options: {
     options.setDetailAction(undefined);
     options.setSeasonIndex(0);
     options.retry(() => void openDetail(card));
+    let arrival = options.landing.begin(signal);
     try {
       let value: Detail;
       let intent: TitleAction;
@@ -358,20 +391,24 @@ export function createNavigationScene(options: {
         options.setDetailAction(intent);
         options.setSeasonIndex(index);
         options.setLoading(false);
+        if (!loadRecsAsync || value.episodes.length || value.recommendations.length) arrival.land();
       });
       if (loadRecsAsync) {
         const loadedDetail = value;
+        if (value.episodes.length || value.recommendations.length) arrival = options.landing.begin(signal);
         void options.api.detailRecommendationsV4(card, signal).then(
           (recs) => {
             if (!signal.aborted && recs.length > 0) {
               options.setDetail({ ...loadedDetail, recommendations: recs });
+              arrival.land();
             }
           },
           () => {},
-        );
+        ).finally(() => arrival.end());
       }
       return true;
     } catch (e) {
+      arrival.end();
       if (signal.aborted) return false;
       const previous = history.pop();
       if (previous) await restore(previous);
@@ -394,17 +431,16 @@ export function createNavigationScene(options: {
       options.setCalendarEntry(0);
     }
     options.retry(() => void loadCalendarMonth(targetMonth, loadOptions));
+    const arrival = options.landing.begin(signal);
     try {
       const value = await options.api.calendar({ month: targetMonth }, signal);
       if (signal.aborted) return;
-      if (options.adoptCalendar) {
-        options.adoptCalendar(value, targetMonth, loadOptions);
-      } else {
-        options.setCalendar(value);
-      }
+      landCalendar(arrival, value, targetMonth, loadOptions);
       options.setLoading(false);
     } catch (e) {
       options.fail(e);
+    } finally {
+      arrival.end();
     }
   }
 

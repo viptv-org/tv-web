@@ -39,6 +39,7 @@ import type {
   Controls,
   Page,
 } from "../../src/tv-solid/remote/types";
+import { calendarHeaderFixture, landingFixture } from "./landing-fixture";
 
 const available = { availability: "Available" };
 const unavailable = { availability: "NeedsConfiguration", message: "Configure an addon" };
@@ -158,6 +159,7 @@ describe("calendar navigation visibility", () => {
         const api = { profile: "1", controls: controlsApi };
 
         const session = createSessionScene({
+          landing: landingFixture,
           api: api as never,
           initialLoading: false,
           screen,
@@ -471,6 +473,7 @@ describe("calendar month switching, focus navigation, and opening episode detail
           const openedDetails: Card[] = [];
 
           const nav = createNavigationScene({
+            landing: landingFixture, calendarHeader: calendarHeaderFixture,
             api: { calendar: calendarApi } as never,
             platform: "web",
             screen,

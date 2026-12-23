@@ -26,6 +26,7 @@ export const REMOTE_SPECS = [
     "hero-layering.spec.ts",
     "hero-variant.spec.ts",
     "home-focus.spec.ts",
+    "input-while-loading.spec.ts",
     "layout-audit.spec.ts",
     "library-controls.spec.ts",
     "live-empty-arrival.spec.ts",

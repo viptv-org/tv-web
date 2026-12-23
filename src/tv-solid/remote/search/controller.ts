@@ -3,6 +3,7 @@ import { RemoteError, type RemoteTvApi } from "../api";
 import type { Screen } from "../app-types";
 import type { Channel, LivePage, Page, SearchPage } from "../types";
 import type { NavigationFocus } from "../navigation/focus";
+import type { LandingScene } from "../landing-scene";
 
 export interface SearchRequests {scope?: AbortController; timer?: ReturnType<typeof setTimeout>}
 interface PendingSearch {current: Accessor<boolean>; set: Setter<boolean>}
@@ -12,7 +13,7 @@ export function createSearchController(options: {
   media: {page: Accessor<Page>; set: Setter<Page>; error: Setter<string>; pending: PendingSearch; remember: (index: number) => void};
   channels: {current: Accessor<Channel[]>; set: Setter<Channel[]>; pages: Setter<LivePage[]>; error: Setter<string>; pending: PendingSearch; paging: Setter<boolean>;
     remembered: Accessor<number>; remember: (index: number) => void; read: (signal: AbortSignal) => Promise<LivePage>; adopt: (page: LivePage) => void};
-  search: RemoteTvApi["search"]; rows: {clear: () => void; replace: (page: SearchPage) => void}; restart: () => AbortSignal; loading: Setter<boolean>; error: Setter<string>;
+  search: RemoteTvApi["search"]; rows: {clear: () => void; replace: (page: SearchPage) => void}; restart: () => AbortSignal; landing: Pick<LandingScene, "begin">; loading: Setter<boolean>; error: Setter<string>;
   retry: (work: () => void) => void; fail: (error: unknown) => void;
 }) {
   const {requests, restart: restartPaging, loading: setLoading, error: setError, fail} = options;
@@ -53,12 +54,15 @@ export function createSearchController(options: {
       requests.scope?.signal === signal &&
       options.screen() === "search" &&
       search() === value;
-    const settle = () =>
-      setLoading(
-        !page().cards.length &&
-          !searchChannels().length &&
-          (searchMediaPending() || searchChannelsPending()),
-      );
+    let arrival = options.landing.begin(signal);
+    const settle = () => {
+      const found = page().cards.length > 0 || searchChannels().length > 0;
+      const pending = searchMediaPending() || searchChannelsPending();
+      setLoading(!found && pending);
+      if (!found && pending) return;
+      arrival.land();
+      if (pending) arrival = options.landing.begin(signal);
+    };
     batch(() => {
       setSearch(value);
       if (!retain || !capabilities.media) {

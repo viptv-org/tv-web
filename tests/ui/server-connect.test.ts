@@ -16,6 +16,7 @@ import { createSettingsScene } from '../../src/tv-solid/remote/settings-scene';
 import { RemoteTvApi, type SessionStore } from '../../src/tv-solid/remote/api';
 import type { Overlay, Screen } from '../../src/tv-solid/remote/app-types';
 import type { Tokens } from '../../src/tv-solid/remote/types';
+import { landingFixture } from "./landing-fixture";
 
 describe('server connect scene', () => {
   it('supports D-pad keyboard typing, verification, and connection handoff', async () => {
@@ -166,6 +167,7 @@ describe('change server flow', () => {
       const [, setCalibration] = createSignal(0);
 
       const settings = createSettingsScene({
+        landing: landingFixture,
         api,
         call: vi.fn() as never,
         run: (work) => work(),

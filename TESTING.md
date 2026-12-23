@@ -5518,3 +5518,28 @@ Production build: `npm run build` writes `dist/build.json`, adds the
 `viptv-build-id` meta tag to `index.html`, `solid.html` and `lightning.html`, and
 lists `build.json` in `artifacts/tv-assets.json`. Physical TV reloads were not
 run.
+
+## Input while content loads
+
+One landing scene (`src/tv-solid/remote/landing-scene.ts`) decides every arrow
+press while a page or part of it loads. The controls on screen stay reachable;
+the last arrow towards missing content (or a control that isn't drawn yet) is
+kept and applied once when the content arrives. A later press, Back, leaving the
+page, or an empty or failed answer drops it, and an aborted request ends its
+wait. Select is never kept. The old rows of a Live group or season can't be
+entered while the new ones load. An arrival leaves the focus alone when the
+viewer moved it to a control that is still drawn, and a held arrow stops there
+until it is released.
+
+Unit tests: `tests/ui/landing-scene.test.ts` (the rule, and with the real page
+controllers: Home rows and Details recommendations that arrive late, the two
+halves of Search, the Calendar header).
+
+Browser: `tests/remote/input-while-loading.spec.ts` holds the answer of each page
+and releases it from the test: Live (group change, first load), Movies, genre
+change, My List, Calendar, Details (and Back before it answers), season change,
+Search and Settings.
+
+The Roku host renders the same app, so it runs the same rule; no Roku or other
+physical TV was used. Holding a key on a TV that doesn't report key repeat is
+not covered (viptv-org/tv-web#330).

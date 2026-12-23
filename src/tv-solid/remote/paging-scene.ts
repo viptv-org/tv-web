@@ -103,6 +103,7 @@ export function createPagingScene(options: {
   return {
     reset,
     pageSignal, restart, moveToItem, settle,
+    waiting: () => !!pending || !!channelPending,
     generation: () => generation,
     busy: () => busy,
     setBusy: (value: boolean) => { busy = value; },
