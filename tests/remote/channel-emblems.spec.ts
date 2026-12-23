@@ -212,7 +212,9 @@ test('the Favourites group keeps the emblem box and its monogram', async ({ page
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await expect.poll(() => state(page).getAttribute('data-tv-overlay')).toBe('');
+  await expect(state(page)).toHaveAttribute('data-tv-focus', /^live-groups:1:/);
   await page.keyboard.press('ArrowDown');
+  await expect(state(page)).toHaveAttribute('data-tv-focus', /^content:0:/);
   await expect(state(page)).toHaveAttribute('data-tv-channel-id', 'channel-0');
   await expect.poll(async () => {
     const favourites = await scene(page);
