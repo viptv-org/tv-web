@@ -4,6 +4,7 @@ vi.mock("../../src/tv-solid/runtime", () => ({ TvView: () => null, TvText: () =>
 import { createActivateScene } from "../../src/tv-solid/remote/activate-scene";
 import { createSeasonPicker } from "../../src/tv-solid/remote/activation/seasons";
 import type { Overlay } from "../../src/tv-solid/remote/app-types";
+import { createCatalogControls } from "../../src/tv-solid/remote/catalog-controls";
 import { createLibraryControls } from "../../src/tv-solid/remote/library/controls";
 import { createLiveScene } from "../../src/tv-solid/remote/live-scene";
 import { createCatalogPager } from "../../src/tv-solid/remote/paging/catalog";
@@ -86,11 +87,11 @@ describe("the shell's two kinds of work", () => {
 });
 
 describe("Select while the page loads", () => {
-  type Place = { screen: string; zone: string; column?: number; overlay?: Partial<Overlay>; controls?: boolean };
+  type Place = { screen: string; zone: string; column?: number; overlay?: Partial<Overlay>; controls?: boolean; title?: boolean };
   function answers(place: Place, load: { pending?: boolean; replacing?: boolean }) {
     return !createActivateScene(stubs({
       screen: () => place.screen, zone: () => place.zone, column: () => place.column ?? 0,
-      overlay: () => place.overlay, libraryType: () => place.controls ? {} : undefined,
+      overlay: () => place.overlay, libraryType: () => place.controls ? {} : undefined, detail: () => place.title ? {} : undefined,
       loading: () => true, pending: () => !!load.pending, replacing: () => !!load.replacing,
     })).blocked();
   }
@@ -110,8 +111,8 @@ describe("Select while the page loads", () => {
 
   it.each<[string, Place]>([
     ["the group", { screen: "live", zone: "live-groups" }],
-    ["the season", { screen: "detail", zone: "seasons" }],
-    ["the title's actions", { screen: "detail", zone: "hero" }],
+    ["the season", { screen: "detail", zone: "seasons", title: true }],
+    ["the title's actions", { screen: "detail", zone: "hero", title: true }],
     ["the genre", { screen: "movie", zone: "filters", column: 2 }],
   ])("answers on %s once the page has been drawn", (_name, place) => {
     expect(answers(place, {})).toBe(false);
@@ -120,7 +121,8 @@ describe("Select while the page loads", () => {
 
   it.each<[string, Place]>([
     ["the list", { screen: "live", zone: "content" }],
-    ["the episodes", { screen: "detail", zone: "episodes" }],
+    ["the episodes", { screen: "detail", zone: "episodes", title: true }],
+    ["the actions of a title that isn't there yet", { screen: "detail", zone: "hero" }],
     ["the sources", { screen: "detail", zone: "hero", overlay: { kind: "sources" } }],
     ["a dialog over the player", { screen: "player", zone: "content", overlay: { kind: "choices" } }],
     ["My List's controls before it has them", { screen: "library", zone: "library-controls" }],
@@ -140,6 +142,26 @@ describe("Select while the page loads", () => {
     expect([run.mock.calls.length, load.mock.calls.length]).toEqual([0, 1]);
     await choose(false);
     expect([run.mock.calls.length, load.mock.calls.length]).toEqual([1, 1]);
+  });
+
+  it("opens another Type as a new page, whose Catalog and Genre aren't there yet", async () => {
+    const { tv, load } = rooted(() => {
+      const state = createTvState({});
+      const api = stubs({ profile: "1", scopeEpoch: 0, setHdrModeProvider: undefined });
+      return { tv: state, load: createShell(stubs({ api, tv: state, retry: () => {} })).load };
+    });
+    let dialog!: { items: { id: string; loads?: boolean; run: () => Promise<void> }[] };
+    const selectType = vi.fn(() => new Promise<void>(() => {}));
+    createCatalogControls(stubs({
+      screen: () => "movie", catalog: () => undefined, controls: () => undefined, selectType,
+      discoveryTypes: () => [{ value: "movie", label: "Movies" }, { value: "series", label: "Series" }],
+      filters: stubs({ current: () => ({}) }), dialogs: { open: (value: unknown) => { dialog = value as typeof dialog; }, close: () => {} },
+    })).activate(0);
+    const series = dialog.items.find(item => item.id === "series")!;
+    expect(series.loads).toBe(true);
+    await load(async () => { await series.run(); });
+    expect(selectType).toHaveBeenCalledWith("series");
+    expect(tv.replacing()).toBe(false);
   });
 });
 

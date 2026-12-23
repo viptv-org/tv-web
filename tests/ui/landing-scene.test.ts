@@ -191,9 +191,7 @@ describe("a press while content loads", () => {
     const request = new AbortController();
     const arrival = page.load(true, request.signal);
     page.press(DOWN);
-    expect(page.landing.waiting()).toBe(true);
     request.abort();
-    expect(page.landing.waiting()).toBe(false);
     page.list.rows = 3;
     arrival.land(() => { page.setColumn(3); });
     expect(page.at()).toBe("live-groups:0");

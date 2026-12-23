@@ -38,6 +38,24 @@ it('the overlay settles only when the drawer reports the slide', () => {
   expect(control.settled()).toBe(true);
   control.dispose();
 });
+it('a drawer that slides away keeps Select until the viewer presses on', () => {
+  const {control} = setup();
+  const drawer = {kind: 'choices' as const, title: 'Group', items: []};
+  const taking = () => [control.front(), control.lingering()];
+  control.open(drawer);
+  control.pass();
+  expect(taking()).toEqual([drawer, false]);
+  control.close();
+  expect(taking()).toEqual([drawer, true]);
+  control.pass();
+  expect(taking()).toEqual([undefined, false]);
+  expect(control.closing()).toBe(true);
+  control.reportSettled('closed');
+  control.open(drawer);
+  control.close();
+  expect(taking()).toEqual([drawer, true]);
+  control.dispose();
+});
 it('disposal retires animation/close callbacks without later UI writes', () => {
   const {control, restore, text} = setup();
   control.open({kind: 'sources', title: 'Choose a source'});

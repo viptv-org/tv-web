@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { SETTINGS_TABS } from '../../src/tv-solid/remote/settings/groups';
 import { installRemoteBackend } from '../preview/remote-backend';
-import { boot, CHANNELS, chooseHeldGroup, chooseHeldSeason, focused, hold, openLive, press, ready, state } from './held-answers';
+import { boot, CHANNELS, chooseHeldGroup, chooseHeldSeason, focused, hold, openLive, press, pressQuickly, ready, state } from './held-answers';
 import { openNavigation } from './navigation-helpers';
 
 test.describe('a Live group', () => {
@@ -17,10 +17,13 @@ test.describe('a Live group', () => {
   });
 
   test('Down pressed while the chooser is still sliding away counts too', async ({ page, baseURL }) => {
-    await openLive(page, baseURL!);
     await page.emulateMedia({ reducedMotion: 'no-preference' });
-    const channels = await chooseHeldGroup(page, 'group-1');
-    await press(page, 'ArrowDown');
+    await openLive(page, baseURL!);
+    const channels = await hold(page, CHANNELS, { matches: url => url.searchParams.get('group_id') === 'group-1' });
+    await press(page, 'Enter');
+    await expect(state(page)).toHaveAttribute('data-tv-overlay', 'choices');
+    expect(await pressQuickly(page, 'ArrowDown', 'ArrowDown', 'Enter', 'ArrowDown')).toBe('choices');
+    await channels.asked();
     channels.release();
     await ready(page);
     await expect(state(page)).toHaveAttribute('data-tv-overlay', '');

@@ -158,11 +158,9 @@ export function createCatalogControls(options: {
           label: option.label,
           value: option.value === active ? "✓" : "",
           loads: true,
-          run: async () => {
+          run: () => {
             closeOverlay();
-            if (option.value !== active) {
-              await options.selectType(option.value);
-            }
+            if (option.value !== active) void options.selectType(option.value);
           },
         })),
       });

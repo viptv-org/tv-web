@@ -133,11 +133,6 @@ export function createScreenLayer(options: {
   const overlay = overlays.current;
   const overlayClosing = overlays.closing;
   const openOverlay = overlays.open;
-  const steppedAway = () => {
-    const from = overlays.origin();
-    return overlayClosing() && zone() === "nav" && (from.zone !== "nav" || from.column !== column());
-  };
-  const selectOverlay = () => (steppedAway() ? undefined : overlay());
   const leavePage = () => {
     if (!tv.replacing() || !loading()) return;
     restartPaging();
@@ -145,8 +140,8 @@ export function createScreenLayer(options: {
   };
   const liveGroupChip = () => Math.max(0, groups().findIndex((value) => value.id === liveScene.group()) + 1);
     const heldSelect = createHeldSelect({
-      target: () => menuScene.pressTarget(), layer: selectOverlay,
-      allowed: () => !overlay() || overlay()?.kind === "sources" || overlay()?.kind === "next",
+      target: () => menuScene.pressTarget(), layer: overlays.front,
+      allowed: () => !overlays.front() || ["sources", "next"].includes(overlays.front()!.kind),
       blocked: () => activateScene.blocked() && (tv.pending() || screen() !== "player" || !!overlay()),
       onTimer: () => { (window as any).__holdPending = tv.pending(); (window as any).__holdLoading = loading(); },
       hold: () => {
@@ -213,7 +208,7 @@ export function createScreenLayer(options: {
     const backScene = createBackScene({
       platform, screen, zone, setZone, setColumn, history,
       restorePrevious, navigate, navs, error, setError, loading, setLoading,
-      overlay: () => overlay(),
+      overlay: overlays.front,
       overlays: { close: focus => overlays.close(focus), restoreParent: () => overlays.restoreParent() },
       picker, sourceLoading, sourceActions, setSourceActions, sourceMenu, setSourceMenu,
       openingSource: () => openingSource(), setOpeningSource: value => setOpeningSource(value),
@@ -432,7 +427,7 @@ export function createScreenLayer(options: {
       search: {needsRetry: searchNeedsRetry, remember: index => {scenes.searchFocus.media.set(index);}},
       paging: {move: moveToItem, more: () => {void more();}}, loadGuide: index => {void liveScene.guides.load(index);}});
     const inputScene = createMoveScene({
-      screen, zone, setZone, setColumn, overlay: () => overlay(), overlayClosing, openingSource: () => openingSource(),
+      screen, zone, setZone, setColumn, overlay: overlays.front, openingSource: () => openingSource(),
       notReady: () => !!notReady(), choice, setChoice,
       error, loading, countdown, paging, landing: scenes.landing, liveScene, restartHeroCycling: () => restartHeroCycling(),
       revealEndedControls: () => revealEndedControls(),
@@ -476,7 +471,7 @@ export function createScreenLayer(options: {
     const activateScene = createActivateScene({
       api, signal: () => scopeSignal(), screen, zone, column, row, choice, key, heroAction,
       notReady: () => !!notReady(), activateNotReady,
-      overlay: selectOverlay, overlayClosing: () => overlayClosing() && !steppedAway(), pending: tv.pending, loading, replacing: tv.replacing, error, unavailable: () => tv.errorCode() === "metadata_not_found", setError: value => setError(value),
+      overlay: overlays.front, overlayClosing: overlays.lingering, pending: tv.pending, loading, replacing: tv.replacing, error, unavailable: () => tv.errorCode() === "metadata_not_found", setError: value => setError(value),
       setZone: value => setZone(value), setColumn: value => setColumn(value), setChoice: value => setChoice(value), setHome: value => setHome(value),
       home, page, detail, management, navs, groups, channels, searchChannels, search,
       searchChannelFocus, settingsItems: () => settingsItems(),
@@ -512,7 +507,7 @@ export function createScreenLayer(options: {
     const showCardMenu = createCardMenu({dialogs: {open: openOverlay, close: closeOverlay}, details: openDetail,
       play: playIntent, saved: isSaved, toggleSaved});
     const menuScene = createMenuScene({
-      screen, zone, column, row, choice, key, heroAction, overlay: () => overlay(), focusedSource,
+      screen, zone, column, row, choice, key, heroAction, overlay: overlays.front, focusedSource,
       sourceFilterFocus, sourceFacet, sourcePage, selected, focusedCard, heroIntentCard, isSaved, cardKey,
       channels, searchChannels, settingsItems: () => settingsItems(), visibleSources, sourceActions, sourceMenu,
       setSourceActions: value => setSourceActions(value), setSourceActionChoice: value => setSourceActionChoice(value),

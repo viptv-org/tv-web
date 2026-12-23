@@ -114,8 +114,8 @@ export function createActivateScene(options: {
       case "calendar-days": return true;
       case "library-controls": return !!options.libraryType();
       case "filters": return options.replacing() || options.column() === 0;
-      case "live-groups": case "seasons": return options.replacing();
-      case "hero": return options.replacing() && screen === "detail";
+      case "live-groups": return options.replacing();
+      case "hero": case "seasons": return options.replacing() && screen === "detail" && !!options.detail();
       default: return false;
     }
   }

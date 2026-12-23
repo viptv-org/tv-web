@@ -222,7 +222,7 @@ export function createAppScenes(options: {
       clearProfileView: () => session.clearProfileView(), retry: work => { retry = work; },
       applyRevision: (fresh, signal, profile, commit) => applyRevision(fresh as never, signal, profile, commit),
       sessionReset: () => session.resetScope(), sessionAdopt: value => session.applyBootstrap(value as never),
-      stopPlayer: () => player.stop(), overlay: () => overlay(), overlayClosing: () => overlayClosing(),
+      stopPlayer: () => player.stop(), overlay: () => overlay(), overlayClosing: overlays.lingering,
       adoptPreferences: value => setPreferences(value as never),
     });
     const scopeSignal = shell.signal, call = shell.call, notify = shell.notify, fail = shell.fail, run = shell.run, load = shell.load,

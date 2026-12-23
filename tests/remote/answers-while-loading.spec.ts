@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { boot, chooseHeldGroup, chooseHeldSeason, focused, hold, openLive, press, ready, state } from './held-answers';
+import { boot, chooseHeldGroup, chooseHeldSeason, focused, hold, openLive, press, pressQuickly, ready, state } from './held-answers';
 import { openNavigation } from './navigation-helpers';
 
 const shows = (page: Page, screen: string) => expect(state(page)).toHaveAttribute('data-tv-screen', screen);
@@ -167,13 +167,33 @@ test('Watch starts from Details while a season loads', async ({ page, baseURL })
   await dialog(page, 'sources');
 });
 
-test('Select counts on the navigation while the chooser still slides away', async ({ page, baseURL }) => {
-  await openLive(page, baseURL!);
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await press(page, 'Enter');
-  await dialog(page, 'choices');
-  await press(page, 'Escape', 'ArrowUp', 'ArrowRight', 'Enter');
-  await shows(page, 'library');
-  await ready(page);
-  await dialog(page, '');
+test.describe('while a menu still slides away', () => {
+  const openGroups = async (page: Page, baseURL: string) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await openLive(page, baseURL);
+    await press(page, 'Enter');
+    await dialog(page, 'choices');
+  };
+
+  test('arrows and Select count', async ({ page, baseURL }) => {
+    await openGroups(page, baseURL!);
+    expect(await pressQuickly(page, 'Escape', 'ArrowUp', 'ArrowRight', 'Enter')).toBe('choices');
+    await shows(page, 'library');
+    await ready(page);
+    await dialog(page, '');
+  });
+
+  test('Back goes on to the navigation', async ({ page, baseURL }) => {
+    await openGroups(page, baseURL!);
+    expect(await pressQuickly(page, 'Escape', 'Escape')).toBe('choices');
+    await expect(state(page)).toHaveAttribute('data-tv-focus', /^nav:/);
+    await dialog(page, '');
+  });
+
+  test('a second Select on the choice doesn\'t open it again', async ({ page, baseURL }) => {
+    await openGroups(page, baseURL!);
+    expect(await pressQuickly(page, 'ArrowDown', 'ArrowDown', 'Enter', 'Enter')).toBe('choices');
+    await dialog(page, '');
+    await focused(page, 'live-groups:2');
+  });
 });

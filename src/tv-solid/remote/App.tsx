@@ -319,7 +319,7 @@ export function createRemoteTvApp(
         countdown, handleIdleInput: () => handleIdleInput(), move: (dx, dy, event) => move(dx, dy, event), landing: scenes.landing,
         back: () => back(), menu: () => menu(), fail: error => fail(error),
         revealEndedControls: () => revealEndedControls(), restartHeroCycling: () => restartHeroCycling(),
-        playerNavigation: { cancel: () => playerNavigation.cancel() }, overlay: () => overlay(),
+        playerNavigation: { cancel: () => playerNavigation.cancel() }, overlay: overlays.front, passOverlay: overlays.pass,
         manualSourceSelection: () => picker.manual.set(true), press: () => heldSelect.press(),
       }),
       render: () => <RootScreen view={appView({

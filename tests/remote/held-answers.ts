@@ -11,6 +11,17 @@ export async function press(page: Page, ...keys: string[]) {
   for (const key of keys) await page.keyboard.press(key);
 }
 
+/** One press per frame, faster than a drawer slides. Returns the dialog on screen before the last press. */
+export const pressQuickly = (page: Page, ...keys: string[]) => page.evaluate(async keys => {
+  let dialog: string | undefined;
+  for (const key of keys) {
+    dialog = document.documentElement.dataset.tvOverlay;
+    for (const type of ['keydown', 'keyup']) document.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true }));
+    await new Promise(requestAnimationFrame);
+  }
+  return dialog;
+}, keys);
+
 export async function hold(page: Page, url: string, options: {
   matches?: (url: URL) => boolean; answer?: { status?: number; json: unknown };
 } = {}) {
