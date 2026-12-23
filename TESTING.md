@@ -5547,6 +5547,8 @@ is ignored, so a double press counts once (`front` and `lingering` in
 
 Late answers (Details recommendations, Home's later rows, next pages) join what
 is on screen when they arrive, not the copy from when they were asked for.
+Recommendations a title already shows stay when a later answer for it (season,
+next page, refresh) has none; unit tests in `tests/ui/known-recommendations.test.ts`.
 
 Unit tests: `tests/ui/landing-scene.test.ts` (the arrow rule, and with the real
 page controllers: Home rows and Details recommendations that arrive late, the two

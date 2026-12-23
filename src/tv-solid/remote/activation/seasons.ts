@@ -3,6 +3,7 @@ import type { RemoteTvApi } from "../api";
 import type { Detail } from "../types";
 import type { Overlay } from "../app-types";
 import { seasonLabel } from "../seasons";
+import { keepRecommendations } from "../known-recommendations";
 import type { NavigationFocus } from "../navigation/focus";
 import type { LandingScene } from "../landing-scene";
 
@@ -33,7 +34,7 @@ export function createSeasonPicker(options: {
           const next = await options.request(value.item, String(season.offset), signal);
           if (signal.aborted) return;
           batch(() => {
-            setDetail(next);setSeasonIndex(index);
+            setDetail(shown => keepRecommendations(shown, next));setSeasonIndex(index);
             arrival.land(() => { setColumn(0);setZone("episodes"); });
           });
         } finally {

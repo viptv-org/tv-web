@@ -3,6 +3,7 @@ import type { RemoteTvApi } from "./api";
 import { stremioHome } from "./stremio-home";
 import { defaultFiltersForCatalog, discoveryCatalogs } from "./discovery-types";
 import { initialSeasonIndex, seasonEpisodes } from "./seasons";
+import { keepRecommendations } from "./known-recommendations";
 import { lookupSelector } from "./api";
 import { calendarMonthKey } from "./calendar-model";
 import type { CalendarSnapshot, Card, Catalog, Controls, Detail, Home, Management, Page, TitleAction } from "./types";
@@ -159,19 +160,19 @@ export function createNavigationScene(options: {
         const season = value.seasons[index];
         if (season && season.offset !== 0 &&
           !value.episodes.some(card => card.identity.episode?.season === season.season))
-          value = await options.api.detail(previous.selected, String(season.offset), signal);
+          value = keepRecommendations(value, await options.api.detail(previous.selected, String(season.offset), signal));
         if (signal.aborted) return;
         batch(() => {
           options.setDetail(value);
           options.setDetailAction(intent);
           options.setSeasonIndex(index);
           arrival.land(() => {
-            if (previous.zone === "episodes" || previous.zone === "recommendations")
-              options.setColumn(options.focusIndex(
-                previous.zone === "recommendations" || !(value.seasons.length || value.episodes.length)
-                  ? value.recommendations
-                  : seasonEpisodes(value, index),
-                previous.focusKey, previous.column));
+            if (previous.zone !== "episodes" && previous.zone !== "recommendations") return;
+            const cards = previous.zone === "recommendations" || !(value.seasons.length || value.episodes.length)
+              ? value.recommendations
+              : seasonEpisodes(value, index);
+            if (!cards.length) options.setZone("hero");
+            options.setColumn(cards.length ? options.focusIndex(cards, previous.focusKey, previous.column) : 0);
           });
         });
       } else if (previous.screen === "live") {
@@ -384,9 +385,9 @@ export function createNavigationScene(options: {
       const season = value.seasons[index];
       if (season && season.offset !== 0 &&
         !value.episodes.some(episode => episode.identity.episode?.season === season.season))
-        value = options.api.v4Supported
+        value = keepRecommendations(value, options.api.v4Supported
           ? (await options.api.detailV4(card, String(season.offset), signal)).detail
-          : await options.api.detail(card, String(season.offset), signal);
+          : await options.api.detail(card, String(season.offset), signal));
       if (signal.aborted) return false;
       batch(() => {
         options.setDetail(value);
