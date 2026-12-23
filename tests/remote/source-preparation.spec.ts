@@ -115,8 +115,13 @@ for (const canvas of [false, true]) for (const logo of ['available', 'absent', '
       expect((await view()).texts).not.toContain(fixture.card.title);
       expect(Math.abs(image.x + image.w / 2 - 960)).toBeLessThan(1);
     } else {
-      await expect.poll(async () => (await view()).texts).toContain(fixture.card.title);
-      const titleNodes = (await view()).nodes.filter(node => node.text === fixture.card.title && node.alpha > 0.2);
+      let settled: PrepNode[] = [];
+      await expect.poll(async () => {
+        settled = (await view()).nodes.filter(node => node.text === fixture.card.title);
+        const { solid, faded } = opacityPair(settled, () => true, () => true);
+        return solid.length > 0 && faded.length > 0 && solid.every(node => node.clip) && faded.every(node => node.clip);
+      }).toBe(true);
+      const titleNodes = settled.filter(node => node.alpha > 0.2);
       expect(titleNodes).toHaveLength(2);
       const solid = titleNodes.find(node => node.alpha > 0.9)!;
       const faded = titleNodes.find(node => Math.abs(node.alpha - 0.25) < 0.01)!;

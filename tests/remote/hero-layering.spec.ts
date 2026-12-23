@@ -46,7 +46,10 @@ for (const canvas of [false, true]) test(`bright hero keeps its scrim below prep
   await expect.poll(async () => (await images()).filter(n => n.src === logo).length).toBeGreaterThan(0);
   const prepared = (await images()).map(n => n.id);
   release();
-  await expect.poll(async () => (await images()).some(n => n.src === background && n.alpha > .99)).toBe(true);
+  await expect.poll(async () => {
+    const nodes = await images();
+    return nodes.some(n => n.src === background && n.alpha > .99) && nodes.some(n => n.src === logo && n.alpha > .99);
+  }).toBe(true);
   await page.waitForTimeout(200);
   expect((await images()).map(n => n.id)).toEqual(prepared);
   const paint = await page.evaluate(() => {

@@ -77,7 +77,7 @@ test('delayed detail holds the page ground and source opening uses centered titl
   expect((await rendered(page)).texts).not.toContain('Opening stream…');
   expect((await rendered(page)).texts).toContain(fixture.card.title);
   expect((await rendered(page)).texts).not.toContain('Choose a source');
-  const progress=await page.evaluate(()=>{
+  const progressNodes=()=>page.evaluate(()=>{
     const nodes:{text?:string;alpha:number;w:number;clipX:number;clipW:number;x:number;y:number}[]=[];
     function walk(node:any){
       if(node.isRenderable&&node.viptvText) {
@@ -91,7 +91,13 @@ test('delayed detail holds the page ground and source opening uses centered titl
     }
     walk((window as any).__viptvRenderer.stage.root);return nodes;
   });
-  const title=progress.filter(node=>node.text===fixture.card.title);
+  let title:{text?:string;alpha:number;w:number;clipX:number;clipW:number;x:number;y:number}[]=[];
+  await expect.poll(async()=>{
+    title=(await progressNodes()).filter(node=>node.text===fixture.card.title);
+    const solid=title.find(node=>node.alpha>0.9);
+    const faded=title.find(node=>Math.abs(node.alpha-0.25)<0.01);
+    return title.length===2&&!!solid&&!!faded&&solid.clipW>0&&faded.clipW>0;
+  }).toBe(true);
   expect(title).toHaveLength(2);
   const solid=title.find(node=>node.alpha>0.9)!;
   const faded=title.find(node=>Math.abs(node.alpha-0.25)<0.01)!;
