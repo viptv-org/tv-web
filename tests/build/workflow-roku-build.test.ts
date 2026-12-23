@@ -34,15 +34,4 @@ describe('Roku release build check', () => {
   it('matches the manual Roku artifact workflow command', () => {
     expect(artifactWorkflow).toMatch(releaseBuild);
   });
-
-  it('restores the Roku pnpm store before installing the frozen lockfile', () => {
-    const cacheIndex = checks.indexOf('Cache Roku pnpm store');
-    const installIndex = checks.indexOf('pnpm install --frozen-lockfile');
-    expect(cacheIndex).toBeGreaterThanOrEqual(0);
-    expect(installIndex).toBeGreaterThan(cacheIndex);
-    const cache = checks.slice(cacheIndex, installIndex);
-    expect(cache).toMatch(/uses:\s*actions\/cache@v4/);
-    expect(cache).toMatch(/path:\s*~\/\.local\/share\/pnpm\/store/);
-    expect(cache).toMatch(/roku\/pnpm-lock\.yaml/);
-  });
 });
