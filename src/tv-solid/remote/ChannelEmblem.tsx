@@ -10,9 +10,7 @@ import type { Card } from "./types";
 
 const native = typeof (globalThis as any).__SolidTVRokuRenderer !== "undefined";
 
-/** The channel's emblem artwork, most identifying first: the channel logo, its
- * 16:9 still, its poster. A failed or absent emblem draws the monogram in the
- * same box, so no surface ever shows an empty frame. */
+/** A failed or absent emblem draws its monogram in the same box, never an empty frame. */
 export function channelEmblemSources(card?: Pick<Card, "logo" | "landscape" | "poster">) {
   return [card?.logo, card?.landscape, card?.poster]
     .map(url => url?.trim())
@@ -28,7 +26,6 @@ export function ChannelEmblem(props: {
   h: number;
   shape?: string;
   size?: number;
-  alpha?: number;
 }) {
   const [revision, setRevision] = createSignal(0);
   const sources = createMemo(() => {
@@ -44,8 +41,7 @@ export function ChannelEmblem(props: {
   });
   const monogram = () => liveChannelMonogram(liveTitle(props.card?.title)) ?? "TV";
   return (
-    <TvView shape={props.shape ?? "dense"} x={props.x} y={props.y} w={props.w} h={props.h}
-      color={palette.surface2} alpha={props.alpha ?? 1}>
+    <TvView shape={props.shape ?? "dense"} x={props.x} y={props.y} w={props.w} h={props.h} color={palette.surface2}>
       <Show when={request()} keyed>
         {(uri) => (
           <TvView w={props.w} h={props.h} src={uri} fit="contain" color="#FFFFFF"
