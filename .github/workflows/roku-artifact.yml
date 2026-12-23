@@ -25,6 +25,12 @@ jobs:
         with:
           package_json_file: roku/package.json
           run_install: false
+      - name: Cache Roku pnpm store
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/share/pnpm/store
+          key: roku-pnpm-${{ runner.os }}-${{ hashFiles('roku/pnpm-lock.yaml') }}
+          restore-keys: roku-pnpm-${{ runner.os }}-
       - run: npm ci
       - name: Install frozen native dependencies
         working-directory: roku
