@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { boot, chooseHeldGroup, chooseHeldSeason, focused, hold, nextFrame, openLive, press, pressInOneFrame, pressQuickly, ready, state } from './held-answers';
+import { boot, chooseHeldGroup, chooseHeldSeason, focused, hold, nextFrame, openLive, press, pressInOneFrame, ready, state } from './held-answers';
 import { openNavigation } from './navigation-helpers';
 
 const shows = (page: Page, screen: string) => expect(state(page)).toHaveAttribute('data-tv-screen', screen);
@@ -178,7 +178,7 @@ test.describe('while a menu still slides away', () => {
 
   test('arrows and Select count', async ({ page, baseURL }) => {
     await openGroups(page, baseURL!);
-    expect(await pressQuickly(page, 'Escape', 'ArrowUp', 'ArrowRight', 'Enter')).toBe('choices');
+    expect(await pressInOneFrame(page, 'Escape', 'ArrowUp', 'ArrowRight', 'Enter')).toBe('choices');
     await shows(page, 'library');
     await ready(page);
     await dialog(page, '');
@@ -186,14 +186,14 @@ test.describe('while a menu still slides away', () => {
 
   test('Back goes on to the navigation', async ({ page, baseURL }) => {
     await openGroups(page, baseURL!);
-    expect(await pressQuickly(page, 'Escape', 'Escape')).toBe('choices');
+    expect(await pressInOneFrame(page, 'Escape', 'Escape')).toBe('choices');
     await expect(state(page)).toHaveAttribute('data-tv-focus', /^nav:/);
     await dialog(page, '');
   });
 
   test('a second Select on the choice doesn\'t open it again', async ({ page, baseURL }) => {
     await openGroups(page, baseURL!);
-    expect(await pressQuickly(page, 'ArrowDown', 'ArrowDown', 'Enter', 'Enter')).toBe('choices');
+    expect(await pressInOneFrame(page, 'ArrowDown', 'ArrowDown', 'Enter', 'Enter')).toBe('choices');
     await dialog(page, '');
     await focused(page, 'live-groups:2');
   });
