@@ -22,7 +22,7 @@ const CONTENT = /^(Catalog \d+|Updated channel \d+|Fixture channel \d+|The End o
 const PLACEHOLDER_COPY = /^(Loading|Searching|Preparing|Please wait)/;
 
 const drawn = (page: Page) => page.evaluate(({ shapes, panel }) => {
-  const texts: string[] = [], images: string[] = [], skeleton: string[] = [], panels: string[] = [], boxes: string[] = [];
+  const texts: string[] = [], images: string[] = [], skeleton: string[] = [], panels: string[] = [], boxes: string[] = [], opaque: string[] = [];
   let opacity = 0;
   const visit = (node: any) => {
     if (node.worldAlpha <= 0) return;
@@ -35,11 +35,14 @@ const drawn = (page: Page) => page.evaluate(({ shapes, panel }) => {
     }
     else if (node.isRenderable && node.props.color === panel) panels.push(box);
     if (node.isRenderable) boxes.push(box);
+    if (node.isRenderable && node.worldAlpha === 1) opaque.push(box);
     node.children.forEach(visit);
   };
   visit((window as any).__viptvRenderer.stage.root);
-  return { texts: texts.filter(text => !/^\d{1,2}:\d{2}/.test(text)), images, skeleton, opacity, panels, boxes };
+  return { texts: texts.filter(text => !/^\d{1,2}:\d{2}/.test(text)), images, skeleton, opacity, panels, boxes, opaque };
 }, SKELETON);
+const shapeOf = ({ skeleton, panels }: { skeleton: string[]; panels: string[] }) =>
+  [...skeleton, ...panels].find(box => Number(box.split(',')[3]) >= 90);
 const firstFrame = (page: Page) => page.evaluate(() => new Promise<void>(done => {
   requestAnimationFrame(() => requestAnimationFrame(() => done()));
 }));
@@ -257,20 +260,27 @@ for (const viewport of [{ width: 1920, height: 1080 }, { width: 1280, height: 72
     expect([waiting.texts, waiting.skeleton], 'the page while it waits').toEqual([loading.texts, loading.skeleton]);
     const arrived = [...loaded.texts, ...loaded.images].filter(item => !loading.texts.includes(item) && !loading.images.includes(item));
     expect(arrived.length, 'arrived').toBeGreaterThan(0);
-    const place = [...loading.skeleton, ...loading.panels].find(box => Number(box.split(',')[3]) >= 90);
-    expect(loaded.boxes, 'content in the place its shape held').toContain(place);
+    expect(loaded.boxes, 'content in the place its shape held').toContain(shapeOf(loading));
   });
 });
 
-for (const reducedMotion of ['no-preference', 'reduce'] as const) {
-  test(`content ${reducedMotion === 'reduce' ? 'replaces its skeleton at once with reduced motion' : 'fades in over its skeleton'}`, async ({ page, baseURL }) => {
+const withoutWebGl = (page: Page) => page.addInitScript(() => {
+  const original = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function(this: HTMLCanvasElement, type: string, ...rest: any[]) {
+    return type.includes('webgl') ? null : original.apply(this, [type, ...rest] as any);
+  } as typeof original;
+});
+
+for (const renderer of ['WebGL', 'Canvas']) for (const name of ['Movies', 'Details of a series']) for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+  test(`${renderer}: ${name} ${reducedMotion === 'reduce' ? 'replaces its skeleton at once with reduced motion' : 'fades in over its skeleton'}`, async ({ page, baseURL }) => {
+    if (renderer === 'Canvas') await withoutWebGl(page);
     await page.emulateMedia({ reducedMotion });
     await page.clock.install();
-    const held = await LOADS['Movies'].arrange(page, baseURL!);
+    const held = await LOADS[name].arrange(page, baseURL!);
     await press(page, 'Enter');
     await held.asked();
     await pauseClock(page);
-    const { skeleton } = await drawn(page);
+    const { skeleton, panels } = await drawn(page);
     held.release();
     const frames: Awaited<ReturnType<typeof drawn>>[] = [];
     await expect.poll(async () => {
@@ -282,6 +292,6 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     else expect(fading.length).toBeGreaterThan(5);
     expect(fading).toEqual([...fading].sort((a, b) => b - a));
     for (const frame of frames.slice(0, -1)) expect(frame.skeleton).toEqual(skeleton);
-    expect(frames.at(-1)!.boxes).toContain(skeleton[0]);
+    expect(frames.at(-1)!.opaque, 'content fully there in the place its shape held').toContain(shapeOf({ skeleton, panels }));
   });
 }

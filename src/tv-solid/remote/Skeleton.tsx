@@ -1,5 +1,5 @@
 /** @jsxImportSource @solidtv/solid */
-import { createRenderEffect, createSignal, For, on, onCleanup, onMount, Show, untrack, type JSX } from "solid-js";
+import { createMemo, createRenderEffect, createSignal, For, on, onCleanup, onMount, Show, untrack, type JSX } from "solid-js";
 import type { ElementNode } from "@solidtv/solid";
 import { tokens } from "../../theme/viptv-tokens.generated";
 import { TvView } from "../runtime";
@@ -41,26 +41,27 @@ export function Skeleton(props: { blocks: readonly SkeletonBlock[] }) {
 
 /** Content that is on its way: its skeleton from the first frame, then a crossfade in place. */
 export function Loading(props: { when: boolean; blocks: readonly SkeletonBlock[]; children?: JSX.Element }) {
-  const waiting = untrack(() => props.when);
+  const loading = createMemo(() => props.when);
+  const waiting = untrack(loading);
   const [drawn, setDrawn] = createSignal(waiting);
   let content: ElementNode | undefined, skeleton: ElementNode | undefined;
   let fades: RunningAnimation[] = [];
   const settle = () => { fades.splice(0).forEach(fade => fade.stop()); };
+  const show = () => {
+    settle();
+    if (content) content.alpha = 1;
+    setDrawn(false);
+  };
   const reveal = () => {
     const fadeIn = content?.rendered && skeleton?.rendered && !still() ? animateProp(content, "alpha", 1, REVEAL) : undefined;
     const fadeOut = fadeIn && animateProp(skeleton, "alpha", 0, REVEAL);
-    if (!fadeOut) {
-      fadeIn?.stop();
-      if (content) content.alpha = 1;
-      setDrawn(false);
-      return;
-    }
+    if (!fadeOut) { fadeIn?.stop(); show(); return; }
     fades = [fadeIn!, fadeOut];
-    void fadeOut.done.then(() => { if (fades.includes(fadeOut)) { settle(); setDrawn(false); } });
+    void fadeOut.done.then(() => { if (fades.includes(fadeOut)) show(); });
   };
-  createRenderEffect(on(() => props.when, loading => {
+  createRenderEffect(on(loading, now => {
     settle();
-    if (!loading) { reveal(); return; }
+    if (!now) { reveal(); return; }
     if (content) content.alpha = 0;
     if (skeleton) skeleton.alpha = 1;
     setDrawn(true);

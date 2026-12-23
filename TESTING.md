@@ -5546,7 +5546,8 @@ Browser: `tests/remote/loading-skeletons.spec.ts` goes through every page and ev
 choice that replaces a page's content, at 1920×1080 and 1280×720, holds the answer
 and reads the first frame after the press: the shape is there, the old content and
 placeholder words are not, what is known is, and the content arrives in the place
-its shape held. No Roku or other physical TV was used.
+its shape held. The crossfade and its reduced-motion form run on WebGL and on the
+Canvas renderer. No Roku or other physical TV was used.
 
 ## Input while content loads
 
