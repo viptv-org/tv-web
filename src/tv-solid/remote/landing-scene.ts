@@ -1,0 +1,124 @@
+import { batch, type Accessor } from "solid-js";
+import { suppressKeyUntilRelease } from "@solidtv/solid/primitives";
+import { isCatalogScreen } from "./app-types";
+
+const PAGE_CONTROLS: Record<string, readonly string[]> = {
+  home: ["nav", "hero"],
+  live: ["nav", "live-groups"],
+  library: ["nav", "library-controls"],
+  calendar: ["nav", "calendar-days"],
+  search: ["nav", "keyboard", "search-retry", "search-channel-retry"],
+  detail: ["hero", "seasons"],
+  settings: ["settings-nav"],
+};
+const CATALOG_CONTROLS = ["nav", "filters"];
+const CONTENT_ON_THE_RIGHT = ["keyboard", "settings-nav", "calendar-days"];
+const NOTHING_BELOW = ["keyboard", "settings-nav"];
+
+interface Arrow { dx: number; dy: number; event?: KeyboardEvent }
+interface Place { zone: string; column: number }
+
+interface Wait {
+  screen: string;
+  start: string;
+  replaces: boolean;
+  kept?: Arrow & { inside: boolean };
+}
+
+export interface Arrival {
+  moved: () => boolean;
+  land: (place?: () => void) => void;
+  end: () => void;
+}
+
+export function createLandingScene(options: {
+  screen: Accessor<string>;
+  zone: Accessor<string>;
+  setZone: (value: string) => void;
+  column: Accessor<number>;
+  setColumn: (value: number) => void;
+  position: () => string;
+  count: (zone: string) => number;
+  drawn: (control: string) => boolean;
+  pageControl: () => Place;
+  paging: () => boolean;
+  covered: () => boolean;
+  route: (dx: number, dy: number) => void;
+}) {
+  let wait: Wait | undefined;
+  let lastArrow: Arrow | undefined;
+
+  const isControl = (zone: string) =>
+    (isCatalogScreen(options.screen()) ? CATALOG_CONTROLS : PAGE_CONTROLS[options.screen()] ?? []).includes(zone);
+
+  function pointsAtContent(zone: string, { dx, dy }: Arrow): boolean {
+    return dy > 0 ? !NOTHING_BELOW.includes(zone) : dx > 0 && CONTENT_ON_THE_RIGHT.includes(zone);
+  }
+
+  function focus(place: Place): void {
+    batch(() => { options.setZone(place.zone); options.setColumn(place.column); });
+  }
+
+  function moveIf(arrow: Arrow, accepted: () => boolean): boolean {
+    const origin = { zone: options.zone(), column: options.column() }, before = options.position();
+    return batch(() => {
+      options.route(arrow.dx, arrow.dy);
+      if (options.position() === before) return false;
+      if (accepted()) return true;
+      focus(origin);
+      return false;
+    });
+  }
+
+  function press(dx: number, dy: number, event?: KeyboardEvent): void {
+    const arrow = lastArrow = { dx, dy, event };
+    const current = wait;
+    if (!current) { options.route(dx, dy); return; }
+    const missing = (zone: string) => !isControl(zone) && (current.replaces || !options.count(zone));
+    const from = options.zone(), control = options.pageControl();
+    if (missing(from)) {
+      if (dy < 0 || (dx < 0 && CONTENT_ON_THE_RIGHT.includes(control.zone))) focus(control);
+      else current.kept = { ...arrow, inside: true };
+      return;
+    }
+    if (moveIf(arrow, () => !missing(options.zone()))) return;
+    if (wait !== current || options.paging() || !pointsAtContent(from, arrow)) return;
+    if (from === "nav" && control.zone !== "nav") focus(control);
+    else current.kept = { ...arrow, inside: false };
+  }
+
+  function land(arrival: Wait, place: () => void): void {
+    if (wait !== arrival) return;
+    wait = undefined;
+    const from = options.zone(), before = options.position();
+    const stays = before !== arrival.start && isControl(from) && options.drawn(from);
+    if (!stays) place();
+    const kept = options.covered() || options.screen() !== arrival.screen ? undefined : arrival.kept;
+    if (lastArrow?.event &&
+      (kept || options.position() !== before || (isControl(from) && pointsAtContent(from, lastArrow))))
+      suppressKeyUntilRelease(lastArrow.event);
+    if (!kept || kept.inside || (options.zone() !== from && !isControl(options.zone()))) return;
+    const zone = options.zone();
+    const entered = moveIf(kept, () => options.zone() === zone || options.count(options.zone()) > 0);
+    if (!entered && stays) place();
+  }
+
+  function begin(replaces = false): Arrival {
+    const arrival: Wait = { screen: options.screen(), start: options.position(), replaces };
+    wait = arrival;
+    return {
+      moved: () => options.position() !== arrival.start,
+      land: (place = () => {}) => land(arrival, place),
+      end: () => { if (wait === arrival) wait = undefined; },
+    };
+  }
+
+  return {
+    begin, press,
+    waiting: () => !!wait,
+    drop: () => { if (wait) wait.kept = undefined; },
+    reset: () => { wait = undefined; },
+  };
+}
+
+export type LandingScene = ReturnType<typeof createLandingScene>;

@@ -14,6 +14,7 @@ import { anchoredGuideStart, guideWindowOf } from "./guideWindow";
 import type { AccountIdentity } from "./api";
 import type { Channel, Guide, LivePage, Program } from "./types";
 import type { Screen } from "./app-types";
+import type { LandingScene } from "./landing-scene";
 
 /** The Live page, from the first request to the guide window.
  *
@@ -48,6 +49,7 @@ export function createLiveScene(options: {
   setPage: (page: { cards: never[]; complete: boolean }) => void;
   adoptChannelWindow: (pages: LivePage[], searching?: boolean, replace?: boolean) => void;
   restartPaging: () => AbortSignal;
+  landing: Pick<LandingScene, "begin">;
   /** Whether the list has a page before the first one. */
   edgeRequest: (pages: LivePage[], direction: "previous" | "next") => unknown;
   /** Re-request the open list window (created by the channel pager). */
@@ -205,6 +207,7 @@ export function createLiveScene(options: {
   async function loadFirstPage(signal: AbortSignal): Promise<void> {
     options.setLoading(true);
     setLiveFailure("");
+    const arrival = options.landing.begin();
     // Bound the visible loading state so the page offers retry instead of
     // sitting on a permanent "Loading Live TV…" when discovery stalls.
     const request = new AbortController();
@@ -221,22 +224,20 @@ export function createLiveScene(options: {
       void loadVisible();
     } catch (e) {
       if (signal.aborted) return;
-      if (request.signal.aborted) {
-        setLiveFailure("Live TV took too long. Try again.");
-        return;
-      }
       // A 401 retires the session; it is not this page's empty state.
       if (isUnauthorized(e)) {
+        arrival.end();
         options.fail(e);
         return;
       }
-      setLiveFailure(e instanceof Error ? e.message : "");
+      setLiveFailure(request.signal.aborted ? "Live TV took too long. Try again."
+        : e instanceof Error ? e.message : "");
     } finally {
       clearTimeout(timer);
       signal.removeEventListener("abort", cancel);
       if (!signal.aborted) options.setLoading(false);
     }
-    focusSpread();
+    arrival.land(focusSpread);
   }
 
   /** **Try again**: the same query with the same filters, on the loading form. */
@@ -261,16 +262,21 @@ export function createLiveScene(options: {
     if (entry) entry.stale = true;
     const signal = options.resetScope();
     options.setLoading(true);
-    options.setZone("settings-nav");
-    options.setColumn(0);
-    options.setRow(0);
     try {
       await options.loadSettings(tab, signal);
     } catch (e) {
       options.fail(e);
     }
-    options.setScreen("settings");
-    if (!signal.aborted) options.setLoading(false);
+    if (signal.aborted) return;
+    batch(() => {
+      options.setScreen("settings");
+      options.landing.begin().land(() => {
+        options.setZone("settings-nav");
+        options.setColumn(0);
+        options.setRow(0);
+      });
+    });
+    options.setLoading(false);
   }
 
   /** The focused action of whichever empty or failed block owns the page. */
@@ -293,6 +299,7 @@ export function createLiveScene(options: {
     const owner = options.scope();
     options.setLoading(true);
     setLiveFailure("");
+    const arrival = options.landing.begin(true);
     try {
       const value = await options.api.live("0", group, signal);
       if (signal.aborted || owner !== options.scope()) return;
@@ -309,18 +316,21 @@ export function createLiveScene(options: {
         // A viewer-chosen category keeps the chip focused so switching
         // categories never forces another scroll through the guide. Internal
         // reloads (snapshot change, retry) keep the existing guide focus.
-        if (force) {
-          options.setZone("content");
-          options.setColumn(0);
-        } else {
-          options.setZone("live-groups");
-          options.setColumn(chip > 0 ? chip : 0);
-        }
+        // Nothing to focus in the list: the page's own state holds the focus.
+        arrival.land(() => {
+          if (!value.channels.length) focusSpread();
+          else if (force) {
+            options.setZone("content");
+            options.setColumn(0);
+          } else {
+            options.setZone("live-groups");
+            options.setColumn(chip > 0 ? chip : 0);
+          }
+        });
       });
-      // Nothing to focus in the list: the page's own state holds the focus.
-      if (!value.channels.length) focusSpread();
-      else void loadVisible();
+      if (value.channels.length) void loadVisible();
     } finally {
+      arrival.end();
       if (!signal.aborted && owner === options.scope()) options.setLoading(false);
     }
   }

@@ -5,6 +5,7 @@ import { RowFocus } from "./row-focus";
 import { searchRowFocus } from "./search/media";
 import { cardKey, type Card, type Channel, type LivePage, type Page, type SearchPage } from "./types";
 import type { Screen } from "./app-types";
+import type { LandingScene } from "./landing-scene";
 
 /** Search: one query, its media rows, its channel column and the paging state
  * they share.
@@ -26,6 +27,7 @@ export function createSearchScene(options: {
   setPage: Setter<Page>;
   setError: Setter<string>;
   restartPaging: () => AbortSignal;
+  landing: Pick<LandingScene, "begin">;
   setLoading: Setter<boolean>;
   retry: (work: () => void) => void;
   fail: (error: unknown) => void;
@@ -117,7 +119,7 @@ export function createSearchScene(options: {
       adopt: (page: LivePage) => options.adoptChannelWindow([page], true),
     },
     search: (value, signal) => options.api.search(value, signal),
-    rows: { clear: clearRows, replace: replaceRows }, restart: options.restartPaging,
+    rows: { clear: clearRows, replace: replaceRows }, restart: options.restartPaging, landing: options.landing,
     loading: options.setLoading, error: options.setError, retry: options.retry, fail: options.fail,
   });
   /** A new profile: the query, its rows and its channel column are gone. */

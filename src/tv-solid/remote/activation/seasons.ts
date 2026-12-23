@@ -4,10 +4,11 @@ import type { Detail } from "../types";
 import type { Overlay } from "../app-types";
 import { seasonLabel } from "../seasons";
 import type { NavigationFocus } from "../navigation/focus";
+import type { LandingScene } from "../landing-scene";
 
 export function createSeasonPicker(options: {
   current: Accessor<Detail | undefined>; adopt: Setter<Detail | undefined>; season: {current: Accessor<number>; set: Setter<number>};
-  focus: NavigationFocus; choice: Setter<number>; loading: Setter<boolean>; rememberedEpisode: () => number; restart: () => AbortSignal;
+  focus: NavigationFocus; choice: Setter<number>; loading: Setter<boolean>; rememberedEpisode: () => number; restart: () => AbortSignal; landing: Pick<LandingScene, "begin">;
   request: RemoteTvApi["detail"]; open: (overlay: Overlay) => void; close: (restore?: boolean) => void;
 }) {
   const {current: detail, adopt: setDetail, choice: setChoice, loading: setLoading, restart: restartPaging, open: openOverlay, close: closeOverlay} = options;
@@ -24,11 +25,15 @@ export function createSeasonPicker(options: {
         if (index === seasonIndex()) { setColumn(options.rememberedEpisode());setZone("episodes");return; }
         const signal = restartPaging();
         setLoading(true);
+        const arrival = options.landing.begin(true);
         try {
           const next = await options.request(value.item, String(season.offset), signal);
           if (signal.aborted) return;
-          batch(() => { setDetail(next);setSeasonIndex(index);setColumn(0);setZone("episodes"); });
-        } finally { if (!signal.aborted) setLoading(false); }
+          batch(() => {
+            setDetail(next);setSeasonIndex(index);
+            arrival.land(() => { setColumn(0);setZone("episodes"); });
+          });
+        } finally { arrival.end();if (!signal.aborted) setLoading(false); }
       },
     })) });
     setChoice(seasonIndex());

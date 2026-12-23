@@ -30,8 +30,10 @@ export function createSearchNavigation(options: {
           options.media.error() ||
           options.channels.error())
       ) {
+        const titles = options.media.available() &&
+          (options.media.count() > 0 || !!options.media.error() || !options.channels.count());
         setZone(
-          options.media.available()
+          titles
             ? options.media.error() && !options.media.count() ? "search-retry" : "content"
             : options.channels.count()
               ? "search-channels"

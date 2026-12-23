@@ -6,11 +6,12 @@ import { isCatalogScreen } from "../app-types";
 import { cardKey, type Bootstrap, type Card, type LivePage, type Source } from "../types";
 import { AutoplayCountdown } from "../autoplay-countdown";
 import { createCalendarScene } from "../calendar-scene";
-import { calendarDetailCard } from "../calendar-model";
+import { CALENDAR_HEADER_CONTROLS, calendarDetailCard } from "../calendar-model";
 import { edgeRequest } from "../channelWindow";
 import { deviceTitleKey } from "../device-playback";
 import { episodeKey } from "../episode-preparation";
 import { createHeroScene } from "../hero-scene";
+import { createLandingScene } from "../landing-scene";
 import { createLibraryControls } from "../library/controls";
 import { createListLifecycle } from "../list-lifecycle";
 import { createChannelRefresh } from "../paging/channel-refresh";
@@ -37,6 +38,7 @@ import { createShell } from "../shell";
 import type { StandInRefusal } from "../stand-in-clip";
 import { createSourcePickerScene } from "../source-picker-scene";
 import { createLiveScene } from "../live-scene";
+import { liveKeepsToday } from "../liveEmpty";
 import { createNavigationScene } from "../navigation-scene";
 import { createSavedList } from "../saved-list";
 import { createStartupProgress } from "../startup-progress";
@@ -69,6 +71,9 @@ export function createAppScenes(options: {
   // Created later in the closure; every use is at runtime, never at setup.
   settingsTabIndex: (label: string) => number;
   loadSettings: (tab: number, signal: AbortSignal) => Promise<void>;
+  settingsCount: () => number;
+  keyboardKey: Accessor<number>;
+  route: (dx: number, dy: number) => void;
   hideControls: () => void;
   playIntent: PlayIntent;
   resetSettings: () => void;
@@ -91,7 +96,7 @@ export function createAppScenes(options: {
   const isRokuUi = typeof (globalThis as any).__SolidTVRokuRenderer !== "undefined";
   const {
     loading, setLoading, error, setError, setPlaybackError, pending,
-    screen, setScreen, zone, setZone, column, setColumn, row, setRow, setHeroAction, choice, setChoice,
+    screen, setScreen, zone, setZone, column, setColumn, row, setRow, heroAction, setHeroAction, choice, setChoice,
     page, setPage, controls, setControls, catalog, setCatalog, filters, setFilters, selected, setSelected,
     setPairing, setPairingDeadline, setPairingFocused,
     signedIn, setSignedIn, setQr, setAccountEmail, setCanManageAccount,
@@ -110,9 +115,42 @@ export function createAppScenes(options: {
     preferences, setPreferences, navs, navIndex, canManageProfiles, searchCapabilities,
     homeRowFocus, contentFocus,
   } = model;
+    const landing = createLandingScene({
+      screen, zone, setZone, column, setColumn,
+      // Every position an arrow can change: one left out makes a press the page already answered play twice.
+      position: () => [screen(), zone(), column(), row(), heroAction(), options.keyboardKey(), searchRowIndex(),
+        calendarHeaderFocus(), calendarDay(), calendarEntry(), liveScene.programIndex()].join(),
+      count: region => {
+        if (region === "rows") return home()?.rows.length ?? 0;
+        if (region === "episodes") return detailHasEpisodes() ? detailEpisodes().length : detail()?.recommendations.length ?? 0;
+        if (region === "recommendations") return detail()?.recommendations.length ?? 0;
+        if (region === "calendar-list" || region === "calendar-watch") return calendarDayEntries().length;
+        if (region === "search-channels") return searchChannels().length;
+        if (region === "settings-content") return options.settingsCount();
+        if (region === "content") return screen() === "live" ? channels().length : page().cards.length;
+        return 0;
+      },
+      drawn: control =>
+        control === "filters" ? column() < catalogControlCount()
+          : control === "live-groups" ? liveChipDrawn()
+            : control === "seasons" ? !!detail()?.seasons.length
+              : control !== "calendar-days" || calendarHeaderFocus() < CALENDAR_HEADER_CONTROLS + calendarDaysList().length,
+      pageControl: () => {
+        const control = {
+          home: "hero", library: "library-controls", calendar: "calendar-days", search: "keyboard", settings: "settings-nav",
+        }[screen() as string];
+        if (control) return { zone: control, column: 0 };
+        if (screen() === "detail") return detail()?.seasons.length ? { zone: "seasons", column: seasonIndex() } : { zone: "hero", column: 0 };
+        if (screen() !== "live") return { zone: "filters", column: 0 };
+        return liveChipDrawn() ? { zone: "live-groups", column: liveGroupChip() } : { zone: "nav", column: navIndex("live") };
+      },
+      paging: () => paging.waiting(),
+      covered: () => (!!overlay() && !overlayClosing()) || !!error() || !!openingSource(),
+      route: (dx, dy) => options.route(dx, dy),
+    });
     const liveScene = createLiveScene({
       api, scope: () => shell.controller(), screen, setScreen, setRow, zone, column, setZone, setColumn,
-      loading, setLoading, navIndex,
+      loading, setLoading, navIndex, landing,
       call: (path, method, body, signal) => call(path, method, body, signal),
       fail: error => fail(error), notify: message => notify(message),
       settingsTabIndex: label => settingsTabIndex(label),
@@ -396,7 +434,7 @@ export function createAppScenes(options: {
       rememberDetailFocus = detailScene.rememberFocus, detailFocus = detailScene.focus;
     const searchScene = createSearchScene({
       api, parent: () => shell.controller(), screen, zone, column, setZone, setColumn, capabilities: searchCapabilities,
-      page, setPage, setError, restartPaging, setLoading, retry: work => { retry = work; }, fail,
+      page, setPage, setError, restartPaging, landing, setLoading, retry: work => { retry = work; }, fail,
       mediaFocus: { current: () => searchMediaFocus, set: value => { searchMediaFocus = value; } },
       channelFocus: { current: () => searchChannelFocus, set: value => { searchChannelFocus = value; } },
       refreshChannelPage: (searching, signal) => refreshChannelPage(searching, signal as AbortSignal),
@@ -413,7 +451,7 @@ export function createAppScenes(options: {
       api, initialLoading: options.initialLoading, screen, setScreen, zone, setZone, setColumn, setRow,
       loading, setLoading, error, pending, setError,
       picker, search: searchScene, live: liveScene, detail: detailScene, calendar: calendarScene,
-      player: playerScene, paging,
+      player: playerScene, paging, landing,
       // Created later in this closure; the session only resets them on a
       // profile change, which cannot happen before they exist.
       hero: { reset: () => heroScene.reset() }, settings: { reset: () => resetSettings() },
@@ -503,6 +541,7 @@ export function createAppScenes(options: {
       loading, setLoading, home, setHome, page, setPage, setDetail, setSelected, setDetailAction, setSeasonIndex,
       setControls, adoptDiscoveryControls, setCatalog, setFilters, setManagement, setCalendarDay, setCalendarEntry, setCalendar,
       calendarMonth, setCalendarMonth, adoptCalendar: calendarScene.adopt,
+      calendarHeader: { index: calendarHeaderFocus, set: setCalendarHeaderFocus }, landing,
       navs, resetScope: () => resetScope(), remember: () => remember(),
       rememberHomeRow: () => rememberHomeRow(), contentFocus,
       focusIndex: (cards, key, fallback) => focusIndex(cards as Card[], key, fallback),
@@ -556,6 +595,7 @@ export function createAppScenes(options: {
     const pageRequestOwner = {generation: paging.generation, busy: paging.busy, setBusy: paging.setBusy,
       signal: pageSignal, cancelFocus: paging.cancelFocus, settleFocus: settlePendingFocus, fail};
     const liveGroupChip = () => Math.max(0, groups().findIndex((value) => value.id === liveGroup()) + 1);
+    const liveChipDrawn = () => liveKeepsToday(liveSpread()) && groups().length > 0;
     const channelPaging = {owner: pageRequestOwner, focus: {zone, column, setZone, setColumn}, screen, overlay: () => !!overlay(), groupChip: liveGroupChip,
       windows: {pages: (searching: boolean) => searching ? searchChannelPages() : livePages(), values: (searching: boolean) => searching ? searchChannels() : channels(), adopt: adoptChannelWindow},
       search: {query: search, remembered: () => searchChannelFocus, remember: (index: number) => {searchChannelFocus = index;}, signal: () => searchSignal(),
@@ -579,6 +619,7 @@ export function createAppScenes(options: {
       selectCatalog: setCatalog,
       filters: { current: filters, set: setFilters },
       page: setPage, loading: setLoading, column: setColumn, restart: restartPaging,
+      landing, forgetCard: () => contentFocus.clear(),
       discover: (values, signal) => api.discover(values, signal),
       dialogs: { open: openOverlay, close: closeOverlay },
     });
@@ -587,7 +628,7 @@ export function createAppScenes(options: {
     const discoverControls = catalogControls.toolbarItems;
     const catalogControlCount = catalogControls.controlCount;
   return {
-    setPage, setPreferences, setSaved, setManagement, setNavigation,
+    landing, setPage, setPreferences, setSaved, setManagement, setNavigation,
     setProgramIndex, revisions, replacePage, loadLibrary, detailFocus,
     searchFocus: {
       media: { get: () => searchMediaFocus, set: (value: number) => { searchMediaFocus = value; } },

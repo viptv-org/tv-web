@@ -3,6 +3,7 @@ import type { Catalog, Control, Controls, Page } from "./types";
 import type { Screen } from "./app-types";
 import type { DialogActions } from "./feature-ports";
 import type { RemoteTvApi } from "./api";
+import type { LandingScene } from "./landing-scene";
 import {
   catalogIdentityKey,
   defaultFiltersForCatalog,
@@ -26,6 +27,8 @@ export function createCatalogControls(options: {
   loading: Setter<boolean>;
   column: Setter<number>;
   restart: () => AbortSignal;
+  landing: Pick<LandingScene, "begin">;
+  forgetCard: () => void;
   discover: RemoteTvApi["discover"];
   dialogs: Pick<DialogActions, "open" | "close">;
 }) {
@@ -83,10 +86,13 @@ export function createCatalogControls(options: {
     const signal = restartPaging();
     setLoading(true);
     setPage({ cards: [], complete: true });
+    options.forgetCard();
+    const arrival = options.landing.begin();
     try {
       setPage(await options.discover(browseQuery(), signal));
-      setColumn(0);
+      arrival.land(() => { setColumn(0); });
     } finally {
+      arrival.end();
       if (!signal.aborted) setLoading(false);
     }
   }

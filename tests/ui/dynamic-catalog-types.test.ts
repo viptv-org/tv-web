@@ -27,6 +27,7 @@ import { createContentNavigation } from "../../src/tv-solid/remote/navigation/co
 import { createRevisionApply } from "../../src/tv-solid/remote/revision-apply";
 import { createSessionScene } from "../../src/tv-solid/remote/session-scene";
 import type { Bootstrap, Catalog, Controls, Page } from "../../src/tv-solid/remote/types";
+import { calendarHeaderFixture, landingFixture } from "./landing-fixture";
 
 const available = { availability: "Available" };
 const unavailable = { availability: "NeedsConfiguration", message: "Configure an addon" };
@@ -296,6 +297,7 @@ describe("dynamic addon catalog types and Anime page", () => {
         });
 
         const ctrl = createCatalogControls({
+          landing: landingFixture, forgetCard: () => {},
           screen,
           catalog,
           controls,
@@ -406,6 +408,7 @@ describe("dynamic addon catalog types and Anime page", () => {
         const discoverApi = vi.fn(async () => ({ cards: [], complete: true }));
 
         const nav = createNavigationScene({
+          landing: landingFixture, calendarHeader: calendarHeaderFixture,
           api: { controls: controlsApi, discover: discoverApi } as never,
           platform: "web",
           screen,
@@ -511,6 +514,7 @@ describe("dynamic addon catalog types and Anime page", () => {
         const api = { profile: "1", controls: controlsApi, discover: discoverApi };
 
         const session = createSessionScene({
+          landing: landingFixture,
           api: api as never,
           initialLoading: false,
           screen,
@@ -870,6 +874,7 @@ describe("dynamic addon catalog types and Anime page", () => {
         const discoverApi = vi.fn(async () => ({ cards: [], complete: true }));
 
         const nav = createNavigationScene({
+          landing: landingFixture, calendarHeader: calendarHeaderFixture,
           api: { controls: controlsApi, discover: discoverApi } as never,
           platform: "web",
           screen,
@@ -1019,6 +1024,7 @@ describe("dynamic addon catalog types and Anime page", () => {
         const discover = vi.fn(async () => ({ cards: [], complete: true }));
 
         const ctrl = createCatalogControls({
+          landing: landingFixture, forgetCard: () => {},
           screen,
           catalog,
           controls,
@@ -1484,6 +1490,7 @@ describe("dynamic addon catalog types and Anime page", () => {
         const overlays: Overlay[] = [];
 
         const nav = createNavigationScene({
+          landing: landingFixture, calendarHeader: calendarHeaderFixture,
           api: {
             controls: vi.fn(async () => aioPayload),
             discover: discoverApi,
@@ -1541,6 +1548,7 @@ describe("dynamic addon catalog types and Anime page", () => {
         });
 
         const ctrl = createCatalogControls({
+          landing: landingFixture, forgetCard: () => {},
           screen,
           catalog,
           controls,
@@ -1666,6 +1674,7 @@ describe("dynamic addon catalog types and Anime page", () => {
           controls: controlsApi,
         };
         const session = createSessionScene({
+          landing: landingFixture,
           api: api as never,
           initialLoading: false,
           screen,

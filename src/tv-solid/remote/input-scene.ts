@@ -3,6 +3,7 @@ import { liveKeepsToday, liveNoSourceActions } from "./liveEmpty";
 import { isCatalogScreen, type Overlay } from "./app-types";
 import type { LiveScene } from "./live-scene";
 import type { PagingScene } from "./paging-scene";
+import type { LandingScene } from "./landing-scene";
 
 /** The D-pad: which controller owns the press, in one order.
  *
@@ -27,6 +28,7 @@ export function createMoveScene(options: {
   loading: Accessor<boolean>;
   countdown: { cancel: () => void };
   paging: Pick<PagingScene, "channelPending" | "cancelFocus">;
+  landing: Pick<LandingScene, "press" | "drop" | "waiting">;
   liveScene: Pick<LiveScene, "focusSpread"> & { spread: Accessor<string>; viewer: Accessor<unknown>; recovery: Accessor<unknown[]> };
   restartHeroCycling: () => void;
   revealEndedControls: () => boolean;
@@ -52,7 +54,8 @@ export function createMoveScene(options: {
   navigateLive: (dx: number, dy: number) => boolean;
   navigateContent: (dx: number, dy: number) => void;
 }) {
-  function move(dx: number, dy: number): void {
+  function move(dx: number, dy: number, event?: KeyboardEvent): void {
+    options.landing.drop();
     options.rememberContentFocus();
     options.rememberDetailFocus();
     options.paging.channelPending.set(undefined);
@@ -70,14 +73,15 @@ export function createMoveScene(options: {
       if (dx) options.setColumn(i => Math.max(0, Math.min(1, i + dx)));
       return;
     }
-    if (options.overlayClosing() || options.error()) return;
+    const closing = options.overlayClosing();
+    if ((closing && !options.landing.waiting()) || options.error()) return;
     // The picker is terminal while the chosen stream opens.
     if (options.openingSource()) return;
     if (options.revealEndedControls()) return;
     options.paging.cancelFocus();
     options.restartHeroCycling();
     if (options.loading() && options.screen() === "welcome") return;
-    if (options.overlay()) { options.navigateOverlay(options.overlay()!, dx, dy); return; }
+    if (options.overlay() && !closing) { options.navigateOverlay(options.overlay()!, dx, dy); return; }
     if (options.screen() === "welcome") {
       options.setColumn(i => Math.max(0, Math.min(options.welcomeChoices() - 1, Math.min(i, options.welcomeChoices() - 1) + (dy || dx))));
       return;
@@ -91,6 +95,10 @@ export function createMoveScene(options: {
       options.playerNavigation.move(dx, dy); return;
     }
     if (options.screen() === "profiles") { options.navigateProfiles(dx, dy); return; }
+    options.landing.press(dx, dy, event);
+  }
+
+  function route(dx: number, dy: number): void {
     if (options.zone() === "nav") {
       options.setColumn(i => Math.max(0, Math.min(options.navs().length - 1, i + dx)));
       if (dy > 0) {
@@ -127,7 +135,7 @@ export function createMoveScene(options: {
     if (options.screen() === "live" && options.navigateLive(dx, dy)) return;
     options.navigateContent(dx, dy);
   }
-  return { move };
+  return { move, route };
 }
 
 /** The on-screen keyboard and the hardware text path.
@@ -197,7 +205,8 @@ export function createKeyboardScene(options: {
 export function createRootInput(options: {
   countdown: { cancel: () => void };
   handleIdleInput: () => boolean;
-  move: (dx: number, dy: number) => void;
+  move: (dx: number, dy: number, event?: KeyboardEvent) => void;
+  landing: Pick<LandingScene, "drop">;
   back: () => Promise<void>;
   menu: () => void;
   fail: (error: unknown) => void;
@@ -209,35 +218,38 @@ export function createRootInput(options: {
   press: () => unknown;
 }) {
   return {
-    left() {
+    left(event?: KeyboardEvent) {
       if (options.handleIdleInput()) return;
-      return options.move(-1, 0);
+      return options.move(-1, 0, event);
     },
-    right() {
+    right(event?: KeyboardEvent) {
       if (options.handleIdleInput()) return;
-      return options.move(1, 0);
+      return options.move(1, 0, event);
     },
-    up() {
+    up(event?: KeyboardEvent) {
       if (options.handleIdleInput()) return;
-      options.move(0, -1);
+      options.move(0, -1, event);
     },
-    down() {
+    down(event?: KeyboardEvent) {
       if (options.handleIdleInput()) return;
-      options.move(0, 1);
+      options.move(0, 1, event);
     },
     back(event?: KeyboardEvent) {
       if (event?.repeat) return;
+      options.landing.drop();
       options.countdown.cancel();
       if (options.handleIdleInput()) return;
       void options.back().catch(options.fail);
     },
     menu() {
+      options.landing.drop();
       options.playerNavigation.cancel();
       options.countdown.cancel();
       if (options.handleIdleInput()) return;
       options.menu();
     },
     enter(event?: KeyboardEvent) {
+      options.landing.drop();
       options.playerNavigation.cancel();
       if (options.revealEndedControls()) return undefined;
       if (options.handleIdleInput()) return;

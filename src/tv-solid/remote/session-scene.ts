@@ -4,6 +4,7 @@ import { RemoteError } from "./api";
 import { createPairingFlow } from "./session/pairing";
 import { stremioHome } from "./stremio-home";
 import type { Bootstrap, Controls, Preferences } from "./types";
+import type { LandingScene } from "./landing-scene";
 
 /** The revision tuple that makes a playback-relevant server change visible. */
 export const playbackRevisionKey = (value: Record<string, number | string>) =>
@@ -41,6 +42,7 @@ export function createSessionScene(options: {
   player: { reset: () => void; player: { stop: () => Promise<void>; leaseId?: string } };
   settings: { reset: () => void };
   paging: { reset: () => void };
+  landing: Pick<LandingScene, "begin" | "reset">;
   overlays: { retireAnimations: () => void; hide: () => void };
   cancelHold: () => void;
   abortScope: () => void;
@@ -98,6 +100,7 @@ export function createSessionScene(options: {
     options.abortScope();
     options.settings.reset();
     options.paging.reset();
+    options.landing.reset();
     const signal = options.newScope();
     options.picker.reset();
     options.setLoading(false);
@@ -196,6 +199,7 @@ export function createSessionScene(options: {
       const nextOffset = options.api.nextHomeRowOffset;
       if (options.api.v4Supported && typeof nextOffset === "number" && value.home) {
         const baseHome = stremioHome(value.home);
+        const arrival = options.landing.begin();
         void options.api.homeRowsV4(nextOffset, signal).then(
           (more) => {
             if (signal?.aborted || options.api.profile !== profileId || !baseHome) return;
@@ -207,10 +211,11 @@ export function createSessionScene(options: {
                 rows: [...baseHome.rows, ...appended],
                 complete: more.complete,
               });
+              arrival.land();
             }
           },
           () => {},
-        );
+        ).finally(() => arrival.end());
       }
     }
   }

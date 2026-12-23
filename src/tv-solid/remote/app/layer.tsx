@@ -275,7 +275,7 @@ export function createScreenLayer(options: {
       preferences, adoptPreferences: setPreferences, accountEmail,
       management, setManagement, canManageAccount, setCanManageAccount,
       devicePlayback, deviceScope, scope: () => scopeSignal(),
-      stopPlayer: () => player.stop(), resetScope, clearProfileView, calibrate: setCalibrationValue,
+      stopPlayer: () => player.stop(), resetScope, landing: scenes.landing, clearProfileView, calibrate: setCalibrationValue,
       navigation: { zone, column, setZone, setColumn },
       manageProfile: index => settings.manageProfile(index),
       onChangeServer: options.onChangeServer,
@@ -425,7 +425,7 @@ export function createScreenLayer(options: {
     const inputScene = createMoveScene({
       screen, zone, setZone, setColumn, overlay: () => overlay(), overlayClosing, openingSource: () => openingSource(),
       notReady: () => !!notReady(), choice, setChoice,
-      error, loading, countdown, paging, liveScene, restartHeroCycling: () => restartHeroCycling(),
+      error, loading, countdown, paging, landing: scenes.landing, liveScene, restartHeroCycling: () => restartHeroCycling(),
       revealEndedControls: () => revealEndedControls(),
       rememberContentFocus: () => rememberContentFocus(), rememberDetailFocus: () => rememberDetailFocus(),
       setPairingFocused: value => setPairingFocused(value),
@@ -462,7 +462,7 @@ export function createScreenLayer(options: {
       toggleAspect: () => { player.toggleAspectMode(); },
       details: card => api.detail(card, "0", scopeSignal()), dialogs: {open: openOverlay}});
     const chooseSeason = createSeasonPicker({current: detail, adopt: setDetail, season: {current: seasonIndex, set: setSeasonIndex},
-      focus: navigationFocus, choice: setChoice, loading: setLoading, rememberedEpisode: () => detailFocus.resolve(detailRow("episodes")), restart: restartPaging,
+      focus: navigationFocus, choice: setChoice, loading: setLoading, rememberedEpisode: () => detailFocus.resolve(detailRow("episodes")), restart: restartPaging, landing: scenes.landing,
       request: (card, cursor, signal) => api.detail(card, cursor, signal), open: openOverlay, close: closeOverlay});
     const activateScene = createActivateScene({
       api, signal: () => scopeSignal(), screen, zone, column, row, choice, key, heroAction,

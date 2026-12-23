@@ -108,7 +108,8 @@ export function createRemoteTvApp(
       cancelHold: () => cancelHold(), play: (source, direct, manual, forceGateway) => layer.playSource(source, direct, manual, forceGateway),
       applyRevision: (fresh, signal, profile, commit) => applyRevision(fresh as never, signal, profile, commit),
       settingsTabIndex: label => layer.settingsTabIndex(label),
-      loadSettings: (tab, signal) => layer.loadSettings(tab, signal),
+      loadSettings: (tab, signal) => layer.loadSettings(tab, signal), settingsCount: () => layer.settingsItems().length,
+      keyboardKey: key, route: (dx, dy) => layer.inputScene.route(dx, dy),
       hideControls: () => layer.hideControls(), playIntent: (...args) => layer.playIntent(...args),
       resetSettings: () => layer.settings.reset(),
       more: () => more(), adoptChannelWindow: (pages, searching, replace) => adoptChannelWindow(pages, searching, replace),
@@ -315,7 +316,7 @@ export function createRemoteTvApp(
     });
     const Root = defineScreen({
       input: createRootInput({
-        countdown, handleIdleInput: () => handleIdleInput(), move: (dx, dy) => move(dx, dy),
+        countdown, handleIdleInput: () => handleIdleInput(), move: (dx, dy, event) => move(dx, dy, event), landing: scenes.landing,
         back: () => back(), menu: () => menu(), fail: error => fail(error),
         revealEndedControls: () => revealEndedControls(), restartHeroCycling: () => restartHeroCycling(),
         playerNavigation: { cancel: () => playerNavigation.cancel() }, overlay: () => overlay(),

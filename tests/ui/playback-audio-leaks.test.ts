@@ -6,6 +6,7 @@ import { createSourcePlayScene } from "../../src/tv-solid/remote/source-play-sce
 import type { RemoteTvApi } from "../../src/tv-solid/remote/api";
 import type { Card, Lease, Source, TitleAction } from "../../src/tv-solid/remote/types";
 import { IDLE_SNAPSHOT, type Player } from "../../vendor/video/src/types";
+import { calendarHeaderFixture, landingFixture } from "./landing-fixture";
 
 const card: Card = {
   identity: { kind: "movie", id: "title", ids: [] },
@@ -306,6 +307,7 @@ describe("player exits", () => {
   it("navigating away from the player stops its decoder", async () => {
     const stop = vi.fn(async () => {});
     const scene = createNavigationScene({
+      landing: landingFixture, calendarHeader: calendarHeaderFixture,
       api: { home: vi.fn(async () => ({ rows: [], featured: [] })) },
       fail: vi.fn(),
       screen: () => "player", setScreen: vi.fn(), setLoading: vi.fn(),

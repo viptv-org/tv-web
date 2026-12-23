@@ -16,6 +16,7 @@ import type { Item } from "./app-types";
 import type { Management, Preferences } from "./types";
 import type { DevicePlayback } from "./device-playback";
 import type { Screen } from "./app-types";
+import type { Arrival, LandingScene } from "./landing-scene";
 
 /** The Settings screen's state and its boards.
  *
@@ -48,6 +49,7 @@ export function createSettingsScene(options: {
   scope: Accessor<AbortSignal>;
   stopPlayer: () => Promise<void>;
   resetScope: () => void;
+  landing: Pick<LandingScene, "begin">;
   clearProfileView: () => void;
   calibrate: Setter<number>;
   navigation: { zone: Accessor<string>; column: Accessor<number>; setZone: Setter<string>; setColumn: Setter<number> };
@@ -63,6 +65,7 @@ export function createSettingsScene(options: {
   let scope: AbortController | undefined;
   let prefetchScope: AbortController | undefined;
   let prefetched = false;
+  let arrival: Arrival | undefined;
   const abort = () => { scope?.abort(); prefetchScope?.abort(); };
 
   const reloadTab = (target = tab()) => load(target, options.scope(), { preserveItems: true });
@@ -188,6 +191,7 @@ export function createSettingsScene(options: {
       if (options.screen() === "settings" && tab() === target && !items().length) {
         setItems(rows);
         options.loading(false);
+        arrival?.land();
       }
     };
     // Only pre-build zero-HTTP local tabs (Account/About) and already-loaded preference tabs;
@@ -233,6 +237,7 @@ export function createSettingsScene(options: {
         options.loading(true);
       }
     }
+    const own = arrival = preserveItems || cached !== undefined ? undefined : options.landing.begin();
 
     try {
       const nextItems = await buildTabItems(next, signal);
@@ -241,6 +246,7 @@ export function createSettingsScene(options: {
       if (tab() === next) {
         setItems(nextItems);
         options.loading(false);
+        own?.land();
       }
       // Refresh sibling preference-backed tabs in cache when preferences changed.
       if (preserveItems && [tabIndex("Playback"), tabIndex("Subtitles & audio"), tabIndex("Display")].includes(next)) {
@@ -263,6 +269,8 @@ export function createSettingsScene(options: {
         return;
       }
       throw error;
+    } finally {
+      own?.end();
     }
   }
 

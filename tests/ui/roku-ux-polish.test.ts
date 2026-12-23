@@ -21,6 +21,7 @@ import { createIntegrationSettings } from "../../src/tv-solid/remote/settings/in
 import { createSettingsScene } from "../../src/tv-solid/remote/settings-scene";
 import { createSourceIntent } from "../../src/tv-solid/remote/source-picker/intent";
 import type { Card } from "../../src/tv-solid/remote/types";
+import { landingFixture } from "./landing-fixture";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -162,6 +163,7 @@ describe("Roku UX, subtitles, settings, and playback polish", () => {
       controls: [{ id: "accent_color", group: "display", kind: "swatches", label: "Accent", choices: [{ label: "White", value: "#FFFFFF" }] }],
     }));
     const scene = createSettingsScene({
+      landing: landingFixture,
       api: {
         origin: "https://beta.example",
         profile: "p1",
