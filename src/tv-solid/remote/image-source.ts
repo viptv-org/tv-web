@@ -17,14 +17,37 @@ export interface TitleLogoRequest {
  * a new URL is what makes an existing node request its artwork again. */
 const [imageEpoch, setImageEpoch] = createSignal(0);
 const [clearlogosSupported, setClearlogosSupported] = createSignal(false);
-const failedTitleLogos = new Set<string>();
+const TITLE_LOGO_FAILURE_TTL_MS = 10 * 60_000;
+const TITLE_LOGO_FAILURE_LIMIT = 256;
+const failedTitleLogos = new Map<string, number>();
 export function clearTitleLogoFailures() { failedTitleLogos.clear(); }
+function pruneTitleLogoFailures(now: number) {
+  for (const [key, expiresAt] of failedTitleLogos) {
+    if (expiresAt <= now) failedTitleLogos.delete(key);
+  }
+}
 export function titleLogoFailed(request: TitleLogoRequest | undefined) {
-  return !!request && failedTitleLogos.has(request.key);
+  if (!request) return false;
+  const expiresAt = failedTitleLogos.get(request.key);
+  if (expiresAt === undefined) return false;
+  if (expiresAt > Date.now()) return true;
+  failedTitleLogos.delete(request.key);
+  return false;
 }
 export function markTitleLogoFailed(request: TitleLogoRequest | undefined) {
-  if (request) failedTitleLogos.add(request.key);
+  if (!request) return;
+  const now = Date.now();
+  pruneTitleLogoFailures(now);
+  failedTitleLogos.delete(request.key);
+  failedTitleLogos.set(request.key, now + TITLE_LOGO_FAILURE_TTL_MS);
+  while (failedTitleLogos.size > TITLE_LOGO_FAILURE_LIMIT) {
+    const oldest = failedTitleLogos.keys().next().value;
+    if (oldest === undefined) break;
+    failedTitleLogos.delete(oldest);
+  }
 }
+if (typeof window !== "undefined" && typeof window.addEventListener === "function")
+  window.addEventListener("online", clearTitleLogoFailures);
 export function configureImageDelivery(clearlogos: boolean) {
   const next = clearlogos === true;
   if (clearlogosSupported() !== next) {
@@ -52,17 +75,10 @@ function identityImdb(identity: Identity | null | undefined) {
   if (!identity) return;
   return imdbId(identity.id) ?? identity.ids?.find(entry => entry.namespace === "imdb" && imdbId(entry.value))?.value;
 }
-function titleImdb(identity?: Identity | null, parentIdentity?: Identity | null) {
-  return identityImdb(identity) ?? identityImdb(parentIdentity);
-}
-
 function clearlogoRoute(imdb: string) {
   return versioned(new URL(`/api/images/clearlogo/v1/${imdb}.png`, imageApiOrigin ?? location.origin).toString(), imageEpoch());
 }
-export function clearlogoSource(raw: string, identity?: Identity | null, parentIdentity?: Identity | null): string | undefined {
-  if (!clearlogosSupported()) return;
-  const identityId = titleImdb(identity, parentIdentity);
-  if (identityId) return clearlogoRoute(identityId);
+function metahubLogoImdb(raw: string) {
   try {
     let url = new URL(raw, location.href);
     if (url.hostname === "wsrv.nl" && url.protocol === "https:" && !url.username && !url.password)
@@ -70,8 +86,14 @@ export function clearlogoSource(raw: string, identity?: Identity | null, parentI
     const match = /^\/logo\/(?:small|medium|large)\/(tt\d{1,16})\/img$/.exec(url.pathname);
     if (url.protocol !== "https:" || url.hostname !== "images.metahub.space" || url.port ||
         url.username || url.password || url.search || url.hash || !match) return;
-    return clearlogoRoute(match[1]);
+    return match[1];
   } catch { return; }
+}
+export function clearlogoSource(raw: string, identity?: Identity | null, parentIdentity?: Identity | null): string | undefined {
+  if (!clearlogosSupported()) return;
+  const imdb = metahubLogoImdb(raw) ?? identityImdb(parentIdentity) ?? identityImdb(identity);
+  if (!imdb) return;
+  return clearlogoRoute(imdb);
 }
 export function titleLogoRequest(input: TitleLogoInput): TitleLogoRequest | undefined {
   const raw = input.logo?.trim();

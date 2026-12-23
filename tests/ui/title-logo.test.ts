@@ -13,6 +13,7 @@ import {
 import { clearTitleLogoImages, createTitleLogoBrowser } from "../../src/tv-solid/remote/title-logo";
 
 afterEach(() => {
+  vi.useRealTimers();
   configureImageDelivery(false);
   configureImageApiOrigin();
   clearTitleLogoFailures();
@@ -45,6 +46,30 @@ it("routes a title logo by its IMDb id even when the supplied logo is another ho
   expect(clearlogoSource("https://images.metahub.space/logo/medium/tt111/img", identity("other"))).toBe(
     "https://api.example.com/api/images/clearlogo/v1/tt111.png",
   );
+});
+
+it("prefers a Metahub logo URL, then the parent identity, then the card identity", () => {
+  configureImageApiOrigin("https://api.example.com");
+  configureImageDelivery(true);
+  const episode = identity("tt1234567");
+  const parent = identity("tt7654321");
+  const provider = titleLogoRequest({
+    logo: "https://art.example/episode-logo.png",
+    identity: episode,
+    parent_identity: parent,
+  });
+  expect(provider?.url).toBe("https://api.example.com/api/images/clearlogo/v1/tt7654321.png");
+  const metahub = titleLogoRequest({
+    logo: "https://images.metahub.space/logo/medium/tt9999999/img",
+    identity: episode,
+    parent_identity: parent,
+  });
+  expect(metahub?.url).toBe("https://api.example.com/api/images/clearlogo/v1/tt9999999.png");
+  const standalone = titleLogoRequest({
+    logo: "https://art.example/episode-logo.png",
+    identity: episode,
+  });
+  expect(standalone?.url).toBe("https://api.example.com/api/images/clearlogo/v1/tt1234567.png");
 });
 
 it("draws the text title when a route-capable server has no IMDb id, and keeps raw logos on older servers", () => {
@@ -190,3 +215,66 @@ it("ignores a late 404 for a replaced title while still remembering the title's 
   expect(FakeImage.requests.filter(url => url === slow.url)).toHaveLength(1);
   hook.dispose();
 });
+it("remembers a failure for ten minutes, retries on the next mount, and forgets failures online", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
+  FakeImage.requests = [];
+  FakeImage.pending.clear();
+  vi.stubGlobal("Image", FakeImage as any);
+  const request: TitleLogoRequest = {
+    kind: "route",
+    url: "https://api.example.com/api/images/clearlogo/v1/tt333.png",
+    raw: "raw",
+    key: "route:https://api.example.com/api/images/clearlogo/v1/tt333.png",
+  };
+  const first = browserHook(() => request);
+  await flush();
+  FakeImage.pending.get(request.url)!.onerror?.();
+  await flush();
+  expect(first.state.status()).toBe("failed");
+  first.dispose();
+  FakeImage.requests = [];
+  const inside = browserHook(() => request);
+  await flush();
+  expect(inside.state.status()).toBe("failed");
+  expect(FakeImage.requests).toEqual([]);
+  inside.dispose();
+  vi.advanceTimersByTime(10 * 60_000 + 1);
+  const after = browserHook(() => request);
+  await flush();
+  expect(FakeImage.requests).toEqual([request.url]);
+  expect(after.state.status()).toBe("pending");
+  FakeImage.pending.get(request.url)!.onload?.();
+  await flush();
+  expect(after.state.status()).toBe("ready");
+  expect(after.state.art()?.src).toBe(request.url);
+  after.dispose();
+
+  const online: TitleLogoRequest = {
+    kind: "route",
+    url: "https://api.example.com/api/images/clearlogo/v1/tt444.png",
+    raw: "raw",
+    key: "route:https://api.example.com/api/images/clearlogo/v1/tt444.png",
+  };
+  const failed = browserHook(() => online);
+  await flush();
+  FakeImage.pending.get(online.url)!.onerror?.();
+  await flush();
+  expect(titleLogoFailed(online)).toBe(true);
+  failed.dispose();
+  window.dispatchEvent(new Event("online"));
+  expect(titleLogoFailed(online)).toBe(false);
+  FakeImage.requests = [];
+  const retried = browserHook(() => online);
+  await flush();
+  expect(FakeImage.requests).toEqual([online.url]);
+  retried.dispose();
+});
+
+it("bounds the remembered failure set", () => {
+  for (let index = 0; index < 300; index++)
+    markTitleLogoFailed({ kind: "route", url: `https://api.example.com/${index}.png`, raw: "raw", key: `route:${index}` });
+  expect(titleLogoFailed({ kind: "route", url: "first", raw: "raw", key: "route:0" })).toBe(false);
+  expect(titleLogoFailed({ kind: "route", url: "last", raw: "raw", key: "route:299" })).toBe(true);
+});
+

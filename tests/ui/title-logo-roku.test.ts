@@ -34,6 +34,7 @@ import { Logo } from "../../src/tv-solid/remote/visuals";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
+  vi.useRealTimers();
   cleanups.splice(0).forEach(dispose => dispose());
   configureImageDelivery(false);
   configureImageApiOrigin();
@@ -103,3 +104,27 @@ it("keeps the Roku logo hidden while pending unless preparation asks for the tit
   image.props.onLoad();
   expect(pending.nodes.some(node => node.kind === "view" && typeof node.props.src === "string" && node.props.src.includes("clearlogo"))).toBe(true);
 });
+it("expires a Roku failure after ten minutes and forgets it online", () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
+  configureImageApiOrigin("https://api.example.com");
+  configureImageDelivery(true);
+  const first = mount(card, card.title);
+  const image = first.nodes.find(node => node.kind === "view" && typeof node.props.src === "string" && node.props.src.includes("clearlogo"))!;
+  image.props.onError();
+  expect(first.nodes.some(node => node.kind === "text" && node.props.content === card.title)).toBe(true);
+  const inside = mount(card, card.title);
+  expect(inside.nodes.some(node => node.kind === "view" && typeof node.props.src === "string" && node.props.src.includes("clearlogo"))).toBe(false);
+  expect(inside.nodes.some(node => node.kind === "text" && node.props.content === card.title)).toBe(true);
+  vi.advanceTimersByTime(10 * 60_000 + 1);
+  const after = mount(card, card.title);
+  const retried = after.nodes.find(node => node.kind === "view" && typeof node.props.src === "string" && node.props.src.includes("clearlogo"));
+  expect(retried).toBeDefined();
+  expect(after.nodes.some(node => node.kind === "text" && node.props.content === card.title)).toBe(false);
+  retried!.props.onError();
+  expect(after.nodes.some(node => node.kind === "text" && node.props.content === card.title)).toBe(true);
+  window.dispatchEvent(new Event("online"));
+  const online = mount(card, card.title);
+  expect(online.nodes.some(node => node.kind === "view" && typeof node.props.src === "string" && node.props.src.includes("clearlogo"))).toBe(true);
+});
+
