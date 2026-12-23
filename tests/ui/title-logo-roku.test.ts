@@ -25,7 +25,7 @@ vi.mock("../../src/tv-solid/runtime", async () => {
 });
 vi.mock("../../src/tv-solid/remote/motion", () => ({ reducedMotion: () => true }));
 import {
-  clearTitleLogoFailures,
+  clearImageFailures,
   configureImageApiOrigin,
   configureImageDelivery,
 } from "../../src/tv-solid/remote/image-source";
@@ -38,7 +38,7 @@ afterEach(() => {
   cleanups.splice(0).forEach(dispose => dispose());
   configureImageDelivery(false);
   configureImageApiOrigin();
-  clearTitleLogoFailures();
+  clearImageFailures();
   clearTitleLogoImages();
 });
 afterAll(() => { delete (globalThis as any).__SolidTVRokuRenderer; });

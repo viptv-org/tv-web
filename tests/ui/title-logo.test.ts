@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { createRoot, createSignal } from "solid-js";
 import {
   clearlogoSource,
-  clearTitleLogoFailures,
+  clearImageFailures,
   configureImageApiOrigin,
   configureImageDelivery,
   markTitleLogoFailed,
@@ -16,7 +16,7 @@ afterEach(() => {
   vi.useRealTimers();
   configureImageDelivery(false);
   configureImageApiOrigin();
-  clearTitleLogoFailures();
+  clearImageFailures();
   clearTitleLogoImages();
   vi.unstubAllGlobals();
 });

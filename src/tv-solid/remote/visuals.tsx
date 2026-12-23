@@ -23,6 +23,7 @@ export const palette = {
   body: tokens["color.text.body"],
   muted: tokens["color.text.secondary"],
   surface: tokens["color.surface.1"],
+  surface2: tokens["color.surface.2"],
   buffered: tokens["color.fill.buffered"],
   segmentIntro: "#9AC7FF",
   segmentRecap: "#B79CFF",

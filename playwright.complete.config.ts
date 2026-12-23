@@ -11,6 +11,7 @@ export const REMOTE_SPECS = [
     "canvas-perf.spec.ts",
     "canvas-presentation-regressions.spec.ts",
     "canvas-renderer.spec.ts",
+    "channel-emblems.spec.ts",
     "channel-window.spec.ts",
     "content-focus.spec.ts",
     "continue-preview.spec.ts",
