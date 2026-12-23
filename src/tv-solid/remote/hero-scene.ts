@@ -143,13 +143,14 @@ export function createHeroScene(options: {
       presentationKey(shown) === presentationKey(requested) &&
       !heroPresentation.frames().some(frame => frame.staged));
   });
-  /** The opened title with the artwork that is on screen, so its name and its logo never show together or both go missing. */
+  /** The opened title with the artwork that is on screen. A logo on its way already takes the place of the name; one that failed gives it back. */
   const detailForDisplay = createMemo((): Detail | undefined => {
     const item = options.screen() === "detail" ? hero() : undefined;
     if (!item) return undefined;
-    const shown = displayHero();
-    const { logo, landscape, poster } = shown && presentationKey(shown) === presentationKey(item) ? shown : item;
-    return { ...(options.detail() ?? NOTHING_YET), item: { ...item, logo, landscape, poster } };
+    const ofItem = (card: Card | undefined) => card && presentationKey(card) === presentationKey(item) ? card : undefined;
+    const { logo, landscape, poster } = ofItem(displayHero()) ?? item;
+    const coming = ofItem(heroPresentation.frames().find(frame => frame.staged)?.card)?.logo;
+    return { ...(options.detail() ?? NOTHING_YET), item: { ...item, logo: coming ?? logo, landscape, poster } };
   });
   const billboardKey = createMemo(() =>
     options.screen() === "home" && !options.screenSaver() && options.zone() !== "rows" && hero()
