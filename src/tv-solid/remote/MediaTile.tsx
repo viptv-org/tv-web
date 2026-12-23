@@ -3,7 +3,7 @@ import { createEffect, createMemo, createSignal, Show } from "solid-js";
 import missingPoster from "../../../roku/pkg/assets/fallback.png";
 import { TvView } from "../runtime";
 import { confirmImageFailure, imageFailed, imageLoaded } from "../platform/image-texture";
-import { imagePixels, imageSource } from "./image-source";
+import { imagePixels, imageSource, titleLogoRequest } from "./image-source";
 import { sdfTextMetrics } from "./text-measure";
 import { cardOutline, icon, Label, Logo, palette } from "./visuals";
 import { NameLabel } from "./NameLabel";
@@ -112,7 +112,7 @@ export function MediaTile(props: {
         <Show when={!request() && !props.poster && props.card.identity.episode}>
           <TvView x={(props.w - 48) / 2} y={(props.h - 48) / 2} w={48} h={48} alpha={.45} src={icon("episodes")} />
         </Show>
-        <Show when={!props.poster && props.card.logo}>
+        <Show when={!props.poster && titleLogoRequest(props.card)}>
           <TvView
             x={18}
             y={props.h - 90}
@@ -120,7 +120,7 @@ export function MediaTile(props: {
             h={76}
           >
             <Logo
-              src={props.card.logo!}
+              card={props.card}
               h={76}
               size={28}
               maxWidth={props.w * 0.68}

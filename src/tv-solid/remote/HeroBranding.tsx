@@ -2,6 +2,7 @@
 import { Show, createSignal, onCleanup, type Accessor } from 'solid-js';
 import { KeyedFor, TvView } from '../runtime';
 import { Logo } from './visuals';
+import { titleLogoRequest } from './image-source';
 import { BRANDING_MOTION, logoScale, type HeroLogoBox } from './hero-layout';
 import { reducedMotion } from './motion';
 import type { Frame } from './CoherentHero';
@@ -38,8 +39,8 @@ function BrandingFrame(props: Pick<BrandingProps, 'current' | 'settled' | 'regis
       : props.frame().kind === 'hero'
         ? BRANDING_FADE_ONLY
         : BRANDING_FADE_AND_SCALE}>
-    <Show when={props.frame().card.logo && !props.frame().failed.has('logo')}>
-      <Logo src={props.frame().card.logo!} h={height} maxWidth={640} boxH={height} fade={false}
+    <Show when={titleLogoRequest(props.frame().card) && !props.frame().failed.has('logo')}>
+      <Logo card={props.frame().card} h={height} maxWidth={640} boxH={height} fade={false} fallback={false}
         onReady={geometry => { if (geometry) setPixels(geometry); done(); }} onError={() => done(true)} />
     </Show>
   </TvView>;

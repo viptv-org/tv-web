@@ -103,22 +103,14 @@ function metadataLine(card: Card): string {
 }
 
 function ShowcaseCard(props: { card: Card }) {
-  const [failed, setFailed] = createSignal(false);
   return (
     <>
-      <Show
-        when={props.card.logo && !failed()}
-        fallback={
-          <Label x={4} w={420} centerY={55} align="left" font="Bricolage800" size={44}
-            maxwidth={420} maxlines={2} content={props.card.title}
-            color="#A1A1A6" alpha={0.62} />
-        }
-      >
-        <TvView x={4}>
-          <Logo src={props.card.logo!} w={440} h={110} maxWidth={440}
-            alpha={0.62} title={props.card.title} onError={() => setFailed(true)} />
-        </TvView>
-      </Show>
+      <TvView x={4}>
+        <Logo card={props.card} w={440} h={110} maxWidth={440}
+          alpha={0.62} title={props.card.title}
+          label={{ w: 420, align: "left", centerY: 55, font: "Bricolage800", size: 44,
+            maxwidth: 420, maxlines: 2, color: "#A1A1A6" }} />
+      </TvView>
       <Show when={metadataLine(props.card)}>
         <Label x={4} y={116} w={420} maxwidth={420} maxlines={1} size={20}
           content={metadataLine(props.card)} color="#8E8E93" alpha={0.62} />
