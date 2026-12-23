@@ -78,7 +78,7 @@ function mount(value: Detail, props: Record<string, any> = {}) {
     cleanups.push(dispose);
     owner = getOwner();
     root = createComponent(DetailContent, {
-      detail: value, hasEpisodes: false, episodes: [], zone: "hero", column: 0,
+      detail: value, loaded: true, waiting: false, choosing: false, hasEpisodes: false, episodes: [], zone: "hero", column: 0,
       heroAction: 0, seasonIndex: 0, episodeColumn: 0, recommendationColumn: 0,
       actionLabel: "Play", progress: 0, saved: false, ...props,
     }) as unknown as SceneNode | SceneNode[];

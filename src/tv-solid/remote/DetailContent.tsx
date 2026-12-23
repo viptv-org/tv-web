@@ -1,6 +1,8 @@
 /** @jsxImportSource @solidtv/solid */
 import { Show, createMemo } from "solid-js";
 import { KeyedFor, TvView, textScale } from "../runtime";
+import { Loading } from "./Skeleton";
+import { detailCardsSkeleton, detailDescriptionSkeleton, detailListHeaderSkeleton, detailMetadataSkeleton } from "./skeleton-shapes";
 import { MediaTile as Tile } from "./MediaTile";
 import { TitleMetadata as Metadata } from "./TitleMetadata";
 import { bottomTitleY } from "./title-layout";
@@ -9,12 +11,15 @@ import { Button, icon, Label, palette } from "./visuals";
 import { cardKey, type Card, type Detail } from "./types";
 import { sdfTextMetrics } from "./text-measure";
 import { BRANDING_MOTION, compactDetail, detailBodyLayout, detailBodyOffset, detailEpisodeLayout, detailHasMetadata, detailListTop, detailLogoBox } from "./hero-layout";
-import { arrive, reducedMotion } from "./motion";
+import { reducedMotion } from "./motion";
 import { LAYOUT } from "./layout";
 import { titleLogoRequest } from "./image-source";
 
 type DetailContentProps = {
   detail?: Detail;
+  loaded: boolean;
+  waiting: boolean;
+  choosing: boolean;
   hasEpisodes: boolean;
   episodes: Card[];
   zone: string;
@@ -33,16 +38,21 @@ export function DetailContent(props: DetailContentProps) {
     Math.ceil(sdfTextMetrics(`${26 * textScale()}px Onest700`).measureText(props.actionLabel).width) + 96)));
   const compact = () => compactDetail(props.zone);
   const logoBox = () => detailLogoBox(props.hasEpisodes, compact());
+  const pending = () => props.waiting && !props.loaded;
+  const recommendationsPending = () => props.waiting && !props.choosing && !props.detail?.recommendations.length;
+  const headerPending = () => props.hasEpisodes ? pending() : recommendationsPending();
+  const cardsPending = () => props.hasEpisodes ? pending() || (props.waiting && props.choosing) : recommendationsPending();
+  const hasMetadata = () => detailHasMetadata(props.detail?.item);
+  const hasSeasons = () => !!props.detail?.seasons.length || (props.hasEpisodes && pending());
+  const cardsY = () => hasSeasons() ? props.zone === "hero" ? 72 : 82 : 52;
   const body = createMemo(() => detailBodyLayout({
     hasEpisodes: props.hasEpisodes,
-    hasMetadata: detailHasMetadata(props.detail?.item),
+    hasMetadata: hasMetadata(),
     description: props.detail?.item.description,
+    pending: pending(),
   }));
   const motion = reducedMotion() ? undefined : BRANDING_MOTION;
   return <>
-    {/* No placeholder geometry: the screen holds on the page ground until the
-        title answers, then the whole body arrives as one fade. */}
-    <TvView alpha={props.detail ? 1 : 0} transition={arrive()}>
     <Show when={props.detail}>
       {(value) => (
         <>
@@ -59,22 +69,26 @@ export function DetailContent(props: DetailContentProps) {
             transition={motion}
           >
             <Show when={body().metadataY !== undefined}>
-              <Metadata
-                card={value().item}
-                y={body().metadataY!}
-                detail
-              />
+              <Loading when={pending() && !hasMetadata()} blocks={detailMetadataSkeleton(body().metadataY!)}>
+                <Metadata
+                  card={value().item}
+                  y={body().metadataY!}
+                  detail
+                />
+              </Loading>
             </Show>
             <Show when={body().descriptionY !== undefined}>
-              <Label
-                y={body().descriptionY!}
-                size={26}
-                lineheight={1.45}
-                maxwidth={800}
-                maxlines={3}
-                color={palette.body}
-                content={value().item.description ?? ""}
-              />
+              <Loading when={pending() && !value().item.description?.trim()} blocks={detailDescriptionSkeleton(body().descriptionY!)}>
+                <Label
+                  y={body().descriptionY!}
+                  size={26}
+                  lineheight={1.45}
+                  maxwidth={800}
+                  maxlines={3}
+                  color={palette.body}
+                  content={value().item.description ?? ""}
+                />
+              </Loading>
             </Show>
             <Button
               x={0}
@@ -119,13 +133,14 @@ export function DetailContent(props: DetailContentProps) {
           </TvView>
           <TvView
             x={LAYOUT.inset}
-            y={detailListTop(props.hasEpisodes, !!value().seasons.length, compact())}
+            y={detailListTop(props.hasEpisodes, hasSeasons(), compact())}
             transition={motion}
             w={LAYOUT.rightSpan}
             h={props.hasEpisodes ? 500 : 850}
             clipping={true}
             atlasGroup="detail-cards"
           >
+            <Loading when={headerPending()} blocks={detailListHeaderSkeleton(props.hasEpisodes)}>
             <Show when={!value().seasons.length && (props.hasEpisodes || value().recommendations.length > 0)}>
               <Label
                 size={30}
@@ -144,7 +159,9 @@ export function DetailContent(props: DetailContentProps) {
               <Label x={480} centerY={26} size={22} color={palette.muted}
                 content={`${value().seasons[props.seasonIndex]?.episode_count ?? 0} episodes`} />
             </Show>
-            <Show when={props.hasEpisodes && !props.episodes.length}>
+            </Loading>
+            <Loading when={cardsPending()} blocks={detailCardsSkeleton(props.hasEpisodes, cardsY())}>
+            <Show when={props.loaded && props.hasEpisodes && !props.episodes.length}>
               <Label y={96} size={26} color={palette.muted} content="No episodes in this season yet." />
             </Show>
             <KeyedFor
@@ -161,13 +178,7 @@ export function DetailContent(props: DetailContentProps) {
                 <Tile
                   card={card()}
                   x={i() * (props.hasEpisodes ? detailEpisodeLayout.step : 248)}
-                  y={
-                    value().seasons.length
-                      ? props.zone === "hero"
-                        ? 72
-                        : 82
-                      : 52
-                  }
+                  y={cardsY()}
                   w={props.hasEpisodes ? detailEpisodeLayout.width : 232}
                   h={props.hasEpisodes ? detailEpisodeLayout.height : 348}
                   poster={!props.hasEpisodes}
@@ -180,16 +191,17 @@ export function DetailContent(props: DetailContentProps) {
                 />
               )}
             </KeyedFor>
+            </Loading>
           </TvView>
           <Show
             when={
               props.hasEpisodes &&
-              value().recommendations.length > 0
+              (value().recommendations.length > 0 || recommendationsPending())
             }
           >
             <TvView
               x={LAYOUT.inset}
-              y={detailListTop(true, !!value().seasons.length, compact()) + 522}
+              y={detailListTop(true, hasSeasons(), compact()) + 522}
               alpha={compact() ? 1 : 0}
               transition={motion}
               w={LAYOUT.rightSpan}
@@ -197,6 +209,7 @@ export function DetailContent(props: DetailContentProps) {
               clipping
               atlasGroup="detail-cards"
             >
+              <Loading when={recommendationsPending()} blocks={[...detailListHeaderSkeleton(false), ...detailCardsSkeleton(false, 52)]}>
               <Label
                 size={30}
                 font="Onest600"
@@ -224,11 +237,11 @@ export function DetailContent(props: DetailContentProps) {
                   />
                 )}
               </KeyedFor>
+              </Loading>
             </TvView>
           </Show>
         </>
       )}
     </Show>
-    </TvView>
   </>;
 }

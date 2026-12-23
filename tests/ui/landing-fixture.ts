@@ -1,5 +1,10 @@
 export const landingFixture = {
+  waiting: () => false,
   begin: () => ({ moved: () => false, land: (place: () => void = () => {}) => { place(); }, end: () => {} }),
+};
+export const titleFixture = {
+  detail: () => undefined, selected: () => undefined, title: () => undefined, setTitle: (() => undefined) as never,
+  nearby: () => [], covered: () => false,
 };
 export const calendarHeaderFixture = { index: () => 1, set: (() => 1) as never };
 

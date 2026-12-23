@@ -59,7 +59,7 @@ export function createActivateScene(options: {
   calendarEntry: Accessor<number>;
   activateCalendarHeader?: () => Promise<void> | void;
   detailTarget: Accessor<{ card: Card } | undefined>;
-  displayHero: Accessor<Card | undefined>;
+  heroIntentCard: Accessor<Card | null | undefined>;
   detailHasEpisodes: Accessor<boolean>;
   detailEpisodes: Accessor<Card[]>;
   trackColumn: Accessor<number>;
@@ -115,7 +115,8 @@ export function createActivateScene(options: {
       case "library-controls": return !!options.libraryType();
       case "filters": return options.replacing() || options.column() === 0;
       case "live-groups": return options.replacing();
-      case "hero": case "seasons": return options.replacing() && screen === "detail" && !!options.detail();
+      case "hero": return screen === "detail";
+      case "seasons": return options.replacing();
       default: return false;
     }
   }
@@ -268,14 +269,14 @@ export function createActivateScene(options: {
       return;
     }
     if (options.zone() === "hero") {
-      const card = options.screen() === "detail" ? options.detailTarget()?.card : options.displayHero();
+      const card = options.screen() === "detail" ? options.detailTarget()?.card : options.heroIntentCard();
       if (!card) {
         if (options.screen() === "home" && options.home()?.complete) await options.navigate("settings");
         return;
       }
       if (options.heroAction() === 0) await options.playIntent(card);
       else if (options.heroAction() === 1)
-        await options.toggleSaved(options.screen() === "detail" ? options.detail()?.item ?? card : card);
+        await options.toggleSaved(options.heroIntentCard() ?? card);
       else if (options.heroAction() === 2) {
         if (options.screen() === "home") await options.openDetail(card);
         else { options.setZone("episodes"); options.setColumn(0); }

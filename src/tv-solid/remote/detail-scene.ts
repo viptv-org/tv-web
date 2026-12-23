@@ -31,11 +31,12 @@ export function createDetailScene(options: {
   resolveFocus: (cards: readonly Card[], key: string | undefined, fallback: number) => number;
 }) {
   const [detail, setDetail] = createSignal<Detail>();
+  const [title, setTitle] = createSignal<Card>();
   const [detailAction, setDetailAction] = createSignal<TitleAction>();
   const [seasonIndex, setSeasonIndex] = createSignal(0);
   const [askedSeason, setAskedSeason] = createSignal<number>();
   const presentation = createDetailPresentation({
-    home: options.home, detail, action: detailAction, selected: options.selected, season: seasonIndex,
+    home: options.home, detail, action: detailAction, selected: options.selected, title, season: seasonIndex,
   });
   const focus = new RowFocus<Card>(cardKey);
   const row = (kind: "episodes" | "recommendations") => {
@@ -67,11 +68,11 @@ export function createDetailScene(options: {
   });
   /** A new profile: no title, no season, no remembered lists. */
   function reset() {
-    setDetail(undefined); setDetailAction(undefined); setSeasonIndex(0); focus.clear();
+    setDetail(undefined); setTitle(undefined); setDetailAction(undefined); setSeasonIndex(0); focus.clear();
   }
   return {
     reset,
-    detail, setDetail, detailAction, setDetailAction, seasonIndex, setSeasonIndex, presentation,
+    detail, setDetail, title, setTitle, detailAction, setDetailAction, seasonIndex, setSeasonIndex, presentation,
     askedSeason, setAskedSeason, chosenSeason: () => askedSeason() ?? seasonIndex(),
     row, column, rememberFocus, refresh, focus,
   };

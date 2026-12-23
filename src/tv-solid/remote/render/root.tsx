@@ -82,7 +82,9 @@ export function appView(input: {
     isSaved: scenes.isSaved,
     heroSlide: scenes.heroSlide,
     detailForDisplay: scenes.detailForDisplay,
-    detailHasEpisodes: scenes.detailHasEpisodes,
+    detailShowsEpisodes: scenes.detailShowsEpisodes,
+    detail: scenes.detail,
+    askedSeason: scenes.askedSeason,
     detailEpisodes: scenes.detailEpisodes,
     seasonIndex: scenes.chosenSeason,
     detailColumn: scenes.detailColumn,
@@ -190,7 +192,7 @@ export interface AppView {
   calendar: any; calendarMonth: any; calendarHeaderFocus: any; calendarDaysList: any; calendarDay: any; calendarEntry: any;
   home: any; hero: any; displayHero: any; row: any; heroAction: any; displayedFeatured: any;
   heroCycle: any; shelfTitleY: any; homeRowFocus: any; isSaved: any; heroSlide: any; palette: any;
-  detailForDisplay: any; detailHasEpisodes: any; detailEpisodes: any; seasonIndex: any;
+  detail: any; askedSeason: any; detailForDisplay: any; detailShowsEpisodes: any; detailEpisodes: any; seasonIndex: any;
   detailColumn: any; detailActionLabel: any; detailPlayProgress: any;
   key: any; search: any; searchCapabilities: any; searchResults: any; searchError: any;
   library: any; libraryQuery: any; libraryType: any; librarySort: any; libraryFilters: any; catalog: any; discoverControls: any; page: any;
@@ -221,7 +223,7 @@ export function RootScreen(props: { view: AppView }) {
     management, api, fontsReady, loading, waiting, entering, error, pairing, qr, pairingDeadline, pairingFocused,
     signedIn, finishSignIn, available, canManageProfiles, calendar, calendarMonth, calendarHeaderFocus, calendarDaysList, calendarDay,
     calendarEntry, home, hero, displayHero, row, heroAction, displayedFeatured, heroCycle,
-    shelfTitleY, homeRowFocus, isSaved, palette, detailForDisplay, detailHasEpisodes,
+    shelfTitleY, homeRowFocus, isSaved, palette, detail, askedSeason, detailForDisplay, detailShowsEpisodes,
     detailEpisodes, seasonIndex, detailColumn, detailActionLabel, detailPlayProgress, key, search,
     searchCapabilities, searchResults, searchError, library, libraryQuery, libraryType, librarySort, libraryFilters,
     catalog, discoverControls, page, gridStart, gridCount, gridColumns, gridOffset, searchMediaPending, searchNeedsRetry,
@@ -288,7 +290,8 @@ export function RootScreen(props: { view: AppView }) {
                 shelfTop: shelfTitleY(), columnForRow: (shelf: any) => homeRowFocus.resolve(shelf), isSaved,
                 waiting: waiting() }} />
               <DetailView screen={screen()} content={{ detail: detailForDisplay(),
-                hasEpisodes: detailHasEpisodes(), episodes: detailEpisodes(), zone: zone(), column: column(),
+                loaded: !!detail(), waiting: waiting(), choosing: askedSeason() !== undefined,
+                hasEpisodes: detailShowsEpisodes(), episodes: detailEpisodes(), zone: zone(), column: column(),
                 heroAction: heroAction(), seasonIndex: seasonIndex(), episodeColumn: detailColumn("episodes"),
                 recommendationColumn: detailColumn("recommendations"), actionLabel: detailActionLabel(),
                 progress: detailPlayProgress(),

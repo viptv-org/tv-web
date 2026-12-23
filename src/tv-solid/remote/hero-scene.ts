@@ -6,6 +6,8 @@ import { compactDetail, detailLogoBox, homeLogoBox, type HeroMode } from "./hero
 import { presentationCard, presentationKey } from "./presentation-card";
 import { cardKey, type Card, type Detail, type Home } from "./types";
 
+const NOTHING_YET = { seasons: [], episodes: [], recommendations: [] };
+
 /** Home's featured presentation: which title the hero shows, the carousel that
  * advances it, the preview a focused shelf card asks for, and the prepared
  * artwork both of them share.
@@ -17,6 +19,7 @@ import { cardKey, type Card, type Detail, type Home } from "./types";
 export function createHeroScene(options: {
   home: Accessor<Home | undefined>;
   detail: Accessor<Detail | undefined>;
+  detailTitle: Accessor<Card | undefined>;
   screen: Accessor<string>;
   zone: Accessor<string>;
   row: Accessor<number>;
@@ -28,7 +31,7 @@ export function createHeroScene(options: {
   screenSaver: Accessor<boolean>;
   deviceScope: Accessor<string>;
   focusedCard: Accessor<Card | undefined>;
-  detailHasEpisodes: Accessor<boolean>;
+  detailShowsEpisodes: Accessor<boolean>;
   /** Home's row-focus memory, so a returning row keeps its column. */
   rowFocus: { remember: (row: Home["rows"][number] | undefined, column: number) => void };
   observer?: (event: Record<string, unknown>) => void;
@@ -73,6 +76,11 @@ export function createHeroScene(options: {
       : CAROUSEL_TOP.hero;
   };
 
+  const openedTitle = () => {
+    const loaded = options.detail()?.item;
+    if (options.screen() !== "detail") return loaded;
+    return loaded ? presentationCard(options.detailTitle(), loaded) : options.detailTitle();
+  };
   /** The card the hero should describe right now. */
   const hero = createMemo(() => {
     const value =
@@ -80,7 +88,7 @@ export function createHeroScene(options: {
         ? options.zone() === "rows"
           ? (previewCard() ?? options.home()?.hero)
           : (options.home()?.featured[heroCycle.slide()] ?? options.home()?.hero)
-        : options.detail()?.item;
+        : openedTitle();
     if (!value || value.logo || options.screen() !== "home") return value;
     // The featured carousel's cards can be summary-only while the same title in
     // a row carries the logo. Borrow that artwork so Home never shows the title
@@ -97,7 +105,7 @@ export function createHeroScene(options: {
   });
 
   const heroLogoBox = () => options.screen() === "detail"
-    ? detailLogoBox(options.detailHasEpisodes(), compactDetail(options.zone()))
+    ? detailLogoBox(options.detailShowsEpisodes(), compactDetail(options.zone()))
     : homeLogoBox(options.zone() === "rows" ? shelfTitleY() : undefined);
   const heroMode = (): HeroMode =>
     options.screen() === "detail" ? "detail"
@@ -105,7 +113,10 @@ export function createHeroScene(options: {
         : options.home()?.rows[options.row()]?.id === "continue" ? "landscape" : "portrait";
   const heroPresentation = createCoherentHero(
     () => !options.screenSaver() && (options.screen() === "home" || options.screen() === "detail") ? hero() ?? undefined : undefined,
-    () => `${options.deviceScope()}:${options.screen()}`,
+    () => {
+      const title = options.screen() === "detail" ? options.detailTitle() : undefined;
+      return `${options.deviceScope()}:${options.screen()}${title ? `:${presentationKey(title)}` : ""}`;
+    },
     heroMode,
     heroLogoBox,
     shelfTitleY,
@@ -132,11 +143,14 @@ export function createHeroScene(options: {
       presentationKey(shown) === presentationKey(requested) &&
       !heroPresentation.frames().some(frame => frame.staged));
   });
-  /** The detail item, once its own artwork is the prepared one. */
-  const detailForDisplay = createMemo(() =>
-    options.detail() && displayHero() && presentationKey(options.detail()!.item) === presentationKey(displayHero()!)
-      ? { ...options.detail()!, item: displayHero()! }
-      : undefined);
+  /** The opened title with the artwork that is on screen, so its name and its logo never show together or both go missing. */
+  const detailForDisplay = createMemo((): Detail | undefined => {
+    const item = options.screen() === "detail" ? hero() : undefined;
+    if (!item) return undefined;
+    const shown = displayHero();
+    const { logo, landscape, poster } = shown && presentationKey(shown) === presentationKey(item) ? shown : item;
+    return { ...(options.detail() ?? NOTHING_YET), item: { ...item, logo, landscape, poster } };
+  });
   const billboardKey = createMemo(() =>
     options.screen() === "home" && !options.screenSaver() && options.zone() !== "rows" && hero()
       ? cardKey(hero()!)

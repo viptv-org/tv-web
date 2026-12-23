@@ -120,9 +120,9 @@ export function createScreenLayer(options: {
     scopeSignal, restartPaging, shell, focusedCard, calendar, setHeroVisible, revisions, controlsTimer, updateSearch, closeOverlay,
     dismissOverlay, confirmExit, finishSignIn, start, resetScope, hidePlayerControls, liveIdentity, setLiveIdentity, applyBootstrap, clearProfileView,
     beginPairing, detailEpisodes, detailHasEpisodes, detailCursor, detailTarget, detailRow, detailFocus, seasonIndex, setSeasonIndex, askedSeason, setAskedSeason,
-    setDetail, searchScene, displayHero, heroCycle, heroIntentCard,
+    setDetail, searchScene, heroCycle, heroIntentCard,
     isSaved, savedList, call, fail, notify, run, devicePlayback, deviceScope,
-    session, history, navigate, openDetail, restorePrevious, rememberHomeRow, rememberContentFocus, rememberDetailFocus,
+    session, history, navigate, openDetail, releaseTitle, restorePrevious, rememberHomeRow, rememberContentFocus, rememberDetailFocus,
     libraryType, librarySort, libraryDefaultQuery, load,
     libraryControlCount, applyLibrary, chooseLibrary, moreChannels, moveChannel, loadHomePage,
     activateCatalog, catalogControlCount, activateSources, sourceProviders, visibleSources, focusedSource, sourceSpread,
@@ -134,8 +134,11 @@ export function createScreenLayer(options: {
   const overlayClosing = overlays.closing;
   const openOverlay = overlays.open;
   const leavePage = () => {
-    if (!tv.replacing() || !loading()) return;
-    restartPaging();
+    if (!loading()) return;
+    if (!releaseTitle()) {
+      if (!tv.replacing()) return;
+      restartPaging();
+    }
     setLoading(false);
   };
   const liveGroupChip = () => Math.max(0, groups().findIndex((value) => value.id === liveScene.group()) + 1);
@@ -480,7 +483,7 @@ export function createScreenLayer(options: {
       setZone: value => setZone(value), setColumn: value => setColumn(value), setChoice: value => setChoice(value), setHome: value => setHome(value),
       home, page, detail, management, navs, groups, channels, searchChannels, search,
       searchChannelFocus, settingsItems: () => settingsItems(),
-      libraryType, librarySort, calendarDayEntries, calendarEntry, activateCalendarHeader, detailTarget, displayHero,
+      libraryType, librarySort, calendarDayEntries, calendarEntry, activateCalendarHeader, detailTarget, heroIntentCard,
       detailHasEpisodes, detailEpisodes, trackColumn, calibrationValue, searchLetters,
       countdown, revealEndedControls: () => revealEndedControls(), restartHeroCycling: () => restartHeroCycling(),
       retry: () => retryNow(), run: work => run(work), load: work => load(work), paging, liveScene,

@@ -5,7 +5,7 @@ import type { Card, Detail, Home, TitleAction } from "./types";
 
 export function createDetailPresentation(options: {
   home: Accessor<Home | undefined>; detail: Accessor<Detail | undefined>;
-  action: Accessor<TitleAction | undefined>; selected: Accessor<Card | undefined>; season: Accessor<number>;
+  action: Accessor<TitleAction | undefined>; selected: Accessor<Card | undefined>; title: Accessor<Card | undefined>; season: Accessor<number>;
 }) {
   const continuingCard = (item: Card) => {
     const row = options.home()?.rows?.find((value) => value.id === "continue");
@@ -27,13 +27,15 @@ export function createDetailPresentation(options: {
     });
   };
   const detailHasEpisodes = () => !!(options.detail()?.seasons.length || options.detail()?.episodes.length);
+  const showsEpisodes = () => options.detail() ? detailHasEpisodes() : options.title()?.identity.kind === "series";
   const detailEpisodes = createMemo(() => seasonEpisodes(options.detail(), options.season()));
   const detailCursor = () => {
     const value = options.detail(), count = value?.seasons[options.season()]?.episode_count;
     return count != null && detailEpisodes().length >= count ? null : value?.next_cursor;
   };
   const detailTarget = createMemo(() => {
-    const value = options.detail();
+    const known = options.title();
+    const value = options.detail() ?? (known && { item: known, episodes: [], seasons: [] });
     if (!value) return undefined;
     const action = options.action();
     const regular = (card: Card | undefined) =>
@@ -60,6 +62,7 @@ export function createDetailPresentation(options: {
             })[0];
     if (!card && value.item.identity.kind !== "series") card = value.item;
     if (!card && action?.card.identity.episode && !value.seasons.some(season => season.season > 0)) card = action.card;
+    if (!card && !options.detail()) card = options.selected();
     if (!card) return undefined;
     const resume = !!action?.resume && action.card === card;
     const label = action?.card === card ? action.label : episodeActionLabel(card, "Play");
@@ -85,6 +88,6 @@ export function createDetailPresentation(options: {
   const detailPlayProgress = () =>
     detailTarget()?.progress ??
     (options.action()?.resume ? (options.action()?.progress ?? 0) : 0);
-  return {hasEpisodes: detailHasEpisodes, episodes: detailEpisodes, cursor: detailCursor,
+  return {hasEpisodes: detailHasEpisodes, showsEpisodes, episodes: detailEpisodes, cursor: detailCursor,
     target: detailTarget, label: detailActionLabel, progress: detailPlayProgress};
 }

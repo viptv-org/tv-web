@@ -13,7 +13,7 @@ function presentation(action?: TitleAction, continuing?: Card, item = movie) {
   return createRoot(dispose => {
     const home: Home = { rows: continuing ? [{ id: 'continue', title: 'Continue Watching', state: 'Ready', cards: [continuing] }] : [], complete: true, revision: 1, featured: [] };
     const detail: Detail = { item, episodes: action?.card.identity.episode ? [action.card] : [], recommendations: [], seasons: [] };
-    const value = createDetailPresentation({ home: () => home, detail: () => detail, action: () => action, selected: () => item, season: () => 0 });
+    const value = createDetailPresentation({ home: () => home, detail: () => detail, action: () => action, selected: () => item, title: () => item, season: () => 0 });
     const result = { label: value.label(), card: value.target()?.card, progress: value.progress() };
     dispose(); return result;
   });
