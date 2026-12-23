@@ -1,5 +1,5 @@
 /** @jsxImportSource @solidtv/solid */
-import { createEffect, on, onCleanup, type Accessor, type Setter } from "solid-js";
+import { batch, createEffect, on, onCleanup, type Accessor, type Setter } from "solid-js";
 import { RemoteTvApi } from "../api";
 import { KeyboardView } from "../KeyboardView";
 import { createBackScene } from "../back-scene";
@@ -258,7 +258,7 @@ export function createScreenLayer(options: {
       });
     });
     const profileEntry = createProfileEntry({
-      api, call, signal: () => scopeSignal(), management, available, run, refreshProfiles: () => refreshProfiles(),
+      api, call, management, available, run, refreshProfiles: () => refreshProfiles(),
       closeOverlay: () => closeOverlay(), openOverlay: value => {
         const parent = overlay();
         const editing = parent?.kind === "choices" && !!parent.profile;
@@ -269,7 +269,12 @@ export function createScreenLayer(options: {
         setHome: value => setHome(value), setPage: value => setPage(value), setDetail: value => setDetail(value),
         setPrograms: value => setPrograms(value),
       },
-      applyBootstrap: value => applyBootstrap(value as never),
+      showHome: signal => batch(() => {
+        setScreen("home"); setZone("hero"); setColumn(0); setRow(0); setHeroAction(0);
+        return scenes.landing.begin(signal);
+      }),
+      showProfiles: index => batch(() => { setScreen("profiles"); setZone("profiles"); setColumn(index); }),
+      applyBootstrap: (value, landed) => applyBootstrap(value as never, landed),
       addProfile: () => setup.beginProfile("add"),
     });
     const edit = profileEntry.edit, selectProfile = profileEntry.selectProfile;

@@ -9,6 +9,8 @@ import { SearchRows } from "../SearchRows";
 import type { Catalog, Control, LibraryPage, Page, SearchRow } from "../types";
 import { isCatalogScreen, type Screen } from "../app-types";
 import type { DiscoverToolbarItem } from "../discovery-types";
+import { Loading } from "../Skeleton";
+import { gridSkeleton } from "../skeleton-shapes";
 
 type GridProps = Parameters<typeof CatalogGrid>[0];
 type RowsProps = Parameters<typeof SearchRows>[0];
@@ -39,6 +41,7 @@ export function BrowseScreen(props: {
   discoverControls: readonly DiscoverToolbarItem[];
   page: Page;
   loading: Accessor<boolean>;
+  waiting: Accessor<boolean>;
   grid: GridProps["window"];
   gridFocus: GridProps["focus"];
   gridSearch: GridProps["search"];
@@ -72,6 +75,7 @@ export function BrowseScreen(props: {
           defaultQuery={props.library?.default_query}
           focused={props.zone() === "library-controls"}
           index={props.column()}
+          waiting={props.waiting()}
         />
       </Show>
       <Show when={isCatalog()}>
@@ -79,6 +83,7 @@ export function BrowseScreen(props: {
           items={props.discoverControls}
           focused={props.zone() === "filters"}
           index={props.column()}
+          waiting={props.waiting()}
         />
       </Show>
       <Show when={props.screen === "search"}>
@@ -94,14 +99,16 @@ export function BrowseScreen(props: {
         />
       </Show>
       <Show when={(isCatalog() || props.screen === "library") && (props.screen !== "search" || props.searchCapabilities.media)}>
-        <CatalogGrid
-          screen={props.screen}
-          cards={props.page.cards}
-          window={props.grid}
-          focus={props.gridFocus}
-          loading={props.loading()}
-          search={props.gridSearch}
-        />
+        <Loading when={props.waiting()} blocks={gridSkeleton(props.screen === "library")}>
+          <CatalogGrid
+            screen={props.screen}
+            cards={props.page.cards}
+            window={props.grid}
+            focus={props.gridFocus}
+            loading={props.loading()}
+            search={props.gridSearch}
+          />
+        </Loading>
       </Show>
       <Show when={props.screen === "search" && props.searchCapabilities.media}>
         <SearchRows

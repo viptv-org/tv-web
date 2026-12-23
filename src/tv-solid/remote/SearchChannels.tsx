@@ -4,6 +4,8 @@ import { TvView } from "../runtime";
 import { Button, cardOutline, Label, palette } from "./visuals";
 import { ChannelEmblem } from "./ChannelEmblem";
 import type { Channel } from "./types";
+import { Loading } from "./Skeleton";
+import { searchChannelsSkeleton } from "./skeleton-shapes";
 
 const native = typeof (globalThis as any).__SolidTVRokuRenderer !== "undefined";
 let backdrop: ImageData | undefined;
@@ -61,6 +63,7 @@ export function SearchChannels(props: {
           focused={props.retryFocused}
         />
       </Show>
+      <Loading when={props.pending && !props.channels.length} blocks={searchChannelsSkeleton()}>
       <Show when={!props.error && !props.pending && !props.channels.length}>
         <Label
           y={56}
@@ -110,6 +113,7 @@ export function SearchChannels(props: {
           </TvView>
         )}
       </For>
+      </Loading>
     </TvView>
   );
 }

@@ -8,6 +8,8 @@ import { imageSource } from "./image-source";
 import { reducedMotion } from "./motion";
 import { sdfTextMetrics } from "./text-measure";
 import type { Profile } from "./types";
+import { Loading } from "./Skeleton";
+import { profilesSkeleton } from "./skeleton-shapes";
 
 const TILE_W = 200;
 const STEP = 256;
@@ -259,16 +261,9 @@ export function ProfilesScreen(props: {
       <Show when={!props.create && !props.loading}>
         <Label y={306} w={1920} align="center" size={28} color={palette.muted} content="Ask the account owner to add profiles." />
       </Show>
-      <Show when={!items().length}>
-        <Label
-          y={460}
-          w={1920}
-          align="center"
-          size={28}
-          color={palette.muted}
-            content={props.loading ? "Loading profiles…" : ""}
-        />
-        <TvView shape="button" show={!props.loading}
+      <Loading when={!!props.loading && !items().length} blocks={profilesSkeleton(profileRailLayout(3, 0).tileX)}>
+      <Show when={!items().length && !props.loading}>
+        <TvView shape="button"
           x={810}
           y={780}
           w={300}
@@ -371,6 +366,7 @@ export function ProfilesScreen(props: {
           content={indicator().label}
         />
       </Show>
+      </Loading>
       <Show when={props.manage}>
         <TvView shape="button"
           x={810}

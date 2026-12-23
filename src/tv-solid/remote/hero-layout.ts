@@ -93,11 +93,13 @@ export function detailBodyLayout(input: {
   hasEpisodes: boolean;
   hasMetadata: boolean;
   description?: string | null;
+  pending?: boolean;
 }): DetailBodyLayout {
   let cursor = input.hasEpisodes ? 410 : 432;
-  const metadataY = input.hasMetadata ? Math.round(cursor) : undefined;
-  if (input.hasMetadata) cursor += DETAIL_METADATA_HEIGHT + DETAIL_METADATA_GAP;
-  const descriptionLines = detailDescriptionLines(input.description);
+  const hasMetadata = input.hasMetadata || !!input.pending;
+  const metadataY = hasMetadata ? Math.round(cursor) : undefined;
+  if (hasMetadata) cursor += DETAIL_METADATA_HEIGHT + DETAIL_METADATA_GAP;
+  const descriptionLines = detailDescriptionLines(input.description) || (input.pending ? detailDescriptionMaxLines : 0);
   const descriptionY = descriptionLines > 0 ? Math.round(cursor) : undefined;
   if (descriptionLines > 0) {
     cursor += descriptionLines * DETAIL_DESCRIPTION_SIZE * DETAIL_DESCRIPTION_LINEHEIGHT + DETAIL_ACTION_GAP;

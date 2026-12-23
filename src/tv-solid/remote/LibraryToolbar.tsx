@@ -4,6 +4,8 @@ import { TvView } from "../runtime";
 import { icon, Label, palette } from "./visuals";
 import { sdfTextMetrics } from "./text-measure";
 import { LAYOUT } from "./layout";
+import { Loading } from "./Skeleton";
+import { libraryControlsSkeleton } from "./skeleton-shapes";
 import type { Control, LibraryQuery } from "./types";
 
 const valueLabel = (
@@ -81,6 +83,7 @@ export function LibraryToolbar(props: {
   defaultQuery?: LibraryQuery;
   focused: boolean;
   index: number;
+  waiting: boolean;
 }) {
   const typeValue = createMemo(() =>
     valueLabel(props.type, props.query, props.defaultQuery),
@@ -98,8 +101,8 @@ export function LibraryToolbar(props: {
     titleWidth(props.sort?.label ?? "Sort") +
     Math.ceil(sdfTextMetrics("24px Onest600").measureText(sortValue()).width);
   const clearX = () => sortX() + sortWidth() + 24;
-  const clearVisible = () => true;
   return (
+    <Loading when={props.waiting && !props.type} blocks={libraryControlsSkeleton()}>
     <TvView y={140}>
       <Show when={props.type}>
         <FilterPill
@@ -117,7 +120,7 @@ export function LibraryToolbar(props: {
           focused={props.focused && props.index === 1}
         />
       </Show>
-      <Show when={clearVisible()}>
+      <Show when={props.type}>
         <TvView shape="button"
           x={clearX()}
           y={0}
@@ -150,5 +153,6 @@ export function LibraryToolbar(props: {
         </TvView>
       </Show>
     </TvView>
+    </Loading>
   );
 }

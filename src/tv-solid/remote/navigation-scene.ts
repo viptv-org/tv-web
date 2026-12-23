@@ -214,46 +214,49 @@ export function createNavigationScene(options: {
     options.contentFocus.clear();
     const signal = options.resetScope();
     if (target === "settings") {
-      // Load the first settings group before the screen reports itself so a
-      // caller that waits for the screen sees ready content, not an empty column
-      // that swallows the first confirm.
-      options.setLoading(true);
+      batch(() => {
+        options.setScreen(target);
+        options.setZone("settings-nav");
+        options.setColumn(0);
+        options.setRow(0);
+      });
       try {
         await options.loadSettings(SETTINGS_TABS.indexOf("Playback"), signal);
       } catch (e) {
         options.fail(e);
       }
-      if (signal.aborted) return;
-      batch(() => {
-        options.setScreen(target);
-        options.landing.begin(signal).land(() => {
-          options.setZone("settings-nav");
-          options.setColumn(0);
-          options.setRow(0);
-        });
-      });
-      options.setLoading(false);
       return;
     }
-    options.setScreen(target);
-    if (isCatalogScreen(target) || ["calendar", "library", "search", "live"].includes(target))
-      options.setPage({ cards: [], complete: true });
-    if (target === "live") {
-      options.adoptChannelWindow([]);
-      options.setPrograms({});
-      options.setGuideInfo({});
-    }
-    options.setColumn(0);
-    options.setRow(0);
-    options.setZone(target === "home" ? "hero"
-      : target === "profiles" ? "profiles"
-        : target === "library" && options.libraryControlCount() ? "library-controls"
-          : target === "calendar" ? "calendar-days"
-            : isCatalogScreen(target) ? "filters" : "content");
-    options.setHeroAction(0);
-    if (target === "calendar") options.calendarHeader.set(1);
+    const arrival = batch(() => {
+      options.setScreen(target);
+      if (isCatalogScreen(target) || ["calendar", "library", "search", "live"].includes(target))
+        options.setPage({ cards: [], complete: true });
+      if (isCatalogScreen(target)) {
+        options.setControls(undefined);
+        options.setCatalog(undefined);
+        options.setFilters({});
+      }
+      if (target === "live") {
+        options.adoptChannelWindow([]);
+        options.setPrograms({});
+        options.setGuideInfo({});
+      }
+      options.setColumn(0);
+      options.setRow(0);
+      options.setZone(target === "home" ? "hero"
+        : target === "profiles" ? "profiles"
+          : target === "library" && options.libraryControlCount() ? "library-controls"
+            : target === "calendar" ? "calendar-days"
+              : isCatalogScreen(target) ? "filters" : "content");
+      options.setHeroAction(0);
+      if (target === "calendar") {
+        options.calendarHeader.set(1);
+        options.setCalendarMonth?.(calendarMonthKey());
+        options.setCalendar(undefined);
+      }
+      return options.landing.begin(signal);
+    });
     options.retry(() => void navigate(target));
-    const arrival = options.landing.begin(signal);
     try {
       if (target === "home") {
         if (options.home() && options.api.v4Supported) {
@@ -306,8 +309,6 @@ export function createNavigationScene(options: {
       } else if (target === "calendar") {
         const currentMonth = calendarMonthKey();
         options.setLoading(true);
-        options.setCalendarMonth?.(currentMonth);
-        options.setCalendar(undefined);
         options.setCalendarDay(0);
         options.setCalendarEntry(0);
         try {

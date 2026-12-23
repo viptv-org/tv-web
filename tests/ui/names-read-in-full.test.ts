@@ -463,7 +463,7 @@ describe("name scroll cost and handoff", () => {
         return zone();
       },
       column: 0,
-      loading: false,
+      waiting: false,
     });
 
   it("stops the scroll and resets the text when the row loses focus", async () => {

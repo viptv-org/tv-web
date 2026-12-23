@@ -1,4 +1,4 @@
-import { batch, type Accessor } from "solid-js";
+import { batch, createSignal, type Accessor } from "solid-js";
 import { suppressKeyUntilRelease } from "@solidtv/solid/primitives";
 import { isCatalogScreen } from "./app-types";
 
@@ -13,6 +13,7 @@ const PAGE_CONTROLS: Record<string, readonly string[]> = {
 };
 const CATALOG_CONTROLS = ["nav", "filters"];
 const CONTENT_ON_THE_RIGHT = ["keyboard", "settings-nav", "calendar-days"];
+const GROWS_TO_THE_RIGHT = ["filters"];
 const NOTHING_BELOW = ["keyboard", "settings-nav"];
 
 interface Arrow { dx: number; dy: number; event?: KeyboardEvent }
@@ -46,16 +47,17 @@ export function createLandingScene(options: {
   covered: () => boolean;
   route: (dx: number, dy: number) => void;
 }) {
-  let wait: Wait | undefined;
+  const [wait, setWait] = createSignal<Wait>();
   let lastArrow: Arrow | undefined;
 
-  const active = () => (wait?.signal.aborted ? undefined : wait);
+  const active = () => { const current = wait(); return current?.signal.aborted ? undefined : current; };
+  const retire = (arrival: Wait) => { setWait(current => current === arrival ? undefined : current); };
 
   const isControl = (zone: string) =>
     (isCatalogScreen(options.screen()) ? CATALOG_CONTROLS : PAGE_CONTROLS[options.screen()] ?? []).includes(zone);
 
   function pointsAtContent(zone: string, { dx, dy }: Arrow): boolean {
-    return dy > 0 ? !NOTHING_BELOW.includes(zone) : dx > 0 && CONTENT_ON_THE_RIGHT.includes(zone);
+    return dy > 0 ? !NOTHING_BELOW.includes(zone) : dx > 0 && [...CONTENT_ON_THE_RIGHT, ...GROWS_TO_THE_RIGHT].includes(zone);
   }
 
   function focus(place: Place): void {
@@ -86,13 +88,14 @@ export function createLandingScene(options: {
     }
     if (moveIf(arrow, () => !missing(options.zone()))) return;
     if (active() !== current || options.paging() || !pointsAtContent(from, arrow)) return;
+    if (dx > 0 && GROWS_TO_THE_RIGHT.includes(from) && options.count(from) > 1) return;
     if (from === "nav" && control.zone !== "nav") focus(control);
     else current.kept = { ...arrow, inside: false };
   }
 
   function land(arrival: Wait, place: () => void): void {
     if (active() !== arrival) return;
-    wait = undefined;
+    retire(arrival);
     const from = options.zone(), before = options.position();
     const kept = options.covered() || options.screen() !== arrival.screen ? undefined : arrival.kept;
     const enters = from === "nav" && !!kept;
@@ -109,17 +112,19 @@ export function createLandingScene(options: {
 
   function begin(signal: AbortSignal, replaces = false): Arrival {
     const arrival: Wait = { signal, screen: options.screen(), start: options.position(), replaces };
-    wait = arrival;
+    setWait(arrival);
+    signal.addEventListener("abort", () => retire(arrival), { once: true });
     return {
       moved: () => options.position() !== arrival.start,
       land: (place = () => {}) => land(arrival, place),
-      end: () => { if (wait === arrival) wait = undefined; },
+      end: () => retire(arrival),
     };
   }
 
   return {
     begin, press,
-    drop: () => { if (wait) wait.kept = undefined; },
+    waiting: () => !!active(),
+    drop: () => { const current = wait(); if (current) current.kept = undefined; },
   };
 }
 

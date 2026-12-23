@@ -143,7 +143,7 @@ export function createSessionScene(options: {
     });
   }
 
-  function applyBootstrap(value: Bootstrap): void {
+  function applyBootstrap(value: Bootstrap, landed?: () => void): void {
     // A new profile (or a re-authorized session) never inherits a decoder.
     void options.player.player.stop();
     clearProfileView();
@@ -161,6 +161,7 @@ export function createSessionScene(options: {
       options.setZone(options.api.profile ? "hero" : "profiles");
       options.setColumn(0);
       options.setRow(0);
+      landed?.();
     });
     options.scheduleRevisions();
     if (options.api.profile) {

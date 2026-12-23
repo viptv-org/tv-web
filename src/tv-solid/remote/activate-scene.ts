@@ -111,7 +111,7 @@ export function createActivateScene(options: {
     switch (options.zone()) {
       case "nav": return !["welcome", "pairing"].includes(screen);
       case "keyboard": return screen === "search";
-      case "calendar-days": return true;
+      case "calendar-days": case "settings-nav": return true;
       case "library-controls": return !!options.libraryType();
       case "filters": return options.replacing() || options.column() === 0;
       case "live-groups": return options.replacing();

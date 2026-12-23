@@ -211,7 +211,7 @@ export function createLiveScene(options: {
     setLiveFailure("");
     const arrival = options.landing.begin(signal);
     // Bound the visible loading state so the page offers retry instead of
-    // sitting on a permanent "Loading Live TV…" when discovery stalls.
+    // sitting on a permanent skeleton when discovery stalls.
     const request = new AbortController();
     const cancel = () => request.abort();
     signal.addEventListener("abort", cancel, { once: true });
@@ -263,22 +263,17 @@ export function createLiveScene(options: {
     const entry = entries[entries.length - 1];
     if (entry) entry.stale = true;
     const signal = options.resetScope();
-    options.setLoading(true);
+    batch(() => {
+      options.setScreen("settings");
+      options.setZone("settings-nav");
+      options.setColumn(0);
+      options.setRow(0);
+    });
     try {
       await options.loadSettings(tab, signal);
     } catch (e) {
       options.fail(e);
     }
-    if (signal.aborted) return;
-    batch(() => {
-      options.setScreen("settings");
-      options.landing.begin(signal).land(() => {
-        options.setZone("settings-nav");
-        options.setColumn(0);
-        options.setRow(0);
-      });
-    });
-    options.setLoading(false);
   }
 
   /** The focused action of whichever empty or failed block owns the page. */

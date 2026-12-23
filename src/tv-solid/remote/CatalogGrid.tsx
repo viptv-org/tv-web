@@ -34,20 +34,6 @@ export function CatalogGrid(props: { screen: Screen; cards: readonly Card[]; win
       clipping={true}
       atlasGroup={`grid:${props.screen}`}
     >
-      <Show
-        when={
-          props.screen === "search" &&
-          props.search.pending() &&
-          !props.cards.length
-        }
-      >
-        <Label
-          y={100}
-          size={28}
-          color={palette.muted}
-          content="Searching…"
-        />
-      </Show>
       <KeyedFor
         each={uniqueCards(props.cards).slice(
           props.window.start(),

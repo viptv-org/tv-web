@@ -19,6 +19,8 @@ import {
 } from "./calendar-model";
 import type { CalendarEntry } from "./types";
 import { LAYOUT } from "./layout";
+import { Loading } from "./Skeleton";
+import { calendarDaysSkeleton, calendarSkeleton } from "./skeleton-shapes";
 
 export { calendarDayKey, calendarDays, type CalendarDay } from "./calendar-model";
 
@@ -44,7 +46,7 @@ export function CalendarBoard(props: {
   dayFocused: boolean;
   listFocused: boolean;
   watchFocused: boolean;
-  loading: boolean;
+  waiting: boolean;
   error: string;
 }) {
   const visible = createMemo(() =>
@@ -141,6 +143,7 @@ export function CalendarBoard(props: {
           src={icon("chevron", nextFocused())}
         />
       </TvView>
+      <Loading when={props.waiting} blocks={calendarDaysSkeleton(DAY_STRIP_X)}>
       <Show when={dayWindow().hasPrevious}>
         <TvView
           x={DAY_STRIP_X - 30}
@@ -220,6 +223,8 @@ export function CalendarBoard(props: {
           src={icon("chevron", false, 2.2, palette.muted)}
         />
       </Show>
+      </Loading>
+      <Loading when={props.waiting} blocks={calendarSkeleton()}>
       <Show when={props.error}>
         <Label
           x={LAYOUT.inset}
@@ -238,11 +243,9 @@ export function CalendarBoard(props: {
           maxwidth={1100}
           color={palette.muted}
           content={
-            props.loading
-              ? "Loading the calendar…"
-              : props.days.length
-                ? "Nothing airs on this day."
-                : `No releases in ${formatCalendarMonth(props.month)}.`
+            props.days.length
+              ? "Nothing airs on this day."
+              : `No releases in ${formatCalendarMonth(props.month)}.`
           }
         />
       </Show>
@@ -464,6 +467,7 @@ export function CalendarBoard(props: {
           );
         }}
       </Show>
+      </Loading>
     </>
   );
 }

@@ -59,12 +59,13 @@ export function createCatalogControls(options: {
   }
 
   function toolbarItems() {
-    return discoverToolbarItems({
+    const items = discoverToolbarItems({
       typeLabel: activeTypeLabel(),
       catalogName: catalog()?.name || catalog()?.id || "Choose a catalog",
       genreControl: genreControl(),
       selectedGenres: filters().genre,
     });
+    return options.controls() ? items : items.slice(0, 1);
   }
 
   function controlCount(): number {

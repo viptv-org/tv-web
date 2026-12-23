@@ -6,6 +6,8 @@ import { NameLabel } from "./NameLabel";
 import { LAYOUT } from "./layout";
 import { SETTINGS_RAIL, settingsRailLayout } from "./settings/groups";
 import { tokens } from "../../theme/viptv-tokens.generated";
+import { Loading } from "./Skeleton";
+import { settingsSkeleton } from "./skeleton-shapes";
 
 interface SettingsRowPresentation {
   label: string;
@@ -22,7 +24,7 @@ type SettingsViewProps = {
   items: readonly SettingsRowPresentation[];
   zone: string;
   column: number;
-  loading: boolean;
+  waiting: boolean;
 };
 
 export function SettingsView(props: SettingsViewProps) {
@@ -101,24 +103,7 @@ export function SettingsView(props: SettingsViewProps) {
       font="Onest700"
       content={props.tabs[props.tab]}
     />
-    <Show when={props.loading && !props.items.length}>
-      <For each={[0, 1, 2, 3, 4]}>
-        {(index) => (
-          <TvView shape="settingsRow"
-            x={640}
-            y={220 + index * 108}
-            w={1184}
-            h={96}
-            color={palette.surface}
-            alpha={0.7 - index * 0.08}
-          >
-            <TvView shape="pill" x={28} y={28} w={280 + (index % 3) * 70} h={20} color="#2C2C30" />
-            <TvView shape="pill" x={28} y={58} w={420 - (index % 2) * 90} h={14} color="#232327" />
-            <TvView shape="pill" x={1020} y={36} w={128} h={24} color="#28282C" />
-          </TvView>
-        )}
-      </For>
-    </Show>
+    <Loading when={props.waiting} blocks={settingsSkeleton()}>
     <For
       each={props.items.slice(windowStart(), windowStart() + 7)}
     >
@@ -235,5 +220,6 @@ export function SettingsView(props: SettingsViewProps) {
         );
       }}
     </For>
+    </Loading>
   </>;
 }

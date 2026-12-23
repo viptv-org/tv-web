@@ -127,6 +127,7 @@ export function createAppScenes(options: {
         if (region === "calendar-list" || region === "calendar-watch") return calendarDayEntries().length;
         if (region === "search-channels") return searchChannels().length;
         if (region === "settings-content") return options.settingsCount();
+        if (region === "filters") return catalogControlCount();
         if (region === "content") return screen() === "live" ? channels().length : page().cards.length;
         return 0;
       },
