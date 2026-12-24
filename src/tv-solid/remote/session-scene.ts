@@ -3,7 +3,7 @@ import type { RemoteTvApi } from "./api";
 import { RemoteError } from "./api";
 import { createPairingFlow } from "./session/pairing";
 import { stremioHome } from "./stremio-home";
-import { uniqueRow } from "./card-collection";
+import { withLowerRows } from "./card-collection";
 import type { Bootstrap, Controls, Home, Preferences } from "./types";
 import type { LandingScene } from "./landing-scene";
 
@@ -203,14 +203,7 @@ export function createSessionScene(options: {
         void options.api.homeRowsV4(nextOffset, signal).then(
           (more) => {
             if (signal.aborted || options.api.profile !== profileId) return;
-            options.setHome((current) => {
-              if (!current) return current;
-              const existing = new Set(current.rows.map((r) => r.id));
-              const appended = more.rows.filter((r) => !existing.has(r.id)).map(uniqueRow);
-              return appended.length > 0
-                ? { ...current, rows: [...current.rows, ...appended], complete: more.complete }
-                : current;
-            });
+            options.setHome((current) => current && withLowerRows(current, more));
             if (more.rows.length > 0) arrival.land();
           },
           () => {},

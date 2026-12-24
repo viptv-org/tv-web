@@ -5651,9 +5651,17 @@ catalog page on the row's list and filters, and Back returns to the card. A titl
 viewer paged in survives a refresh of Home when only the library changed; any other
 change starts the row again from the server's answer.
 
+A v4 server sends the first four catalog rows with the boot answer and the rows below
+them on request. When its revision changes, the client reads both and then replaces all
+rows at once, so the focus stays on a lower row too. If the lower rows can't be read,
+Home shows the ones it has and both are read again at the next check. When only the
+library changed, the lower rows stay as they are and aren't read.
+
 Unit tests: `tests/ui/home-paging.test.ts` pages through add-ons that round `skip`
 down to a page and that list a title twice; `tests/ui/rail-layout.test.ts` covers the
 scroll; `tests/ui/home-see-all.test.ts` covers the end of a row, the list the card
-opens and what a refresh keeps. Browser: `tests/remote/home-focus.spec.ts` and
-`tests/remote/home-see-all.spec.ts`. The Roku host renders the same rows with the same
-code; no Roku or other physical TV was used.
+opens and what a refresh keeps; `tests/ui/home-lower-rows.test.ts` covers the rows below
+the first four after the server changed. Browser: `tests/remote/home-focus.spec.ts`,
+`tests/remote/home-see-all.spec.ts` and `tests/remote/home-lower-rows.spec.ts`. The
+Roku host renders the same rows with the same code; no Roku or other physical TV was
+used.

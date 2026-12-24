@@ -125,6 +125,10 @@ export function createShell(options: {
     signal: () => scope.signal,
     read: (signal: AbortSignal) => call<Record<string, number | string>>(options.api.scoped("/revisions"), "GET", undefined, signal),
     bootstrap: (signal: AbortSignal) => options.api.bootstrap(signal),
+    lowerRows: (signal: AbortSignal) => {
+      const offset = options.api.nextHomeRowOffset;
+      return typeof offset === "number" ? options.api.homeRowsV4(offset, signal) : undefined;
+    },
     playback: checkPlaybackRevision,
     reset: () => options.sessionReset(),
     adoptBootstrap: (value: unknown) => options.sessionAdopt(value as never),
