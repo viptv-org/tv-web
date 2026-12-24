@@ -2,6 +2,7 @@ import type { Accessor, Setter } from "solid-js";
 import type { RemoteTvApi } from "../api";
 import type { Home, Row } from "../types";
 import type { PageRequestOwner } from "./owner";
+import { uniqueCards } from "../card-collection";
 
 export function createHomePager(options: {
   owner: PageRequestOwner; rows: Accessor<Row[]>; row: Accessor<number>; column: Accessor<number>;
@@ -46,15 +47,11 @@ export function createHomePager(options: {
         old
           ? {
               ...old,
-              rows: old.rows.map((r) =>
-                r.id === current.id && r.next_cursor === current.next_cursor
-                  ? {
-                      ...r,
-                      cards: [...r.cards, ...result.cards],
-                      next_cursor: result.next_cursor,
-                    }
-                  : r,
-              ),
+              rows: old.rows.map((r) => {
+                if (r.id !== current.id || r.next_cursor !== current.next_cursor) return r;
+                const cards = uniqueCards([...r.cards, ...result.cards]);
+                return { ...r, cards, next_cursor: cards.length > r.cards.length ? result.next_cursor : null };
+              }),
             }
           : old,
       );

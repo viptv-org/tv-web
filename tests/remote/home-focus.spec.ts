@@ -67,3 +67,37 @@ for(const renderer of ['webgl','canvas']) test(`${renderer}: a recycled shelf re
   await expect(state(page)).toHaveAttribute('data-tv-focus',/^rows:5:0:/);
   expect(await position()).toBeCloseTo(before!,2);
 });
+
+test('a page that partly repeats a Home row leaves the focus, the scroll and the loaded cards alone',async({page,baseURL})=>{
+  const backend=await installRemoteBackend(page,baseURL!,{navigation:['home','movie','library','profiles']});
+  const list=Array.from({length:30},(_,i)=>{const art=backend.cards[i%backend.cards.length];return {...art,identity:{...art.identity,id:`listed-${i}`},title:`Listed ${i}`,logo:null};});
+  const home=backend.bootstrap().home!;
+  home.rows=[{...home.rows[0],id:'popular',title:'Popular',cards:list.slice(0,12),next_cursor:'12',browse:{target:'Discover',query:[{id:'type',values:['movie']},{id:'catalog',values:['popular']}]}}];
+  const asked:string[]=[];let answer!:()=>void;const held=new Promise<void>(done=>{answer=done;});
+  await page.route('**/api/discover?**',async route=>{
+    const skip=Number(new URL(route.request().url()).searchParams.get('skip')),start=Math.floor(skip/20)*20;asked.push(String(skip));
+    await held;await route.fulfill({json:{cards:list.slice(start,start+20),next_cursor:start+20<list.length?String(start+20):null,complete:start+20>=list.length}});
+  });
+  await page.goto('/tv/?focusdebug=1');await expect(state(page)).toHaveAttribute('data-tv-ready','true');
+  await press(page,'ArrowDown');await expect(state(page)).toHaveAttribute('data-tv-focus',/^rows:0:0:/);
+  await press(page,...Array(9).fill('ArrowRight'));await expect(state(page)).toHaveAttribute('data-tv-focus',/^rows:9:0:/);
+  await expect.poll(()=>asked).toEqual(['12']);
+  const tiles=()=>page.evaluate(()=>{
+    const found:number[]=[];
+    (function walk(n:any){if(n.isRenderable&&n.texture?.props?.src&&n.props.w>200&&n.props.w<300&&n.props.h>300)found.push(Math.round(n.absX));n.children?.forEach(walk);})((window as any).__viptvRenderer.stage.root);
+    return [...new Set(found)].sort((a,b)=>a-b);
+  });
+  await expect.poll(async()=>(await tiles()).length).toBeGreaterThan(5);
+  const before=await tiles();
+  await page.screenshot({path:test.info().outputPath('waiting.png')});
+  answer();
+  await expect.poll(async()=>(await tiles()).length).toBeGreaterThan(before.length);
+  await expect(state(page)).toHaveAttribute('data-tv-focus',/^rows:9:0:/);
+  expect((await tiles()).filter(x=>before.includes(x))).toEqual(before);
+  await page.screenshot({path:test.info().outputPath('landed.png')});
+  for(let column=9;column<29;column++){
+    await press(page,'ArrowRight');await expect(state(page)).toHaveAttribute('data-tv-focus',new RegExp(`^rows:${column+1}:0:`));
+  }
+  await press(page,'ArrowRight');await expect(state(page)).toHaveAttribute('data-tv-focus',/^rows:29:0:/);
+  expect(asked).toEqual(['12','20']);
+});

@@ -1,3 +1,4 @@
+import { uniqueRow } from "./card-collection";
 import type { Card, Catalog, Home } from "./types";
 
 /** Simkl is temporarily off: its search endpoint rejects this account's
@@ -12,8 +13,10 @@ const isSimklCard = (card?: Card | null) =>
 /** Drop Simkl's rows and artwork while its integration is off, and keep the
  * featured carousel from going empty when only Simkl supplied featured cards. */
 export function stremioHome(value: Home | undefined): Home | undefined {
-  if (!STREMIO_ONLY || !value) return value;
-  const rows = value.rows.filter(row => !String(row.id ?? "").startsWith("simkl:"));
+  if (!value) return value;
+  const shown = value.rows.map(uniqueRow);
+  if (!STREMIO_ONLY) return { ...value, rows: shown };
+  const rows = shown.filter(row => !String(row.id ?? "").startsWith("simkl:"));
   const streamCards = rows.flatMap(row => row.cards).filter(card => !isSimklCard(card));
   const featured = value.featured.filter(card => !isSimklCard(card));
   const carousel = featured.length ? featured : streamCards.slice(0, 5);
