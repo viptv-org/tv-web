@@ -326,6 +326,7 @@ export function createRemoteTvApp(
         tv, model, scenes,
         extras: {
           searchMediaFocus, searchChannelFocus, screenSaver, profileEditor, overlay, api, available, palette,
+          entering: layer.profileEntry.entering,
           key, edgeRequest, settingsTabs, settingsTab, settingsItems, overlayEntered, overlayClosing,
           reportOverlaySettled, text, keyboard, setup: layer.setup, serverConfigurable: Boolean(options.onChangeServer),
         },

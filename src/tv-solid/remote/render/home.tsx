@@ -18,6 +18,7 @@ export function HomeView(props: { screen: Screen; content: HomeProps }) {
         shelfTop={props.content.shelfTop}
         columnForRow={props.content.columnForRow}
         isSaved={props.content.isSaved}
+        waiting={props.content.waiting}
       />
     </Show>
   );

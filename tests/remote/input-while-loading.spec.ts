@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { SETTINGS_TABS } from '../../src/tv-solid/remote/settings/groups';
 import { installRemoteBackend } from '../preview/remote-backend';
-import { boot, CHANNELS, chooseHeldGroup, chooseHeldSeason, focused, hold, openLive, press, pressQuickly, ready, state } from './held-answers';
+import { boot, CHANNELS, chooseHeldGroup, chooseHeldSeason, focused, hold, nextFrame, openLive, press, pressInOneFrame, ready, state } from './held-answers';
 import { openNavigation } from './navigation-helpers';
 
 test.describe('a Live group', () => {
@@ -22,7 +22,8 @@ test.describe('a Live group', () => {
     const channels = await hold(page, CHANNELS, { matches: url => url.searchParams.get('group_id') === 'group-1' });
     await press(page, 'Enter');
     await expect(state(page)).toHaveAttribute('data-tv-overlay', 'choices');
-    expect(await pressQuickly(page, 'ArrowDown', 'ArrowDown', 'Enter', 'ArrowDown')).toBe('choices');
+    await nextFrame(page);
+    expect(await pressInOneFrame(page, 'ArrowDown', 'ArrowDown', 'Enter', 'ArrowDown')).toBe('choices');
     await channels.asked();
     channels.release();
     await ready(page);
@@ -347,17 +348,17 @@ test('Settings keeps the focus on screen while a tab loads and Right lands on it
   await focused(page, 'settings-content:0');
 });
 
-test('opening Settings leaves the focus where it was until Settings is on screen', async ({ page, baseURL }) => {
+test('Settings opens on the press with the rows it knows, and Right goes to the first one', async ({ page, baseURL }) => {
   await boot(page, baseURL!);
   const preferences = await hold(page, '**/preferences');
-  const nav = await openNavigation(page, 'profiles');
+  await openNavigation(page, 'profiles');
   await press(page, 'ArrowDown', 'Enter');
-  await preferences.asked();
-  await focused(page, `nav:${nav}`);
-  await press(page, 'ArrowLeft');
-  await focused(page, `nav:${nav - 1}`);
-  preferences.release();
   await expect(state(page)).toHaveAttribute('data-tv-screen', 'settings');
-  await ready(page);
   await focused(page, 'settings-nav:0');
+  await press(page, 'ArrowRight');
+  await focused(page, 'settings-content:0');
+  await press(page, 'ArrowDown');
+  preferences.release();
+  await ready(page);
+  await focused(page, 'settings-content:1');
 });

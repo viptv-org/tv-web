@@ -1,5 +1,5 @@
 import type { Accessor } from "solid-js";
-import { createEffect, createMemo, createSignal, onMount } from "solid-js";
+import { createEffect, createMemo, createSignal, on, onMount } from "solid-js";
 import { runtimeObserver } from "../../platform/runtime-observation";
 import { RemoteTvApi } from "../api";
 import { isCatalogScreen } from "../app-types";
@@ -127,6 +127,7 @@ export function createAppScenes(options: {
         if (region === "calendar-list" || region === "calendar-watch") return calendarDayEntries().length;
         if (region === "search-channels") return searchChannels().length;
         if (region === "settings-content") return options.settingsCount();
+        if (region === "filters") return catalogControlCount();
         if (region === "content") return screen() === "live" ? channels().length : page().cards.length;
         return 0;
       },
@@ -411,7 +412,7 @@ export function createAppScenes(options: {
             ? detailHasEpisodes()
               ? detailEpisodes()[column()]
               : detail()?.recommendations[column()]
-            : detail()?.item;
+            : detail()?.item ?? detailScene.title();
       return (isCatalogScreen(screen()) || screen() === "search" || screen() === "library")
         ? page().cards[column()]
         : undefined;
@@ -423,7 +424,7 @@ export function createAppScenes(options: {
       resolveFocus: (cards, key, fallback) => focusIndex(cards as Card[], key, fallback),
     });
     const { detail, setDetail, detailAction, setDetailAction, seasonIndex, setSeasonIndex, askedSeason, setAskedSeason, chosenSeason } = detailScene;
-    const { hasEpisodes: detailHasEpisodes, episodes: detailEpisodes, cursor: detailCursor, target: detailTarget,
+    const { hasEpisodes: detailHasEpisodes, showsEpisodes: detailShowsEpisodes, episodes: detailEpisodes, cursor: detailCursor, target: detailTarget,
       label: detailActionLabel, progress: detailPlayProgress } = detailScene.presentation;
     const contentRow = () => ({ id: screen(), cards: page().cards });
     const contentColumn = () => zone() === "content" ? column() : contentFocus.resolve(contentRow());
@@ -495,9 +496,9 @@ export function createAppScenes(options: {
     // the 852px browse viewport (y=212..1064) without clipping the bottom row.
     const gridOffset = () => 0;
     const heroScene = createHeroScene({
-      home, detail, screen, zone, row, column, screenSaver,
+      home, detail, detailTitle: detailScene.title, screen, zone, row, column, screenSaver,
       overlayVisible: () => !!overlay(), pending: busy, loading, error,
-      deviceScope, focusedCard, detailHasEpisodes,
+      deviceScope, focusedCard, detailShowsEpisodes,
       rowFocus: homeRowFocus, observer: runtimeObserver() as ((event: Record<string, unknown>) => void) | undefined,
     });
     const { heroCycle, heroSlide, previewCard, setPreviewCard, shelfTitleY, hero, heroLogoBox,
@@ -513,6 +514,7 @@ export function createAppScenes(options: {
         column: column(),
         row: row(),
         selected: selected(),
+        title: detailScene.title(),
         detail: detail(),
         detailAction: detailAction(),
         seasonIndex: seasonIndex(),
@@ -538,9 +540,13 @@ export function createAppScenes(options: {
         read: (values, signal) => loadLibrary("0", signal, values), restart: () => restartPaging(), loading: setLoading, landing,
         adopt: value => { contentFocus.clear(); setPage(value); },
       });
+    const covered = () => screen() === "player" || !!overlay() || !!openingSource() || sourceLoading();
     const navigationScene = createNavigationScene({
       api, platform, screen, setScreen, zone, setZone, column, setColumn, row, setRow, setHeroAction,
-      loading, setLoading, home, setHome, page, setPage, setDetail, setSelected, setDetailAction, setSeasonIndex,
+      loading, setLoading, home, setHome, page, setPage, detail, setDetail, selected, setSelected,
+      title: detailScene.title, setTitle: detailScene.setTitle, setDetailAction, setSeasonIndex,
+      nearby: () => [detail()?.item, screen() === "calendar" ? calendarDayEntries()[calendarEntry()]?.card : undefined],
+      covered,
       setControls, adoptDiscoveryControls, setCatalog, setFilters, setManagement, setCalendarDay, setCalendarEntry, setCalendar,
       calendarMonth, setCalendarMonth, adoptCalendar: calendarScene.adopt,
       calendarHeader: { index: calendarHeaderFocus, set: setCalendarHeaderFocus }, landing,
@@ -571,6 +577,7 @@ export function createAppScenes(options: {
     const navigate = navigationScene.navigate;
     const openDetail = navigationScene.openDetail;
     const loadCalendarMonth = navigationScene.loadCalendarMonth;
+    createEffect(on(covered, held => { if (!held) navigationScene.resumeTitle(); }, { defer: true }));
     function closeOverlay(restoreFocus = true) {
       cancelPlay();
       picker.operation.get()?.abort();
@@ -641,11 +648,11 @@ export function createAppScenes(options: {
     checkPlaybackRevision, devicePlayback, deviceScope, closeOverlay, confirmExit, dismissOverlay, rememberDetailFocus, dismissNext, refreshPlaybackSegments, detailColumn, clearProfileView, applyBootstrap, beginPairing, finishSignIn,
     replaceHome, activateCatalog, discoverControls, catalogControlCount, activateSources, activeSearchRow, activeSegment, adoptChannelWindow, advanceEpisode, applyLibrary, applyRevision, browseQuery, calendar, calendarDay, calendarDayEntries, calendarDaysList,
     calendarEntry, calendarHeaderFocus, calendarMonth, calendarScene, catalogPager, channelPaging, channels, chooseLibrary, chrome, clampCycle, contentColumn, contentRow, controlsTimer, countdown, currentProgram, detail,
-    detailAction, detailActionLabel, detailCursor, detailEpisodes, detailForDisplay, detailHasEpisodes, detailPager, detailPlayProgress, detailRow, detailScene, detailTarget, displayHero, displayedFeatured, failedSources,
+    detailAction, detailActionLabel, detailCursor, detailEpisodes, detailForDisplay, detailHasEpisodes, detailShowsEpisodes, detailPager, detailPlayProgress, detailRow, detailScene, detailTarget, displayHero, displayedFeatured, failedSources,
     focusIndex, focusedCard, focusedSource, fontsReady, gridColumns, gridCount, gridOffset, gridStart, groups, guideInfo, guideRowStart, guideStart, guideWindow, hero,
     heroCycle, heroIntentCard, heroLogoBox, heroPresentation, heroScene, heroSlide, hidePlayerControls, history, interruptHero, invalidateHistory, isSaved, libraryControlCount, libraryDefaultQuery, libraryQuery, load,
     libraryFilters, librarySort, libraryType, list, liveChannelIndex, liveEmptyFocus, liveFailure, liveGroup, liveIdentity, livePages, liveRecovery, liveScene, liveSpread, liveViewer,
-    loadHomePage, loadCalendarMonth, moreChannels, moveChannel, moveSearchRow, moveToItem, navigate, navigationScene, openDetail, openSourceMenuOptions, openTracks, pageRequestOwner, pageSignal,
+    loadHomePage, loadCalendarMonth, moreChannels, moveChannel, moveSearchRow, moveToItem, navigate, navigationScene, openDetail, releaseTitle: navigationScene.releaseTitle, openSourceMenuOptions, openTracks, pageRequestOwner, pageSignal,
     paging, picker, pickerCard, player, playerActions, playerButtons, playerButtonBounds, playerScene, playerTools, playerTransport: playerScene.transport, transport: playerScene.transport, initialBuffering, sourceHealth, subtitleCue, subtitleAppearance, subtitleSync, subtitleSyncStatus, deliveryBadge,
     revealEndedControls: playerScene.revealEndedControls, scheduleRevisions: shell.scheduleRevisions, previewCard, programs, refreshChannelPage, refreshDetail, remember, rememberContentFocus, rememberHomeRow, rememberSearchRow,
     resetScope, restartHeroCycling, restartPaging, restorePrevious, retry: () => retry(), savedList, search, searchChannelError, searchChannelPages, searchChannelPaging, searchChannels, searchChannelsPending, searchError, searchMediaPending,

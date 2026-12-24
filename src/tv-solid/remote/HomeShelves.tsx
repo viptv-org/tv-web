@@ -8,8 +8,12 @@ import { railLayout } from "./rail-layout";
 import { homeCardSize } from "./focus-frame";
 import type { Card, Row } from "./types";
 import { CONTENT_WIDTH, LAYOUT } from "./layout";
+import { Loading } from "./Skeleton";
+import { homeCardsSkeleton } from "./skeleton-shapes";
 
 const CARD_SLOTS = 12;
+
+const onItsWay = (row: Row) => row.state === "Pending" && !row.cards.length;
 
 const MOTION = {
   x: { duration: 180, easing: "ease-out" },
@@ -43,13 +47,14 @@ export function HomeShelves(props: {
   });
   const models = createMemo(() => {
     const emptyRow = emptyFocusedRow();
+    const shown = (row: Row, index: number) => row.cards.length || row.state === "Failed" || onItsWay(row) || index === emptyRow;
     let offset = 0;
     return props.rows.map((row, index) => {
       const value = { row, index, offset };
-      if (row.cards.length || row.state === "Failed" || index === emptyRow)
+      if (shown(row, index))
         offset += (row.id === "continue" ? 237.6 : 382.8) + 156;
       return value;
-    }).filter(model => model.row.cards.length || model.row.state === "Failed" || model.index === emptyRow)
+    }).filter(model => shown(model.row, model.index))
       .map((model, ordinal) => ({ ...model, slot: ordinal % 3 }));
   });
   const active = createMemo(() => Math.max(0, models().findIndex(model => model.index === props.row)));
@@ -125,22 +130,24 @@ export function HomeShelves(props: {
           return <>
             <TvView y={y()} alpha={alpha()}>
               <Label size={30} lineheight={1.2} font="Onest600" letterspacing={-0.3} maxwidth={1600} maxlines={1} content={model().row.title} />
-              <Show when={model().row.state !== "Ready"}>
+              <Show when={model().row.state !== "Ready" && !onItsWay(model().row)}>
                 <Show when={model().row.state === "Failed"}><Button x={0} y={96} w={260} label="Try again" focused={selected() && props.focused} /></Show>
                 <Label x={model().row.state === "Failed" ? 284 : 0} y={96} size={26} maxwidth={900} color={palette.muted}
-                  content={model().row.state === "Pending" ? "Loading…" : model().row.message ?? (model().row.state === "Failed" ? "Couldn’t load this row." : "No titles in this row yet.")} />
+                  content={model().row.message ?? (model().row.state === "Failed" ? "Couldn’t load this row." : "No titles in this row yet.")} />
               </Show>
             </TvView>
             <TvView y={y() + 52} alpha={alpha()} atlasGroup={`shelf:${model().row.id}`}>
-            <TvView nodeRef={setRailNode} x={-layout().offset} transition={motion}>
-              <KeyedFor each={rendered()} keyOf={entry => entry.index % CARD_SLOTS}>
-                {entry => {
-                  const absolute = createMemo(() => entry().index);
-                  const shouldPreload = createMemo(() => (selected() || moving()) && Math.abs(absolute() - index()) <= 4);
-                  return props.renderTile(() => entry().card, absolute, () => absolute() * step(), () => selected() && props.focused && absolute() === props.column, portrait, shouldPreload);
-                }}
-              </KeyedFor>
-            </TvView>
+              <Loading when={onItsWay(model().row)} blocks={homeCardsSkeleton(portrait())}>
+                <TvView nodeRef={setRailNode} x={-layout().offset} transition={motion}>
+                  <KeyedFor each={rendered()} keyOf={entry => entry.index % CARD_SLOTS}>
+                    {entry => {
+                      const absolute = createMemo(() => entry().index);
+                      const shouldPreload = createMemo(() => (selected() || moving()) && Math.abs(absolute() - index()) <= 4);
+                      return props.renderTile(() => entry().card, absolute, () => absolute() * step(), () => selected() && props.focused && absolute() === props.column, portrait, shouldPreload);
+                    }}
+                  </KeyedFor>
+                </TvView>
+              </Loading>
             </TvView>
             <TvView y={y() + 52} atlasGroup="chrome">
             <TvView nodeRef={setFocusNode} x={layout().focus} w={width()} h={height()} alpha={selected() && props.focused ? 1 : 0} transition={motion} zIndex={1}>

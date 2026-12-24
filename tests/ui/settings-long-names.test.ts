@@ -121,7 +121,7 @@ function mountRow(item: RowItem, focused: boolean) {
       items: [item],
       zone: focused ? "settings-content" : "settings-nav",
       column: 0,
-      loading: false,
+      waiting: false,
     });
   });
 }

@@ -12,6 +12,8 @@ import { LAYOUT } from "./layout";
 import { Button, Label, palette } from "./visuals";
 import { titleLogoRequest } from "./image-source";
 import type { Card, Home, Row } from "./types";
+import { Loading } from "./Skeleton";
+import { homeSkeleton } from "./skeleton-shapes";
 
 interface HomeFocus { zone: Accessor<string>; row: Accessor<number>; column: Accessor<number>; action: Accessor<number> }
 
@@ -33,11 +35,12 @@ type HomeContentProps = {
   shelfTop: number;
   columnForRow: (row: Row) => number;
   isSaved: (card: Card) => boolean;
+  waiting: boolean;
 };
 
 export function HomeContent(props: HomeContentProps) {
   const isSlide = createSelector(props.billboard.slide);
-  return <>
+  return <Loading when={props.waiting && !props.home} blocks={homeSkeleton(props.shelfTop)}>
     <Show when={props.home?.complete && !props.hasHero}>
       <Label
         x={LAYOUT.inset}
@@ -162,6 +165,5 @@ export function HomeContent(props: HomeContentProps) {
             poster={portrait()} focused={focused()} focusBorder={false} preload={preload()} />
         )} />
     </Show>
-
-  </>;
+  </Loading>;
 }

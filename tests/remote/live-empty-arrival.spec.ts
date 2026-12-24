@@ -21,16 +21,16 @@ for (const empty of [
   await expect(state).toHaveAttribute("data-tv-ready", "true");
   const liveIndex = await openNavigation(page, 'live');
   await expect(state).toHaveAttribute("data-tv-live-spread", empty.spread);
+  await expect.poll(() => page.evaluate(action => {
+    let alpha = 0;
+    const visit = (node: any) => {
+      if (node.viptvText === action) alpha = node.worldAlpha;
+      node.children?.forEach(visit);
+    };
+    visit((window as any).__viptvRenderer.stage.root);
+    return alpha;
+  }, empty.action)).toBe(1);
   if (pageAction) {
-    await expect.poll(() => page.evaluate(action => {
-      const text: string[] = [];
-      const visit = (node: any) => {
-        if (node.viptvText) text.push(node.viptvText);
-        node.children?.forEach(visit);
-      };
-      visit((window as any).__viptvRenderer.stage.root);
-      return text.includes(action);
-    }, empty.action)).toBe(true);
     await page.keyboard.press("ArrowDown");
     await expect(state).toHaveAttribute("data-tv-focus", /^live-empty:0:/);
   } else await expect(state).toHaveAttribute("data-tv-focus", new RegExp(`^nav:${liveIndex}:`));

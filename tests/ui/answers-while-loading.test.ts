@@ -87,11 +87,11 @@ describe("the shell's two kinds of work", () => {
 });
 
 describe("Select while the page loads", () => {
-  type Place = { screen: string; zone: string; column?: number; overlay?: Partial<Overlay>; controls?: boolean; title?: boolean };
+  type Place = { screen: string; zone: string; column?: number; overlay?: Partial<Overlay>; controls?: boolean };
   function answers(place: Place, load: { pending?: boolean; replacing?: boolean }) {
     return !createActivateScene(stubs({
       screen: () => place.screen, zone: () => place.zone, column: () => place.column ?? 0,
-      overlay: () => place.overlay, libraryType: () => place.controls ? {} : undefined, detail: () => place.title ? {} : undefined,
+      overlay: () => place.overlay, libraryType: () => place.controls ? {} : undefined,
       loading: () => true, pending: () => !!load.pending, replacing: () => !!load.replacing,
     })).blocked();
   }
@@ -103,6 +103,8 @@ describe("Select while the page loads", () => {
     ["the calendar header", { screen: "calendar", zone: "calendar-days" }],
     ["My List's controls once it has them", { screen: "library", zone: "library-controls", controls: true }],
     ["the Type filter", { screen: "movie", zone: "filters" }],
+    ["the settings groups", { screen: "settings", zone: "settings-nav" }],
+    ["a title's actions", { screen: "detail", zone: "hero" }],
   ])("always answers on %s", (_name, place) => {
     expect(answers(place, {})).toBe(true);
     expect(answers(place, { replacing: true })).toBe(true);
@@ -111,8 +113,7 @@ describe("Select while the page loads", () => {
 
   it.each<[string, Place]>([
     ["the group", { screen: "live", zone: "live-groups" }],
-    ["the season", { screen: "detail", zone: "seasons", title: true }],
-    ["the title's actions", { screen: "detail", zone: "hero", title: true }],
+    ["the season", { screen: "detail", zone: "seasons" }],
     ["the genre", { screen: "movie", zone: "filters", column: 2 }],
   ])("answers on %s once the page has been drawn", (_name, place) => {
     expect(answers(place, {})).toBe(false);
@@ -121,8 +122,8 @@ describe("Select while the page loads", () => {
 
   it.each<[string, Place]>([
     ["the list", { screen: "live", zone: "content" }],
-    ["the episodes", { screen: "detail", zone: "episodes", title: true }],
-    ["the actions of a title that isn't there yet", { screen: "detail", zone: "hero" }],
+    ["the episodes", { screen: "detail", zone: "episodes" }],
+    ["Home's hero", { screen: "home", zone: "hero" }],
     ["the sources", { screen: "detail", zone: "hero", overlay: { kind: "sources" } }],
     ["a dialog over the player", { screen: "player", zone: "content", overlay: { kind: "choices" } }],
     ["My List's controls before it has them", { screen: "library", zone: "library-controls" }],

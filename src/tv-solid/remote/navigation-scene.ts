@@ -5,6 +5,7 @@ import { defaultFiltersForCatalog, discoveryCatalogs } from "./discovery-types";
 import { initialSeasonIndex, seasonEpisodes } from "./seasons";
 import { keepRecommendations } from "./known-recommendations";
 import { lookupSelector } from "./api";
+import { titleCard } from "./presentation-card";
 import { calendarMonthKey } from "./calendar-model";
 import type { CalendarSnapshot, Card, Catalog, Controls, Detail, Home, Management, Page, TitleAction } from "./types";
 import { isCatalogScreen, type Screen } from "./app-types";
@@ -18,6 +19,7 @@ export interface HistoryEntry {
   column: number;
   row: number;
   selected?: Card;
+  title?: Card;
   detail?: Detail;
   detailAction?: TitleAction;
   seasonIndex: number;
@@ -53,8 +55,16 @@ export function createNavigationScene(options: {
   setHome: Setter<Home | undefined>;
   page: Accessor<Page>;
   setPage: Setter<Page>;
+  detail: Accessor<Detail | undefined>;
   setDetail: Setter<Detail | undefined>;
+  selected: Accessor<Card | undefined>;
   setSelected: Setter<Card | undefined>;
+  title: Accessor<Card | undefined>;
+  setTitle: Setter<Card | undefined>;
+  /** Cards on the current page that may be the series an episode belongs to. */
+  nearby: () => readonly (Card | undefined)[];
+  /** Playback or a dialog holds the screen, so a title may not take it back. */
+  covered: Accessor<boolean>;
   setDetailAction: Setter<TitleAction | undefined>;
   setSeasonIndex: Setter<number>;
   setControls: Setter<Controls | undefined>;
@@ -73,7 +83,7 @@ export function createNavigationScene(options: {
     options?: { preserveFocus?: boolean; headerSlot?: number },
   ) => void;
   calendarHeader: { index: Accessor<number>; set: Setter<number> };
-  landing: Pick<LandingScene, "begin">;
+  landing: Pick<LandingScene, "begin" | "waiting">;
   navs: Accessor<readonly { id: string }[]>;
   resetScope: () => AbortSignal;
   /** Rebuild Home's remembered row and column. */
@@ -100,6 +110,29 @@ export function createNavigationScene(options: {
   retry: (work: () => void) => void;
 }) {
   const history: HistoryEntry[] = [];
+  let opening: AbortSignal | undefined;
+
+  function settleTitle(signal: AbortSignal): void {
+    if (opening !== signal) return;
+    opening = undefined;
+    options.setLoading(false);
+  }
+
+  /** Playback takes over the loading state while the title goes on loading behind it. */
+  function releaseTitle(): boolean {
+    const held = !!opening && !opening.aborted;
+    opening = undefined;
+    return held;
+  }
+
+  /** Finishes a title whose load failed or was dropped while something covered it. */
+  function resumeTitle(): void {
+    if (options.screen() !== "detail" || options.detail() || !options.selected() || options.landing.waiting()) return;
+    void restore({
+      screen: "detail", zone: options.zone(), column: options.column(), row: options.row(),
+      selected: options.selected(), title: options.title(), seasonIndex: 0, stale: true,
+    });
+  }
 
   function invalidate() {
     for (const entry of history) {
@@ -127,6 +160,7 @@ export function createNavigationScene(options: {
       options.setColumn(previous.column);
       options.setRow(previous.row);
       options.setSelected(previous.selected);
+      options.setTitle(previous.title);
       options.setDetail(previous.detail);
       options.setDetailAction(previous.detailAction);
       options.setSeasonIndex(previous.seasonIndex);
@@ -214,46 +248,49 @@ export function createNavigationScene(options: {
     options.contentFocus.clear();
     const signal = options.resetScope();
     if (target === "settings") {
-      // Load the first settings group before the screen reports itself so a
-      // caller that waits for the screen sees ready content, not an empty column
-      // that swallows the first confirm.
-      options.setLoading(true);
+      batch(() => {
+        options.setScreen(target);
+        options.setZone("settings-nav");
+        options.setColumn(0);
+        options.setRow(0);
+      });
       try {
         await options.loadSettings(SETTINGS_TABS.indexOf("Playback"), signal);
       } catch (e) {
         options.fail(e);
       }
-      if (signal.aborted) return;
-      batch(() => {
-        options.setScreen(target);
-        options.landing.begin(signal).land(() => {
-          options.setZone("settings-nav");
-          options.setColumn(0);
-          options.setRow(0);
-        });
-      });
-      options.setLoading(false);
       return;
     }
-    options.setScreen(target);
-    if (isCatalogScreen(target) || ["calendar", "library", "search", "live"].includes(target))
-      options.setPage({ cards: [], complete: true });
-    if (target === "live") {
-      options.adoptChannelWindow([]);
-      options.setPrograms({});
-      options.setGuideInfo({});
-    }
-    options.setColumn(0);
-    options.setRow(0);
-    options.setZone(target === "home" ? "hero"
-      : target === "profiles" ? "profiles"
-        : target === "library" && options.libraryControlCount() ? "library-controls"
-          : target === "calendar" ? "calendar-days"
-            : isCatalogScreen(target) ? "filters" : "content");
-    options.setHeroAction(0);
-    if (target === "calendar") options.calendarHeader.set(1);
+    const arrival = batch(() => {
+      options.setScreen(target);
+      if (isCatalogScreen(target) || ["calendar", "library", "search", "live"].includes(target))
+        options.setPage({ cards: [], complete: true });
+      if (isCatalogScreen(target)) {
+        options.setControls(undefined);
+        options.setCatalog(undefined);
+        options.setFilters({});
+      }
+      if (target === "live") {
+        options.adoptChannelWindow([]);
+        options.setPrograms({});
+        options.setGuideInfo({});
+      }
+      options.setColumn(0);
+      options.setRow(0);
+      options.setZone(target === "home" ? "hero"
+        : target === "profiles" ? "profiles"
+          : target === "library" && options.libraryControlCount() ? "library-controls"
+            : target === "calendar" ? "calendar-days"
+              : isCatalogScreen(target) ? "filters" : "content");
+      options.setHeroAction(0);
+      if (target === "calendar") {
+        options.calendarHeader.set(1);
+        options.setCalendarMonth?.(calendarMonthKey());
+        options.setCalendar(undefined);
+      }
+      return options.landing.begin(signal);
+    });
     options.retry(() => void navigate(target));
-    const arrival = options.landing.begin(signal);
     try {
       if (target === "home") {
         if (options.home() && options.api.v4Supported) {
@@ -306,8 +343,6 @@ export function createNavigationScene(options: {
       } else if (target === "calendar") {
         const currentMonth = calendarMonthKey();
         options.setLoading(true);
-        options.setCalendarMonth?.(currentMonth);
-        options.setCalendar(undefined);
         options.setCalendarDay(0);
         options.setCalendarEntry(0);
         try {
@@ -354,16 +389,20 @@ export function createNavigationScene(options: {
     if (options.screen() === "player") void options.player.stop();
     options.remember();
     const signal = options.resetScope();
-    options.setSelected(card);
-    options.setScreen("detail");
-    options.setZone("hero");
-    options.setHeroAction(0);
-    options.setLoading(true);
-    options.setDetail(undefined);
-    options.setDetailAction(undefined);
-    options.setSeasonIndex(0);
+    opening = signal;
+    let arrival = batch(() => {
+      options.setTitle(titleCard(card, options.nearby()));
+      options.setSelected(card);
+      options.setScreen("detail");
+      options.setZone("hero");
+      options.setHeroAction(0);
+      options.setLoading(true);
+      options.setDetail(undefined);
+      options.setDetailAction(undefined);
+      options.setSeasonIndex(0);
+      return options.landing.begin(signal);
+    });
     options.retry(() => void openDetail(card));
-    let arrival = options.landing.begin(signal);
     try {
       let value: Detail;
       let intent: TitleAction;
@@ -393,7 +432,7 @@ export function createNavigationScene(options: {
         options.setDetail(value);
         options.setDetailAction(intent);
         options.setSeasonIndex(index);
-        options.setLoading(false);
+        settleTitle(signal);
         if (!loadRecsAsync || value.episodes.length || value.recommendations.length) arrival.land();
       });
       if (loadRecsAsync) {
@@ -412,6 +451,8 @@ export function createNavigationScene(options: {
     } catch (e) {
       arrival.end();
       if (signal.aborted) return false;
+      settleTitle(signal);
+      if (options.covered()) return false;
       const previous = history.pop();
       if (previous) await restore(previous);
       options.retry(() => void openDetail(card));
@@ -446,7 +487,7 @@ export function createNavigationScene(options: {
     }
   }
 
-  return { history, invalidate, restore, navigate, openDetail, loadCalendarMonth };
+  return { history, invalidate, restore, navigate, openDetail, releaseTitle, resumeTitle, loadCalendarMonth };
 }
 
 export type NavigationScene = ReturnType<typeof createNavigationScene>;

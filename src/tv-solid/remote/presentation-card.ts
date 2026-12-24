@@ -1,3 +1,4 @@
+import { lookupSelector } from "./api";
 import type { Card } from "./types";
 
 /** Presentation identity includes the metadata authority, not just a shared IMDb ID. */
@@ -14,6 +15,19 @@ function seriesParentKey(card: Card): string | undefined {
   if (!target.id) return undefined;
   return JSON.stringify([origin?.provider_id ?? card.provider_id, origin?.connection_id, origin?.incarnation,
     target.kind, target.id]);
+}
+
+/** What is already known of the title a card leads to: an episode may carry its own name, so a card of its series comes first. */
+export function titleCard(card: Card, known: readonly (Card | undefined)[] = []): Card {
+  const parent = card.parent_identity;
+  if (!parent) return card;
+  const series = known.find(item => item && !item.identity.episode &&
+    item.identity.kind === parent.kind && item.identity.id === parent.id);
+  return series ?? {
+    ...lookupSelector(card), identity: parent, parent_identity: null,
+    logo: card.logo, landscape: card.landscape, poster: card.poster,
+    ...(card.view ? { view: { saved: card.view.saved } } : {}),
+  };
 }
 
 /** Partial refreshes retain visual facts for the displayed or preparing selection. */

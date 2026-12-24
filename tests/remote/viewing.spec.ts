@@ -196,6 +196,7 @@ test("profile changes clear the previous view and bootstrap the new scope", asyn
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Enter");
   await expect(screen(page)).toHaveAttribute("data-tv-screen", "home");
+  await expect(screen(page)).toHaveAttribute("data-tv-ready", "true");
   expect(
     fixture.requests.find((r) => r.path === "/api/auth/profile")?.body,
   ).toEqual({ profile_id: "2" });

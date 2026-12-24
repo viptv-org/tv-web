@@ -4,6 +4,8 @@ import { TvView } from "../runtime";
 import { icon, Label, palette } from "./visuals";
 import { sdfTextMetrics } from "./text-measure";
 import { LAYOUT } from "./layout";
+import { Loading } from "./Skeleton";
+import { libraryControlsSkeleton } from "./skeleton-shapes";
 import type { Control, LibraryQuery } from "./types";
 
 const valueLabel = (
@@ -81,6 +83,7 @@ export function LibraryToolbar(props: {
   defaultQuery?: LibraryQuery;
   focused: boolean;
   index: number;
+  waiting: boolean;
 }) {
   const typeValue = createMemo(() =>
     valueLabel(props.type, props.query, props.defaultQuery),
@@ -98,57 +101,58 @@ export function LibraryToolbar(props: {
     titleWidth(props.sort?.label ?? "Sort") +
     Math.ceil(sdfTextMetrics("24px Onest600").measureText(sortValue()).width);
   const clearX = () => sortX() + sortWidth() + 24;
-  const clearVisible = () => true;
   return (
-    <TvView y={140}>
-      <Show when={props.type}>
-        <FilterPill
-          x={LAYOUT.inset}
-          title="Type"
-          value={typeValue()}
-          focused={props.focused && props.index === 0}
-        />
-      </Show>
-      <Show when={props.sort}>
-        <FilterPill
-          x={sortX()}
-          title="Sort"
-          value={sortValue()}
-          focused={props.focused && props.index === 1}
-        />
-      </Show>
-      <Show when={clearVisible()}>
-        <TvView shape="button"
-          x={clearX()}
-          y={0}
-          w={138}
-          h={64}
-          color={props.focused && props.index === 2 ? palette.text : "rgba(0,0,0,0)"}
-        >
-          <TvView
-            x={18}
-            y={20}
-            w={24}
-            h={24}
-            src={icon(
-              "close",
-              props.focused && props.index === 2,
-            )}
+    <Loading when={props.waiting && !props.type} blocks={libraryControlsSkeleton()}>
+      <TvView y={140}>
+        <Show when={props.type}>
+          <FilterPill
+            x={LAYOUT.inset}
+            title="Type"
+            value={typeValue()}
+            focused={props.focused && props.index === 0}
           />
-          <Label
-            x={52}
-            centerY={32}
-            size={24}
-            font="Onest600"
-            content="Clear"
-            color={
-              props.focused && props.index === 2
-                ? "#111113"
-                : palette.muted
-            }
+        </Show>
+        <Show when={props.sort}>
+          <FilterPill
+            x={sortX()}
+            title="Sort"
+            value={sortValue()}
+            focused={props.focused && props.index === 1}
           />
-        </TvView>
-      </Show>
-    </TvView>
+        </Show>
+        <Show when={props.type}>
+          <TvView shape="button"
+            x={clearX()}
+            y={0}
+            w={138}
+            h={64}
+            color={props.focused && props.index === 2 ? palette.text : "rgba(0,0,0,0)"}
+          >
+            <TvView
+              x={18}
+              y={20}
+              w={24}
+              h={24}
+              src={icon(
+                "close",
+                props.focused && props.index === 2,
+              )}
+            />
+            <Label
+              x={52}
+              centerY={32}
+              size={24}
+              font="Onest600"
+              content="Clear"
+              color={
+                props.focused && props.index === 2
+                  ? "#111113"
+                  : palette.muted
+              }
+            />
+          </TvView>
+        </Show>
+      </TvView>
+    </Loading>
   );
 }

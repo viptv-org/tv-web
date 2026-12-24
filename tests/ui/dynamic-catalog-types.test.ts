@@ -27,7 +27,7 @@ import { createContentNavigation } from "../../src/tv-solid/remote/navigation/co
 import { createRevisionApply } from "../../src/tv-solid/remote/revision-apply";
 import { createSessionScene } from "../../src/tv-solid/remote/session-scene";
 import type { Bootstrap, Catalog, Controls, Page } from "../../src/tv-solid/remote/types";
-import { calendarHeaderFixture, landingFixture } from "./landing-fixture";
+import { calendarHeaderFixture, landingFixture, titleFixture } from "./landing-fixture";
 
 const available = { availability: "Available" };
 const unavailable = { availability: "NeedsConfiguration", message: "Configure an addon" };
@@ -408,7 +408,7 @@ describe("dynamic addon catalog types and Anime page", () => {
         const discoverApi = vi.fn(async () => ({ cards: [], complete: true }));
 
         const nav = createNavigationScene({
-          landing: landingFixture, calendarHeader: calendarHeaderFixture,
+          landing: landingFixture, calendarHeader: calendarHeaderFixture, ...titleFixture,
           api: { controls: controlsApi, discover: discoverApi } as never,
           platform: "web",
           screen,
@@ -874,7 +874,7 @@ describe("dynamic addon catalog types and Anime page", () => {
         const discoverApi = vi.fn(async () => ({ cards: [], complete: true }));
 
         const nav = createNavigationScene({
-          landing: landingFixture, calendarHeader: calendarHeaderFixture,
+          landing: landingFixture, calendarHeader: calendarHeaderFixture, ...titleFixture,
           api: { controls: controlsApi, discover: discoverApi } as never,
           platform: "web",
           screen,
@@ -1490,7 +1490,7 @@ describe("dynamic addon catalog types and Anime page", () => {
         const overlays: Overlay[] = [];
 
         const nav = createNavigationScene({
-          landing: landingFixture, calendarHeader: calendarHeaderFixture,
+          landing: landingFixture, calendarHeader: calendarHeaderFixture, ...titleFixture,
           api: {
             controls: vi.fn(async () => aioPayload),
             discover: discoverApi,

@@ -19,7 +19,7 @@ export function CalendarView(props: { screen: Screen; board: CalendarProps }) {
         dayFocused={props.board.dayFocused}
         listFocused={props.board.listFocused}
         watchFocused={props.board.watchFocused}
-        loading={props.board.loading}
+        waiting={props.board.waiting}
         error={props.board.error}
       />
     </Show>

@@ -1,5 +1,5 @@
 /** @jsxImportSource @solidtv/solid */
-import { createEffect, on, onCleanup, type Accessor, type Setter } from "solid-js";
+import { batch, createEffect, on, onCleanup, type Accessor, type Setter } from "solid-js";
 import { RemoteTvApi } from "../api";
 import { KeyboardView } from "../KeyboardView";
 import { createBackScene } from "../back-scene";
@@ -120,9 +120,9 @@ export function createScreenLayer(options: {
     scopeSignal, restartPaging, shell, focusedCard, calendar, setHeroVisible, revisions, controlsTimer, updateSearch, closeOverlay,
     dismissOverlay, confirmExit, finishSignIn, start, resetScope, hidePlayerControls, liveIdentity, setLiveIdentity, applyBootstrap, clearProfileView,
     beginPairing, detailEpisodes, detailHasEpisodes, detailCursor, detailTarget, detailRow, detailFocus, seasonIndex, setSeasonIndex, askedSeason, setAskedSeason,
-    setDetail, searchScene, displayHero, heroCycle, heroIntentCard,
+    setDetail, searchScene, heroCycle, heroIntentCard,
     isSaved, savedList, call, fail, notify, run, devicePlayback, deviceScope,
-    session, history, navigate, openDetail, restorePrevious, rememberHomeRow, rememberContentFocus, rememberDetailFocus,
+    session, history, navigate, openDetail, releaseTitle, restorePrevious, rememberHomeRow, rememberContentFocus, rememberDetailFocus,
     libraryType, librarySort, libraryDefaultQuery, load,
     libraryControlCount, applyLibrary, chooseLibrary, moreChannels, moveChannel, loadHomePage,
     activateCatalog, catalogControlCount, activateSources, sourceProviders, visibleSources, focusedSource, sourceSpread,
@@ -134,8 +134,11 @@ export function createScreenLayer(options: {
   const overlayClosing = overlays.closing;
   const openOverlay = overlays.open;
   const leavePage = () => {
-    if (!tv.replacing() || !loading()) return;
-    restartPaging();
+    if (!loading()) return;
+    if (!releaseTitle()) {
+      if (!tv.replacing()) return;
+      restartPaging();
+    }
     setLoading(false);
   };
   const liveGroupChip = () => Math.max(0, groups().findIndex((value) => value.id === liveScene.group()) + 1);
@@ -258,7 +261,7 @@ export function createScreenLayer(options: {
       });
     });
     const profileEntry = createProfileEntry({
-      api, call, signal: () => scopeSignal(), management, available, run, refreshProfiles: () => refreshProfiles(),
+      api, call, management, available, run, refreshProfiles: () => refreshProfiles(),
       closeOverlay: () => closeOverlay(), openOverlay: value => {
         const parent = overlay();
         const editing = parent?.kind === "choices" && !!parent.profile;
@@ -269,7 +272,12 @@ export function createScreenLayer(options: {
         setHome: value => setHome(value), setPage: value => setPage(value), setDetail: value => setDetail(value),
         setPrograms: value => setPrograms(value),
       },
-      applyBootstrap: value => applyBootstrap(value as never),
+      showHome: signal => batch(() => {
+        setScreen("home"); setZone("hero"); setColumn(0); setRow(0); setHeroAction(0);
+        return scenes.landing.begin(signal);
+      }),
+      showProfiles: index => batch(() => { setScreen("profiles"); setZone("profiles"); setColumn(index); }),
+      applyBootstrap: (value, landed) => applyBootstrap(value as never, landed),
       addProfile: () => setup.beginProfile("add"),
     });
     const edit = profileEntry.edit, selectProfile = profileEntry.selectProfile;
@@ -475,7 +483,7 @@ export function createScreenLayer(options: {
       setZone: value => setZone(value), setColumn: value => setColumn(value), setChoice: value => setChoice(value), setHome: value => setHome(value),
       home, page, detail, management, navs, groups, channels, searchChannels, search,
       searchChannelFocus, settingsItems: () => settingsItems(),
-      libraryType, librarySort, calendarDayEntries, calendarEntry, activateCalendarHeader, detailTarget, displayHero,
+      libraryType, librarySort, calendarDayEntries, calendarEntry, activateCalendarHeader, detailTarget, heroIntentCard,
       detailHasEpisodes, detailEpisodes, trackColumn, calibrationValue, searchLetters,
       countdown, revealEndedControls: () => revealEndedControls(), restartHeroCycling: () => restartHeroCycling(),
       retry: () => retryNow(), run: work => run(work), load: work => load(work), paging, liveScene,

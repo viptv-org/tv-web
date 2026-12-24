@@ -1,7 +1,8 @@
-import type { Accessor } from "solid-js";
+import { createSignal, type Accessor } from "solid-js";
 import type { RemoteTvApi } from "./api";
 import type { Detail, Home, Management, Page, Program } from "./types";
 import type { Overlay } from "./app-types";
+import type { Arrival } from "./landing-scene";
 
 /** Entering a profile — and the prompt that entering one needs.
  *
@@ -14,7 +15,6 @@ import type { Overlay } from "./app-types";
 export function createProfileEntry(options: {
   api: RemoteTvApi;
   call: <T>(path: string, method?: string, body?: unknown, signal?: AbortSignal) => Promise<T>;
-  signal: () => AbortSignal;
   management: Accessor<Management | undefined>;
   available: (value?: { availability: string }) => boolean;
   run: (work: () => Promise<void>) => Promise<void>;
@@ -31,9 +31,12 @@ export function createProfileEntry(options: {
     setDetail: (value: Detail | undefined) => void;
     setPrograms: (value: Record<string, Program[]>) => void;
   };
-  applyBootstrap: (value: never) => void;
+  showHome: (signal: AbortSignal) => Arrival;
+  showProfiles: (index: number) => void;
+  applyBootstrap: (value: never, landed: () => void) => void;
   addProfile: () => void;
 }) {
+  const [entering, setEntering] = createSignal<string>();
   /** The app's one text prompt: everything that needs a typed value opens it. */
   function edit(title: string, submit: (value: string) => Promise<void>, initial = "", secret = false) {
     options.openOverlay({
@@ -72,17 +75,27 @@ export function createProfileEntry(options: {
     }
     await options.run(async () => {
       await options.clear.stopPlayer();
-      options.clear.resetScope();
+      const signal = options.clear.resetScope();
       options.clear.history.length = 0;
       options.clear.setHome(undefined);
       options.clear.setPage({ cards: [], complete: true });
       options.clear.setDetail(undefined);
       options.clear.setPrograms({});
-      options.applyBootstrap((await options.api.selectProfile(profile.id, options.signal())) as never);
+      setEntering(profile.id);
+      const arrival = options.showHome(signal);
+      try {
+        options.applyBootstrap((await options.api.selectProfile(profile.id, signal)) as never, () => arrival.land());
+      } catch (error) {
+        if (!signal.aborted) options.showProfiles(index);
+        throw error;
+      } finally {
+        arrival.end();
+        setEntering(undefined);
+      }
     });
   }
 
-  return { edit, selectProfile };
+  return { edit, selectProfile, entering };
 }
 
 export type ProfileEntry = ReturnType<typeof createProfileEntry>;

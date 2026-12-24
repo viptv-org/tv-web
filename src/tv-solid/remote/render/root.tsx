@@ -39,7 +39,7 @@ export function appView(input: {
   model: AppModel;
   scenes: AppScenes;
   extras: Pick<AppView,
-    "screenSaver" | "profileEditor" | "overlay" | "api" | "available" | "palette" | "key" |
+    "entering" | "screenSaver" | "profileEditor" | "overlay" | "api" | "available" | "palette" | "key" |
     "edgeRequest" | "settingsTabs" | "settingsTab" | "settingsItems" | "overlayEntered" |
     "overlayClosing" | "reportOverlaySettled" | "text" | "keyboard" | "searchMediaFocus" | "searchChannelFocus" | "setup" | "serverConfigurable">;
 }): AppView {
@@ -54,6 +54,7 @@ export function appView(input: {
     management: model.management,
     fontsReady: scenes.fontsReady,
     loading: tv.loading,
+    waiting: scenes.landing.waiting,
     error: tv.error,
     errorCode: tv.errorCode,
     pairing: tv.pairing,
@@ -81,7 +82,9 @@ export function appView(input: {
     isSaved: scenes.isSaved,
     heroSlide: scenes.heroSlide,
     detailForDisplay: scenes.detailForDisplay,
-    detailHasEpisodes: scenes.detailHasEpisodes,
+    detailShowsEpisodes: scenes.detailShowsEpisodes,
+    detail: scenes.detail,
+    askedSeason: scenes.askedSeason,
     detailEpisodes: scenes.detailEpisodes,
     seasonIndex: scenes.chosenSeason,
     detailColumn: scenes.detailColumn,
@@ -176,7 +179,7 @@ export function appView(input: {
     countdownState: tv.countdownState,
     calibrationValue: tv.calibrationValue,
     notice: tv.notice,
-    pending: tv.busy,
+    pending: tv.pending,
     ...extras,
   };
 }
@@ -184,12 +187,12 @@ export function appView(input: {
 export interface AppView {
   screen: any; screenSaver: any; profileEditor: any; overlay: any; zone: any;
   heroPresentation: any; heroLogoBox: any; navs: any; column: any; management: any; api: any;
-  fontsReady: any; loading: any; error: any; errorCode: any; pairing: any; qr: any; pairingDeadline: any;
+  fontsReady: any; loading: any; waiting: () => boolean; entering: () => string | undefined; error: any; errorCode: any; pairing: any; qr: any; pairingDeadline: any;
   pairingFocused: any; signedIn: any; finishSignIn: any; available: any; canManageProfiles: any;
   calendar: any; calendarMonth: any; calendarHeaderFocus: any; calendarDaysList: any; calendarDay: any; calendarEntry: any;
   home: any; hero: any; displayHero: any; row: any; heroAction: any; displayedFeatured: any;
   heroCycle: any; shelfTitleY: any; homeRowFocus: any; isSaved: any; heroSlide: any; palette: any;
-  detailForDisplay: any; detailHasEpisodes: any; detailEpisodes: any; seasonIndex: any;
+  detail: any; askedSeason: any; detailForDisplay: any; detailShowsEpisodes: any; detailEpisodes: any; seasonIndex: any;
   detailColumn: any; detailActionLabel: any; detailPlayProgress: any;
   key: any; search: any; searchCapabilities: any; searchResults: any; searchError: any;
   library: any; libraryQuery: any; libraryType: any; librarySort: any; libraryFilters: any; catalog: any; discoverControls: any; page: any;
@@ -217,10 +220,10 @@ export interface AppView {
 export function RootScreen(props: { view: AppView }) {
   const {
     screen, screenSaver, profileEditor, overlay, zone, heroPresentation, heroLogoBox, navs, column,
-    management, api, fontsReady, loading, error, pairing, qr, pairingDeadline, pairingFocused,
+    management, api, fontsReady, loading, waiting, entering, error, pairing, qr, pairingDeadline, pairingFocused,
     signedIn, finishSignIn, available, canManageProfiles, calendar, calendarMonth, calendarHeaderFocus, calendarDaysList, calendarDay,
     calendarEntry, home, hero, displayHero, row, heroAction, displayedFeatured, heroCycle,
-    shelfTitleY, homeRowFocus, isSaved, palette, detailForDisplay, detailHasEpisodes,
+    shelfTitleY, homeRowFocus, isSaved, palette, detail, askedSeason, detailForDisplay, detailShowsEpisodes,
     detailEpisodes, seasonIndex, detailColumn, detailActionLabel, detailPlayProgress, key, search,
     searchCapabilities, searchResults, searchError, library, libraryQuery, libraryType, librarySort, libraryFilters,
     catalog, discoverControls, page, gridStart, gridCount, gridColumns, gridOffset, searchMediaPending, searchNeedsRetry,
@@ -258,7 +261,7 @@ export function RootScreen(props: { view: AppView }) {
               <Show when={!["welcome", "pairing", "signed-in", "profiles", "setup", "player", "settings"].includes(screen()) &&
                 screen() !== "detail"}>
                 <TopNavigation items={navs()} screen={screen()} selected={zone() === "nav" ? column() : undefined}
-                  profile={management()?.profiles.find((profile: any) => profile.id === api.profile)} fontReady={fontsReady()} />
+                  profile={management()?.profiles.find((profile: any) => profile.id === (entering() ?? api.profile))} fontReady={fontsReady()} />
               </Show>
               <EntryScreensView screen={screen()} entry={{ loading: loading(), focused: !loading() && !error(),
                 create: setup.registration(), changeServer: serverConfigurable, serverOrigin: api.origin,
@@ -273,20 +276,22 @@ export function RootScreen(props: { view: AppView }) {
               </Show>
               <ProfilesView screen={screen()} profiles={{ profiles: management()?.profiles ?? [],
                 create: available(management()?.capabilities.create), manage: canManageProfiles(),
-                index: column(), zone: zone(), loading: loading() }} />
+                index: column(), zone: zone(), loading: loading() || waiting() }} />
               <CalendarView screen={screen()} board={{ entries: calendar()?.entries ?? [], days: calendarDaysList(),
                 month: calendarMonth(), headerFocus: calendarHeaderFocus(), sources: calendar()?.sources,
                 day: calendarDay(), active: calendarEntry(), dayFocused: zone() === "calendar-days",
                 listFocused: zone() === "calendar-list", watchFocused: zone() === "calendar-watch",
-                loading: loading(), error: error() }} />
+                waiting: waiting() && !calendar(), error: error() }} />
               <HomeView screen={screen()} content={{ home: home(), hasHero: !!hero(),
                 presentation: { card: displayHero, mode: heroPresentation.mode },
                 focus: { zone, row, column, action: heroAction },
                 billboard: { slide: () => Math.max(0, displayedFeatured()), started: heroCycle.started,
                   active: () => heroCycle.active() && heroCycle.animated() },
-                shelfTop: shelfTitleY(), columnForRow: (shelf: any) => homeRowFocus.resolve(shelf), isSaved }} />
+                shelfTop: shelfTitleY(), columnForRow: (shelf: any) => homeRowFocus.resolve(shelf), isSaved,
+                waiting: waiting() }} />
               <DetailView screen={screen()} content={{ detail: detailForDisplay(),
-                hasEpisodes: detailHasEpisodes(), episodes: detailEpisodes(), zone: zone(), column: column(),
+                loaded: !!detail(), waiting: waiting(), choosing: askedSeason() !== undefined,
+                hasEpisodes: detailShowsEpisodes(), episodes: detailEpisodes(), zone: zone(), column: column(),
                 heroAction: heroAction(), seasonIndex: seasonIndex(), episodeColumn: detailColumn("episodes"),
                 recommendationColumn: detailColumn("recommendations"), actionLabel: detailActionLabel(),
                 progress: detailPlayProgress(),
@@ -294,7 +299,7 @@ export function RootScreen(props: { view: AppView }) {
               <BrowseScreen screen={screen()} zone={zone} column={column} key={key} search={search}
                 searchCapabilities={searchCapabilities()} searchResults={searchResults()} searchError={searchError}
                 library={library()} libraryQuery={libraryQuery()} libraryType={libraryType()} librarySort={librarySort()} libraryFilters={libraryFilters()}
-                catalog={catalog()} discoverControls={discoverControls()} page={page()} loading={loading}
+                catalog={catalog()} discoverControls={discoverControls()} page={page()} loading={loading} waiting={waiting}
                 grid={{ start: gridStart, count: gridCount, columns: gridColumns, offset: gridOffset }}
                 gridFocus={{ active: () => zone() === "content", index: column }}
                 gridSearch={{ channels: () => searchCapabilities().channels, pending: searchMediaPending, retry: searchNeedsRetry, query: search }}
@@ -310,11 +315,11 @@ export function RootScreen(props: { view: AppView }) {
                   pages={livePages()} recovery={liveRecovery()} failure={liveFailure()}
                   channels={channels()} channelIndex={liveChannelIndex()} program={currentProgram()}
                   groups={groups()} group={liveGroup()} zone={zone()} column={column} programs={programs()}
-                  guideRowStart={guideRowStart()} guideStart={guideStart()} guideNow={guideWindow().now} />
+                  guideRowStart={guideRowStart()} guideStart={guideStart()} guideNow={guideWindow().now} waiting={waiting()} />
               </Show>
               <Show when={screen() === "settings"}>
                 <SettingsView tabs={settingsTabs} tab={settingsTab()} items={settingsItems()}
-                  zone={zone()} column={column()} loading={loading()} />
+                  zone={zone()} column={column()} waiting={waiting()} />
               </Show>
             </TvView>
             <PlayerChrome screen={screen()} overlay={!!overlay()} advancing={advancing()}
@@ -342,7 +347,7 @@ export function RootScreen(props: { view: AppView }) {
             sourceProviderValue={sourceProviderValue()} failedSources={failedSources()} choice={choice()}
             profileEditor={profileEditor()} management={management()} trackColumn={trackColumn()} text={text()}
             keyboard={keyboard} activeAction={activeAction()} episode={episodeState().item} countdown={countdownState()}
-            calibration={calibrationValue()} error={error()} errorCode={props.view.errorCode()} notice={notice()} pending={pending()}
+            calibration={calibrationValue()} error={error()} errorCode={props.view.errorCode()} notice={notice()} pending={pending() && !waiting()}
             paletteBg={palette.bg} />
         </TvView>
         <IdleSaver active={screenSaver()} featured={home()?.featured} rows={home()?.rows} />
