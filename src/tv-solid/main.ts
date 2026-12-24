@@ -9,6 +9,7 @@ import { prepareTizenHost } from "./platform/tizen-host";
 import { prepareWebosHost } from "./platform/webos-host";
 import { startBrowserRenderer } from "./platform/renderer-startup";
 import { registerRendererLoop } from "./renderer-loop";
+import { installHeldKeys } from "./platform/held-keys";
 import { installPs4Input } from "./platform/ps4-input";
 import { resolveTvPlatform } from "./platform/tv-platform";
 import { tvUpdateHost } from "./platform/update-host";
@@ -56,6 +57,9 @@ const fixedApi = !serverConfigurable && initialOrigin ? createApi(initialOrigin)
 
 async function start() {
   const removePs4Input = installPs4Input();
+  // After the PS4 adapter, or the Enter it stops and sends again reads as a repeat.
+  const removeHeldKeys = installHeldKeys();
+  const removeInput = () => { removeHeldKeys(); removePs4Input(); };
   if (new URLSearchParams(location.search).has("perfdebug")) performance.mark("viptv:init-start");
   const dependencies = Promise.all([import("./remote/App"), prepareTizenHost(platform), prepareWebosHost(platform)]);
   const styles = Promise.all(
@@ -161,7 +165,7 @@ async function start() {
         import.meta.hot.dispose(() => {
           observer.disconnect();
           dispose();
-          removePs4Input();
+          removeInput();
           host.dispose(renderer);
           host.canvas.remove();
         });
@@ -169,7 +173,7 @@ async function start() {
         performance.mark("viptv:launch-return");
     },
   }).catch((error: unknown) => {
-    removePs4Input();
+    removeInput();
     throw error;
   });
 }

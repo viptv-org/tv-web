@@ -5597,5 +5597,24 @@ that asked and Watch. It also presses arrows, Select and Back in the frame in wh
 a menu starts to slide away, and Back before a menu's first frame.
 
 The Roku host renders the same app, so it runs the same rule; no Roku or other
-physical TV was used. Holding a key on a TV that doesn't report key repeat is
-not covered (viptv-org/tv-web#330).
+physical TV was used.
+
+## Held keys
+
+Some TVs send a held key as key-downs that aren't marked as repeats.
+`src/tv-solid/platform/held-keys.ts` marks them before anything reads them: a
+key-down counts as a repeat when the same key went down before and no key-up came
+in between. This applies only to a key that
+
+- has sent a key-up before (webOS never sends the one of OK, so there a second
+  key-down is a second press), and
+- has never reported a repeat itself.
+
+A key-up that got lost stops counting after one second or when the app loses
+focus. That second is no estimate of a TV's repeat delay; it only has to be longer.
+Not told apart from quick taps: the first press of a key since the app started,
+and a TV that sends a key-up after every key-down of a held key.
+
+Unit tests: `tests/ui/held-keys.test.ts`. Browser: `tests/remote/held-keys.spec.ts`
+holds OK, Back and Down with key repeat reported and with it hidden. The Roku host
+marks its own repeats (`roku/src/roku/browser-services.ts`). No physical TV was used.
