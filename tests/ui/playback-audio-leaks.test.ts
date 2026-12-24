@@ -310,7 +310,7 @@ describe("player exits", () => {
       landing: landingFixture, calendarHeader: calendarHeaderFixture,
       api: { home: vi.fn(async () => ({ rows: [], featured: [] })) },
       fail: vi.fn(),
-      screen: () => "player", setScreen: vi.fn(), setLoading: vi.fn(),
+      screen: () => "player", zone: () => "player", setScreen: vi.fn(), setLoading: vi.fn(),
       setColumn: vi.fn(), setRow: vi.fn(), setZone: vi.fn(), setHeroAction: vi.fn(),
       contentFocus: { clear: vi.fn() }, resetScope: () => new AbortController().signal,
       retry: vi.fn(), navigate: vi.fn(),

@@ -1,7 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { createSignal } from "solid-js";
+import { describe, expect, it, vi } from "vitest";
 import { openingList, selections } from "../../src/tv-solid/remote/discovery-types";
 import { catalogList, endsInSeeAll, keepPagedRows, rowStops, shelfPreview, stopIndex, stopKey, withPage } from "../../src/tv-solid/remote/home-see-all";
+import { createNavigationScene } from "../../src/tv-solid/remote/navigation-scene";
 import type { Card, Catalog, Controls, Home, Row } from "../../src/tv-solid/remote/types";
+import { landingFixture, stubs } from "./landing-fixture";
 
 const card = (id: string, saved = false) =>
   ({ identity: { kind: "movie", id, ids: [] }, provider_id: "addon:7", title: id, badges: [], view: { saved } }) as unknown as Card;
@@ -107,5 +110,23 @@ describe("the list the card opens", () => {
 
   it("starts on the first list when nothing was asked for", () => {
     expect(openingList(controls(catalog("first", 1), catalog("popular", 7)), "movie").catalog?.id).toBe("first");
+  });
+
+  it("is the one a v4 server is asked for, and Home is remembered first", async () => {
+    const [screen, setScreen] = createSignal("home"), [zone, setZone] = createSignal("rows");
+    const [current, setCatalog] = createSignal<Catalog>(), [filters, setFilters] = createSignal<Record<string, string[]>>({});
+    const remember = vi.fn(() => screen());
+    const browseV4 = vi.fn(async () => ({
+      controls: controls(catalog("newest", 7), catalog("popular", 7, { controls: [genre] as never })),
+      page: { cards: [card("a")], complete: true },
+    }));
+    const navigation = createNavigationScene(stubs({
+      landing: landingFixture, screen, setScreen, zone, setZone, setCatalog, setFilters, remember,
+      resetScope: () => new AbortController().signal, api: stubs({ v4Supported: true, browseV4 }),
+    }));
+    await navigation.openCatalog(row(["a"], { browse: { target: "Discover", query: [...popular, field("genre", "Drama")] } }));
+    expect(remember).toHaveReturnedWith("home");
+    expect(browseV4).toHaveBeenCalledWith("movie", { catalog: "popular", addon_id: 7, values: [field("genre", "Drama")] }, expect.anything());
+    expect([screen(), zone(), current()?.id, filters()]).toEqual(["movie", "filters", "popular", { genre: ["Drama"] }]);
   });
 });
