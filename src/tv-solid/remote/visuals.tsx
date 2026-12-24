@@ -399,11 +399,7 @@ export function Logo(props: {
       return;
     }
     if (status === "ready" && readyKey() !== value.key) {
-      const box = geometry();
-      if (box) {
-        setReadyKey(value.key);
-        untrack(() => props.onReady?.(box));
-      }
+      if (geometry()) setReadyKey(value.key);
     }
   });
   const onRendererError = (value: NonNullable<ReturnType<typeof request>>) => {
@@ -428,11 +424,12 @@ export function Logo(props: {
               y={props.centered ? box().y : Math.max(0, slotHeight() - box().height)}
               w={box().width}
               h={box().height}
-              preload={art()?.kind === "route"}
+              preload={art()?.kind === "route" || !!props.onReady}
               src={art()?.src}
               alpha={art()?.kind === "route" ? (readyKey() === value.key ? 1 : 0) : 1}
               transition={art()?.kind === "route" && props.fade !== false && !reducedMotion() ? LOGO_FADE_TRANSITION : undefined}
-              onError={art()?.kind === "route" ? () => onRendererError(value) : undefined}
+              onLoad={() => untrack(() => props.onReady?.(box()))}
+              onError={() => onRendererError(value)}
             />
           )}
         </Show>
