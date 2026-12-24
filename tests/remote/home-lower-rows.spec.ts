@@ -14,6 +14,7 @@ const drawnTitles = (page: Page) => page.evaluate(() => {
   return found;
 });
 const previews = (page: Page, title: string) => expect.poll(() => drawnTitles(page)).toContain(`Title ${title}`);
+const onlyKidsTitles = (page: Page) => expect.poll(async () => (await drawnTitles(page)).filter(text => text.includes(' any '))).toEqual([]);
 
 const UPPER = 4, LAST = 5;
 
@@ -92,7 +93,7 @@ test('a kids limit starts every row again from the server, and the focus stays o
     await press(page, 'ArrowUp');
     await focus(page, new RegExp(`^rows:0:${shelf}:`));
     await previews(page, `kids ${shelf}.0`);
-    expect((await drawnTitles(page)).filter(text => text.includes(' any '))).toEqual([]);
+    await onlyKidsTitles(page);
   }
 });
 
@@ -107,5 +108,5 @@ test('a row the kids limit empties is gone', async ({ page, baseURL }) => {
   await previews(page, `kids ${LAST - 1}.0`);
   await press(page, 'ArrowDown');
   await focus(page, new RegExp(`^rows:0:${LAST - 1}:`));
-  expect((await drawnTitles(page)).filter(text => text.includes(' any '))).toEqual([]);
+  await onlyKidsTitles(page);
 });
