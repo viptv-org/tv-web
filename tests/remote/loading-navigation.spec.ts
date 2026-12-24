@@ -88,6 +88,7 @@ for (const failure of ['stalled', 'rejected']) {
     }
     await page.keyboard.press('Enter');
     await expect(page.locator('html')).toHaveAttribute('data-tv-overlay', 'sources');
+    await expect(page.locator('html')).toHaveAttribute('data-tv-sources', '8');
     await expect(page.locator('html')).toHaveAttribute('data-tv-ready', 'true');
     await page.keyboard.press('Enter');
     await expect.poll(() => page.locator('video').evaluate(video => (video as HTMLVideoElement).currentTime), { timeout: 20000 }).toBeGreaterThan(0.2);

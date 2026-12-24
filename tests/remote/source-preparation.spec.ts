@@ -119,7 +119,9 @@ for (const canvas of [false, true]) for (const logo of ['available', 'absent', '
       await expect.poll(async () => {
         settled = (await view()).nodes.filter(node => node.text === fixture.card.title);
         const { solid, faded } = opacityPair(settled, () => true, () => true);
-        return solid.length > 0 && faded.length > 0 && solid.every(node => node.clip) && faded.every(node => node.clip);
+        const titles = settled.filter(node => node.alpha > 0.2);
+        return titles.length === 2 && solid.length === 1 && faded.length === 1 &&
+          !!solid[0].clip && !!faded[0].clip && solid[0].w === faded[0].w;
       }).toBe(true);
       const titleNodes = settled.filter(node => node.alpha > 0.2);
       expect(titleNodes).toHaveLength(2);
