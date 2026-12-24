@@ -4,6 +4,21 @@
 
 Evidence: `tests/build/workflow-browser-tests.test.ts` walks every workflow, asserting browser installs happen only in the shared action, each browser step runs through the fixture-aware runner with its own limit, and the focused pull-request step stays at 15 minutes; `npm run typecheck` passed; the runner exits with the fixture error and the server log tail when the fixture process exits. CI step times before and after are in PR #317.
 
+# A title on screen until its logo is drawn (#344)
+
+`tests/remote/title-until-logo.spec.ts` starts from a card without a logo, holds
+back the logo its answer brings and steps 16 ms frames on a fake clock. Each frame
+is a screenshot of the branding slot, counted as white title pixels and magenta
+logo pixels: every frame has the whole title or the whole logo, never both. It
+covers Details, Details whose answer names another metadata origin, Home's featured
+title with and without its picture, a focused card's preview and a logo that
+fails, in WebGL and Canvas. `tests/ui/title-until-logo.test.ts` covers the
+same decisions without a browser. `hero-branding.spec.ts` covers a card that names its
+logo: slot reserved, title only after failure.
+
+These are browser checks with synthetic artwork. The Roku host shares this code but
+its paint is not measured here.
+
 # Channel emblems (#323)
 
 Every live channel emblem draws through `ChannelEmblem` (`src/tv-solid/remote/ChannelEmblem.tsx`): the Live guide grid (including its Favourites group), the selected-channel panel and the channel search cards share one box per surface, painted `color.surface.2`, with the channel logo, then its still, then its poster contained inside it (`fit="contain"`). The emblem box is the same size in every state, so nothing moves when the art arrives or fails. While a source has not loaded the box shows only its fill; when there is no artwork or every source failed, the box holds the channel monogram in Bricolage ExtraBold at display size (`liveChannelMonogram` in `src/tv-solid/remote/live/monogram.ts` drops a provider prefix before `|`, quality words `UHD`, `FHD`, `HDR`, `4K`, `8K`, and takes up to three initials, or up to four letters of a one-word name). Failures go into the shared image failure memory from #308 (`rememberImageFailure` / `imageFailureRemembered` in `image-source.ts`, the same ten-minute window cleared on `online`, origin change and clearlogo support change), so a failed emblem is not requested again by later mounts and a late failure marks only its own URL.
@@ -498,8 +513,9 @@ Movie and series Details both compact their branding on entry to lower lists.
 Home logos share one animated bottom anchor with their summary geometry, so
 current, incoming and retiring artwork cannot use different motion phases.
 Layout changes fit the loader's existing prepared dimensions rather than
-fetching or rasterizing new logo sizes. Known pending logos retain their slot;
-absent/failed logos retain title fallback. Detail skeleton/shimmer is unchanged.
+fetching or rasterizing new logo sizes. Pending logos that the card names retain
+their slot; absent/failed logos retain title fallback. Detail skeleton/shimmer is
+unchanged.
 
 The unmodified `46d499e` bundle fails three intended browser probes: movie logo
 pixels end at y410 over a synopsis at y326; Continue→portrait logo pixels end
@@ -5597,5 +5613,24 @@ that asked and Watch. It also presses arrows, Select and Back in the frame in wh
 a menu starts to slide away, and Back before a menu's first frame.
 
 The Roku host renders the same app, so it runs the same rule; no Roku or other
-physical TV was used. Holding a key on a TV that doesn't report key repeat is
-not covered (viptv-org/tv-web#330).
+physical TV was used.
+
+## Held keys
+
+Some TVs send a held key as key-downs that aren't marked as repeats.
+`src/tv-solid/platform/held-keys.ts` marks them before anything reads them: a
+key-down counts as a repeat when the same key went down before and no key-up came
+in between. This applies only to a key that
+
+- has sent a key-up before (webOS never sends the one of OK, so there a second
+  key-down is a second press), and
+- has never reported a repeat itself.
+
+A key-up that got lost stops counting after one second or when the app loses
+focus. That second is no estimate of a TV's repeat delay; it only has to be longer.
+Not told apart from quick taps: the first press of a key since the app started,
+and a TV that sends a key-up after every key-down of a held key.
+
+Unit tests: `tests/ui/held-keys.test.ts`. Browser: `tests/remote/held-keys.spec.ts`
+holds OK, Back and Down with key repeat reported and with it hidden. The Roku host
+marks its own repeats (`roku/src/roku/browser-services.ts`). No physical TV was used.

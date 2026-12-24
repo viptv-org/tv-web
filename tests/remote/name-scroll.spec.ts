@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { pauseClock } from "../preview/pause-clock";
 import {
   installRemoteBackend,
   LONG_SPACED_NAME,
@@ -132,6 +133,89 @@ test("a name that does not fit scrolls only while focused and leaves the loop as
   expect(after[0].w, "ellipsized label after blur").toBeLessThan(800);
   expect(after[0].w).toBe(plain.w);
 });
+
+const SCROLL_STEP = 200;
+
+const scrollGeometry = (page: Page, text: string) =>
+  page.evaluate(name => {
+    let label: any;
+    const visit = (node: any) => {
+      if (node.viptvText === name && node.isRenderable) label = node;
+      node.children?.forEach(visit);
+    };
+    visit((window as any).__viptvRenderer.stage.root);
+    if (!label?.parent?.parent) return undefined;
+    const inner = label.parent, clip = inner.parent;
+    return { x: label.absX, base: clip.absX, distance: inner.width - 2 - clip.width };
+  }, text);
+
+const virtualNow = (page: Page) => page.evaluate(() => performance.now());
+
+for (const canvas of [false, true]) {
+  test(`a long name's second and third pass take as long as the first (${canvas ? "Canvas" : "WebGL"})`, async ({ page, baseURL }) => {
+    test.setTimeout(120000);
+    await page.setViewportSize({ width: 640, height: 360 });
+    if (canvas) await page.addInitScript(() => {
+      const original = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function(this: HTMLCanvasElement, type: string, ...args: any[]) {
+        return type.includes("webgl") ? null : original.apply(this, [type, ...args] as any);
+      } as typeof original;
+    });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.clock.install();
+    await boot(page, baseURL!, { longNames: "unbroken" });
+    await keys(page, "ArrowUp");
+    const ids = (await screen(page).getAttribute("data-tv-navigation"))!.split(",");
+    const current = Number((await screen(page).getAttribute("data-tv-focus"))!.split(":")[1]);
+    for (let i = current; i < ids.indexOf("profiles"); i++) await keys(page, "ArrowRight");
+    await keys(page, "Enter");
+    await expect(screen(page)).toHaveAttribute("data-tv-overlay", "choices");
+    await pauseClock(page);
+    await keys(page, "Enter");
+    let geometry: Awaited<ReturnType<typeof scrollGeometry>>;
+    for (let i = 0; i < 80; i++) {
+      await page.clock.runFor(16);
+      geometry = await scrollGeometry(page, LONG_UNBROKEN_NAME);
+      if ((await screen(page).getAttribute("data-tv-screen")) === "profiles" && geometry) break;
+    }
+    expect(geometry, "the scrolling profile tile").toBeTruthy();
+    expect(geometry!.distance).toBeGreaterThan(1000);
+    const base = geometry!.base, end = base - geometry!.distance;
+    const durations: number[] = [];
+    let passStart: number | undefined;
+    let rested = Math.abs(geometry!.x - base) <= 1;
+    let idleSince = await virtualNow(page);
+    for (let step = 0; step < 700 && durations.length < 3; step++) {
+      await page.clock.runFor(SCROLL_STEP);
+      const next = await scrollGeometry(page, LONG_UNBROKEN_NAME);
+      if (!next) continue;
+      const now = await virtualNow(page);
+      if (passStart === undefined) {
+        if (rested) {
+          if (next.x < base - 1) {
+            passStart = now;
+            rested = false;
+          }
+        } else if (Math.abs(next.x - base) <= 1) {
+          rested = true;
+          idleSince = now;
+        } else if (durations.length > 0 && now - idleSince > 5000) {
+          break;
+        }
+      } else if (next.x <= end + 1) {
+        durations.push(now - passStart);
+        passStart = undefined;
+        rested = false;
+        idleSince = now;
+      } else if (durations.length > 0 && now - passStart > durations[0] + 5000) {
+        break;
+      }
+    }
+    expect(durations, "completed passes").toHaveLength(3);
+    for (const duration of durations.slice(1))
+      expect(Math.abs(duration - durations[0]), `pass durations ${durations.join(", ")}`).toBeLessThanOrEqual(600);
+  });
+}
 
 test("a profile tile and a source row scroll their long names while focused", async ({ page, baseURL }) => {
   await boot(page, baseURL!, { longNames: "unbroken" });

@@ -135,12 +135,12 @@ for (const canvas of [false, true]) for (const viewport of viewports) {
     expect(reversed!.bottom).toBeLessThan(after.y - 16);
   });
 
-  test(`Details reserves known pending logo and falls back only after failure (${canvas ? 'Canvas' : 'WebGL'}, ${viewport.width})`, async ({ page, baseURL }, info) => {
+  test(`Details reserves the slot of a logo its card names and falls back only after failure (${canvas ? 'Canvas' : 'WebGL'}, ${viewport.width})`, async ({ page, baseURL }, info) => {
     await page.setViewportSize(viewport); await renderer(page, canvas);
-    const fixture = await installRemoteBackend(page, baseURL!); fixture.card.logo = null;
+    const fixture = await installRemoteBackend(page, baseURL!); fixture.card.logo = 'https://images.metahub.space/logo/medium/tt133020/img';
     fixture.card.view!.preview!.action = 'details';
     const home = fixture.bootstrap().home!; home.hero = fixture.card; home.featured = [fixture.card]; home.rows = [{ ...home.rows[0], cards: [fixture.card] }];
-    const item: typeof fixture.card = { ...fixture.card, logo: 'https://images.metahub.space/logo/medium/tt133020/img' };
+    const item: typeof fixture.card = { ...fixture.card };
     await page.route('**/api/bootstrap', route => route.fulfill({ json: { ...fixture.bootstrap(), clearlogo_image_supported: true } }));
     await page.route('**/api/meta/**', route => route.fulfill({ json: { item, episodes: [], recommendations: fixture.cards, seasons: [], next_cursor: null } }));
     let release!: () => void; const held = new Promise<void>(resolve => { release = resolve; }); let requested = false;
