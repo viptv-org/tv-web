@@ -25,6 +25,16 @@ const measureCache = new Map<string, { w: number; h: number }>();
 
 export function createCanvasRenderer(settings: object, root: string | HTMLElement) {
   const renderer = new RendererMain({ ...settings, renderEngine: CanvasRenderer, fontEngines: [CanvasTextRenderer] } as Partial<RendererMainSettings>, root);
+  const manager = renderer.stage.animationManager;
+  const registerAnimation = manager.registerAnimation.bind(manager);
+  manager.registerAnimation = animation => {
+    if (animation.stoppedPromise !== null && animation.stoppedResolve === null) {
+      animation.stoppedPromise = new Promise<void>(resolve => {
+        animation.stoppedResolve = resolve;
+      });
+    }
+    registerAnimation(animation);
+  };
   const adapter = renderer as RendererMain & {
     registerShaderType(name: string, type: unknown): void;
     requestRender(): void;

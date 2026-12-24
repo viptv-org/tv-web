@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { installRemoteBackend } from '../preview/remote-backend';
+import { pauseClock } from '../preview/pause-clock';
 import { focusPlayerTool } from './navigation-helpers';
 
 test('Canvas text stays painted through repeated updates and clears intentionally empty text',async({page,baseURL})=>{
@@ -178,4 +179,89 @@ for(const canvas of [false,true])test(`detail binds artwork arriving after mount
  await expect.poll(()=>page.evaluate(()=>{
   let loaded=0;const walk=(n:any)=>{if(n.width===1920&&n.height===1080&&typeof n.texture?.props?.src==='string'&&n.texture.state==='loaded')loaded++;n.children?.forEach(walk);};walk((window as any).__viptvRenderer.stage.root);return loaded;
  }),{timeout:15000}).toBeGreaterThan(0);
+});
+
+for (const canvas of [false, true]) test(`${canvas ? 'Canvas' : 'WebGL'}: animation runs keep their own stopped promises`, async ({ page, baseURL }) => {
+ await page.clock.install();
+ if (canvas) await page.addInitScript(() => {
+  const getContext = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function(this: HTMLCanvasElement, type: string, ...args: any[]) {
+   return type.includes('webgl') ? null : getContext.apply(this, [type, ...args] as any);
+  } as typeof getContext;
+ });
+ await installRemoteBackend(page, baseURL!);
+ await page.goto('/tv/?focusdebug=1');
+ await expect(page.locator('html')).toHaveAttribute('data-tv-ready', 'true');
+ await pauseClock(page);
+ await page.evaluate(() => {
+  const exposed = (window as any).__viptvRenderer;
+  const renderer = exposed.rawRenderer ?? exposed;
+  const target = typeof exposed.requestRender === 'function' ? exposed : renderer;
+  if (typeof target.requestRender === 'function') target.requestRender();
+  else renderer.stage?.requestRender?.();
+ });
+ await page.clock.runFor(100);
+ await page.evaluate(() => {
+  const exposed = (window as any).__viptvRenderer;
+  const renderer = exposed.rawRenderer ?? exposed;
+  const node = renderer.createNode({ parent: renderer.root, x: 0, y: 0, w: 10, h: 10, color: 0xffffffff });
+  const settings = { duration: 1000, easing: 'linear' };
+  const pending = (promise: Promise<unknown>) => {
+   let settled = false;
+   promise.then(() => { settled = true; });
+   return Promise.resolve().then(() => Promise.resolve()).then(() => !settled);
+  };
+  const probe: any = { counts: { first: 0, second: 0 }, settled: { first: false, second: false } };
+  probe.firstPending = () => {
+   probe.first = node.animateProp('x', 100, settings);
+   probe.firstDone = probe.first.waitUntilStopped();
+   probe.firstDone.then(() => { probe.counts.first++; probe.settled.first = true; });
+   return pending(probe.firstDone);
+  };
+  probe.stopFirst = async () => {
+   probe.first.stop();
+   await probe.firstDone;
+   await Promise.resolve();
+   return { x: node.x, count: probe.counts.first, settled: probe.settled.first };
+  };
+  probe.secondPending = () => {
+   node.x = 0;
+   probe.second = node.animateProp('x', 100, settings);
+   probe.secondDone = probe.second.waitUntilStopped();
+   probe.secondDone.then(() => { probe.counts.second++; probe.settled.second = true; });
+   return pending(probe.secondDone);
+  };
+  probe.secondState = () => ({ x: node.x, first: probe.counts.first, second: probe.counts.second, secondSettled: probe.settled.second });
+  probe.stopSecond = async () => {
+   probe.second.stop();
+   await probe.secondDone;
+   await Promise.resolve();
+   return { x: node.x, first: probe.counts.first, second: probe.counts.second };
+  };
+  probe.stopBeforeStart = async () => {
+   const run = node.animate({ x: 50 }, settings);
+   run.stop();
+   let settled = false;
+   run.waitUntilStopped().then(() => { settled = true; });
+   await Promise.resolve().then(() => Promise.resolve()).then(() => Promise.resolve());
+   node.destroy();
+   return settled;
+  };
+  (window as any).__animationProbe = probe;
+ });
+ expect(await page.evaluate(() => (window as any).__animationProbe.firstPending()), 'first run waits').toBe(true);
+ await page.clock.runFor(300);
+ expect(await page.evaluate(() => (window as any).__animationProbe.settled.first), 'first run still moving halfway').toBe(false);
+ const halfway = await page.evaluate(() => (window as any).__animationProbe.stopFirst());
+ expect(halfway.x).toBeGreaterThan(0);
+ expect(halfway.x).toBeLessThan(100);
+ expect(halfway).toMatchObject({ count: 1, settled: true });
+ expect(await page.evaluate(() => (window as any).__animationProbe.secondPending()), 'second run has its own pending promise').toBe(true);
+ await page.clock.runFor(300);
+ const movingSecond = await page.evaluate(() => (window as any).__animationProbe.secondState());
+ expect(movingSecond).toMatchObject({ first: 1, secondSettled: false });
+ expect(movingSecond.x).toBeGreaterThan(0);
+ expect(movingSecond.x).toBeLessThan(100);
+ expect(await page.evaluate(() => (window as any).__animationProbe.stopSecond())).toMatchObject({ first: 1, second: 1 });
+ expect(await page.evaluate(() => (window as any).__animationProbe.stopBeforeStart()), 'stop before start settles').toBe(true);
 });
