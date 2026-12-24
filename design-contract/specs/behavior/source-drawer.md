@@ -97,7 +97,10 @@ playing until the viewer picks a different source.
   If the player was started from a picker in this session, its rows, provider
   and quality filters show at once, and no new discovery request is sent;
   otherwise discovery runs inside the picker with the usual
-  `Finding sources` / `Still checking sources` status.
+  `Finding sources` / `Still checking sources` status. The source that is
+  playing stays listed through the search, including when it finds nothing
+  else or fails; new rows arrive without moving the rows already shown, the
+  scroll position or focus.
 - Live: the picker lists the playing channel's sources from the Live source
   path, never stream add-on discovery. A channel with one source lists that
   row alone.
@@ -163,9 +166,9 @@ inside the fullscreen player and fullscreen stays on. Motion is §8's.
   **Choose another source** / **Back**. **Choose another source** reopens the
   in-player picker with the failed row still listed. **Back** exits the
   player as usual.
-- A failed discovery or an empty list shows the picker's own failed, empty or
-  torrent-only state; closing it returns to the stream that is still
-  playing.
+- A failed discovery with no other rows or an empty search keeps the playing
+  source listed; the picker's failed or torrent-only state shows beside it.
+  Closing it returns to the stream that is still playing.
 
 ### Cast controller (PLAY-CAST-001)
 
@@ -209,6 +212,22 @@ TV adds `Opening stream…`. Source revision: app `9ddb5a0` (the merge of
 [app#452](https://github.com/viptv-org/app/pull/452)),
 `features/sources/TvSourcesScreen.kt`.
 
+## The list belongs to one title
+
+Status: **proposed**, owner report 2026-12-22
+([app#1757](https://github.com/viptv-org/app/issues/1757)). Applies to every
+layout, to play and download mode, and to the picker over the player.
+
+- The line under the heading names the title the list is for, before the
+  discovery status or summary. An episode carries its season and episode:
+  `Severance · S1 E11 · Finding sources`. Until Details load, the title is the
+  one on the card that was opened.
+- The rows are always that title's. When the title changes (another episode
+  row, the next episode, a downloaded copy, **Play here** after Cast), the rows
+  of the previous one are dropped, never shown or started, and opening the list
+  searches for the new title.
+- Progress is saved only on the episode whose source is playing.
+
 ## Download mode and downloaded sources
 
 Status: **proposed**, shipped at app `d217c817`
@@ -245,7 +264,13 @@ Back from the player walks, in order:
 1. **The source picker** for the playing episode or movie, when it was shown
    for this start, even only for the [best-match grace](source-best-match.md#start).
    It shows the rows it had, with the downloaded copy pinned, and starts
-   nothing on its own.
+   nothing on its own. When that list was not fully searched, the page
+   searches on arrival with the rows it kept in place, keeping the scroll
+   position and focus while new rows arrive; offline the kept rows stay and
+   no failure is shown. A fully searched list opens without a new search. A
+   row found again keeps its place and focus under its fresh grant; rows not
+   found again leave when the search finishes, except the one that was
+   played.
 2. **That title's Details** with its episode list (season of the playing
    episode), so another episode can be picked without playing this one. When
    the picker was never shown, Back from the player lands here first. Details
@@ -383,6 +408,11 @@ No board shows the drawer over the web Details dialog.
     Cast.
 21. **SRC-DRAWER-21 (grace cancelled):** in SRC-DRAWER-19, Back during the
     grace closes the picker onto Details and nothing plays.
+22. **SRC-DRAWER-22 (one title):** phone 390×844, desktop 1440×900 and TV
+    1920×1080. Episode 11 is downloaded. Open episode 10's list, play a source
+    and start episode 11 from the player. Back shows Details; a tap on episode
+    11 opens a list named `S1 E11` with episode 11's sources only, and a pick
+    plays episode 11.
 
 ## Unknowns
 

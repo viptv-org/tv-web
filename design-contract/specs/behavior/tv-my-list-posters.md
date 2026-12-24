@@ -51,7 +51,7 @@ content start and header layout).
 | Horizontal gap | 36 (column stride 236) |
 | Caption | Title 24 px Onest 600, then subtitle 20 px Onest, one line each, ellipsis, max width 200; colours and focus brightening unchanged |
 | Row stride | artwork height + the existing library caption/gap block (TV-web: 300 + 122 = 422) |
-| Focus | Existing TV focus ring (4 px white, no scale) around the 200 × 300 artwork |
+| Focus | The TV image card's focus: a 4 px white ring around the 200 × 300 artwork and the 1.03 lift, no layout change |
 
 From x=192 the seventh column ends at x=1808, inside the 1824 px safe edge.
 

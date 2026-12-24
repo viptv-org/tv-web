@@ -74,6 +74,10 @@ Every subtitle row is a fixed height, never wraps, and never clips:
   **Off** selects no subtitle. The existing selection note
   (PLAY-SUBTITLE-MODE-001 #3) still holds: a manual choice stops automatic
   choices for that playback.
+- While the picture is on a TV through AirPlay, provider rows are disabled and
+  their secondary line reads **Not available on the TV**; under the inline
+  settings one line says that Size and Background don't change subtitles there
+  ([Direct AirPlay](cast-to-tv.md#direct-airplay)).
 
 ## Inline settings
 

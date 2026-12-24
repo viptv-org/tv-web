@@ -19,9 +19,9 @@ The shared product specification and app assets for viptv. Start with [DESIGN.md
 
 The root keeps the repository entry points, product vocabulary, contribution instructions and changelog.
 
-The initial baseline is the current Roku app, including its latest local polish. Its screen geometry, input behavior and state transitions define cross-platform parity. New platforms may adapt input and density, with documented equivalents for every familiar action. No app screenshots are stored here; the design system's reference screens are design renders.
+The `app` repository is the current client, and the [VIPTV Redesign canvas](https://claude.ai/artifact/UX1E5AtPUoSKnaSLPou3Pp) with its committed [design system](viptv-design-system/README.md) export is the visual source. See [repository ownership](docs/architecture/REPOSITORIES.md); no app screenshots are stored here, and the design system's reference screens are design renders.
 
-Clone all repositories with authenticated GitHub access: `bash scripts/clone-workspace.sh /absolute/path/viptv-org`. See [migration validation](docs/process/MIGRATION.md) and [specifications and tickets](docs/process/TRACKING.md) for delivery status and remaining work.
+Clone all repositories with authenticated GitHub access: `bash scripts/clone-workspace.sh /absolute/path/viptv-org`. See [specifications and tickets](docs/process/TRACKING.md) for delivery status and remaining work.
 
 ## License
 

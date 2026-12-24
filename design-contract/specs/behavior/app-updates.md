@@ -133,7 +133,8 @@ screens.
 - A feed `notes` value that is not blank follows the body on a second line.
 - **Phone and tablet:** a banner at the bottom centre. It is a raised surface,
   radius 16, at most 560 wide, 16 from the side edges and 88 above the bottom
-  edge so it clears the bottom bar, with the title, the body and, right-aligned
+  edge, or 8 above the cast mini player
+  ([NOTICE-DOCK-001](../../viptv-design-system/components.md#9-feedback)), with the title, the body and, right-aligned
   under them, the secondary action then the primary. The page behind stays
   live; only the banner's own buttons take a tap. The downloading bar is 6
   tall, `color.accent.default` on `color.surface.3`, 8 under the body, with a
@@ -169,26 +170,37 @@ screens.
 
 ## Settings › About VIPTV
 
-About is a page on phone and tablet and a row list on TV; the rest of it is owned
-by [account-and-profile-settings.md](account-and-profile-settings.md). The update
-part is:
+About is a page on phone, tablet, desktop, web and iOS, and a row list on TV; the
+rest of it is owned by
+[account-and-profile-settings.md](account-and-profile-settings.md). The build
+version and the update part are:
 
-- **Phone and tablet:** under `Version {version}` the status line, while
+- **Every layout** shows the build's version once. Phone, tablet, desktop, web
+  and iOS draw it as the first line under the title **VIPTV**, in the same
+  secondary line style as the page's other notes and selectable so it can be
+  copied into a bug report: `Version {version}`, or `Development build` when the
+  build carries no version. The update lines below it never repeat the version.
+  TV shows the same value as the trailing value of its **Version** row.
+- **Phone, tablet, desktop, web and iOS:** the status line, while
   downloading a progress bar (max 420 wide, 6 tall, `color.accent.default` on
-  `color.surface.2`), then the last-check line, then one action:
+  `color.surface.2`), then the last-check line once a check has run, then one
+  action:
   **`Download update`** or **`Install update`** (filled) when a build is offered
   or ready, **`Cancel download`** (outlined) while it downloads, otherwise
   **`Check for updates`** (outlined). The action is disabled while a check or
   an install runs.
 - **TV:** one row whose label is that action, whose subtitle is the status line
-  and whose trailing value is the last-check line. Activating the row runs the
-  action. The **Version** row opens the Build panel, which reads `Updates come
+  and whose trailing value is the last-check line once a check has run.
+  Activating the row runs the action. The **Version** row opens the Build
+  panel, which reads `Updates come
   from the server you are signed in to. VIPTV checks when you open the app or
   come back to it, never while you watch. When a new build is out it asks first
   and downloads it only after you choose Update.`
 - A build with updates off (the QA torrent build) shows no update line and no
-  action; its Build panel reads `Experimental native build. There is no update
-  check in this build: updates are installed with a new build.`
+  action but keeps the version line; its Build panel reads `Experimental native
+  build. There is no update check in this build: updates are installed with a
+  new build.` The web build, whose page has no updater, shows only the version
+  line and the page's notes.
 
 | State | Status line | Action |
 |---|---|---|
@@ -210,7 +222,7 @@ The last-check line under the status:
 
 | Elapsed since the last check that reached the feed | Line |
 |---|---|
-| None | `Not checked yet` |
+| None | absent: the status line reads `Not checked yet` |
 | Under a minute | `Checked just now` |
 | Under an hour | `Checked {n} min ago` |
 | Under 48 hours | `Checked {n} h ago` |
@@ -218,8 +230,8 @@ The last-check line under the status:
 
 Choosing the action always follows the status: it downloads only an offered
 build, cancels only a running download, installs only a downloaded build, and
-otherwise checks. Before the first check the status line and
-the last-check line both read `Not checked yet`.
+otherwise checks. Before the first check only the status line reads
+`Not checked yet`; the last-check line is absent, so it appears once.
 
 ## Update flow
 
@@ -333,8 +345,9 @@ write got and what happens next.
 
 | State | Title | Body | Progress | Line under the bar | Actions |
 |---|---|---|---|---|---|
-| The APK is written into Android's installer session | **`Updating VIPTV to {version}…`** | `Writing the update. Android asks you to confirm before it installs.` | Determinate bar and **`{N}%`** | `VIPTV restarts by itself when the update is installed.` | none |
-| The session is committed and Android shows its confirmation, or is already replacing the process | **`Updating VIPTV to {version}…`** | `Confirm the update in the dialog Android is showing.` | Indeterminate bar, no percent | same restart line | none |
+| The APK is written into Android's installer session | **`Updating VIPTV to {version}…`** | `Writing the update.` | Determinate bar and **`{N}%`** | `VIPTV restarts by itself when the update is installed.` | none |
+| The session is committed and Android has not asked for confirmation; it is installing silently or preparing to replace the process | **`Updating VIPTV to {version}…`** | `Installing the update.` | Indeterminate bar, no percent | same restart line | none |
+| Android asked for confirmation (`STATUS_PENDING_USER_ACTION`) and its dialog is up | **`Updating VIPTV to {version}…`** | `Confirm the update in the dialog Android is showing.` | Indeterminate bar, no percent | same restart line | none |
 | Android needs "Install unknown apps" | **`Allow updates`** | `Allow VIPTV to install apps in the screen that opens, then come back to finish the update.` | none | `The update continues by itself when you come back.` | **`Open settings`** · **`Later`** |
 | The same permission step where the device has no such setting screen (some Fire TV models) | **`Allow updates`** | `On Fire TV, open Settings › My Fire TV › Developer options › Install unknown apps, turn on VIPTV, then come back.` | none | same line | **`Try again`** · **`Later`** |
 | TV, once: VIPTV can't reopen itself and the device has the "Display over other apps" screen | **`Let VIPTV reopen after updates`** | `In the screen that opens, find VIPTV and turn it on, then come back. VIPTV then opens by itself after each update.` | none | `The update continues when you come back.` | **`Open settings`** · **`Skip`** |
@@ -346,11 +359,13 @@ write got and what happens next.
   is installed. Open it again from the notification or your apps.` on phones
   and tablets and `VIPTV closes when the update is installed. Open it again
   from your apps.` on TV, instead of the restart line.
-- Neither the writing nor the confirming state offers an action: the system
-  installer owns the decision at that point.
+- The writing, installing and confirming states offer no action: the system
+  installer owns the decision once the session is committed. The confirmation
+  line appears only after Android asks for its dialog, never on the silent
+  install path.
 - The layout has no other text: no step counter, no download speed, no
   remaining time, no cancel action. There is no empty or disabled state: the
-  screen is either writing, confirming, or asking for a permission.
+  screen is either writing, installing, confirming, or asking for a permission.
 
 ### Progress
 
@@ -361,7 +376,7 @@ download, whose progress the prompt showed.
 - The percent is the rounded-down fraction of the APK's size, so it starts at
   `0%`, moves in chunk-sized jumps and reaches `100%` as the write ends.
 - As soon as the session is committed the percent disappears and the bar
-  becomes indeterminate, because Android's confirmation and the process
+  becomes indeterminate, because Android's install, confirmation and process
   replacement are no longer measurable.
 - A feed with no usable size (`size` 0) shows the indeterminate bar from the
   start and never shows a percent.
@@ -394,8 +409,8 @@ side in the background colour, ExtraBold. The Material type styles it names
 need mapping onto the design-system type ramp and spacing on the board.
 
 **After the update:** **`Updated to {version}`** is a bar at the bottom centre
-(16 from the edges, radius 12, `color.surface.2`, 20 × 12 padding, semibold
-`bodyMedium`). It has no action, never blocks the page, and the TV layout keeps
+(16 from the edges or 8 above a docked bar, radius 12, `color.surface.2`,
+20 × 12 padding, semibold `bodyMedium`). It has no action, never blocks the page, and the TV layout keeps
 the same density-pixel sizes instead of scaling them — a board has to set the
 TV size.
 
@@ -518,11 +533,12 @@ download, verification and Updating screen. What differs:
 
 ## Acceptance
 
-1. **AND-APP-UPDATE-01:** an Android build with updates on shows `Version
-   {version_name}`, a status line and one update action in About; a build with
-   updates off (the QA torrent build) shows none of them, and its TV Build panel
-   reads `Experimental native build. There is no update check in this build:
-   updates are installed with a new build.`
+1. **AND-APP-UPDATE-01:** an Android build with updates on shows the version
+   line `Version {version}`, a status line and one update action in About; a
+   build with updates off (the QA torrent build) shows the version line and no
+   update lines or action, and its TV Build panel reads `Experimental native
+   build. There is no update check in this build: updates are installed with a
+   new build.`
 2. **AND-APP-UPDATE-02:** a signed-in build whose feed names a higher
    `version_code` requests only `update.json`, then shows **`Update
    available`** with `VIPTV {version} is available. The download is {size}.`
@@ -555,9 +571,11 @@ download, verification and Updating screen. What differs:
    with a TV remote (D-pad, OK, Back) on Android TV and Fire TV.
 8. **AND-APP-UPDATE-08:** choosing `Install` on a 390-wide phone covers the page
    with the Updating screen: `Updating VIPTV to 0.1.1301+a1b2c3d…`,
-   `Writing the update. Android asks you to confirm before it installs.`, a
-   determinate bar with `{N}%` and
-   `VIPTV restarts by itself when the update is installed.` The `Update ready`
+   `Writing the update.`, a determinate bar with `{N}%` and
+   `VIPTV restarts by itself when the update is installed.` Once the session is
+   committed the body reads `Installing the update.` and the bar is
+   indeterminate; it does not read `Confirm the update in the dialog Android is
+   showing.` until Android asks for its confirmation. The `Update ready`
    prompt is gone, and a tap where the page's controls were does nothing.
 9. **AND-APP-UPDATE-09:** the same press on 1920-wide Android TV covers the page
    with the same screen; D-pad presses move nothing, and Back does nothing while
@@ -629,3 +647,8 @@ download, verification and Updating screen. What differs:
     the step again; Back puts the version off and asks again next time. A
     phone, Android 9 and older, a TV that already allows it and a Fire TV
     without the screen never see it, and it never shows over the player.
+21. **AND-APP-UPDATE-21:** About shows the build's version once on every
+    layout, selectable: phone, tablet, desktop, web and iOS draw
+    `Version {version}` under the title **VIPTV** and never repeat it in the
+    update lines; a build with no version reads `Development build` there. TV
+    draws the same value as the trailing value of its **Version** row.

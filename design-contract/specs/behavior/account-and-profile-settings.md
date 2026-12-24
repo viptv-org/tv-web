@@ -222,12 +222,49 @@ it, and a group with no rows on a platform is left out together with its label.
   session can approve it: the TV shows a code, and a phone, computer or the web
   dashboard approves it.
 - **About & Help** holds **About** (About VIPTV: version, updates, credits and
-  licences) and **Help**. Both exist without a server and need no account.
+  [open-source licences](#open-source-licences)) and **Help**. About opens with the title **VIPTV** and the build's
+  version line under it, `Version {version}` or `Development build` when the
+  build has none ([AND-APP-UPDATE-001](app-updates.md#settings--about-viptv));
+  both pages exist without a server and need no account.
 
 Local mode (no server) keeps the same shell and order. Profile and Playback rows
 that need a server are absent rather than disabled, Account holds **Add a
 device** and **Sign out**, whose row reads **Change connection** in local mode,
 and This device and About & Help keep their rows.
+
+### Open-source licences
+
+Proposed ([design#251](https://github.com/viptv-org/design/issues/251)). About has
+one entry for every licence and notice, **Open-source licences**, on every
+platform. It replaces the app's separate font, licence and third-party lists.
+
+- **Contents:** one row per bundled work, reading `[name] — [licence]` with its
+  source address under it. VIPTV itself is first, then the fonts and photography,
+  then the native libraries in alphabetical order. A build lists what it bundles
+  and nothing else:
+
+| Build | Rows |
+|---|---|
+| Every build | VIPTV application (GNU GPL v2) · Onest and Bricolage Grotesque (SIL Open Font License 1.1) · Live sport photography (CC0) |
+| Android and Android TV | Expat · FFmpeg audio decoders with the Media3 extension (GNU LGPL v2.1 or later, Apache License 2.0) · Fontconfig · FreeType · FriBidi · HarfBuzz · libass · libass-android · libunibreak |
+| Desktop | mpv and FFmpeg with their version, and each library packaged beside them (libass, HarfBuzz, libplacebo, dav1d and the rest of that build's manifest) |
+
+- **Full text:** activating a row opens the whole licence text, on TV too. The
+  text ships inside the app, so it opens without a network or a server.
+- **Phone, tablet, desktop, web:** the entry opens a list; a row opens a dialog
+  titled with the work's name, with the text selectable and scrolling and
+  **Close**.
+- **TV:** the row opens a panel with the list, first row focused. OK opens the
+  text in the same panel; Up and Down scroll it by most of a screen, held keys
+  repeat. Back returns to the list with focus on the row that opened it, and Back
+  again returns to **Open-source licences** in Settings.
+- **Failure:** a text that cannot be read shows **The packaged notice could not be
+  opened.** in its place; the other rows still open.
+
+Acceptance: on each platform **Open-source licences** is the only licence entry
+in About; every row opens its full text offline; a desktop build lists mpv; on TV
+the last line of the GNU GPL can be reached with the D-pad and Back restores focus
+to the row.
 
 ## Settings shell per platform
 
@@ -737,6 +774,10 @@ can be edited.
   factors.
 - **Passkey-only sign-in:** password sign-in is off for the account; only a
   passkey or the recovery code gets in.
+- **A platform that can use passkeys:** a browser with `PublicKeyCredential`, or
+  an Android phone or tablet on Android 9 or later with a password manager that
+  holds passkeys (Google Play services, or any credential provider on Android
+  14 and later). Everything else, TV included, never shows a passkey action.
 - **Recovery code:** the single code the account holds. It resets the password
   without signing in. Generating a new one ends the old one at once.
 - **Confirm it's you (step-up):** a fresh proof of a sign-in method, required
@@ -829,11 +870,10 @@ current password) do not.
 - Dialog **Confirm it's you**, body **"Enter your password to continue."**
   Fields: **Password**; and **Authentication code** when 2FA is on. Actions:
   **Continue** (**Checking…** while it runs), **Cancel**, and **Use a passkey
-  instead** where the platform can make a WebAuthn assertion (web with
-  `PublicKeyCredential`) and the account has a passkey.
+  instead** where the platform can use passkeys and the account has one.
 - Passkey-only accounts: body **"Use one of your passkeys to continue."**, the
-  only action besides **Cancel** is **Use a passkey**. On a platform without
-  WebAuthn the dialog is not opened; the action's row note reads **"Confirm
+  only action besides **Cancel** is **Use a passkey**. On a platform that
+  can't use passkeys the dialog is not opened; the action's row note reads **"Confirm
   with a passkey on the web to change this."** and the action is disabled.
 - A passkey step-up requires user verification; an assertion without the UV
   flag fails as a wrong method.
@@ -983,9 +1023,8 @@ screen lock instead of a password. You can add one on each device you use."**
   (**Dec 14**, with the year when it is not this year); **Last used [date]**
   uses its activity ages (**now**, **[N] min ago**, **[N]h ago**,
   **yesterday**, else the date).
-- **Add a passkey** (primary) sits below the list where the platform can make
-  WebAuthn credentials (web with `PublicKeyCredential`; native platforms in a
-  later release). Elsewhere the page reads **"Add passkeys from VIPTV in a
+- **Add a passkey** (primary) sits below the list where the platform can use
+  passkeys. Elsewhere the page reads **"Add passkeys from VIPTV in a
   browser."** in place of the button. Rows keep **Rename** and **Remove**;
   there, **Remove** uses a password step-up, and on a passkey-only account it
   is disabled with **"Confirm with a passkey on the web to change this."**
@@ -999,16 +1038,19 @@ screen lock instead of a password. You can add one on each device you use."**
   **Retry**.
 
 **Add a passkey.** Step-up, then `POST /auth/passkeys/register/start`, then
-`navigator.credentials.create` with `residentKey: required`,
+`navigator.credentials.create` (Android: Credential Manager, with the server's
+options passed on unchanged) with `residentKey: required`,
 `userVerification: required`, the account's credentials in
 `excludeCredentials`, then `register/finish`.
 
 - On success the name dialog **Name this passkey** opens with **Name**
   prefilled with `[Browser] on [OS]` (e.g. **Chrome on macOS**; unknown parts
-  fall back to **Passkey**) and **Save** / **Skip**; **Skip** keeps the
+  fall back to **Passkey**) or, in the Android app, the device's name, and **Save** / **Skip**; **Skip** keeps the
   prefilled name. Notice **"Passkey added."**
-- The browser prompt cancelled or timed out (`NotAllowedError`, `AbortError`):
-  nothing is shown and nothing is saved.
+- The prompt cancelled or timed out (`NotAllowedError`, `AbortError`): nothing
+  is shown and nothing is saved.
+- Android, no password manager turned on: **"Turn on a password manager in
+  Android settings to use passkeys."** Step-up says the same.
 - Already registered (`InvalidStateError`): **"This device already has a passkey
   for your account."**
 - Server rejection or other error: **"Could not add the passkey. Try again."**
@@ -1060,7 +1102,7 @@ passkeys and your recovery code can sign in."**
   **Confirm new password**, **Cancel** · **Turn on password sign-in**. Then a
   passkey step-up, then `PUT /auth/password-login {enabled:true, password}`.
   The old password is never restored. Notice **"Password sign-in is on."**
-- Platforms without WebAuthn cannot step up a passkey-only account: the switch
+- Platforms that can't use passkeys cannot step up a passkey-only account: the switch
   is disabled there with **"Confirm with a passkey on the web to change
   this."**; the same holds for turning it on.
 
@@ -1140,36 +1182,68 @@ minutes). No session, cookie or token is issued before the code is accepted.
 
 ### Sign in with a passkey
 
-Web only (`ConnectScreen`, the `/device` approval page and `DesktopSignIn` in
-the browser build), shown only when `window.PublicKeyCredential` exists.
+Shown only on [a platform that can use passkeys](#account--security-acct-sec-001):
+web (`ConnectScreen`, the `/device` approval page and `DesktopSignIn` in the
+browser build) and the Android app on phones and tablets.
 
-- **Sign in with a passkey** (secondary, full width) under **Sign in**,
-  separated by a hairline with **or** centred on it. It calls
+- **Sign in with a passkey** (secondary, full width) under **Sign in** on the
+  password panel, separated by a hairline with **or** centred on it. It calls
   `POST /auth/passkeys/login/start` without a username, then
-  `navigator.credentials.get` with `userVerification: required`, then
-  `login/finish`. While it runs the button reads **Waiting for passkey…**.
-- Conditional UI: where `PublicKeyCredential.isConditionalMediationAvailable()`
+  `navigator.credentials.get` (Android: Credential Manager) with
+  `userVerification: required`, then `login/finish`. While it runs the button
+  reads **Waiting for passkey…** and **Sign in** keeps its label.
+- Android also lists **Sign in with a passkey** on the first sign-in page, above
+  **Use a password**, with a fingerprint icon. While it runs the row shows a
+  spinner and **Waiting for passkey…**. Without a server address the row asks
+  for it first (**Server address**), then goes on.
+- Android opens the system sheet only after the viewer presses the button, never
+  when the page opens.
+- Conditional UI (web): where `PublicKeyCredential.isConditionalMediationAvailable()`
   is true, the page starts a `mediation: "conditional"` request on load and the
   **Username** field has `autocomplete="username webauthn"`, so saved passkeys
   appear in the browser's username autofill. Picking one signs in directly.
   Pressing the button aborts the conditional request first.
 - A passkey sign-in never asks for a 2FA code.
-- Cancelled or timed out: nothing shown. Unknown passkey (credential not on
+- Cancelled or timed out: nothing shown, and the page is as it was. Android, no
+  passkey for this server on the device: **"There's no passkey for this server on
+  this device."** Android, no password manager turned on: **"Turn on a password
+  manager in Android settings to use passkeys."** Unknown passkey (credential not on
   this server): **"This passkey isn't registered on this server."** Disabled
   account or other rejection: **"Could not sign in with that passkey. Try
   again."** Unsupported server (a passkey route answers `404`): **"This server
   doesn't support passkeys yet."**
-- Native apps have no passkey button in this release; **Continue in browser**
-  and **Use another device** reach the browser, where the passkey works.
+- iOS and desktop apps have no passkey button; **Continue in browser** and **Use
+  another device** reach the browser, where the passkey works.
+- The server accepts a passkey made in the Android app only from the package and
+  signing certificates it is configured with, which it also lists in
+  `/.well-known/assetlinks.json`.
+
+### Saved passwords and codes on Android
+
+Phones and tablets only; a TV keeps its code and QR sign-in and never shows a
+system credential or autofill sheet.
+
+- **Username**, **Password** and **New password** fields of a VIPTV account are
+  marked for the password manager; filling them never submits. The six-digit
+  sign-in code is offered from a message or authenticator, fills the field and
+  waits for **Verify**.
+- Not offered: recovery codes, PINs, TV pairing codes, search, server addresses,
+  and the usernames, passwords and keys of other services (Xtream, Stremio,
+  integrations).
+- After the server accepts a typed password (sign-in, a new account, a changed
+  password, password sign-in turned back on; with 2FA only after the code) the
+  system asks whether to save it. The app doesn't wait for the answer. Nothing
+  is offered after a refused sign-in, after leaving the page, or for a password
+  the password manager just filled in.
 
 ### Passkey-only accounts at sign-in
 
 While passkey-only is on, password sign-in answers `403 passkey_only` for any
 password, without checking it (the hash is gone). The panel shows:
 
-- Web: **"This account signs in with a passkey."** with **Sign in with a
-  passkey** focused.
-- Phone, tablet and desktop apps: **"This account signs in with a passkey. Use
+- Where the platform can use passkeys: **"This account signs in with a
+  passkey."** with **Sign in with a passkey** focused.
+- Other phone, tablet and desktop apps: **"This account signs in with a passkey. Use
   Continue in browser or Use another device."** with **All sign-in options**.
 - TV: **"This account signs in with a passkey. Sign in with your phone
   instead."** with **Use your phone**.
@@ -1200,8 +1274,8 @@ removes your passkeys."**
 
 The [Delete account](#delete-account) page asks for the password. On a
 passkey-only account the password field is replaced by **Confirm with a
-passkey** (web) and the passkey assertion takes its place in
-`DELETE /auth/account`; on platforms without WebAuthn the page reads
+passkey** and the passkey assertion takes its place in
+`DELETE /auth/account`; on platforms that can't use passkeys the page reads
 **"Delete this account from VIPTV in a browser."** and **Delete account** is
 disabled.
 
@@ -1561,9 +1635,9 @@ empty and the PIN is well formed), secondary **Cancel**.
 | Change password | Own page | Own page | Not on TV |
 | Two-factor setup and turn off | Own page; **Open in authenticator app** first | Detail pane; QR code first | Read-only status |
 | Two-factor sign-in code | Code step in the password panel | Code step in the password panel | Code step with the IME or PIN keypad |
-| Passkeys: add, step-up, sign in | Not in this release; browser via **Continue in browser** | Web: yes. Desktop app: not in this release | Not on TV; sign in with the phone |
+| Passkeys: add, step-up, sign in | Android 9+ with a password manager: yes. iOS: browser via **Continue in browser** | Web: yes. Desktop app: not in this release | Not on TV; sign in with the phone |
 | Passkeys: rename, remove | Own page (remove by password step-up) | Own page | Read-only count |
-| Passkey-only switch | Disabled with the web note | Web: yes. Desktop app: disabled with the web note | Read-only status |
+| Passkey-only switch | Android where passkeys work: yes. Otherwise disabled with the web note | Web: yes. Desktop app: disabled with the web note | Read-only status |
 | Allow new accounts | Server owner only; switch in the **Server** group | Server owner only; switch in the **Server** group | Server owner only; read-only status with its note |
 | New recovery code | Own page | Detail pane | Not on TV |
 | Add a device | Own page, code entry | Own page, code entry | Not on TV; a TV shows the code and is signed in from a phone, computer or the web dashboard that holds an account session |
@@ -1763,7 +1837,10 @@ web** only when the server refuses the list, and the pages that need a browser s
     `/device` signs in without a username or 2FA code and updates the passkey's
     **Last used**; conditional autofill offers the same passkey from the
     Username field. A browser without `PublicKeyCredential` shows no passkey
-    button and no errors.
+    button and no errors. On an Android phone or tablet the button and the row
+    sign in with the system sheet and keep a device session; cancelling leaves
+    the page as it was; Android 8, a device without a password manager and every
+    TV show no passkey action.
 11. **ACCT-SEC-11** **Passkey-only sign-in** is disabled with **"Add a passkey
     first."** until a passkey exists. Turning it on needs the ticked checkbox
     and a passkey step-up (a password step-up is refused); afterwards every
@@ -1797,6 +1874,12 @@ web** only when the server refuses the list, and the pages that need a browser s
     request answering `404` shows **"This server doesn't support passkeys
     yet."**; the Passkeys and Passkey-only rows stay absent from **Account &
     security**.
+18. **ACCT-SEC-18** On an Android phone or tablet the password manager can fill
+    **Username** and **Password** and sign-in still waits for **Sign in**; a
+    filled code waits for **Verify**. An accepted typed password brings up the
+    system's save prompt without holding up the profile picker; a refused one, a
+    cancelled code step and a recovery code or PIN bring up nothing. On a TV no
+    field offers to fill or save anything.
 
 ## Superseded
 
@@ -1849,8 +1932,8 @@ web** only when the server refuses the list, and the pages that need a browser s
   canvas board should follow.
 - `recovery_generated_at` does not exist for codes made before it is added;
   those rows read the note without a date.
-- Native passkeys (Android Credential Manager, iOS, desktop OS providers) are a
-  later release; until then native apps send passkey work to the browser.
+- Passkeys in the iOS and desktop apps are a later release; until then those
+  apps send passkey work to the browser.
 - **No per-profile menu language exists** and the app has one string language, so
   the Language row covers audio and subtitles only.
 - [Roles](#roles) and [Sharing with all server accounts](#sharing-with-all-server-accounts)

@@ -7,9 +7,10 @@ The 2026-11-12 owner correction in
 backgrounds for non-Continue poster previews. Those previews restore proxy blur
 8 and their separate sharp poster. Single-image artwork grows by 4/3 inside its
 existing clipped right viewport and black copy mask. Home and movie/series
-Details share coherent branding motion; known pending logos reserve their slot
-without a title flash. Existing skeleton/shimmer and input meanings are preserved.
-Geometry, decode bounds, failure states and acceptance are specified in
+Details share coherent branding motion; logos the card names reserve their slot
+without a title flash, and a title already shown stays until a later logo is drawn.
+Existing skeleton/shimmer and input meanings are preserved. Geometry, decode
+bounds, failure states and acceptance are specified in
 [the scoped amendment](../docs/platforms/TV_PRESENTATION_REFINEMENT.md#tv-presentation-133--coherent-branding-and-preview-composition).
 This is approved direction pending implementation qualification, not a physical
 TV or unrelated-client adoption claim.
@@ -101,7 +102,7 @@ their pinned episode presentation until they explicitly adopt this addition.
 8. **Desktop keyboard focus:** an off-white 2 px ring with a 2 px ground-coloured gap, shown on `:focus-visible` only. Never accent.
 9. **Naming:** "My List" everywhere. It has two segments, My List | Continue Watching. History and counts are dropped from the tabs.
 10. **Avatars:** hide broken categories and compute the count shown in the header.
-11. **TV focus:** focused tiles, profiles, rows and controls keep their size. Use the white ring or off-white fill without scale.
+11. **TV focus:** focused profile and avatar tiles, rows and controls keep their size: the white ring or off-white fill, without scale. Only a focused image card lifts (a shadow and a 1.03 layer scale, no layout change).
 12. **TV reliability corrections:** [TV-034](../docs/platforms/TV_POLISH.md) defines carousel bounds, stable rail geometry, profile activation, season navigation, live-only controls and progressive startup. These owner-requested corrections supersede conflicting static reference hints and spacing.
 13. **Native Android:** [AND-035](../docs/platforms/ANDROID_DESIGN.md) adopts the current phone and 1920×1080 TV design, replacing the historical Android Roku reconstruction while retaining native Compose, Media3 and shared core behavior.
 14. **Settings split into groups:** Profile, Playback, Account, This device and About & Help, in that order, on every platform, tv-web included ([ACCT-SPLIT-001](../specs/behavior/account-and-profile-settings.md)). A group with no rows on a platform is left out with its label, so web, desktop and iOS show no This device group. Profile owns name, avatar, kids flag, maturity limit, approved titles, profile lock, language, Simkl and delete profile. Playback owns the two preference pages, per profile. Account owns identity, password, household PIN, devices and sessions, Add a device, add-ons, source integrations, VOD matches and playback gateways, and ends with Sign out and Delete account. This device owns Display, Downloads and Watch on TV. About & Help owns About and Help and is always last, so nothing that changes a setting sits below it and nothing is pinned under it. The Account group is visible to everyone signed in; the rows a TV cannot use are disabled with their reason, and its devices list opens read-only. There is no email row, Simkl is profile-scoped because it tracks one person's viewing, and the phone, tablet, desktop and web boards' flat lists and the web sidebar titled **Account** are superseded on row order only, not geometry. Owner decision 2026-10-30 ([design#40](https://github.com/viptv-org/design/issues/40)); order revised by [design#291](https://github.com/viptv-org/design/issues/291).
