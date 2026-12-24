@@ -51,6 +51,7 @@ const paths: Record<string, string> = {
   episodes: "M4 4h16v16H4zM8 4v16M4 9h4M4 15h4",
   check: "M5 12l4 4L19 6",
   chevron: "m9 18 6-6-6-6",
+  arrow: "M5 12h14M12 5l7 7-7 7",
   close: "M6 6l12 12M6 18L18 6",
   audio: "M4 10v4h4l5 4V6l-5 4zM17 8a6 6 0 0 1 0 8",
   fit: "M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7",

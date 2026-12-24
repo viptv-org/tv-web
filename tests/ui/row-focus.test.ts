@@ -21,3 +21,11 @@ it('drops removed rows and clears profile state',()=>{
   focus.remember(row,1);focus.retain([]);expect(focus.resolve(row)).toBe(0);
   focus.remember(row,1);focus.clear();expect(focus.resolve(row)).toBe(0);
 });
+it('remembers the stop after the last card and falls back to the last card without it',()=>{
+  const focus=new RowFocus<string,{id:string;cards:string[];more?:boolean}>(card=>card,row=>row.cards.length+(row.more?1:0));
+  focus.remember({id:'row',cards:['a','b'],more:true},2);
+  expect(focus.resolve({id:'row',cards:['a','b'],more:true})).toBe(2);
+  expect(focus.resolve({id:'row',cards:['z','a','b'],more:true})).toBe(3);
+  expect(focus.resolve({id:'row',cards:['a','b','c']})).toBe(2);
+  expect(focus.resolve({id:'row',cards:[]})).toBe(0);
+});

@@ -1,14 +1,15 @@
 import { batch, type Accessor, type Setter } from "solid-js";
 import type { RemoteTvApi } from "./api";
 import { stremioHome } from "./stremio-home";
-import { defaultFiltersForCatalog, discoveryCatalogs } from "./discovery-types";
+import { openingList, selections } from "./discovery-types";
 import { initialSeasonIndex, seasonEpisodes } from "./seasons";
 import { keepRecommendations } from "./known-recommendations";
 import { lookupSelector } from "./api";
 import { titleCard } from "./presentation-card";
 import { calendarMonthKey } from "./calendar-model";
-import type { CalendarSnapshot, Card, Catalog, Controls, Detail, Home, Management, Page, TitleAction } from "./types";
+import type { CalendarSnapshot, Card, Catalog, Controls, Detail, Home, Management, Page, Row, TitleAction } from "./types";
 import { isCatalogScreen, type Screen } from "./app-types";
+import { catalogList, stopIndex, type CatalogList } from "./home-see-all";
 import { SETTINGS_TABS } from "./settings/groups";
 import type { Arrival, LandingScene } from "./landing-scene";
 
@@ -182,7 +183,7 @@ export function createNavigationScene(options: {
         const nextRow = Math.max(0, rows.findIndex(row => row.id === previous.rowId));
         options.setRow(nextRow);
         if (previous.zone === "rows")
-          options.setColumn(options.focusIndex(rows[nextRow]?.cards ?? [], previous.focusKey, previous.column));
+          options.setColumn(stopIndex(rows[nextRow], previous.focusKey, previous.column));
       } else if (previous.screen === "detail" && previous.selected) {
         let [value, intent] = await Promise.all([
           options.api.detail(previous.selected, "0", signal),
@@ -242,7 +243,15 @@ export function createNavigationScene(options: {
     }
   }
 
-  async function navigate(target: Screen): Promise<void> {
+  async function openCatalog(row: Row): Promise<void> {
+    const list = catalogList(row);
+    if (!list) return;
+    options.remember();
+    await navigate(list.type, { ...list, name: row.title });
+  }
+
+  async function navigate(target: Screen, list?: CatalogList & { name: string }): Promise<void> {
+    if (options.zone() === "nav") history.length = 0;
     // Navigation out of the player is an exit from playback.
     if (options.screen() === "player") void options.player.stop();
     options.contentFocus.clear();
@@ -290,7 +299,7 @@ export function createNavigationScene(options: {
       }
       return options.landing.begin(signal);
     });
-    options.retry(() => void navigate(target));
+    options.retry(() => void navigate(target, list));
     try {
       if (target === "home") {
         if (options.home() && options.api.v4Supported) {
@@ -306,15 +315,14 @@ export function createNavigationScene(options: {
         options.setLoading(true);
         options.setPage({ cards: [], complete: true });
         if (options.api.v4Supported) {
-          const { controls: result, page: browsePage } = await options.api.browseV4(target, {}, signal);
+          const { controls: result, page: browsePage } = await options.api.browseV4(target,
+            list ? { catalog: list.catalog, addon_id: list.addon_id, values: list.values.length ? list.values : undefined } : {}, signal);
           if (signal.aborted) return;
           if (result) {
             options.setControls(result);
             options.adoptDiscoveryControls?.(result, false);
-            const catalogs = discoveryCatalogs(result.catalogs, target);
-            const first = catalogs[0];
-            const initialFilters = defaultFiltersForCatalog(first, result);
-            options.setCatalog(first);
+            const { catalog, filters: initialFilters } = openingList(result, target, list);
+            options.setCatalog(catalog);
             options.setFilters(initialFilters);
           }
           options.setPage(browsePage);
@@ -322,17 +330,13 @@ export function createNavigationScene(options: {
           const result = await options.api.controls(target, signal);
           options.setControls(result);
           options.adoptDiscoveryControls?.(result, false);
-          const catalogs = discoveryCatalogs(result.catalogs, target);
-          const first = catalogs[0];
-          const initialFilters = defaultFiltersForCatalog(first, result);
-          options.setCatalog(first);
+          const { catalog, filters: initialFilters } = openingList(result, target, list);
+          options.setCatalog(catalog);
           options.setFilters(initialFilters);
           options.setPage(await options.api.discover({
             type: target,
-            ...(first ? { catalog: first.id, addon_id: first.addon_id } : {}),
-            ...(initialFilters.genre?.length
-              ? { values: [{ id: "genre", values: initialFilters.genre }] }
-              : {}),
+            ...(catalog ? { catalog: catalog.id, addon_id: catalog.addon_id } : {}),
+            ...(selections(initialFilters).length ? { values: selections(initialFilters) } : {}),
           } as never, signal));
         }
         arrival.land(() => { options.setZone("filters");options.setColumn(0); });
@@ -487,7 +491,7 @@ export function createNavigationScene(options: {
     }
   }
 
-  return { history, invalidate, restore, navigate, openDetail, releaseTitle, resumeTitle, loadCalendarMonth };
+  return { history, invalidate, restore, navigate, openCatalog, openDetail, releaseTitle, resumeTitle, loadCalendarMonth };
 }
 
 export type NavigationScene = ReturnType<typeof createNavigationScene>;

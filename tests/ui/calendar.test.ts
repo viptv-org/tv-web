@@ -631,6 +631,7 @@ describe("calendar month switching, focus navigation, and opening episode detail
             closeOverlay: vi.fn(),
             openOverlay: vi.fn(),
             navigate: nav.navigate,
+            openCatalog: nav.openCatalog,
             openDetail: async (card) => {
               openedDetails.push(card);
               return true;

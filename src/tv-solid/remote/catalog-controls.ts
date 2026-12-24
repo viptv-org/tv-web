@@ -12,6 +12,7 @@ import {
   extractDiscoveryTypes,
   formatDiscoveryTypeLabel,
   genreControlForCatalog,
+  selections,
   type DiscoveryTypeOption,
 } from "./discovery-types";
 
@@ -74,12 +75,11 @@ export function createCatalogControls(options: {
 
   function browseQuery(skip = "0") {
     const current = catalog();
-    const genre = (filters().genre ?? []).filter(Boolean);
     return {
       type: options.screen(),
       ...(current ? { catalog: current.id, addon_id: current.addon_id } : {}),
       skip,
-      values: genre.length ? [{ id: "genre", values: genre }] : [],
+      values: selections(filters()),
     };
   }
 
@@ -113,7 +113,7 @@ export function createCatalogControls(options: {
                 value: chosen.length === 0 ? "✓" : "",
                 loads: true,
                 run: async () => {
-                  setFilters({});
+                  setFilters(({ genre: _, ...rest }) => rest);
                   closeOverlay();
                   await loadBrowse();
                 },
@@ -137,7 +137,7 @@ export function createCatalogControls(options: {
             } else {
               next = [item.value];
             }
-            setFilters(next.length ? { genre: next } : {});
+            setFilters(({ genre: _, ...rest }) => next.length ? { ...rest, genre: next } : rest);
             closeOverlay();
             await loadBrowse();
           },

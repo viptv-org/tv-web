@@ -1,4 +1,5 @@
 import { batch, type Accessor, type Setter } from "solid-js";
+import { rowStops } from "../home-see-all";
 import type { Row } from "../types";
 import type { NavigationFocus, PagingNavigation } from "./focus";
 
@@ -36,12 +37,8 @@ export function createHomeRowsNavigation(options: {
       if (next >= rows.length) return;
       batch(() => { setRow(next);setColumn(options.resolve(rows[next])); });
     }
-    const cards = options.rows()[row()]?.cards ?? [];
-    if (dx) options.move(
-      column() + dx,
-      cards.length,
-      options.rows()[row()]?.next_cursor,
-    );
+    const shelf = options.rows()[row()];
+    if (dx) options.move(column() + dx, rowStops(shelf), shelf?.next_cursor);
     options.remember();
     void options.load();
   };
