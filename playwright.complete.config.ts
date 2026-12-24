@@ -68,6 +68,7 @@ export const REMOTE_SPECS = [
     "source-memory-null.spec.ts",
     "source-preparation.spec.ts",
     "title-logos.spec.ts",
+    "title-until-logo.spec.ts",
     "stand-in-clip.spec.ts",
     "startup-auth-recovery.spec.ts",
     "startup-retry.spec.ts",

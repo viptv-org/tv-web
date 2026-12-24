@@ -15,17 +15,29 @@ import type { Card } from "./types";
 const POSTER_BOX = { x: 1584, y: 144, width: 240, height: 360 };
 const FRAME_FADE_TRANSITION = { alpha: { duration: 150, easing: "ease-out" } } as const;
 
-type Presentation = { card: Card; background?: string; poster?: string; kind: HeroMode; logoBox: HeroLogoBox; carouselTop: number };
-export type Frame = Presentation & { id: number; failed: ReadonlySet<string>; staged?: boolean };
+type Presentation = { scope: string; card: Card; background?: string; poster?: string; kind: HeroMode; logoBox: HeroLogoBox; carouselTop: number };
+export type Frame = Presentation & { id: number; failed: ReadonlySet<string>; staged?: boolean; replacesTitle?: boolean };
 export type { HeroLogoBox } from "./hero-layout";
+
+/** A Details page is about one title, whatever origin its answer names. */
+const sameTitle = (one: Presentation, other: Presentation) => one.scope === other.scope &&
+  (one.kind === "detail" || presentationKey(one.card) === presentationKey(other.card));
+const titleStands = (displayed: Presentation | undefined, next: Presentation) =>
+  !!displayed && sameTitle(displayed, next) && !titleLogoRequest(displayed.card);
 
 export function createCoherentHero(source: Accessor<Card | undefined>, scope: Accessor<string>,
   mode: Accessor<HeroMode>, logoBox: Accessor<HeroLogoBox>, carouselTop: Accessor<number>,
   ready: Accessor<boolean>) {
-  const [shown, setShown] = createSignal<Card>();
+  const [shown, setShown] = createSignal<Presentation>();
   const [current, setCurrent] = createSignal<Frame>();
   const [retiring, setRetiring] = createSignal<Frame>();
   const [pending, setPending] = createSignal<ArtworkRequest<Presentation>>();
+  const displayed = createMemo<Presentation | undefined>(previous => {
+    const ready = shown(), preparing = pending()?.value;
+    if (ready || !preparing) return ready;
+    return titleStands(previous, preparing) ? {...preparing, card: {...preparing.card, logo: null}} : preparing;
+  });
+  const replacesTitle = (next: Presentation) => titleStands(displayed(), next) && !!titleLogoRequest(next.card);
   let retireTimer: ReturnType<typeof setTimeout> | undefined;
   const retire = (id: number) => batch(() => {
     if (untrack(retiring)?.id !== id) return;
@@ -40,18 +52,17 @@ export function createCoherentHero(source: Accessor<Card | undefined>, scope: Ac
       const old=untrack(current);
       const keepRetiring = shouldRetainRetiringHeroFrame(old, value);
       setRetiring(keepRetiring ? old : undefined);
-      setCurrent({...value,id:request.id,failed:new Set(failed)});setPending(undefined);
+      setCurrent({...value,id:request.id,failed:new Set(failed),replacesTitle:untrack(() => replacesTitle(value))});setPending(undefined);
       clearTimeout(retireTimer);
       if (keepRetiring && typeof (globalThis as any).__SolidTVRokuRenderer === "undefined")
         retireTimer=setTimeout(() => {if (old) retire(old.id);},reducedMotion() ? 0 : 160);
     }
     setShown(previous => {
-      const shownCard=presentationCard(previous,value.card);
-      const logo=shownCard ? titleLogoRequest(shownCard) : undefined;
-      const card=shownCard && (!logo || titleLogoFailed(logo) || failed.has("logo"))
-        ? {...shownCard,logo:null} : shownCard;
-      return !failed.size ? card : {...card,landscape:failed.has("background") ? null : card?.landscape,
-        poster:failed.has("background") || failed.has("poster") ? null : card?.poster};
+      const shownCard=presentationCard(previous?.card,value.card);
+      const logo=titleLogoRequest(shownCard);
+      const card=!logo || titleLogoFailed(logo) || failed.has("logo") ? {...shownCard,logo:null} : shownCard;
+      return {...value,card:!failed.size ? card : {...card,landscape:failed.has("background") ? null : card.landscape,
+        poster:failed.has("background") || failed.has("poster") ? null : card.poster}};
     });
   }), request => {
     if (request) {clearTimeout(retireTimer);setRetiring(undefined);}
@@ -63,7 +74,7 @@ export function createCoherentHero(source: Accessor<Card | undefined>, scope: Ac
     if (!ready()) {gate.hold(currentScope);return;}
     const next=source(), kind=mode(), box=logoBox(), top=carouselTop();
     const sameScope = currentScope === previousScope;
-    const card=next ? presentationCard(sameScope ? untrack(shown) : undefined, next,
+    const card=next ? presentationCard(sameScope ? untrack(shown)?.card : undefined, next,
       sameScope ? untrack(pending)?.value.card : undefined) : undefined;
     previousScope=currentScope;
     const logo=card ? titleLogoRequest(card) : undefined;
@@ -74,25 +85,22 @@ export function createCoherentHero(source: Accessor<Card | undefined>, scope: Ac
     const poster = images.poster;
     const key = JSON.stringify([displayCard && presentationKey(displayCard),background,poster,displayCard?.logo,kind,top]);
     gate.request(currentScope,key,
-      displayCard ? {card:displayCard,background:background ?? undefined,poster,kind,logoBox:box,carouselTop:top} : undefined,
+      displayCard ? {scope:currentScope,card:displayCard,background:background ?? undefined,poster,kind,logoBox:box,carouselTop:top} : undefined,
       [...(background ? ["background"] : []),...(poster ? ["poster"] : []),...(waitingLogo ? ["logo"] : [])]);
   });
   onCleanup(() => {clearTimeout(retireTimer);gate.request("disposed","",undefined,[]);});
   const frames=createMemo(() => {
-    const displayed=current(), request=pending(), outgoing=retiring();
-    if (request) return [...(displayed ? [displayed] : []),{...request.value,id:request.id,failed:new Set<string>(),staged:true}];
-    return [...(outgoing ? [outgoing] : []),...(displayed ? [displayed] : [])];
+    const painted=current(), request=pending(), outgoing=retiring();
+    if (request) return [...(painted ? [painted] : []),{...request.value,id:request.id,failed:new Set<string>(),staged:true,replacesTitle:replacesTitle(request.value)}];
+    return [...(outgoing ? [outgoing] : []),...(painted ? [painted] : [])];
   });
-  const displayCard = createMemo(() => {
-    const displayed = shown(), preparing = pending()?.value.card;
-    return displayed ?? preparing;
-  });
+  const displayCard = createMemo(() => displayed()?.card);
   const liveBandHeight = createMemo(() => {
     const kind = mode();
     if (kind === "detail") return 1080;
     return heroArtworkLayout(kind, carouselTop()).viewport.height;
   });
-  return {card:displayCard,frames,scope,current:() => current()?.id,mode:() => current()?.kind ?? pending()?.value.kind,
+  return {card:displayCard,cardOnPage:() => displayed()?.scope === scope() ? displayCard() : undefined,frames,scope,current:() => current()?.id,mode:() => current()?.kind ?? pending()?.value.kind,
     liveBandHeight,
     retiring:() => retiring()?.id, retire,
     settled:(id:number,resource:string,failed=false) => gate.settled(id,resource,failed)};
