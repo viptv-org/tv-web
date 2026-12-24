@@ -84,7 +84,7 @@ test('a page that partly repeats a Home row leaves the focus, the scroll and the
   await expect.poll(()=>asked).toEqual(['12']);
   const tiles=()=>page.evaluate(()=>{
     const found:number[]=[];
-    (function walk(n:any){if(n.isRenderable&&n.texture?.props?.src&&n.props.w>200&&n.props.w<300&&n.props.h>300)found.push(Math.round(n.absX));n.children?.forEach(walk);})((window as any).__viptvRenderer.stage.root);
+    (function walk(n:any){if(n.isRenderable&&n.texture?.props?.src&&n.props.w===256&&n.props.h===383)found.push(Math.round(n.absX));n.children?.forEach(walk);})((window as any).__viptvRenderer.stage.root);
     return [...new Set(found)].sort((a,b)=>a-b);
   });
   const onScreen=async()=>(await tiles()).filter(x=>x>-256&&x<1824);
