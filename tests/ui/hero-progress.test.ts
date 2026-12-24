@@ -59,6 +59,7 @@ import { HERO_SLIDE_MS } from "../../src/tv-solid/remote/heroCycle";
 
 const disposals: (() => void)[] = [];
 afterEach(() => {
+  vi.restoreAllMocks();
   disposals.splice(0).forEach(dispose => dispose());
   graphics.nodes.length = 0;
   graphics.runs.length = 0;
@@ -73,8 +74,9 @@ function mount(props: { started: number; running: boolean }) {
 }
 
 it("empties the bar on the renderer's clock instead of a JavaScript timer", () => {
+  vi.spyOn(performance, "now").mockReturnValue(1000);
   const frames = vi.spyOn(globalThis, "requestAnimationFrame");
-  const fill = mount({ started: performance.now(), running: true });
+  const fill = mount({ started: 1000, running: true });
 
   expect(graphics.runs).toHaveLength(1);
   expect(graphics.runs[0].name).toBe("w");
@@ -82,26 +84,29 @@ it("empties the bar on the renderer's clock instead of a JavaScript timer", () =
   expect(graphics.runs[0].settings.easing).toBe("linear");
   expect(graphics.runs[0].settings.duration).toBeCloseTo(HERO_SLIDE_MS, -2);
   expect(frames).not.toHaveBeenCalled();
-  expect(fill.w).toBeCloseTo(48, 1);
+  expect(fill.w).toBe(48);
 });
 
 it("starts the countdown where it actually is, not where it began", () => {
-  const fill = mount({ started: performance.now() - HERO_SLIDE_MS / 2, running: true });
+  vi.spyOn(performance, "now").mockReturnValue(5000);
+  const fill = mount({ started: 5000 - HERO_SLIDE_MS / 2, running: true });
 
   // Half the slide has passed, so half the bar is gone and half the time is.
-  expect(fill.w).toBeCloseTo(24, 1);
-  expect(graphics.runs[0].settings.duration).toBeCloseTo(HERO_SLIDE_MS / 2, -2);
+  expect(fill.w).toBe(24);
+  expect(graphics.runs[0].settings.duration).toBe(HERO_SLIDE_MS / 2);
 });
 
 it("shows a full bar when the cycle is not running", () => {
-  const fill = mount({ started: performance.now(), running: false });
+  vi.spyOn(performance, "now").mockReturnValue(1000);
+  const fill = mount({ started: 1000, running: false });
 
   expect(fill.w).toBe(48);
   expect(graphics.runs).toEqual([]);
 });
 
 it("empties the bar when the slide has already run out", () => {
-  const fill = mount({ started: performance.now() - HERO_SLIDE_MS - 1000, running: true });
+  vi.spyOn(performance, "now").mockReturnValue(20000);
+  const fill = mount({ started: 20000 - HERO_SLIDE_MS - 1000, running: true });
 
   expect(fill.w).toBe(6);
   expect(graphics.runs).toEqual([]);
