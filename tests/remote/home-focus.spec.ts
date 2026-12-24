@@ -87,13 +87,14 @@ test('a page that partly repeats a Home row leaves the focus, the scroll and the
     (function walk(n:any){if(n.isRenderable&&n.texture?.props?.src&&n.props.w>200&&n.props.w<300&&n.props.h>300)found.push(Math.round(n.absX));n.children?.forEach(walk);})((window as any).__viptvRenderer.stage.root);
     return [...new Set(found)].sort((a,b)=>a-b);
   });
-  await expect.poll(async()=>(await tiles()).length).toBeGreaterThan(5);
-  const before=await tiles();
+  const onScreen=async()=>(await tiles()).filter(x=>x>-256&&x<1824);
+  await expect.poll(async()=>(await onScreen()).length).toBe(7);
+  const before=await onScreen();
   await page.screenshot({path:test.info().outputPath('waiting.png')});
   answer();
-  await expect.poll(async()=>(await tiles()).length).toBeGreaterThan(before.length);
+  await expect.poll(async()=>Math.max(...await tiles())).toBeGreaterThan(before[6]);
   await expect(state(page)).toHaveAttribute('data-tv-focus',/^rows:9:0:/);
-  expect((await tiles()).filter(x=>before.includes(x))).toEqual(before);
+  expect(await onScreen()).toEqual(before);
   await page.screenshot({path:test.info().outputPath('landed.png')});
   for(let column=9;column<29;column++){
     await press(page,'ArrowRight');await expect(state(page)).toHaveAttribute('data-tv-focus',new RegExp(`^rows:${column+1}:0:`));
