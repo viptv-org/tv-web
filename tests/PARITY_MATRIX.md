@@ -54,6 +54,7 @@
 | --- | --- | --- |
 | Repeated titles | A page that partly repeats the row adds only its new titles; focus, scroll and visible cards stay still while it lands | Fixture APIs only; no Roku or other TV |
 | See all card | After 60 titles, or after the last title of a shorter list; opens the row's catalog with its genre, and Back returns to it, also after the library changed; inspected at 1920×1080 and 1280×720 | Fixture APIs only; Roku runs the same code and its package builds, but the card has not been seen on a Roku; no accessible name in the canvas UI |
+| Rows below the first four | Still there after a setting, an add-on, a kids limit or the library changed on the server, with the focus on the same lower row; after a kids limit no earlier title is drawn | Fixture APIs only; no Roku or other TV |
 
 # Canvas presentation candidate
 
