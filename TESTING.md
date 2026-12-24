@@ -5643,7 +5643,17 @@ nothing new ends the row. Continue Watching and My List keep every entry. When a
 lands, the focus, the scroll and the loaded cards stay where they are; the next key
 scrolls the row.
 
+A catalog row loads up to 60 titles and then ends in a See all card, which is one more
+focus stop after the last title. A shorter row ends in the card too, unless a page the
+client read showed that the row already holds the whole list. While a page is on its
+way there is no card, and Right on the last title waits for the page. Select opens the
+catalog page on the row's list and filters, and Back returns to the card. A title the
+viewer paged in survives a refresh of Home when only the library changed; any other
+change starts the row again from the server's answer.
+
 Unit tests: `tests/ui/home-paging.test.ts` pages through add-ons that round `skip`
 down to a page and that list a title twice; `tests/ui/rail-layout.test.ts` covers the
-scroll. Browser: `tests/remote/home-focus.spec.ts`. The Roku host renders the same
-rows with the same code; no Roku or other physical TV was used.
+scroll; `tests/ui/home-see-all.test.ts` covers the end of a row, the list the card
+opens and what a refresh keeps. Browser: `tests/remote/home-focus.spec.ts` and
+`tests/remote/home-see-all.spec.ts`. The Roku host renders the same rows with the same
+code; no Roku or other physical TV was used.

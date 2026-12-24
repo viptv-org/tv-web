@@ -195,7 +195,7 @@ connected. Choosing a device:
 
 ### Mini controller
 
-While a cast session plays, every screen of the phone shows a 64 tall bar
+While a cast session plays, every screen of the phone shows a bar, at least 64 tall,
 above the bottom nav (tablet: bottom of the content column; web: the bottom
 bar): 48×48 art (channel logo or poster, radius 8), two lines — the title
 (15/600) and **Casting to [device]** (13, text.secondary) — and one 44 control:
@@ -203,7 +203,20 @@ play/pause for VOD, **Stop** (square) for live. A 2 accent progress line runs
 along its top edge for VOD. Tapping the bar opens the expanded controller.
 It is hidden inside the expanded controller and the player. While a channel
 plays on the TV, its Live row carries **On TV** (12/700, accent) after the
-channel name.
+channel name. No notice covers the bar
+([NOTICE-DOCK-001](../../viptv-design-system/components.md#9-feedback)).
+
+At text size 1.0 each line is one row, with an ellipsis when it is too long.
+At a larger text size (proposed, DOCK-TEXT-001) a line that doesn't fit takes a
+second row and the bar grows. If two rows don't hold it, or the window has no
+height for them, both lines shrink together until they are whole, to no less than
+their size at text size 1.0. A title that is too long even then ends in an
+ellipsis and shows at least as much as at text size 1.0. A line that is whole at text size 1.0 is therefore whole at
+every size. The page's last row still scrolls clear of the taller bar.
+
+The bar is one solid colour down to the bottom nav: the nav's fade never covers it.
+The two move as one: when the nav slides away or comes back, no page shows between
+them and neither covers the other.
 
 ### Expanded controller
 
@@ -285,6 +298,10 @@ Drawn at 1920×1080 by the VIPTV receiver, in the TV design system.
 - The system **AirPlay** route button (`AVRoutePickerView`) in the player's
   top bar and the expanded controller's top bar; the system picker lists the
   receivers.
+- In the player the button shows once iOS finds a receiver, and stays while a TV
+  plays so the picture can come back. iOS is asked only while the controls are
+  on screen and the app is in the foreground. The controls don't hide while the
+  system picker is open. The source drawer covers the button.
 - Picking a receiver re-admits playback for the AirPlay facts (HLS fMP4 or
   MPEG-TS, H.264, HEVC where the receiver is a 4K Apple TV or an AirPlay 2 TV
   that reports it, AAC and AC-3, WebVTT renditions) through the gateway, and
@@ -295,6 +312,36 @@ Drawn at 1920×1080 by the VIPTV receiver, in the TV design system.
   and the AirPlay route button in place of the Cast button. Live channel
   up/down works the same way (a new admission and a new `AVPlayerItem`).
 - Ships after Google Cast live and VOD.
+
+### Direct AirPlay
+
+The picture is on the TV or in the
+[picture in picture window](ios-picture-in-picture.md), never both.
+
+Until playback is re-admitted for the receiver, iOS can already move the
+player's video to a TV, from Control Center or the system picker. The TV then
+plays the phone's own source, and the phone keeps its player:
+
+- **Picture:** the phone draws `color.bg` instead of the video, with the label
+  **Playing on [device]** above the play button. It reads **Playing on TV**
+  when iOS gives no AirPlay name. Geometry is in
+  [components §10](../../viptv-design-system/components.md#10-player-controls).
+  The controls, their hiding and every gesture stay the same.
+- **Subtitles inside the file:** the TV draws them; the profile's size and
+  background don't reach it. The phone draws none. The panel's **Size** and
+  **Background** still save, and apply once the picture is back.
+- **Provider subtitles:** the app draws these itself and can't hand them to the
+  TV. While one is selected the label adds **These subtitles can’t show on the
+  TV**. In the track panel their rows are disabled with **Not available on the
+  TV**; the selected one keeps its check, and **Off** and the file's own
+  subtitles stay available.
+- **Back on the phone:** the picture and the selected subtitles return, with the
+  cue of that moment and the profile's size and background.
+- **Next, Previous and autoplay** keep the picture on the TV. The opening screen
+  of the next title replaces the label while it shows.
+- **Background and lock:** the TV keeps playing. If the picture comes back while
+  the app is in the background, the sound continues as it does without AirPlay.
+- Every change shows in the frame iOS reports it. Nothing polls.
 
 ## VIPTV to VIPTV (later)
 
@@ -354,14 +401,27 @@ For a TV that runs VIPTV but has no Cast receiver, such as the owner's Fire TV
    header (network log of the receiver).
 10. **PLAY-CAST-10:** from Chrome on desktop, the web app's title bar Cast
     button casts a live channel with the same controller in its bottom bar.
+11. **PLAY-CAST-11 (direct AirPlay):** an episode playing its own English
+    subtitles moves to **Living Room**: the TV shows them, the phone shows
+    **Playing on Living Room** and no subtitles. Back on the phone, the current
+    line shows again at the size chosen meanwhile.
+12. **PLAY-CAST-12 (direct AirPlay):** with a provider subtitle selected, the
+    frame that shows **Playing on Living Room** also shows **These subtitles
+    can’t show on the TV**, and the panel lists that subtitle disabled with its
+    check. Choosing a subtitle inside the file removes the note.
+13. **PLAY-CAST-13 (direct AirPlay):** **Next**, **Previous** and the countdown
+    to the next episode keep the TV and its subtitles; locking the phone keeps
+    the TV playing.
+14. **PLAY-CAST-14:** at text sizes 1.3, 1.5 and 2.0 on a 390 × 844,
+    360 × 640 and 640 × 360 phone, the mini controller shows **Casting to
+    Living Room TV** and **Disconnected from Living Room TV** whole, and the
+    page's last row scrolls clear of the bar.
 
 ## Open questions
 
 - Registering the Cast App ID and publishing the receiver need the owner's
   Google account and the $5 developer fee; which origin hosts the receiver.
   Until then casting uses the Default Media Receiver (above).
-- Whether the iOS player can use `AVPlayer` for AirPlay external playback, or
-  needs a separate AVPlayer path next to its current engine.
 - Whether a cast lease should count against the account's concurrent stream
   limit when the phone holds none (proposed: yes, as one stream).
 - Encoder capacity for video transcodes to older Chromecasts; the gateway may

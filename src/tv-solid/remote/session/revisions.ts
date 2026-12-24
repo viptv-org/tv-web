@@ -13,6 +13,11 @@ export function createRevisionPoller(options: {
   let timer: ReturnType<typeof setTimeout> | undefined, observed = "";
   const stop = () => clearTimeout(timer);
   const adopt = (value: Revision) => {observed = JSON.stringify(value);};
+  const onlyMoved = (key: string, next: Revision = {}) => {
+    if (!observed) return false;
+    const before = JSON.parse(observed) as Revision;
+    return Object.keys({...before, ...next}).every(id => id === key || String(before[id]) === String(next[id]));
+  };
   function schedule() {
     stop();
     timer = setTimeout(async () => {
@@ -35,5 +40,5 @@ export function createRevisionPoller(options: {
       } finally {if (options.alive()) schedule();}
     }, 15000);
   }
-  return {schedule, stop, adopt};
+  return {schedule, stop, adopt, onlyMoved};
 }

@@ -110,21 +110,24 @@ the reference 24px backdrop blur and 30px glyphs; the primary filled Play glyph
 is 24px. Foreground controls and copy remain above asynchronously loaded
 artwork.
 
-The client presents the server's featured order once per activation, then parks:
-after the last title it holds that slide and retires the artwork clock, so the
-indicator stops and nothing draws until remote activity or a new featured
-identity starts a fresh pass. Rows, menus, pending/error states and hidden-page
-lifecycle pause the pass. Returning to an active billboard starts a fresh pass.
-A new featured identity restarts the artwork effect, even if its image URL is
-shared; unrelated metadata changes do not reload artwork. Reduced motion keeps
-artwork at 100%, disables automatic cycling and shows a static indicator.
-Auto-cycling must never request viewing intent, sources or playback.
+The client loops the server's featured order while the billboard is active:
+every nine seconds it advances to the next title with the prepared-frame
+horizontal transition, wrapping from the last title back to the first, and each
+title restarts the fourteen-second artwork zoom. Empty or single-title lists stay
+stationary. Rows, menus, pending/error states and hidden-page lifecycle pause the
+cycle; returning to an active billboard resumes from the displayed title with a
+fresh nine-second deadline, and remote input interrupts an in-progress transition
+and restarts the idle deadline. A new featured identity restarts the artwork
+effect, even if its image URL is shared; unrelated metadata changes do not reload
+artwork. Reduced motion keeps artwork at 100%, disables automatic cycling and
+shows a static indicator. Auto-cycling must never request viewing intent, sources
+or playback.
 
 Cancel obsolete image loads/timers on navigation or profile retirement. Use
 bounded renderer state for animation; do not accumulate a shader-cache entry
-per frame. Verify visible zoom, the nine-second boundary,
-interaction/menu/visibility pause, reduced motion, foreground layering, a
-parked billboard drawing zero frames and sustained frame timing during a pass.
+per frame. Verify visible zoom, the nine-second boundary and wrap from the last
+title to the first, interaction/menu/visibility pause, reduced motion, foreground
+layering, zero frame work while paused and sustained frame timing while looping.
 These controls are presentation of server data and do not decide resume,
 playback or episode continuation policy.
 

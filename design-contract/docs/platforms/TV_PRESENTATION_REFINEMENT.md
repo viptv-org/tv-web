@@ -98,11 +98,21 @@ position/scale and corresponding summary/list movement. Reduced motion applies
 the final geometry immediately. Reuse the prepared logo pixels during layout
 motion rather than loading or rasterizing each intermediate size.
 
-On Home and Details, a supplied but pending logo reserves its branding slot;
-do not substitute the title merely because its pixels have not arrived. Title
-text appears when no logo exists or loading has definitively failed. Preserve
-the existing movie/series detail skeleton and restrained shared shimmer while
-detail data is unavailable. There is no minimum loading delay, new loading copy
+On Home and Details, a card that names its logo reserves the branding slot while
+that logo is pending; do not substitute the title merely because its pixels have
+not arrived. Title text appears when no logo exists or loading has definitively
+failed.
+
+A title already shown because the card named no logo stays until the logo that a
+later answer brings is drawn. Then they swap in place: the logo is there at full
+opacity in the frame the title leaves, so the slot is never empty and the two are
+never seen together. The title stays for good if that logo fails. This applies to
+Details, to Home's featured title and to the preview of a focused card, also while
+their first artwork is still loading (proposed,
+[tv-web #344](https://github.com/viptv-org/tv-web/issues/344)).
+
+Preserve the existing movie/series detail skeleton and restrained shared shimmer
+while detail data is unavailable. There is no minimum loading delay, new loading copy
 or navigation gate. Late callbacks cannot restore another title, route or scope.
 
 ### Artwork composition and cost
@@ -129,9 +139,13 @@ no persistent bitmap cache or animation-loop image work is added.
 - Traverse Continue Watching ↔ My List/portrait shelves with cached and delayed
   artwork. Both fading logos follow the same geometry as the summary; reverse
   direction before completion and retain the correct title and focus.
-- Delay a supplied logo on first Details entry: its title is absent until actual
-  logo failure, while a missing/failed logo has the ordinary title fallback.
+- Delay the logo a card names on first Details entry: its title is absent until
+  actual logo failure, while a missing/failed logo has the ordinary title fallback.
   Existing data skeleton/shimmer and cancellation remain correct.
+- Start from a card without a logo, on Details, Home's featured title and a focused
+  card's preview, and delay the logo its answer brings. Step through the frames:
+  every one shows the whole title or the whole logo. When that logo fails, every
+  frame shows the title.
 - Inspect actual proxy requests and private subject/text captures in WebGL and
   Canvas at 1920×1080 and 1540×754. Only portrait previews request blur 8 and a
   full-width background; single-image content is enlarged inside its right clip.

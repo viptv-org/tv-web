@@ -43,7 +43,8 @@ export function createRevisionApply(options: {
   setManagement: (value: Bootstrap["profile_management"]) => void;
   setPreferences: (value: Bootstrap["preferences"] | null | undefined) => void;
   setSaved: (value: Map<string, boolean>) => void;
-  replaceHome: (value: Bootstrap["home"] | null | undefined) => void;
+  replaceHome: (value: Bootstrap["home"] | null | undefined, keepTitles: boolean) => void;
+  onlyLibraryMoved?: (fresh: Bootstrap) => boolean;
   replacePage: (value: Page) => void;
   browseQuery: () => unknown;
   loadLibrary: (cursor: string, signal: AbortSignal) => Promise<Page>;
@@ -88,7 +89,7 @@ export function createRevisionApply(options: {
     options.invalidateHistory();
     options.setManagement(fresh.profile_management);
     options.setPreferences(fresh.preferences ?? undefined);
-    options.replaceHome(stremioHome(fresh.home ?? undefined));
+    options.replaceHome(stremioHome(fresh.home ?? undefined), options.onlyLibraryMoved?.(fresh) ?? false);
     options.setSaved(new Map());
     const view = options.screen();
     if (view === "library") options.replacePage(await options.loadLibrary("0", signal));

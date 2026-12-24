@@ -124,7 +124,7 @@ function badgeRole(label: string): string {
   return "default";
 }
 
-function cardCanonicalKey(card: RawV4Card): string {
+export function cardCanonicalKey(card: Pick<RawV4Card, "identity" | "parent_identity">): string {
   const target = card.parent_identity ?? card.identity;
   return `${target.kind}:${target.id}`;
 }

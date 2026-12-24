@@ -48,6 +48,13 @@
 | --- | --- | --- |
 | Visible card, preview and Play after repeated server identities | Issue #125 fails before and passes after in WebGL/Canvas; three distinct titles plus a repeated first entry, actual focus/card pixels, rendered synopsis, prepared artwork, delayed/cached traversal and immediate/settled request identities | Fixture APIs only; actual media and physical firmware unverified |
 
+# Home rows that load more
+
+| State | Browser evidence | Device limit |
+| --- | --- | --- |
+| Repeated titles | A page that partly repeats the row adds only its new titles; focus, scroll and visible cards stay still while it lands | Fixture APIs only; no Roku or other TV |
+| See all card | After 60 titles, or after the last title of a shorter list; opens the row's catalog with its genre, and Back returns to it, also after the library changed; inspected at 1920×1080 and 1280×720 | Fixture APIs only; Roku runs the same code and its package builds, but the card has not been seen on a Roku; no accessible name in the canvas UI |
+
 # Canvas presentation candidate
 
 | State | Browser evidence | Device limit |

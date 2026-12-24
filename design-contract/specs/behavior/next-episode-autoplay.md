@@ -11,8 +11,7 @@ The start of the next episode is app `f19e0dc6`
 ([app#417](https://github.com/viptv-org/app/issues/417)), its last-three-minutes
 preparation app `9e236f52`
 ([app#420](https://github.com/viptv-org/app/issues/420)) and the remembered
-source choice app `5e4ebbc7` ([app#419](https://github.com/viptv-org/app/issues/419),
-on the app's `edge` branch).
+source choice app `5e4ebbc7` ([app#419](https://github.com/viptv-org/app/issues/419)).
 The owner decided after implementation, so this contract records what
 shipped rather than leading it. The evidence is desktop UI tests that
 drive the countdown with a test clock. No device evidence is recorded yet.
@@ -200,10 +199,22 @@ keeps it after `ended`. No app background is drawn behind the panel.
   - heading `[N]. [Episode title]`, 52/59.8 bold, −1.04 tracking;
   - metadata `S[s] E[e]` · subtitle facts, 30 line height;
   - description, 26/37.7 body text, at most 3 lines;
-  - a 2 px spacer, then an action row with 16 gap:
-    - primary action, 72 high, 28 side padding: the play glyph and the label
-      (26/37.7 bold);
-    - glass action `Keep watching credits`, 340×72;
+  - a 2 px spacer, then an action row with 16 gap. Every action is at least 72
+    high with 28 side padding and sizes to its label on one line: no label
+    wraps, clips or ellipsizes at any TV text size.
+    - Primary action: the play glyph in a 40 slot and the label (26/37.7 bold).
+      While the countdown runs the label is `Next episode in [N]`; otherwise it
+      is `Play next episode`. The action keeps the width of the widest of those
+      labels for as long as the panel is up, with the glyph and the label
+      centred, so neither the actions nor the column move as the count changes
+      or stops.
+    - Glass action `Keep watching credits`, at least 340 wide, growing with its
+      label.
+    - When no next episode plays, `Back to details` takes the glass action's
+      place.
+  - When the padded action row is wider than 784, the column takes the row's
+    width and starts further left, keeping its right edge at 1824. At 1× and
+    1.15× it stays at (1040, 120), 784 wide.
 - Arrival: the caption and column fade in and rise 16 px over 450 ms after a
   350 ms delay, standard easing `cubic-bezier(.2, 0, 0, 1)`. With reduced
   motion they appear in place.
@@ -313,6 +324,8 @@ opens a new panel, with a new countdown if the setting is on.
 The owner, 2026-12-15 ([app#1491](https://github.com/viptv-org/app/issues/1491)):
 "also when picturing picture it does not automatically go to the next episode
 i feel like it should".
+
+The iPhone and iPad window is in [PLAY-PIP-001](ios-picture-in-picture.md).
 
 The Android picture-in-picture window follows the full-screen rules. The panel
 opens at the credits or the end as above, but the window shows only the video:

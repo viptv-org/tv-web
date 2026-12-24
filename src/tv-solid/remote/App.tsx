@@ -267,7 +267,7 @@ export function createRemoteTvApp(
 
     createAppEffects({
       api, signal: () => scopeSignal(), screen, home, busy, overlay: () => overlay(), selected, seasonIndex,
-      preferences, snapshot, captionOverride, replaceHome: value => replaceHome(value), fail: error => fail(error),
+      preferences, snapshot, captionOverride, replaceHome: value => replaceHome(value, { partial: false }), fail: error => fail(error),
       progressFreshness: shell.progressFreshness, progressRefresh: shell.progressRefresh, refreshDetail, player, cardKey,
       start: () => start(), autoStart: options.autoStart !== false,
       // Sleep the render loop only when the viewer cannot see any UI at all:
@@ -299,7 +299,10 @@ export function createRemoteTvApp(
       resetScope: () => resetScope(), applyBootstrap: value => applyBootstrap(value),
       restartPaging: () => restartPaging(), invalidateHistory, setManagement,
       setPreferences: value => setPreferences(value ?? undefined),
-      setSaved: value => setSaved(value), replaceHome: value => replaceHome(value ?? undefined),
+      setSaved: value => setSaved(value),
+      replaceHome: (value, keepTitles) => replaceHome(value ?? undefined,
+        keepTitles ? { partial: typeof api.nextHomeRowOffset === "number" } : undefined),
+      onlyLibraryMoved: fresh => shell.revisions.onlyMoved("library", fresh.revisions),
       replacePage: value => replacePage(value), browseQuery: () => browseQuery(),
       loadLibrary: (cursor, signal) => loadLibrary(cursor, signal),
       loadSettings: (tab, signal) => loadSettings(tab, signal), settingsTab,

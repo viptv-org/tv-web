@@ -5,10 +5,11 @@ import {
   mergeDiscoveryTypes,
   type DiscoveryTypeOption,
 } from "../discovery-types";
+import { rowStops } from "../home-see-all";
 import { RowFocus } from "../row-focus";
 import { applyDisplayPreferences, defaultDisplayPreferences } from "../display";
 import {
-  cardKey, type Bootstrap, type Card, type Controls, type Home, type LibraryPage, type Management, type Preferences,
+  cardKey, type Bootstrap, type Card, type Controls, type Home, type LibraryPage, type Management, type Preferences, type Row,
 } from "../types";
 
 /**
@@ -20,7 +21,7 @@ import {
  * change replaces wholesale.
  */
 export function createAppModel() {
-  const homeRowFocus = new RowFocus<Card>(cardKey);
+  const homeRowFocus = new RowFocus<Card, Row>(cardKey, rowStops);
   const contentFocus = new RowFocus<Card>(cardKey);
   const [home, setHome] = createSignal<Home>();
   const [management, setManagement] = createSignal<Management>();

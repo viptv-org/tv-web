@@ -488,7 +488,7 @@ export function createScreenLayer(options: {
       countdown, revealEndedControls: () => revealEndedControls(), restartHeroCycling: () => restartHeroCycling(),
       retry: () => retryNow(), run: work => run(work), load: work => load(work), paging, liveScene,
       closeOverlay: (restoreFocus?: boolean) => closeOverlay(restoreFocus), openOverlay: value => openOverlay(value),
-      navigate: target => navigate(target), openDetail: card => openDetail(card),
+      navigate: target => navigate(target), openDetail: card => openDetail(card), openCatalog: row => scenes.navigationScene.openCatalog(row),
       beginPairing: () => beginPairing(), activatePairing: () => activatePairing(), finishSignIn: () => finishSignIn(),
       activateWelcome: () => activateWelcome(), activateSetup: () => setup.activate(),
       activateAvatar: value => activateAvatar(value),

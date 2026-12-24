@@ -188,8 +188,20 @@ guide](#tv-grid-guide), at phone size and for touch. Render references: 390 ×
   row in `text`. A later programme shows in the panel with **Starts at
   [time]**. A second tap on the selected row's tile or strip, or on its
   block on now, plays it; **Watch** plays the selected channel.
-- **Jump to now** floats at the bottom while the now line is out of view and
-  scrolls back to the current half hour.
+- **Scrolling (proposed):** while two rows fit under the controls and the
+  panel, those stay put and only the list scrolls. With less room (a larger
+  text size, a short window, the cast mini player) the controls and the
+  panel scroll away with the list as one page, and come back when the list
+  is at its top. The ruler then stays at the top of the page; it scrolls
+  away too only when no whole row fits under it. While the keyboard is up,
+  or once the list is scrolled under the panel, one row is enough. With the
+  panel away, a tap on a row leaves the page where it is and the ring alone
+  shows the selection. At every text size a whole channel row can be
+  reached and no button ends behind a docked bar; where a row is taller
+  than the page, it can fill the page.
+- **Jump to now** floats at the bottom, above the bottom nav's fade, while the
+  now line is out of view and scrolls back to the current half hour. The
+  last row scrolls clear of it.
 
 ## Acceptance
 
@@ -239,6 +251,12 @@ guide](#tv-grid-guide), at phone size and for touch. Render references: 390 ×
   and **NBC Sports Boston Celtics Overflow 4K**; scrolled 2 h ahead, every
   strip stays where it was; **Jump to now** returns the ruler to the
   current half hour.
+- Phone, 390 × 844, 360 × 640, 852 × 393 and 640 × 360, text sizes 1.0 to
+  2.0, with and without the cast mini player: scrolling reaches a whole
+  channel row, **Watch** and **Full guide** above the docked bars, and the
+  last row above **Jump to now**; Back from another page returns to the same
+  rows with the panel as it was. On 390 × 844 at 1.0 the controls, the
+  panel and the ruler never move.
 
 ## Unknown
 

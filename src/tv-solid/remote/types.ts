@@ -67,6 +67,7 @@ export interface Row {
   next_cursor?: string | null;
   message?: string | null;
   browse?: { target: string; query: { id: string; values: string[] }[] } | null;
+  paged?: "more" | "whole";
 }
 export interface SearchRow extends Omit<Row, "state"> {
   provider_id: string;

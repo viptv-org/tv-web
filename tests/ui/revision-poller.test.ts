@@ -26,3 +26,13 @@ it("retiring the root during a revision read cannot arm another polling timer", 
   expect(fail).not.toHaveBeenCalled();
   expect(vi.getTimerCount()).toBe(0);
 });
+
+it("says when the library is all that moved since the screens were built", () => {
+  const poller = createRevisionPoller({} as never);
+  expect(poller.onlyMoved("library", {library: "2"})).toBe(false);
+  poller.adopt({library: "1", policy: "0", addons: "a"});
+  expect(poller.onlyMoved("library", {library: 2, policy: 0, addons: "a"})).toBe(true);
+  expect(poller.onlyMoved("library", {library: "2", policy: "1", addons: "a"})).toBe(false);
+  expect(poller.onlyMoved("library", {library: "2", policy: "0"})).toBe(false);
+  expect(poller.onlyMoved("library", undefined)).toBe(false);
+});

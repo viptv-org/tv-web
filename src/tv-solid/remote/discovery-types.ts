@@ -1,5 +1,6 @@
 import { isCatalogScreen } from "./app-types";
 import { stremioCatalogs } from "./stremio-home";
+import type { CatalogList } from "./home-see-all";
 import type { Catalog, Control, Controls } from "./types";
 
 export interface DiscoveryTypeOption {
@@ -160,6 +161,32 @@ export function defaultFiltersForCatalog(
     return { genre: [genre.choices[0].value] };
   }
   return {};
+}
+
+export const selections = (filters: Record<string, string[]>) =>
+  Object.entries(filters)
+    .map(([id, values]) => ({ id, values: values.filter(Boolean) }))
+    .filter(({ values }) => values.length > 0);
+
+export function openingList(
+  controls: Controls,
+  type: string,
+  list?: CatalogList & { name: string },
+): { catalog?: Catalog; filters: Record<string, string[]> } {
+  const catalogs = discoveryCatalogs(controls.catalogs, type);
+  if (!list) return { catalog: catalogs[0], filters: defaultFiltersForCatalog(catalogs[0], controls) };
+  const catalog = catalogs.find((item) =>
+    item.id === list.catalog &&
+    (list.addon_id === undefined || item.addon_id === list.addon_id) &&
+    (list.connection_id === undefined || item.connection_id === list.connection_id),
+  ) ?? { id: list.catalog, name: list.name, type, addon_id: list.addon_id, connection_id: list.connection_id, controls: [] };
+  return {
+    catalog,
+    filters: {
+      ...defaultFiltersForCatalog(catalog, controls),
+      ...Object.fromEntries(list.values.map((field) => [field.id, field.values])),
+    },
+  };
 }
 
 /** Build the ordered Discover toolbar controls: Type, Catalog, and optional Genre. */

@@ -244,8 +244,8 @@ measurements below are derived from the type roles and the page insets in
 | Artwork | fills the page area, cover, centre |
 | Text block | x = 40 (the Live page's own inset), width ≤ 620, vertically centred |
 | Eyebrow | 12/700, +0.06em, uppercase, `text-secondary` |
-| Headline | D 40/700, −0.02em, line 46, at most 2 lines |
-| Body | 16/400, line 24, at most 3 lines |
+| Headline | D 40/700, −0.02em, line 46, at most 2 lines at text size 1.0 |
+| Body | 16/400, line 24, at most 3 lines at text size 1.0 |
 | Primary | 48 tall, radius 24, 22 side padding, accent fill, `on-accent` 16/700 |
 | Secondary | 40 tall, quiet text, 15/600, `text-secondary` |
 | Gaps | 16, 20, 28, 12 as on T, in that order |
@@ -257,8 +257,8 @@ measurements below are derived from the type roles and the page insets in
 | Artwork | the tall crop, full-bleed width, a band under the header from the top of the page area, cropped bottom-anchored; its bottom edge scrims into `bg` |
 | Text block | below the band with a 20 gap, x 16, width 358; the block ends above the shared bottom clearance, the bottom bar's 80 dp box |
 | Eyebrow | 11/700, +0.08em, uppercase, `text-secondary` |
-| Headline | D 34/700, −0.02em, line 40, at most 3 lines |
-| Body | 15/400, line 22, at most 3 lines |
+| Headline | D 34/700, −0.02em, line 40, at most 3 lines at text size 1.0 |
+| Body | 15/400, line 22, at most 3 lines at text size 1.0 |
 | Primary | 54 tall, radius 27, full block width, accent fill, `on-accent` 17/700 |
 | Secondary | 44 tall, quiet text, 15/600, `text-secondary` |
 | Gaps | 12, 16, 24, 10 as on T and W, in that order |
@@ -266,10 +266,12 @@ measurements below are derived from the type roles and the page insets in
 The band's height is not fixed: it takes whatever the copy block and the shared
 bottom clearance (`LocalBottomClearance`, app#345) leave it, at most about 55 %
 of the page area, so it shrinks first on a short screen and the copy and
-buttons never sit under the bottom bar. That clearance is the bar's own 80 dp
-box and nothing more: the root applies `WindowInsets.safeDrawing` around the
-page and the bar, and nothing on this page scrolls, so no page fade is drawn
-over the block and neither the fade nor the navigation-bar inset is reserved.
+buttons never sit under the bottom bar. The clearance is the real height of
+what is docked: the bar, the system bar under it and the cast mini player when
+it is up. On P, and on W in a short window, a block that still doesn't fit
+makes the page scroll ([PAGE-MESSAGE-001](../../viptv-design-system/components.md#13-empty-states-and-artwork),
+proposed): the text is never cut and both buttons can be reached above the
+docked bars at every text size.
 On a 411 × 914 dp phone the copy and clearance leave roughly a third of the
 page area for the band. This is what app `06bc0a96` ships
 ([app#376](https://github.com/viptv-org/app/issues/376),
@@ -297,9 +299,9 @@ today.
   the page. If the request now has channels, today's Live page shows instead.
 - **W:** no autofocus. Tab reaches the primary, then the secondary; Enter and
   Space activate. A pointer press keeps the existing 0.97 scale and hover steps.
-- **P and tablet:** taps. The primary is 54 tall, above the bottom bar; the
-  block does not scroll, so no page fade covers it and nothing in the block sits
-  under the bar.
+- **P and tablet:** taps. The primary is at least 54 tall. While the block fits
+  above the docked bars nothing scrolls; otherwise the page scrolls until the
+  last button is clear of them.
 - **Motion:** nothing animates in, loops or delays an action. The block and the
   artwork appear in the same frame as the page here; the app's shipped
   photograph loads asynchronously, so it can arrive after the copy (see

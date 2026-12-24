@@ -433,7 +433,8 @@ nothing announces motion to the viewer.
     the page updates without any item entering.
 16. **MOTION-16:** on TV, repeat the page changes, card focus, drawer, hero,
     list load and player control checks. Nothing changes from today: no
-    crossfade, no travel, no scale, and focus still never resizes an element.
+    crossfade, no travel, no scale but the image card's focus lift, and focus
+    still never moves the layout.
 
 ## Unknowns
 

@@ -310,7 +310,7 @@ describe("a next page that arrives after its list was replaced", () => {
   });
 
   it("isn't added twice to a Home row", async () => {
-    const shelf = (cursor: string, ...ids: string[]) => ({ id: "row", title: "Row", cards: ids.map(card), next_cursor: cursor, browse: { target: "Discover", query: [] } }) as unknown as Row;
+    const shelf = (cursor: string, ...ids: string[]) => ({ id: "row", title: "Row", cards: ids.map(card), next_cursor: cursor, browse: { target: "Discover", query: [{ id: "type", values: ["movie"] }, { id: "catalog", values: ["popular"] }] } }) as unknown as Row;
     const [home, adopt] = createSignal<Home | undefined>({ rows: [shelf("1", "a")] } as unknown as Home);
     let answer!: (page: Page) => void;
     const more = createHomePager(stubs({ owner, adopt, rows: () => home()!.rows, row: () => 0, column: () => 0, request: () => new Promise<Page>(done => { answer = done; }) }));

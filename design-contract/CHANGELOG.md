@@ -1,5 +1,89 @@
 # Design changes
 
+## 2026-12-24 — Every catalog row on Home ends in a See all card
+
+[copy.md § Home](viptv-design-system/copy.md#home) (proposed): Continue Watching, My List and every Home row that comes from a catalog end in a **See all** card. A catalog row loads up to 60 titles, then the card; a shorter list shows it after its last title unless the row already holds everything. Its caption on a catalog row is **Browse and filter**, with no count because the total isn't known, and its accessible name is **See all [row]**. It opens Browse on that row's list with that list's filters, and Back returns to the card. Phone, tablet, desktop and web keep the **See all** link at the end of the heading; TV draws the card only. Refs [design#405](https://github.com/viptv-org/design/issues/405).
+
+## 2026-12-24 — TV: a title on screen stays until its logo is drawn
+
+[TV-PRESENTATION-133 § Branding layout and readiness](docs/platforms/TV_PRESENTATION_REFINEMENT.md#branding-layout-and-readiness), [copy.md](viptv-design-system/copy.md#tv-presentation-and-experimental-subtitle-timing) and [decisions.md](viptv-design-system/decisions.md) (proposed): when a card names no logo and a later answer brings one, the title stays until that logo is drawn, then they swap in place in one frame; if the logo fails, the title stays. It applies to Details, Home's featured title and the preview of a focused card on Home. A card that names its logo still reserves the slot and shows no title first. Refs [tv-web#344](https://github.com/viptv-org/tv-web/issues/344).
+
+## 2026-12-23 — A phone page that only says something scrolls when it doesn't fit
+
+[components.md § Empty states and artwork, PAGE-MESSAGE-001](viptv-design-system/components.md#13-empty-states-and-artwork) and [live-empty-state.md](specs/behavior/live-empty-state.md) (proposed): on a phone, at every text size, every line and button of an empty page, a failed page, Live's set-up page, startup, the update page or a message in the player can be reached above the docked bars, and none of its text is cut. When it doesn't fit, it scrolls together with the controls above it. Refs [app#1953](https://github.com/viptv-org/app/issues/1953).
+
+## 2026-12-23 — Phone Live keeps a channel row in reach at every text size
+
+[live-native-tv.md § Phone grid guide](specs/behavior/live-native-tv.md#phone-grid-guide) (proposed): when two channel rows don't fit under the search field, the chips and the panel, those scroll away with the list, so a whole row can be reached and no button ends behind a docked bar. At the end of the list the last row scrolls clear of **Jump to now**. Nothing else changes at text size 1.0 on 390 × 844. Refs [app#1945](https://github.com/viptv-org/app/issues/1945).
+
+## 2026-12-23 — The cast mini player and the bottom nav move as one
+
+[components.md § Feedback, DOCK-TEXT-001](viptv-design-system/components.md#9-feedback) and [cast-to-tv.md § Mini controller](specs/behavior/cast-to-tv.md#mini-controller) (proposed): on a phone the cast mini player's bottom edge stays on the bottom nav's top edge at every frame of the nav's slide. Refs [app#1942](https://github.com/viptv-org/app/issues/1942).
+
+## 2026-12-23 — The bottom nav's fade covers page content only
+
+[components.md § Feedback, DOCK-TEXT-001](viptv-design-system/components.md#9-feedback), [cast-to-tv.md § Mini controller](specs/behavior/cast-to-tv.md#mini-controller) and [live-native-tv.md](specs/behavior/live-native-tv.md) (proposed): on a phone the cast mini player is one solid colour down to the bottom nav, at every text size, and **Jump to now** floats above the nav's fade. Refs [app#1937](https://github.com/viptv-org/app/issues/1937).
+
+## 2026-12-23 — Docked bars at larger text sizes
+
+[components.md § Feedback, DOCK-TEXT-001](viptv-design-system/components.md#9-feedback), with [§ Navigation](viptv-design-system/components.md#7-navigation), [cast-to-tv.md § Mini controller](specs/behavior/cast-to-tv.md#mini-controller) and [offline.md](specs/behavior/offline.md#what-the-viewer-sees) (proposed): on a phone no label, button or line of a docked bar is cut at any text size. The cast mini player is at least 64 tall and grows with its text, the offline banner's buttons take their own row when they don't fit beside its icon, and the bottom nav's labels stop growing when the longest one fills its tab. Nothing changes at text size 1.0. Refs [app#1919](https://github.com/viptv-org/app/issues/1919).
+
+## 2026-12-23 — A notice covers nothing that is docked
+
+[components.md § Feedback, NOTICE-DOCK-001](viptv-design-system/components.md#9-feedback), linked from [offline.md](specs/behavior/offline.md#what-the-viewer-sees), [app-updates.md](specs/behavior/app-updates.md#update-prompt) and [cast-to-tv.md § Mini controller](specs/behavior/cast-to-tv.md#mini-controller) (proposed): one rule places every notice clear of the bottom nav, the rail, the cast mini player, the offline banner and the other notices, on every layout and text size. In a short window a toast's text shrinks before it is cut. Toasts on a phone wider than 390 use the page less 16 each side, as on 390. Refs [app#1903](https://github.com/viptv-org/app/issues/1903).
+
+## 2026-12-23 — TV end-of-episode actions size to their label
+
+[PLAY-NEXT-AUTOPLAY-001 § Panel layout and copy](specs/behavior/next-episode-autoplay.md#panel-layout-and-copy): every TV action in the panel is at least 72 high with 28 side padding and sizes to its label on one line; the glass action is at least 340 wide and grows with **Keep watching credits**; the primary action keeps the width of its widest label while the countdown runs, so the actions and the column hold still; and the column takes the row's width when the padded row is wider than 784, keeping its right edge at 1824. Refs [app#1891](https://github.com/viptv-org/app/issues/1891).
+
+## 2026-12-23 — A notice stays clear of the offline banner and doesn't repeat it
+
+[OFFLINE-001 § What the viewer sees](specs/behavior/offline.md#what-the-viewer-sees), [components.md § Feedback](viptv-design-system/components.md#9-feedback) and [copy.md](viptv-design-system/copy.md) (proposed): a notice is placed from the banner's bottom edge, so the two never overlap on any layout or text size. Offline, playing a title without a download says **Needs a connection** instead of the banner's own line, and a press that opens Details shows no offline notice. Refs [app#1898](https://github.com/viptv-org/app/issues/1898).
+
+## 2026-12-23 — A finished title opened for a moment stays finished
+
+[WATCH-REOPEN-001](specs/behavior/reopen-finished-title.md), linked from [Downloads § Watched downloads expire](specs/behavior/downloads.md#watched-downloads-expire) and [components.md § Cards and tiles](viptv-design-system/components.md#6-cards-and-tiles) (proposed): opening a finished episode or movie again changes nothing until 5 % of its length: not the Watched badge, Continue Watching, a download's expiry or what trackers are told. From 5 % on it is a rewatch and resumes where it was left. Refs [backend#587](https://github.com/viptv-org/backend/issues/587), [app#1899](https://github.com/viptv-org/app/issues/1899).
+
+## 2026-12-23 — An expired session ends picture in picture without a save
+
+[PLAY-PIP-001 § Leaving the window](specs/behavior/ios-picture-in-picture.md#leaving-the-window): when the session expires, the last regular save is what remains, because the server has rejected the session and the app can't save again. Sign-out and another profile still save the position. The spec is accepted. Refs [design#383](https://github.com/viptv-org/design/issues/383).
+
+## 2026-12-23 — Picture in picture on iPhone and iPad
+
+[PLAY-PIP-001](specs/behavior/ios-picture-in-picture.md), [components.md § Player controls](viptv-design-system/components.md#10-player-controls) and [copy.md](viptv-design-system/copy.md) (proposed): the player gets the web player's **Picture in picture** button, and leaving the app while playing opens the window too. The app says **Playing in picture in picture** where the picture was, and names a provider subtitle that can't reach the window. Restoring, opening the app and AirPlay go on playing; closing the window pauses and saves; signing out or changing profile ends it. Refs [app#1887](https://github.com/viptv-org/app/issues/1887).
+
+## 2026-12-23 — Passkeys and saved passwords in the Android app
+
+[Account & security § Sign in with a passkey](specs/behavior/account-and-profile-settings.md#sign-in-with-a-passkey), [§ Saved passwords and codes on Android](specs/behavior/account-and-profile-settings.md#saved-passwords-and-codes-on-android) and [copy.md § Two-factor code and passkeys](viptv-design-system/copy.md): Android phones and tablets sign in, add and confirm with passkeys through the system sheet, on the first sign-in page and the password panel. Account fields work with the password manager, a filled code waits for **Verify**, and the system offers to save a password only after the server accepted it. A TV keeps its code and QR sign-in with no system sheet. Refs [app#1653](https://github.com/viptv-org/app/issues/1653).
+
+## 2026-12-23 — A finished Continue Watching card plays the next episode
+
+[components.md § Cards and tiles](viptv-design-system/components.md#6-cards-and-tiles) and [copy.md](viptv-design-system/copy.md) (proposed): pressing the card of a finished episode continues with the next one, downloaded copy included, with the card pending meanwhile. Details opens on the finished episode when there is no next one, and says **Couldn't find the next episode.** when the server couldn't tell. Refs [app#1894](https://github.com/viptv-org/app/issues/1894).
+
+## 2026-12-23 — The AirPlay button and the system bars in the iPhone and iPad player
+
+[PLAY-CAST-001 § AirPlay](specs/behavior/cast-to-tv.md#airplay-iphone-and-ipad) and [components.md § Player controls](viptv-design-system/components.md#10-player-controls) (proposed): the system AirPlay button sits at the end of the header, shows once iOS finds a receiver and stays while a TV plays. The status bar and Home indicator hide while the player is open, which has no Fullscreen button. Refs [app#1675](https://github.com/viptv-org/app/issues/1675).
+
+## 2026-12-23 — Subtitles and the phone's player while AirPlay plays on a TV
+
+[PLAY-CAST-001 § Direct AirPlay](specs/behavior/cast-to-tv.md#direct-airplay), [components.md § Player controls](viptv-design-system/components.md#10-player-controls), [copy.md § Casting](viptv-design-system/copy.md) and [PLAY-TRACKS-001 § Track rows](specs/behavior/player-audio-subtitles-panel.md#track-rows) (proposed): the TV draws the subtitles inside the file and the phone draws none; the phone says **Playing on [device]** instead of showing a black picture; provider subtitles, which can't reach the TV, say so next to the label and in the track panel. Next, Previous, autoplay and the background keep the TV. Refs [app#1871](https://github.com/viptv-org/app/issues/1871).
+
+## 2026-12-22 — Title logos are always readable
+
+[components.md § Cards and tiles](viptv-design-system/components.md#6-cards-and-tiles): title logo art too dark to read on `bg` is drawn in `text.primary` when it is one colour, and becomes the text title when it has several colours and the dark part carries the name. Every other logo is drawn exactly as supplied. Refs [app#1830](https://github.com/viptv-org/app/issues/1830).
+
+## 2026-12-22 — Watch on TV says why pairing failed and finds a TV that moved
+
+[components.md § TV remote](viptv-design-system/components.md#11-tv-remote-phone-watch-on-tv--android-phone-and-tablet), [copy.md § Watch on TV](viptv-design-system/copy.md) and [CORE-003](docs/architecture/SHARED_CORE.md): a refused pairing reads "Can't pair with [TV name]" with the reason and what to do on the TV, and the PIN page claims a PIN only once the TV shows one. **Forget** removes the TV at once and ends the pairing in the background. A paired TV that doesn't answer is looked for once, and its pairing moves to the new address when the pinned certificate answers there. Refs [app#1212](https://github.com/viptv-org/app/issues/1212), [app#1211](https://github.com/viptv-org/app/issues/1211).
+
+## 2026-12-22 — Delivery in the ranking order, startup retries, one licence list, focus size
+
+- [Best match § Order](specs/behavior/source-best-match.md#order-each-key-breaks-ties-of-the-previous-one): the list is the shipped order. Delivery is key 8, above provider affinity and release type, because it decides whether and how fast a row starts. Two hard filters were missing: debrid rows marked as not cached, and torrents on an account without a playback gateway. Scenario 32 follows [design#142](https://github.com/viptv-org/design/issues/142): the affinity provider's BluRay remux ranks above another add-on’s WEB-DL when both are delivered the same way.
+- [Best match § Series memory](specs/behavior/source-best-match.md#series-memory) (proposed): kept on the device per profile and series, bounded, cleared by signing out or removing the profile. Refs [app#1816](https://github.com/viptv-org/app/issues/1816).
+- [STARTUP-RECOVERY-001](specs/behavior/startup-recovery.md) and [copy.md § Startup screen](viptv-design-system/copy.md#startup-screen): an unreachable server keeps the startup screen, with the reason, **Try again** and **Change connection**; only the browser uses its sign-in form. Every client with a startup screen keeps retrying by itself. Refs [app#1814](https://github.com/viptv-org/app/issues/1814).
+- [Settings § Open-source licences](specs/behavior/account-and-profile-settings.md#open-source-licences) (proposed): one entry with that name on every platform, each row opening its full text, TV included; desktop lists its mpv and FFmpeg.
+- [CmpTv2](viptv-design-system/reference/components/CmpTv2.webp), [components.md § Cards and tiles](viptv-design-system/components.md#6-cards-and-tiles) and [decisions.md](viptv-design-system/decisions.md): focused profile and avatar tiles keep their size; only an image card lifts.
+
 ## 2026-12-22 — Subtitles without a box always have a black outline
 
 [PLAY-TRACKS-001 § Caption look](specs/behavior/player-audio-subtitles-panel.md#caption-look), [components.md § Player](viptv-design-system/components.md) and [copy.md](viptv-design-system/copy.md): Background **None** is text with an even black outline, 5 % of the text size on each side, on every platform; **Box** is a box and no outline. The TV Settings page offers **None** and **Box** only, and the Settings previews draw what the player draws. Refs [app#1754](https://github.com/viptv-org/app/issues/1754).

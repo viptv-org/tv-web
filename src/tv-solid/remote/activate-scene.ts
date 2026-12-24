@@ -6,6 +6,8 @@ import type { CalendarEntry, Card, Detail, Home, Management, Page } from "./type
 import type { Overlay } from "./app-types";
 import type { LiveScene } from "./live-scene";
 import type { NavigationScene } from "./navigation-scene";
+import { ROW_END } from "./row-focus";
+import { stopKey } from "./home-see-all";
 import type { PlayerChrome } from "./player-chrome";
 import type { PagingScene } from "./paging-scene";
 import type { PlayIntent } from "./source-picker/intent-types";
@@ -77,6 +79,7 @@ export function createActivateScene(options: {
   openOverlay: (value: Overlay) => void;
   navigate: NavigationScene["navigate"];
   openDetail: NavigationScene["openDetail"];
+  openCatalog: NavigationScene["openCatalog"];
   beginPairing: () => Promise<void>;
   activatePairing?: () => Promise<void>;
   finishSignIn: () => void;
@@ -267,6 +270,10 @@ export function createActivateScene(options: {
     if (options.screen() === "home" && options.zone() === "rows" && options.home()?.rows[options.row()]?.state === "Failed") {
       options.setHome(stremioHome(await options.api.home(options.signal())));
       return;
+    }
+    if (options.screen() === "home" && options.zone() === "rows") {
+      const shelf = options.home()?.rows[options.row()];
+      if (shelf && stopKey(shelf, options.column()) === ROW_END) { await options.openCatalog(shelf); return; }
     }
     if (options.zone() === "hero") {
       const card = options.screen() === "detail" ? options.detailTarget()?.card : options.heroIntentCard();

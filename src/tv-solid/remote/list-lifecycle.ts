@@ -2,6 +2,7 @@ import { batch, type Accessor, type Setter } from "solid-js";
 import type { RemoteTvApi } from "./api";
 import type { Card, Home, Page, LibraryPage } from "./types";
 import type { Overlay } from "./app-types";
+import { keepPagedRows, shelfPreview, stopIndex, stopKey } from "./home-see-all";
 
 /** Keeping a list's identity while its contents are replaced.
  *
@@ -33,6 +34,7 @@ export function createListLifecycle(options: {
   rememberHomeRow: () => void;
   contentRow: () => { id: string; cards: readonly Card[] };
   contentFocus: { resolve: (row: never) => number; remember: (row: never, index: number) => void };
+  isSaved: (card: Card) => boolean;
   previewCard: Accessor<Card | undefined>;
   setPreviewCard: (value: Card | undefined) => void;
   presentationKey: (card: Card) => string;
@@ -71,19 +73,16 @@ export function createListLifecycle(options: {
     return value;
   }
 
-  function replaceHome(value: Home | undefined): void {
+  function replaceHome(answer: Home | undefined, keep?: { partial: boolean }): void {
     options.rememberHomeRow();
+    const value = keep ? keepPagedRows(options.home(), answer, { ...keep, saved: options.isSaved }) : answer;
     const shelf = options.home()?.rows[options.row()];
-    const focused = shelf?.cards[options.column()];
     const nextRow = Math.max(0, value?.rows.findIndex(row => row.id === shelf?.id) ?? 0);
-    const nextColumn = focusIndex(
-      value?.rows[nextRow]?.cards ?? [],
-      focused ? options.cardKey(focused) : undefined,
-      options.column(),
-    );
+    const nextShelf = value?.rows[nextRow];
+    const nextColumn = stopIndex(nextShelf, stopKey(shelf, options.column()), options.column());
     batch(() => {
       options.setHome(value);
-      const nextFocused = value?.rows[nextRow]?.cards[nextColumn];
+      const nextFocused = shelfPreview(nextShelf, nextColumn);
       // The preview belongs to the card under the focus: a different card means
       // the old preview is stale, the same card keeps it.
       if (options.zone() !== "rows" || !nextFocused || !options.previewCard() ||

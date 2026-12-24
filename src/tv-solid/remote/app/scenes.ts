@@ -11,6 +11,7 @@ import { edgeRequest } from "../channelWindow";
 import { deviceTitleKey } from "../device-playback";
 import { episodeKey } from "../episode-preparation";
 import { createHeroScene } from "../hero-scene";
+import { rowStops, shelfPreview, stopKey } from "../home-see-all";
 import { createLandingScene } from "../landing-scene";
 import { createLibraryControls } from "../library/controls";
 import { createListLifecycle } from "../list-lifecycle";
@@ -241,7 +242,7 @@ export function createAppScenes(options: {
         if (screen() === "live") return channels().length;
         if (screen() === "detail") return detailEpisodes().length;
         const shelf = screen() === "home" ? home()?.rows[row()] : undefined;
-        return shelf ? shelf.cards.length : page().cards.length;
+        return shelf ? rowStops(shelf) : page().cards.length;
       },
       next: () => {
         if (screen() === "search" && zone() === "search-channels") return edgeRequest(searchChannelPages(), "next")?.cursor ?? undefined;
@@ -498,7 +499,8 @@ export function createAppScenes(options: {
     const heroScene = createHeroScene({
       home, detail, detailTitle: detailScene.title, screen, zone, row, column, screenSaver,
       overlayVisible: () => !!overlay(), pending: busy, loading, error,
-      deviceScope, focusedCard, detailShowsEpisodes,
+      deviceScope, detailShowsEpisodes,
+      focusedCard: () => screen() === "home" && zone() === "rows" ? shelfPreview(home()?.rows[row()], column()) : focusedCard(),
       rowFocus: homeRowFocus, observer: runtimeObserver() as ((event: Record<string, unknown>) => void) | undefined,
     });
     const { heroCycle, heroSlide, previewCard, setPreviewCard, shelfTitleY, hero, heroLogoBox,
@@ -519,13 +521,15 @@ export function createAppScenes(options: {
         detailAction: detailAction(),
         seasonIndex: seasonIndex(),
         page: page(),
-        focusKey: focusedCard() ? cardKey(focusedCard()!) : undefined,
+        focusKey: screen() === "home" && zone() === "rows" ? stopKey(home()?.rows[row()], column())
+          : focusedCard() ? cardKey(focusedCard()!) : undefined,
         rowId: home()?.rows[row()]?.id,
       });
       if (history.length > 12) history.shift();
     }
     const list = createListLifecycle({
       api, screen, zone, column, row, setColumn, setRow, page, setPage, home, setHome, library, setLibrary,
+      isSaved: card => api.listedAsSaved(card) ?? isSaved(card),
       overlay: () => overlay(), setChoice, cardKey, rememberContentFocus: () => rememberContentFocus(),
       rememberHomeRow: () => rememberHomeRow(), contentRow, contentFocus: contentFocus as never,
       previewCard, setPreviewCard: value => setPreviewCard(value),

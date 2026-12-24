@@ -42,6 +42,7 @@ import { isClientUpdateRequired } from "./updates";
 import { configureImageDelivery } from "./image-source";
 import { isIptvProvider } from "./direct-play";
 import {
+  cardCanonicalKey,
   clearBootCache,
   hydrateV4Bootstrap,
   hydrateV4Card,
@@ -685,6 +686,9 @@ export class RemoteTvApi {
       undefined,
       signal,
     );
+  }
+  listedAsSaved(card: Card): boolean | undefined {
+    return this.v4Supported ? this.v4SavedIds.has(cardCanonicalKey(card)) : undefined;
   }
   async browseV4(
     type: string,

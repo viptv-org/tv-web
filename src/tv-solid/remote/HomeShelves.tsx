@@ -7,8 +7,10 @@ import { reducedMotion } from "./motion";
 import { railLayout, railStop, type RailStop } from "./rail-layout";
 import { homeCardSize } from "./focus-frame";
 import type { Card, Row } from "./types";
+import { endsInSeeAll, rowStops } from "./home-see-all";
 import { CONTENT_WIDTH, LAYOUT } from "./layout";
 import { Loading } from "./Skeleton";
+import { SeeAllCard } from "./SeeAllCard";
 import { homeCardsSkeleton } from "./skeleton-shapes";
 
 const CARD_SLOTS = 12;
@@ -77,14 +79,16 @@ export function HomeShelves(props: {
         {model => {
           // Rendering must preserve the producer indices used by previews and playback.
           const cards = createMemo(() => model().row.cards);
+          const stops = createMemo(() => rowStops(model().row));
           const selected = createMemo(() => model().index === props.row);
           const portrait = createMemo(() => model().row.id !== "continue");
           const width = createMemo(() => homeCardSize(portrait()).width);
           const height = createMemo(() => homeCardSize(portrait()).height);
           const step = createMemo(() => homeCardSize(portrait()).step);
           const index = createMemo(() => selected() && props.focused ? props.column : props.columnForRow(model().row));
-          const stop = createMemo<RailStop | undefined>(prior => railStop(prior, model().row.id, index(), cards().length));
-          const layout = createMemo(() => railLayout(cards().length, index(), step(), width(), stop()!.count));
+          const stop = createMemo<RailStop | undefined>(prior => railStop(prior, model().row.id, index(), stops()));
+          const layout = createMemo(() => railLayout(stops(), index(), step(), width(), stop()!.count));
+          const showsSeeAll = createMemo(() => endsInSeeAll(model().row) && layout().end > cards().length);
           const y = createMemo(() => model().offset);
           const [railNode,setRailNode] = createSignal<ElementNode>();
           const [focusNode,setFocusNode] = createSignal<ElementNode>();
@@ -147,13 +151,17 @@ export function HomeShelves(props: {
                       return props.renderTile(() => entry().card, absolute, () => absolute() * step(), () => selected() && props.focused && absolute() === props.column, portrait, shouldPreload);
                     }}
                   </KeyedFor>
+                  <Show when={showsSeeAll()}>
+                    <SeeAllCard title={model().row.title} x={cards().length * step()} w={width()} h={height()}
+                      focused={selected() && props.focused && props.column === cards().length} />
+                  </Show>
                 </TvView>
               </Loading>
             </TvView>
             <TvView y={y() + 52} atlasGroup="chrome">
             <TvView nodeRef={setFocusNode} x={layout().focus} w={width()} h={height()} alpha={selected() && props.focused ? 1 : 0} transition={motion} zIndex={1}>
               <TvView w={width()} h={height()} focusRing src={cardOutline(width(), height(), true, 12)} />
-              <Show when={typeof (globalThis as any).__SolidTVRokuRenderer === "undefined"}>
+              <Show when={typeof (globalThis as any).__SolidTVRokuRenderer === "undefined" && index() < cards().length}>
                 <TvView shape="pill" x={(width() - 72) / 2} y={(height() - 72) / 2} w={72} h={72} color="rgba(255,255,255,.16)">
                   <TvView x={22} y={21} w={28} h={30} src={icon("play", false, 0, palette.text)} />
                 </TvView>
