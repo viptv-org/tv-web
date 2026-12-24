@@ -5634,3 +5634,16 @@ and a TV that sends a key-up after every key-down of a held key.
 Unit tests: `tests/ui/held-keys.test.ts`. Browser: `tests/remote/held-keys.spec.ts`
 holds OK, Back and Down with key repeat reported and with it hidden. The Roku host
 marks its own repeats (`roku/src/roku/browser-services.ts`). No physical TV was used.
+
+## Home rows that load more
+
+A title appears once in a row that comes from a catalog (`browse.target` is
+`Discover`), in the server's first answer and in every later page. A page that adds
+nothing new ends the row. Continue Watching and My List keep every entry. When a page
+lands, the focus, the scroll and the loaded cards stay where they are; the next key
+scrolls the row.
+
+Unit tests: `tests/ui/home-paging.test.ts` pages through add-ons that round `skip`
+down to a page and that list a title twice; `tests/ui/rail-layout.test.ts` covers the
+scroll. Browser: `tests/remote/home-focus.spec.ts`. The Roku host renders the same
+rows with the same code; no Roku or other physical TV was used.

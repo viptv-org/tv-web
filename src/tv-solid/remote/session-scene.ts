@@ -3,6 +3,7 @@ import type { RemoteTvApi } from "./api";
 import { RemoteError } from "./api";
 import { createPairingFlow } from "./session/pairing";
 import { stremioHome } from "./stremio-home";
+import { uniqueRow } from "./card-collection";
 import type { Bootstrap, Controls, Home, Preferences } from "./types";
 import type { LandingScene } from "./landing-scene";
 
@@ -205,7 +206,7 @@ export function createSessionScene(options: {
             options.setHome((current) => {
               if (!current) return current;
               const existing = new Set(current.rows.map((r) => r.id));
-              const appended = more.rows.filter((r) => !existing.has(r.id));
+              const appended = more.rows.filter((r) => !existing.has(r.id)).map(uniqueRow);
               return appended.length > 0
                 ? { ...current, rows: [...current.rows, ...appended], complete: more.complete }
                 : current;

@@ -4,7 +4,7 @@ import type { ElementNode } from "@solidtv/solid";
 import { KeyedFor, TvView } from "../runtime";
 import { Button, cardOutline, icon, Label, palette } from "./visuals";
 import { reducedMotion } from "./motion";
-import { railLayout } from "./rail-layout";
+import { railLayout, railStop, type RailStop } from "./rail-layout";
 import { homeCardSize } from "./focus-frame";
 import type { Card, Row } from "./types";
 import { CONTENT_WIDTH, LAYOUT } from "./layout";
@@ -83,7 +83,8 @@ export function HomeShelves(props: {
           const height = createMemo(() => homeCardSize(portrait()).height);
           const step = createMemo(() => homeCardSize(portrait()).step);
           const index = createMemo(() => selected() && props.focused ? props.column : props.columnForRow(model().row));
-          const layout = createMemo(() => railLayout(cards().length, index(), step(), width()));
+          const stop = createMemo<RailStop | undefined>(prior => railStop(prior, model().row.id, index(), cards().length));
+          const layout = createMemo(() => railLayout(cards().length, index(), step(), width(), stop()!.count));
           const y = createMemo(() => model().offset);
           const [railNode,setRailNode] = createSignal<ElementNode>();
           const [focusNode,setFocusNode] = createSignal<ElementNode>();
