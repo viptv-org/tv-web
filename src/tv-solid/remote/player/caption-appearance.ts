@@ -13,10 +13,12 @@ import {
 } from "./caption-backing";
 
 type Appearance = RemotePlayback["subtitleAppearance"];
-type BrowserCue = { line?: number | string; viptvLifted?: boolean };
+type BrowserCue = { line?: number | string; viptvLifted?: boolean; startTime?: number; endTime?: number };
 type BrowserTrack = {
   cues?: ArrayLike<BrowserCue> | null;
   activeCues?: ArrayLike<BrowserCue> | null;
+  addCue?: (cue: BrowserCue) => void;
+  removeCue?: (cue: BrowserCue) => void;
   addEventListener?: (type: string, listener: () => void) => void;
 };
 type BrowserTracks = ArrayLike<BrowserTrack> & {
@@ -48,26 +50,33 @@ export function browserCaptionDeclarations(appearance: Appearance, preferencesVa
   return declarations.join("; ");
 }
 
-export function placeBrowserCues(video: { textTracks?: BrowserTracks } | null | undefined, line: number | null): void {
+export function placeBrowserCues(video: { textTracks?: BrowserTracks; currentTime?: number } | null | undefined, line: number | null): void {
   const tracks = video?.textTracks;
   if (!tracks) return;
   const host = video as { __viptvCues?: CueState };
   const state = host.__viptvCues ?? (host.__viptvCues = { line: null, watched: false, tracks: new WeakSet() });
   state.line = line;
-  const apply = (cues: ArrayLike<BrowserCue> | null | undefined) => {
+  const active = (cue: BrowserCue) => {
+    const time = Number(video?.currentTime);
+    return Number.isFinite(time) && time >= Number(cue.startTime ?? NaN) && time < Number(cue.endTime ?? NaN);
+  };
+  const apply = (track: BrowserTrack, cues: ArrayLike<BrowserCue> | null | undefined) => {
     for (const cue of Array.from(cues ?? [])) {
       if (cue.line === "auto") cue.viptvLifted = true;
       if (!cue.viptvLifted) continue;
       const target = state.line === null ? "auto" : state.line;
       if (cue.line === target) continue;
-      try { cue.line = target; } catch { /* native cues may be read-only */ }
+      const reflow = active(cue) && typeof track.removeCue === "function" && typeof track.addCue === "function";
+      if (reflow) { try { track.removeCue!(cue); } catch {} }
+      try { cue.line = target; } catch {}
+      if (reflow) { try { track.addCue!(cue); } catch {} }
     }
   };
   const follow = (track: BrowserTrack | undefined) => {
     if (!track || state.tracks.has(track)) return;
     state.tracks.add(track);
-    apply(track.cues);
-    track.addEventListener?.("cuechange", () => apply(track.activeCues));
+    apply(track, track.cues);
+    track.addEventListener?.("cuechange", () => apply(track, track.activeCues));
   };
   if (!state.watched) {
     state.watched = true;
@@ -75,7 +84,7 @@ export function placeBrowserCues(video: { textTracks?: BrowserTracks } | null | 
   }
   for (const track of Array.from(tracks)) {
     follow(track);
-    apply(track.cues);
+    apply(track, track.cues);
   }
 }
 

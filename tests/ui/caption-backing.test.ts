@@ -232,6 +232,31 @@ describe("browser cue position", () => {
     expect(placed.line).toBe(5);
   });
 
+  it("re-adds an active cue when its line changes so the browser repaints it", () => {
+    const cue = { line: "auto", startTime: 0, endTime: 5 } as { line: number | string; viptvLifted?: boolean; startTime: number; endTime: number };
+    const removeCue = vi.fn();
+    const addCue = vi.fn();
+    const track = { cues: [cue], activeCues: [cue], removeCue, addCue };
+    const video = {
+      currentTime: 1,
+      textTracks: Object.assign([track] as any, { addEventListener: () => {} }),
+    };
+    placeBrowserCues(video as any, -3);
+    expect(cue.line).toBe(-3);
+    expect([removeCue.mock.calls.length, addCue.mock.calls.length]).toEqual([1, 1]);
+    placeBrowserCues(video as any, -5);
+    expect(cue.line).toBe(-5);
+    expect([removeCue.mock.calls.length, addCue.mock.calls.length]).toEqual([2, 2]);
+    video.currentTime = 7;
+    placeBrowserCues(video as any, null);
+    expect(cue.line).toBe("auto");
+    expect([removeCue.mock.calls.length, addCue.mock.calls.length]).toEqual([2, 2]);
+    video.currentTime = 1;
+    placeBrowserCues(video as any, -3);
+    expect(cue.line).toBe(-3);
+    expect([removeCue.mock.calls.length, addCue.mock.calls.length]).toEqual([3, 3]);
+  });
+
   it("hands the cue line to the player video on the same style update", () => {
     const auto = { line: "auto" } as { line: number | string };
     const track = { cues: [auto], activeCues: [auto] };
