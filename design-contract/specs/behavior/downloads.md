@@ -185,16 +185,22 @@ it. Title **Downloads**.
 - Back returns to the page that opened it. As the offline cold-start landing
   it is the first page, so Back acts as it does on Home.
 
+- The profile's own downloads come first. What else the page lists depends on
+  the profile: [Whose downloads the page shows](#whose-downloads-the-page-shows).
 - Above the list a storage bar: used download bytes against the limit, with
   `[12.4] GB of [50] GB used · [31] GB free on this device` (`[12.4] GB used ·
   [31] GB free on this device` with **No limit**).
 - Movies first, then series; each series groups its seasons, each season its
   episodes in order. A row: still or poster, `S1 E3 · [title]`, the state
   line, the control. A group header shows the series, its download count and
-  total size, and **Delete** for the group.
+  total size, and **Delete** for the group (accessible name **Delete
+  [series]**), which asks first: **Delete [series]?** · `This deletes [6]
+  downloads and frees [8.4] GB on this device.` · **Cancel** · **Delete**.
 - **Delete watched** in the header deletes every watched download that is not kept and
   shows **Deleted [N] watched downloads**. It is absent when
-  none qualifies.
+  none qualifies. It never touches another profile's downloads.
+- **Delete all** beside it asks first. It is absent when the page lists no
+  download. On phone the two buttons sit under the storage bar.
 - Tapping a row opens its [Download details sheet](#download-details-sheet); the
   control on the row opens its menu. A row whose source has a provider shows
   `[provider] · [quality]`; a completed row adds `· [size]`
@@ -204,9 +210,73 @@ it. Title **Downloads**.
 - Empty: **No downloads yet** · `Download episodes from a title's page to
   watch them without a connection.` · **Browse** (to Home; absent offline).
 
+## Whose downloads the page shows
+
+| | Adult profile | Kids profile |
+|---|---|---|
+| Its own downloads | listed first, every action | listed, every action |
+| Other profiles' downloads on this server | listed below, each profile under its name, **Delete** only | not listed, and nothing says there are any |
+| Downloads from another server | one line with their size, **Delete** only | not shown |
+| Storage bar | every download on the device | its own downloads |
+| **Removed [N] old downloads to make space** | every profile's | its own |
+| **Delete all** | every profile's on this server | its own |
+
+- A profile counts as adult only when the device knows it isn't a kids profile
+  and it has no limit. While that isn't known, the page shows what a kids
+  profile sees.
+- Another profile's section is headed by the profile's name (**Another profile**
+  when it isn't known) over `[4] downloads · [8.1] GB`. Its rows show the still,
+  the title and the state line, then **Delete**, with the accessible name
+  **Delete [S1 E3 · title]**. They open no details sheet and offer no **Play**: a
+  download plays only on the profile that made it.
+- **Delete** on such a row asks first: **Delete [title]?** (an episode:
+  **Delete [series] · [S1 E3] · [title]?**) · `This deletes it from [Mika]'s
+  downloads and frees [1.4] GB on this device.` · **Cancel** · **Delete**. On
+  another profile's series the line reads `This deletes [6] of [Mika]'s downloads
+  and frees [8.4] GB on this device.` Without a known name both say `another
+  profile's downloads`; with nothing on the device yet both leave out the size.
+- The row, or the whole series, goes in the frame of the confirming press. Focus
+  that was on its **Delete** moves to the next row's, or to the previous one after
+  the last. A download still running stops first. It is gone from the profile
+  that made it as well.
+- **Delete all** opens **Delete all downloads?** · `This deletes [N] downloads
+  from all profiles and frees [8] GB on this device.` (without **from all
+  profiles** when no other profile has any) · **Cancel** · **Delete**. Kept
+  downloads and downloads still running go too. Downloads from another server
+  stay.
+- Downloads from another server show at the end of the list as `[6] GB used by
+  downloads from another server` with **Delete**, which opens **Delete downloads
+  from another server?** · `This deletes [N] downloads and frees [6] GB on this
+  device. They won't be there when you go back to that server.` · **Cancel** ·
+  **Delete**. No title, profile or server is named.
+- **No downloads yet** shows only when the page has neither the profile's own
+  downloads nor another profile's.
+
+## One server, one profile
+
+A download, the progress watched offline that hasn't been sent, and the waiting
+next episode belong to the profile that made them on the server it was signed in
+to.
+
+- Signed in to another server, none of them is listed, played or sent, even
+  when a profile there has the same number. A download still running stops.
+- The files stay. Back on the first server they are listed again, a stopped
+  download goes on where it was, and the progress is sent. For a watched title the
+  expiry starts again at that moment.
+- While another server is signed in, its files are never deleted by expiry or to
+  make space. They count towards the storage limit.
+- A server is recognised by the id it reports. A server that reports none is
+  recognised by its address. Downloads filed under an address move to the id the
+  first time that address reports one, so a later change of address keeps them.
+- Downloads saved before the app kept the server belong to the server that is
+  signed in at the next start, or else to the first one signed in afterwards.
+- Local mode counts as a server of its own.
+- Recent searches, recent channels, remembered sources and the page to reopen are
+  forgotten when another server signs a profile in.
+
 ## Download details sheet
 
-Tapping any Downloads page row, or **Download details** in its control menu,
+Tapping one of the profile's own Downloads page rows, or **Download details** in its control menu,
 opens the **Download details** sheet (bottom sheet on phone, centred otherwise;
 Back, Escape, the scrim and its **Close** × dismiss). Opening a finished
 download asks the app to probe its tracks when they are missing.
@@ -303,7 +373,7 @@ still fails at once.
 
 Setting **Storage limit**: 10 GB, 25 GB, 50 GB (default), 100 GB, **No
 limit**; never more than the device's capacity minus 2 GB, so options above it
-are absent. Before a download starts and while it grows, the engine keeps the
+are absent. The limit covers every profile and server on the device. Before a download starts and while it grows, the engine keeps the
 total download bytes under the limit by deleting completed downloads in this
 order:
 
@@ -345,6 +415,33 @@ by. A kept watched
 row reads `Watched · kept`, any other kept row ends `· Kept`. **Don't keep**
 clears it: a watched item's expiry restarts from now, and the item is again
 evictable in its turn.
+
+## Kids profile limits
+
+A kids profile's downloads follow its age limit, its approved and blocked
+titles and its setting for titles without a rating. The server decides per
+title, and the device keeps the answer.
+
+- Once the device knows a title is no longer allowed, that title leaves the
+  profile's Downloads page and doesn't play from the device. A download still
+  running for it stops.
+- The file stays. When the title is allowed again it is listed again without a
+  new download, and a stopped download goes on where it was. For a watched
+  title the expiry starts again at that moment.
+- A file held back this way is never deleted by expiry or to make space. It
+  counts in the storage bar.
+- A download that is playing when its title stops being allowed closes, with the
+  position saved and the notice **This title is no longer available on this
+  profile.** It returns to the page the title was opened from, never to the
+  title's own page or its source list.
+- Without an answer the last one applies, also offline and after a restart. A
+  title the server never answered for on a kids profile is held back until it
+  does.
+- Only the refused episodes of a series leave.
+- A profile without a limit sees every row of its own.
+
+The device asks when the profile opens, when its limits changed, and every 30
+seconds while a download plays or transfers.
 
 ## Settings › Downloads
 
@@ -444,3 +541,19 @@ A failed row offers **Try again** and **Remove**.
     message for about a minute while the next download runs, then counts as
     failing. When the add-on answers after the next app start with English
     subtitles, they are saved, the message goes and the file is not replaced.
+21. With downloads on two adult profiles and a kids profile, an adult profile
+    lists its own first and the other two under their names, each row with
+    **Delete** only. **Delete all** names the count and size of all three and
+    clears the page of every profile.
+22. On the kids profile the page, the storage bar, the notices and **Delete all**
+    cover its own downloads, and nothing says there are others.
+23. **Delete** on another profile's row or on a series deletes nothing until it is
+    confirmed; the confirmation names the profile, the count and the size. The
+    confirming press removes the rows in that frame and moves focus to the next
+    row's **Delete**.
+24. A title downloaded and watched offline on server A isn't listed, played or
+    sent after signing in to server B with a profile of the same number. An adult
+    profile there sees one line with the size. Back on A it plays and its progress
+    is sent.
+25. Server A moves to a new address: its downloads are still listed when it had
+    reported its id before.

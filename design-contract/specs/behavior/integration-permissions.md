@@ -24,7 +24,12 @@ authenticated account identity. It authorizes account integration changes only
 within the authenticated account, subject to the active profile's parent/PIN
 restrictions. Account sessions with either the owner or member role can receive
 it. Paired-device sessions carry their account's role, so they receive it on the same terms.
-Unknown authority and failed permission reads do not grant it.
+Unknown authority and failed permission reads do not grant it. They don't deny it
+either: until the server has answered, a page says it could not load what the
+viewer can change and offers **Try again** in that place
+([PART-RETRY-001](../../viptv-design-system/components.md#9-feedback)), instead of
+the read-only note. A read that fails after an answer keeps that answer for the
+same session and profile.
 
 `manage_account` remains separate: it marks the server owner. Integration
 management never grants server administration, role changes, other-account

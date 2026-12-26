@@ -1,7 +1,7 @@
 {
   "version": 1,
   "repository": "viptv-org/design",
-  "commit": "d1ab8fe0b28bf89fa7d0090455a84216fc703dff",
+  "commit": "b2a11ab26f5e120e1c3722a17d106a0f19b0338b",
   "files": {
     "design-contract/.github/pull_request_template.md": {
       "source": ".github/pull_request_template.md",
@@ -13,7 +13,7 @@
     },
     "design-contract/CHANGELOG.md": {
       "source": "CHANGELOG.md",
-      "sha256": "863c62364099e7e6e286de47b8cf5b19b9ebef45b467bfe23ad60ae904a65cec"
+      "sha256": "67e1ac387d39f5badd532cc15b8981b95a5ac245c539be524502f535682779f7"
     },
     "design-contract/CONTEXT.md": {
       "source": "CONTEXT.md",
@@ -161,7 +161,7 @@
     },
     "design-contract/specs/behavior/account-and-profile-settings.md": {
       "source": "specs/behavior/account-and-profile-settings.md",
-      "sha256": "a46c87e095fe3d8850dc36a606cc261c9c43bc11ea05ceef272f76bbe6765279"
+      "sha256": "8914b12aadcc9a68cc067844f328c6be00a13de4d8d6d340ba4c6466bcdae54e"
     },
     "design-contract/specs/behavior/account-setup.md": {
       "source": "specs/behavior/account-setup.md",
@@ -173,19 +173,23 @@
     },
     "design-contract/specs/behavior/app-updates.md": {
       "source": "specs/behavior/app-updates.md",
-      "sha256": "e6ccbb9561f59554f68e58946db443d35f95e66de88e214d7ff06ca8f6a6897d"
+      "sha256": "29a27a59663f237f8af2a67fba32403b45c91e1a34cdbf19d318564f0ec12a8e"
     },
     "design-contract/specs/behavior/auto-skip-segments.md": {
       "source": "specs/behavior/auto-skip-segments.md",
-      "sha256": "28551815ea2222d509221218f04071b40adc06ab5203d8dc376e343c2c883382"
+      "sha256": "1be547f011a8d90eb620f470278a4194ead2c40319f3d3db3b4f332f687cdefb"
     },
     "design-contract/specs/behavior/cast-to-tv.md": {
       "source": "specs/behavior/cast-to-tv.md",
-      "sha256": "e70a28d5dbb382e2842fc0d5d64883be92d0db778000f6152d40a7336f5daa45"
+      "sha256": "20bce1f06361548e47557a450b02071c6e2251a11eef46bb6a67291d96e52069"
+    },
+    "design-contract/specs/behavior/change-server.md": {
+      "source": "specs/behavior/change-server.md",
+      "sha256": "675e53ddb983406dad2c4c3023f6c33ee128b869430d8ad090583991a3eb4485"
     },
     "design-contract/specs/behavior/downloads.md": {
       "source": "specs/behavior/downloads.md",
-      "sha256": "d9267a48d1c5bdf349638530752b1e2d2e38759763e11d71d34e834dd91e5887"
+      "sha256": "89cf5dc65f04e0449d0eb1c3fb638f6560d308a76b2307e069945d5d281e7848"
     },
     "design-contract/specs/behavior/episode-filler-labels.md": {
       "source": "specs/behavior/episode-filler-labels.md",
@@ -209,7 +213,7 @@
     },
     "design-contract/specs/behavior/integration-permissions.md": {
       "source": "specs/behavior/integration-permissions.md",
-      "sha256": "d9396a0686105156a83fc35effa69237ff77b68a7032700b3c007ccd820b7b4a"
+      "sha256": "0d0778f7b74bbf961cae0f58eabb199763fb4584220fb53cfbd68e7ad7b5e287"
     },
     "design-contract/specs/behavior/ios-picture-in-picture.md": {
       "source": "specs/behavior/ios-picture-in-picture.md",
@@ -217,7 +221,7 @@
     },
     "design-contract/specs/behavior/live-empty-state.md": {
       "source": "specs/behavior/live-empty-state.md",
-      "sha256": "a5b51cb7b4c1266885e7b343f929f558526c95c8cb3f534e3d800ba20b91f535"
+      "sha256": "61eb33939fe16a966a3a4dc1451a451e8f180acd3492d3890f3d7ace41c26123"
     },
     "design-contract/specs/behavior/live-native-tv.md": {
       "source": "specs/behavior/live-native-tv.md",
@@ -233,11 +237,11 @@
     },
     "design-contract/specs/behavior/offline.md": {
       "source": "specs/behavior/offline.md",
-      "sha256": "7c14172ad63ab6233f0dc1aac289f0840bfa72471e57d41da468f155f76be6ce"
+      "sha256": "878d5ec09c104421d0e4786b1f1e61ea77fb45405fa7e3c36d04289fa231f99f"
     },
     "design-contract/specs/behavior/player-audio-subtitles-panel.md": {
       "source": "specs/behavior/player-audio-subtitles-panel.md",
-      "sha256": "2d7317008b18c8b833abd5433bf4ab40b2facef3e6b98dde61bf950466589701"
+      "sha256": "22c2c825183a486d5646db83f2c605cfa580a29b1e7bc8b5fbc9d6ad07b7eded"
     },
     "design-contract/specs/behavior/provider-first-discovery.md": {
       "source": "specs/behavior/provider-first-discovery.md",
@@ -273,7 +277,7 @@
     },
     "design-contract/specs/behavior/startup-recovery.md": {
       "source": "specs/behavior/startup-recovery.md",
-      "sha256": "f949be288611d0c929f0e70b8b526da90b3d661b2cc3401166fccd1f2c5f0dd7"
+      "sha256": "8d0beda2e93a325a567b6190f925eccf37e6b8286ad5bd0bd5fe2bb2bb2141c9"
     },
     "design-contract/specs/behavior/stremio-import.md": {
       "source": "specs/behavior/stremio-import.md",
@@ -281,7 +285,7 @@
     },
     "design-contract/specs/behavior/subtitle-mode.md": {
       "source": "specs/behavior/subtitle-mode.md",
-      "sha256": "878f1c0b92eb68239871034f2636ee761bb35231f1f574551fdac7c263ad1fec"
+      "sha256": "2e9df79eb344d12d19b2f4c986ef8ff4b1ba6049c161afb6aee3bc87e4260f74"
     },
     "design-contract/specs/behavior/subtitle-synchronization.md": {
       "source": "specs/behavior/subtitle-synchronization.md",
@@ -333,15 +337,15 @@
     },
     "design-contract/viptv-design-system/components.md": {
       "source": "viptv-design-system/components.md",
-      "sha256": "8d52a833570318a661f0e7d4dab2e4a36789f7e5d5e41b13d2b3ff2854012edf"
+      "sha256": "d8d3dc2463c29d6e6bb432e7944228eb03dcc4b2c4f2c8d3c4cd887700f08c84"
     },
     "design-contract/viptv-design-system/copy.md": {
       "source": "viptv-design-system/copy.md",
-      "sha256": "9e378bffdf8c178e32ee1e70088067fd383c90ee7c79c49d064c6314d77d4025"
+      "sha256": "e217b411aaafdf774cac1bbe2aab0165a1e9cda6429591c6b3ff4e7147b971be"
     },
     "design-contract/viptv-design-system/decisions.md": {
       "source": "viptv-design-system/decisions.md",
-      "sha256": "6ee4b3e1435f285268525696b5910d6ecdb2cd106ea084e35e31103fed5ff073"
+      "sha256": "a6005b7b161d14524571d65d2859f77eb7249688d9750e2f81a74e60c3257ed0"
     },
     "design-contract/viptv-design-system/notes/Desktop app (Tauri) - research and decisions.md": {
       "source": "viptv-design-system/notes/Desktop app (Tauri) - research and decisions.md",

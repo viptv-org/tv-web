@@ -94,7 +94,7 @@ Every row below is one setting or one action, with its real owner. "Account",
 | Approved and blocked titles | Profile | `GET/POST /profiles/:id/approvals`, `GET /parent/search` |
 | Profile lock (local builds) | Device + profile | local store only |
 | Language: default audio and subtitles | Profile | `GET/PUT /profiles/:id/preferences` |
-| Source selection, quality, HDR, subtitle mode, size and colour | Profile | `GET/PUT /profiles/:id/preferences` |
+| Source selection, quality, HDR, subtitle mode, size, colour, edge, background and position | Profile | `GET/PUT /profiles/:id/preferences` |
 | Linked services (Simkl — watch tracking/sync and "More like this" enrichment) | Profile | `GET/DELETE /profiles/:id/simkl`, `POST /profiles/:id/simkl/authorize` |
 | Import from Stremio | Profile | `POST /profiles/:id/imports/stremio/preview|…/review|…/apply` |
 | Autoplay next episode | Device | app-local; `PLAY-NEXT-AUTOPLAY-001` |
@@ -175,7 +175,7 @@ it, and a group with no rows on a platform is left out together with its label.
 |---|---|---|
 | 1 | **Profile** | Profile · Switch profile (TV only) · Linked services · Parental controls · Import from Stremio |
 | 2 | **Playback** | Playback · Subtitles & audio |
-| 3 | **Account** | Account & security · Household PIN · Devices & sessions · Add a device · Add-ons · Source integrations · VOD matches · Playback gateways · Sign out · Delete account |
+| 3 | **Account** | Account & security · Household PIN · Devices & sessions · Add a device · Add-ons · Source integrations · VOD matches · Playback gateways · Change server (not in the browser) · Sign out · Delete account |
 | 4 | **This device** | Display · Downloads (where the platform has downloads) · Watch on TV (Android phone and tablet) · Notifications (only where implemented) |
 | 5 | **About & Help** | About · Help |
 
@@ -186,7 +186,8 @@ it, and a group with no rows on a platform is left out together with its label.
   in that order, on every platform where they exist, so they sit above This
   device and About & Help. They are never pinned to the bottom of a rail or
   list, and never moved below About & Help. On TV, where Delete account is
-  absent, Sign out is the Account group's last row.
+  absent, Sign out is the Account group's last row. **Change server** is the row
+  above Sign out on every client except the browser app.
 - Every platform shows **This device** with at least **Display**, so Settings
   always has five groups. No **This device** label is drawn over an empty group.
 
@@ -265,6 +266,30 @@ Acceptance: on each platform **Open-source licences** is the only licence entry
 in About; every row opens its full text offline; a desktop build lists mpv; on TV
 the last line of the GNU GPL can be reached with the D-pad and Back restores focus
 to the row.
+
+### Skip-time sources
+
+About names the community databases that supply intro, recap and outro times,
+where it already shows its other source credits. The credit is two lines of
+tertiary body text, under the last About row on every platform:
+
+- **Phone, tablet, desktop, web:** **"Skip times from AniSkip, Anime Skip and
+  TheIntroDB."** Each project name opens its site: AniSkip
+  (`https://aniskip.com`), Anime Skip (`https://anime-skip.com`) and
+  TheIntroDB (`https://theintrodb.org`). Under it, **"AniSkip data is available
+  under the ODbL 1.0."**, with **ODbL 1.0** opening
+  `https://opendatacommons.org/licenses/odbl/1-0/`. Linked names stay on the
+  line's baseline and are underlined in **text-secondary**.
+- **TV:** both lines are plain tertiary text at the TV meta size, scaling with
+  the TV text size; no name opens anything. The last About row keeps focus, and
+  the lines stay reachable with D-pad scrolling.
+- Both lines wrap without ellipsis, clipping or overlap at every layout and
+  text size. A platform that cannot open a browser leaves the lines as they are.
+
+Acceptance: on phone, tablet, desktop, web and TV, Settings › About shows both
+lines in full at default and large text; each project name and **ODbL 1.0**
+opens its address where links are available; TV has no clickable link; nothing
+is cut off or overlapped.
 
 ## Settings shell per platform
 
@@ -481,7 +506,12 @@ Title **Account**. Rows, in order, each its own page or dialog:
 8. **Playback gateways** — the account's own gateways, gateways shared with it,
    and their access grants; see
    [Playback gateways](#playback-gateways-baseline).
-9. **Sign out** — danger, last but one, with the existing confirmation. Title
+9. **Change server** — the row above Sign out, not in the browser app. It opens
+   the sign-in screen in the frame of the press and keeps this session until
+   another server has signed the viewer in, so it asks nothing first
+   ([CHANGE-SERVER-001](change-server.md)). It stays while the server can't be
+   reached. In local mode the last row covers it.
+10. **Sign out** — danger, last but one, with the existing confirmation. Title
     **Sign out of VIPTV on this phone?** on phone, **Sign out of VIPTV on this
     device?** on tablet, desktop and web, **Sign out of this TV?** on TV, with
     **"Your profiles and progress stay on your account."** · Cancel · Sign out
@@ -489,8 +519,10 @@ Title **Account**. Rows, in order, each its own page or dialog:
     **Change connection?** with **"Your local library and progress stay on this
     device. You'll choose a server or local mode next."** (TV: **"Your local
     library and progress stay on this TV. You'll choose a server or local mode
-    next."**) · Cancel · Change connection (danger).
-10. **Delete account** — danger, last, the page in
+    next."**) · Cancel · Change connection (danger). From a kids profile the
+    sign-in screen then follows
+    [KIDS-SIGN-IN-001](change-server.md#kids-profiles).
+11. **Delete account** — danger, last, the page in
     [Delete account](#delete-account).
 
 A paired session has the same rows as a password sign-in. The TV does not
@@ -1120,6 +1152,8 @@ answers `403 owner_required`.
 - Phone, tablet, desktop and web: the switch is editable in **Account &
   security › Server**. TV shows it as a read-only row in **Account &
   security**.
+- When the setting could not be read, the row stays without a switch and reads
+  **"Could not load this setting."** with **Try again**, on TV too.
 - Flipping the switch moves it in the same frame and sends the write at once;
   no confirmation or step-up stands in between. On success the note follows
   the new state.
@@ -1599,12 +1633,30 @@ empty and the PIN is well formed), secondary **Cancel**.
   existing progress line (Parental controls). No page shows a full-screen spinner.
 - **Failure:** the page keeps its title and any rows it can draw, and shows one
   error line plus a retry action. A failed save never claims success.
+- **One part failed** (PART-RETRY-001 in
+  [components.md § 9](../../viptv-design-system/components.md#9-feedback)): the
+  part says so in its own place and has its own **Try again**; the rest of the
+  page stays as it is.
+  - **Parental controls:** a profile whose limits could not be read says
+    **"limits unavailable"** and keeps **Edit restrictions** off. One whose leave
+    PIN status could not be read says **"Leave PIN status unavailable"** and keeps
+    **Change leave PIN** off, while its limits stay editable. **Try again** reads
+    only what that profile is missing. When the server answers that the household
+    is locked, the page shows the parent PIN step.
+  - **Allow new accounts:** the row reads **"Could not load this setting."** with
+    **Try again** in place of the switch.
+  - **Add-ons, Source integrations and VOD matches:** while it is unknown what
+    this session or this profile may change, the page reads **"Could not load
+    what you can change here."** with **Try again** where its read-only note
+    would be. Lists stay readable, and the rule for who may change them is
+    [ACCOUNT-INTEGRATIONS-01](integration-permissions.md#authority).
 - **Empty:** Devices **"No other devices are signed in."**; Approved titles
   **"No approved titles yet."**; Linked services shows the connect action.
 - **Disabled:** a row is disabled only when the server would reject it, with the
   reason as its note; otherwise the row is absent.
 - **Session expired:** any page's 401 goes to sign-in with **"Session expired.
-  Sign in again."**, as it does today.
+  Sign in again."**, as it does today. From a kids profile the sign-in screen
+  follows [KIDS-SIGN-IN-001](change-server.md#kids-profiles).
 - **Profile or account changed elsewhere:** late replies are dropped, never shown
   under the new profile (`HAF-05`, `pull-to-refresh.md`).
 
@@ -1627,6 +1679,7 @@ empty and the PIN is well formed), secondary **Cancel**.
 |---|---|---|---|
 | Switch profile | Profile card → **Switch profile** | Rail profile card → **Switch profile** | **Switch profile** rail row → Who's watching? |
 | Delete profile | Dialog over the Profile page | Dialog over the Profile page | Full-page dialog, Cancel focused |
+| Change server | Row → sign-in screen | Desktop: row → sign-in screen; not in the browser | Rail row → sign-in choice |
 | Sign out | Danger row → confirmation | Danger row → confirmation | Danger row → confirmation (`Tv3SignOut`) |
 | Household PIN | Own page with 4–8 digit fields | Own page | Last row of Parental controls |
 | Devices | Own page; row actions in a **More** sheet | Own page; inline **Rename** and **Sign out** | Own page; OK opens the row's panel; no **Sign out of all devices** |
@@ -1655,8 +1708,8 @@ web** only when the server refuses the list, and the pages that need a browser s
    **This device** label is drawn and About & Help follows Account directly.
 2. **ACCT-SPLIT-02** The Account group shows Account & security, Household PIN,
    Devices & sessions, Add a device, Add-ons, Source integrations, VOD matches,
-   Playback gateways, Sign out and Delete account (no standalone Xtream
-   connections row), with Sign out and Delete account its last two rows; no row
+   Playback gateways, Change server (not in the browser), Sign out and Delete
+   account (no standalone Xtream connections row), with Sign out and Delete account its last two rows; no row
    in it changes a single profile's playback.
 3. **ACCT-SPLIT-03** The Playback group holds Playback and Subtitles & audio; on
    desktop and web the sidebar is no longer titled Account, and neither page is
@@ -1696,7 +1749,10 @@ web** only when the server refuses the list, and the pages that need a browser s
     the Account group holds **Add a device** and **Change connection**, and the
     Profile page offers the local profile PIN instead of a household PIN.
 14. **ACCT-SPLIT-14** A failed load on Devices and on Parental controls keeps the
-    page, shows one error line and a retry, and retrying recovers. An expired
+    page, shows one error line and a retry, and retrying recovers. When only one
+    profile's limits or leave PIN status failed, that profile has its own **Try
+    again**: pressing it shows **Loading…** in the same frame, a second press
+    sends nothing, and the answer moves no other profile and closes nothing. An expired
     session from any row goes to sign-in with **"Session expired. Sign in again."**
 15. **ACCT-SPLIT-15** On phone, Back from a sub-page returns to the list at the
     same scroll position with the same row visible; on tablet, desktop and web
