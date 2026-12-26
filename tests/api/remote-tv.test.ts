@@ -7,6 +7,7 @@ import {
   RemoteError,
   type SessionStore,
 } from "../../src/tv-solid/remote/api";
+import type { PlaybackClientCapabilities } from "../../src/tv-solid/platform/playback-capabilities";
 import type { Tokens, Card } from "../../src/tv-solid/remote/types";
 const response = (value: unknown, status = 200) =>
   new Response(JSON.stringify(value), {
@@ -1449,67 +1450,123 @@ describe("playback admission capabilities payload", () => {
     expect(thirdBody.device.containers).toBeUndefined();
   });
 
-  it("retries POST /api/playback with force_gateway=true when auto-direct gets HTTP 406 and sends probed capabilities for manual direct", async () => {
+  const tvCapabilities: PlaybackClientCapabilities = {
+    containers: ["hls_fmp4", "hls_ts", "mp4"],
+    video: [
+      { codec: "h264" as const, max_width: 1920, max_height: 1080, max_level: 41, ten_bit: false, hdr: [] },
+      { codec: "hevc" as const, max_width: 3840, max_height: 2160, max_level: 153, ten_bit: true, hdr: ["hdr10" as const] },
+    ],
+    video_codecs: ["h264", "hevc"],
+    audio_codecs: ["aac", "ac3", "eac3"],
+    max_width: 3840,
+    max_height: 2160,
+    enhanced: true,
+  };
+
+  it.each(["tizen", "webos", "web"] as const)(
+    "requests inspected %s playback with actual receiver limits when only source labels are available",
+    async platform => {
+      const fetcher = vi.fn(async () => readyLease());
+      const api = new RemoteTvApi("https://example.test", store(), fetcher, platform);
+      const sources = [
+        { id: "delivery-only", delivery: "direct" },
+        { id: "codec-labels", delivery: "direct", video_codec: "hevc", audio_codecs: ["ac3", "aac"], dynamic_range: ["HDR10"] },
+        { id: "container-label", delivery: "direct", presentation: { container: "MP4", video_codec: "h264", audio_codecs: ["AAC"] } },
+      ];
+      for (const source of sources)
+        await api.admit(source, false, new AbortController().signal, 0, {}, undefined, false, { capabilities: tvCapabilities });
+
+      const requests = (fetcher.mock.calls as unknown as [string, RequestInit][])
+        .map(([, request]) => JSON.parse(String(request.body)));
+      expect(requests).toHaveLength(3);
+      for (const [index, request] of requests.entries()) {
+        expect(request).toMatchObject({
+          stream_id: sources[index].id,
+          force_gateway: true,
+          client: {
+            platform,
+            can_play_direct: false,
+            max_width: 3840,
+            max_height: 2160,
+            video: tvCapabilities.video,
+            video_codecs: ["h264", "hevc"],
+            containers: platform === "web" ? ["hls_fmp4", "hls_ts"] : tvCapabilities.containers,
+            audio_codecs: platform === "web" ? ["aac"] : tvCapabilities.audio_codecs,
+          },
+        });
+        expect(request).not.toHaveProperty("conversion");
+      }
+    },
+  );
+
+  it.each(["tizen", "webos"] as const)(
+    "keeps remembered language on %s inspected MP4 and honors explicit stream indexes",
+    async platform => {
+      const mp4 = {
+        kind: "gateway", mode: "direct", video_mode: "copy", audio_mode: "copy",
+        format: "mp4", url: "https://media.example/original.mp4",
+      };
+      const fetcher = vi.fn(async () => readyLease());
+      fetcher.mockResolvedValueOnce(response({
+        id: "verified", status: "ready", expires_at: Date.now() / 1000 + 120, delivery: mp4,
+      }));
+      const api = new RemoteTvApi("https://example.test", store(), fetcher, platform);
+      api.preferredSourceDiscoverySupported = true;
+      const source = { id: "source", reuse_audio_language: "ja" };
+      const signal = new AbortController().signal;
+      const original = await api.admit(source, false, signal, 0, {}, undefined, true, { capabilities: tvCapabilities });
+      expect(original.delivery).toEqual(mp4);
+
+      await api.admit(source, false, signal, 23, { audio_track: 3, subtitle_track: 8 }, undefined, true, { capabilities: tvCapabilities });
+      const [selectedOriginal, selectedTracks] = (fetcher.mock.calls as unknown as [string, RequestInit][])
+        .map(([, request]) => JSON.parse(String(request.body)));
+      expect(selectedOriginal).toMatchObject({ audio_language: "ja", client: { containers: tvCapabilities.containers } });
+      expect(selectedTracks).toMatchObject({
+        position: 23, audio_track: 3, subtitle_track: 8, force_gateway: true, client: { can_play_direct: false },
+      });
+      expect(selectedTracks).not.toHaveProperty("audio_language");
+    },
+  );
+
+  it("retries explicit browser Direct play once through inspected delivery after HTTP 406", async () => {
     const fetcher = vi.fn()
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({ error: "not_acceptable" }), {
-          status: 406,
-          headers: { "content-type": "application/json" },
-        }),
-      )
-      .mockResolvedValueOnce(readyLease())
+      .mockResolvedValueOnce(response({ error: "not_acceptable" }, 406))
       .mockResolvedValueOnce(readyLease());
-    const api = new RemoteTvApi("https://example.test", store(), fetcher, "webos");
-    const caps = {
-      containers: ["hls_fmp4", "hls_ts", "mp4"] as ("hls_fmp4" | "hls_ts" | "mp4")[],
-      video: [{ codec: "hevc" as const, max_width: 3840, max_height: 2160, max_level: 150, ten_bit: true, hdr: ["hdr10" as const] }],
-      video_codecs: ["hevc"],
-      audio_codecs: ["aac", "eac3"],
-      max_width: 3840,
-      max_height: 2160,
-      enhanced: true,
-    };
-
+    const api = new RemoteTvApi("https://example.test", store(), fetcher, "web");
     await api.admit(
-      { id: "s-4k", delivery: "direct", video_codec: "hevc", audio_codecs: ["eac3"], dynamic_range: ["HDR10"] },
-      false,
-      new AbortController().signal,
-      0,
-      {},
-      undefined,
-      false,
-      { capabilities: caps },
+      { id: "manual" }, false, new AbortController().signal, 12, {}, undefined, true,
+      { capabilities: tvCapabilities },
     );
+
+    const [direct, inspected] = (fetcher.mock.calls as unknown as [string, RequestInit][])
+      .map(([, request]) => JSON.parse(String(request.body)));
     expect(fetcher).toHaveBeenCalledTimes(2);
-    const firstBody = JSON.parse((fetcher.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);
-    const retryBody = JSON.parse((fetcher.mock.calls[1] as unknown as [string, RequestInit])[1].body as string);
-    expect(firstBody.force_gateway).toBe(false);
-    expect(retryBody.force_gateway).toBe(true);
-    expect(retryBody.client.can_play_direct).toBe(false);
-
-    // Manual direct carries actual probed 4K HDR capabilities.
-    await api.admit(
-      { id: "s-direct" },
-      false,
-      new AbortController().signal,
-      0,
-      {},
-      undefined,
-      true,
-      { capabilities: caps },
-    );
-    const manualDirectBody = JSON.parse((fetcher.mock.calls[2] as unknown as [string, RequestInit])[1].body as string);
-    expect(manualDirectBody.force_gateway).toBe(false);
-    expect(manualDirectBody.client).toMatchObject({
-      platform: "webos",
-      max_width: 3840,
-      max_height: 2160,
-      can_play_direct: true,
-      containers: ["hls_fmp4", "hls_ts", "mp4"],
-      video: caps.video,
-      video_codecs: ["hevc"],
-      audio_codecs: ["aac", "eac3"],
+    expect(direct).toMatchObject({
+      force_gateway: false, stream_id: "manual", position: 12,
+      client: {
+        platform: "web", can_play_direct: true, containers: tvCapabilities.containers,
+        video: tvCapabilities.video, audio_codecs: tvCapabilities.audio_codecs,
+      },
     });
+    expect(inspected).toMatchObject({
+      force_gateway: true, stream_id: "manual", position: 12,
+      client: {
+        platform: "web", can_play_direct: false, containers: ["hls_fmp4", "hls_ts"],
+        video: tvCapabilities.video, audio_codecs: ["aac"],
+      },
+    });
+    expect(inspected.request_id).not.toBe(direct.request_id);
+  });
+
+  it("surfaces an inspected admission refusal without retrying that request", async () => {
+    const fetcher = vi.fn(async (_url: string | URL | Request, init?: RequestInit) =>
+      init?.method === "POST" ? response({ error: "not_acceptable" }, 406) : response({}));
+    const api = new RemoteTvApi("https://example.test", store(), fetcher, "webos");
+    await expect(api.admit(
+      { id: "automatic", delivery: "direct" }, false, new AbortController().signal, 0, {}, undefined, false,
+      { capabilities: tvCapabilities },
+    )).rejects.toMatchObject({ status: 406 });
+    expect(fetcher.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(1);
   });
 
   it("uses inspection for explicit Roku direct requests and omits unavailable facts", async () => {

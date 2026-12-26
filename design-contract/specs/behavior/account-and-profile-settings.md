@@ -206,6 +206,10 @@ it, and a group with no rows on a platform is left out together with its label.
   Subtitles & audio; timing preference storage follows that contract. **Autoplay
   next episode** keeps its note **"Plays the next episode after a 10-second
   countdown. Applies to this device."**
+- The shared TV client's existing device toggle **Prefer direct play** sits on
+  **Playback**. Its saved value sets initial hold-menu focus where supported.
+  The [verified TV delivery contract](source-best-match.md#verified-tv-delivery--tv-play-delivery-001)
+  defines automatic delivery and Roku's focus.
 - **This device** holds what changes this machine only. **Display** exists on every
   platform (see [Display](#display)); off TV it holds only **Accent colour**;
   **Downloads** where the platform downloads (`DOWNLOADS-001`).

@@ -82,7 +82,7 @@ export function SourceActionsPanel(props: { source?: Source; selected: number; o
         color={palette.muted}
         maxwidth={752}
         maxlines={2}
-        content="Direct play requires a compatible source. Choose Play with gateway if this device cannot play it."
+        content="The gateway may convert incompatible audio or video."
       />
     </TvView>
   </>;

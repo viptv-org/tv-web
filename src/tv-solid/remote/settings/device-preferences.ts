@@ -63,7 +63,7 @@ export function createDevicePreferenceRows(options: {
                 local("device-autoplay", "Autoplay next episode", "Plays the next episode after a 3-second countdown. Applies to this device.", devicePlayback.autoplay, () => devicePlayback.setAutoplay(!devicePlayback.autoplay)),
                 ...items.slice(index),
                 local("device-source-across", "Use source choice across shows", "Try your last source choice for new shows and movies on this device.", devicePlayback.across(deviceScope()), () => devicePlayback.setAcross(deviceScope(), !devicePlayback.across(deviceScope()))),
-                local("device-prefer-direct-play", "Prefer direct play", "Try direct playback before the server gateway on this device. Falls back to the gateway automatically if direct play fails.", devicePlayback.preferDirectPlay, () => devicePlayback.setPreferDirectPlay(!devicePlayback.preferDirectPlay)),
+                local("device-prefer-direct-play", "Prefer direct play", "Highlights Direct play when you hold OK on a source. Automatic playback checks compatibility first.", devicePlayback.preferDirectPlay, () => devicePlayback.setPreferDirectPlay(!devicePlayback.preferDirectPlay)),
                 hdrRow,
             ];
         };

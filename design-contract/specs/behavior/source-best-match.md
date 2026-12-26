@@ -355,6 +355,60 @@ cross-title choice; manual exceptions while disabled update only their titles.
 No suitable same-language candidate opens the picker. Explicit Choose source
 and long-hold actions always ask. Expiring source IDs/URLs are never persisted.
 
+## Verified TV delivery — TV-PLAY-DELIVERY-001
+
+**Proposed** for the shared TV client on browser TV, Vizio, Samsung Tizen,
+LG webOS and Roku. The existing panel and setting are recorded at
+[tv-web `9dd97c6`](https://github.com/viptv-org/tv-web/tree/9dd97c6ae5c64c0fc795748b5b3567bd2f72464f).
+
+A short OK press on a source starts the selected row on release. Best Match,
+Resume (including a remembered source), Next and an episode switch use the
+same verified delivery decision for the selected source. Check the actual
+container and video codec, profile and level, and the selected audio codec
+and channel count against the receiver and its active audio route. A release
+label, a direct delivery marker or a list of possible audio codecs alone
+does not establish compatibility. When evidence is missing or inconclusive,
+use the existing server inspection path before opening the stream.
+
+Keep the verified compatible original where possible, or remux when only
+the container needs to change. Prefer a verified compatible audio track that
+honours the viewer's track or language choice. If audio is unverified or
+unsupported, use compatible audio conversion and keep the video if it is
+compatible. Use video conversion only when a compatible path requires it.
+The saved **Prefer direct play** value, including a value saved by an older
+build, only sets the initially focused row on supported devices.
+
+On a TV with the existing **Play source** panel, a **700 ms** hold of OK on a
+focused source opens that panel once. Moving focus to another row, leaving
+the picker or losing input focus before the hold completes cancels it.
+Releasing OK after a hold starts nothing. The remote Menu key or keyboard
+Context Menu key opens the same panel where supported. The rows remain
+**Direct play**, **Play with gateway**, **Cancel**. On supported non-Roku TVs,
+**Prefer direct play** On focuses **Direct play** on open, and Off focuses
+**Play with gateway**. Roku keeps its initial focus on the first row.
+Up/Down and their repeats move one row at a time, stopping at the first and
+last rows. Left/Right leave focus in place. OK or Enter activates the focused
+action once on release. Ignore repeats of OK, Enter and Back.
+Back, Escape or **Cancel** closes the panel and restores focus to the same
+source row without starting playback.
+
+**Direct play** requests the original for this explicit start and exact
+source. Browser TV and Vizio can make this explicit original request directly.
+Tizen, webOS and Roku try the original only through inspected delivery and can
+require server correction for it to play. **Play with gateway** explicitly
+uses server delivery, which can copy or remux compatible media. Roku uses
+inspection for either choice and retains
+[Fix missing sound](player-playback-controls.md#local-desktop-and-same-source-recovery--play-recovery-001).
+If delivery fails, use the existing playback failure and recovery controls.
+The explicit original request is scoped to the chosen source and current
+playback attempt. Source memory retains only its existing source and language
+intent. A new start through Resume, Next, Best Match or another episode or
+source selection runs the verified decision again.
+
+Use the existing Settings toggle and [source panel geometry](../../viptv-design-system/components.md#8-overlays).
+The [panel](../../viptv-design-system/copy.md#dialogs) and
+[setting](../../viptv-design-system/copy.md#settings) have their own copy.
+
 ## Ranking
 
 Rows are normalized once at ingestion (next section); ranking reads only the
@@ -898,6 +952,31 @@ preparation has its own timers in
     language tier and quality cap class. Episode 2 then plays from a source
     without a binge group: for episode 3 no row gets this advantage. After
     signing out and in again, or on another profile, there is no entry either.
+
+### Verified TV delivery acceptance
+
+- **TV-PLAY-DELIVERY-01:** With **Prefer direct play** Off, On, and a pre-upgrade
+  saved On value, try a short source press, Best Match, exact and remembered
+  Resume, Next and an episode switch with incomplete selected-track evidence.
+  Each inspects delivery before opening. A direct marker alone never opens the
+  original.
+- **TV-PLAY-DELIVERY-02:** With either preference value, keep the original
+  where the delivery path can verify compatibility. A container mismatch
+  alone allows a remux. Unsafe
+  or unknown selected audio uses compatible audio conversion while preserving
+  compatible video.
+- **TV-PLAY-DELIVERY-03:** Hold OK for 700 ms on a non-first source. The panel
+  opens once and release starts nothing. On supported non-Roku TVs it opens on
+  **Direct play** when On and **Play with gateway** when Off. Roku opens on the
+  first row for either value. Back and **Cancel** each return to the originating
+  row without any playback request. Reopening reapplies the initial focus.
+- **TV-PLAY-DELIVERY-04:** Explicit **Direct play** requests the exact source
+  once. Browser TV and Vizio can request the original. Tizen, webOS and Roku
+  still inspect it and can use server correction. **Play with gateway** uses
+  server delivery even with the preference On. After an explicit choice, try
+  a different source or episode and return via Resume. Each new start inspects
+  independently. A failed explicit start keeps the existing recovery actions,
+  including Roku's **Fix missing sound** when applicable.
 
 ## Open items
 

@@ -15,6 +15,13 @@ const renderedBoxes=(page:Page)=>page.evaluate(()=>{
  walk((window as any).__viptvRenderer.stage.root);return boxes;
 });
 
+async function preferDirectPlay(page: Page) {
+ await page.addInitScript(() => {
+  const key = 'viptv-device-playback:v1';
+  if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ version: 1, preferDirectPlay: true }));
+ });
+}
+
 async function playFirst(page:Page) {
  await page.goto('/tv/?focusdebug=1');
  await expectTvReady(page);
@@ -31,6 +38,7 @@ async function playFirst(page:Page) {
 
 test('prepares the next episode without admission, Next bypasses Ask and never overwrites the manual choice',async({page,baseURL})=>{
  const fixture=await installRemoteBackend(page,baseURL!,{media:true,episodeFlow:true});
+ await preferDirectPlay(page);
  await playFirst(page);
  await expect(page.locator('html')).toHaveAttribute('data-tv-next-prepared','true');
  expect(fixture.requests.filter(r=>r.path==='/api/playback'&&r.method==='POST')).toHaveLength(1);
@@ -39,6 +47,9 @@ test('prepares the next episode without admission, Next bypasses Ask and never o
  await focusTool(page,'next');
  await page.keyboard.press('Enter');
  await expect.poll(()=>fixture.requests.filter(r=>r.path==='/api/playback'&&r.method==='POST').length).toBe(2);
+ expect(fixture.requests.filter(r=>r.path==='/api/playback'&&r.method==='POST')[1].body).toMatchObject({
+  force_gateway:true,client:{can_play_direct:false},
+ });
  await expect(page.locator('html')).toHaveAttribute('data-tv-overlay','');
  expect(await page.evaluate(()=>localStorage.getItem('viptv-device-playback:v1'))).toBe(remembered);
  const nextDiscovery=fixture.requests.filter(r=>r.path==='/api/streams'&&r.body.episode===2);
@@ -312,19 +323,64 @@ for(const failed of [false,true])test(`provider-first reuse sends the stable pre
  expect(suppliers(stored),'a fallback that starts becomes this title\'s choice only').toEqual({device:'supplier-a',title:'supplier-b'});
 });
 
-test('remembered audio language selects the matching track on an automatic direct start',async({page,baseURL})=>{
- const fixture=await installRemoteBackend(page,baseURL!,{media:true,episodeFlow:true,pendingContinuation:true,finding:true,preferredDiscovery:true,bilingualDirect:true});
+test('a stored direct preference keeps ordinary and remembered starts inspected and preserves spoken language',async({page,baseURL})=>{
+ const fixture=await installRemoteBackend(page,baseURL!,{media:true,episodeFlow:true,pendingContinuation:true,finding:true,preferredDiscovery:true,bilingualAudio:true});
+ await preferDirectPlay(page);
  const audio:string[]=[];page.on('request',request=>{const name=new URL(request.url()).pathname.split('/').pop()!;if(name.startsWith('audio-'))audio.push(name);});
- await playFirst(page);const state=page.locator('html');await expect(state).toHaveAttribute('data-tv-player-state','playing');
- const first=fixture.requests.filter(r=>r.path==='/api/playback'&&r.method==='POST').at(-1)!.body;
- expect(first.force_gateway,'the fixture serves the bilingual source direct').toBe(false);
- expect(audio,'a start without a remembered language keeps the source default').toContain('audio-spa.m3u8');expect(audio).not.toContain('audio-eng.m3u8');
+ await playFirst(page);const state=page.locator('html');
+ const admissions=()=>fixture.requests.filter(r=>r.path==='/api/playback'&&r.method==='POST');
+ expect(admissions()[0].body).toMatchObject({force_gateway:true,client:{can_play_direct:false,audio_codecs:['aac']}});
+ expect(audio).toContain('audio-spa.m3u8');expect(audio).not.toContain('audio-eng.m3u8');
  audio.length=0;await page.reload();await expectTvReady(page);await page.keyboard.press('Enter');
- await expect.poll(()=>fixture.requests.filter(r=>r.path==='/api/playback'&&r.method==='POST').length,{timeout:12000}).toBe(2);
- const admitted=fixture.requests.filter(r=>r.path==='/api/playback'&&r.method==='POST').at(-1)!.body;
- expect(admitted.force_gateway).toBe(false);expect(admitted.audio_track).toBeUndefined();
+ await expect.poll(()=>admissions().length,{timeout:12000}).toBe(2);
+ expect(admissions()[1].body).toMatchObject({force_gateway:true,audio_language:'en'});
+ expect(admissions()[1].body.audio_track).toBeUndefined();
  await expect(state).toHaveAttribute('data-tv-player-state','playing');
- await expect.poll(()=>audio).toContain('audio-eng.m3u8');
+ await expect.poll(()=>audio).toContain('audio-eng.m3u8');expect(audio).not.toContain('audio-spa.m3u8');
+});
+
+for (const preferred of [false, true]) test(`the held source menu offers an explicit delivery choice (prefer direct=${preferred})`, async ({page,baseURL}) => {
+ const fixture=await installRemoteBackend(page,baseURL!,{media:true,bilingualAudio:true});
+ if (preferred) await preferDirectPlay(page);
+ await page.goto('/tv/?focusdebug=1');
+ await expectTvReady(page);
+ await page.keyboard.press('Enter');
+ const state=page.locator('html');
+ await expect(state).toHaveAttribute('data-tv-sources','8');
+ await page.keyboard.press('ArrowDown');
+ await expect(state).toHaveAttribute('data-tv-source-choice','1');
+
+ const admissions=()=>fixture.requests.filter(r=>r.path==='/api/playback'&&r.method==='POST');
+ const hold = async () => {
+  await page.keyboard.down('Enter');await page.waitForTimeout(800);await page.keyboard.up('Enter');
+  await expect.poll(()=>visibleTexts(page)).toEqual(expect.arrayContaining([
+   'Direct play', 'Try the original stream if this device can play it.',
+   'Play with gateway', 'The gateway may convert incompatible audio or video.',
+  ]));
+  expect(admissions()).toHaveLength(0);
+ };
+ const expectSourceFocus = async () => {
+  await expect.poll(()=>visibleTexts(page)).not.toContain('Play with gateway');
+  await expect(state).toHaveAttribute('data-tv-overlay','sources');
+  await expect(state).toHaveAttribute('data-tv-source-choice','1');
+  expect(admissions()).toHaveLength(0);
+ };
+
+ await hold();
+ await page.keyboard.press('Escape');
+ await expectSourceFocus();
+ await hold();
+ await page.keyboard.press('ArrowDown');
+ if (preferred) await page.keyboard.press('ArrowDown');
+ await page.keyboard.press('Enter');
+ await expectSourceFocus();
+ await hold();
+ await page.keyboard.press('Enter');
+ await expect.poll(()=>admissions().length).toBe(1);
+ expect(admissions()[0].body).toMatchObject({
+  stream_id:'stream-1',force_gateway:!preferred,client:{can_play_direct:preferred},
+ });
+ await expect(state).toHaveAttribute('data-tv-player-state','playing');
 });
 
 test('Back cancels a best-source start while ranking is pending and a hold still opens the picker',async({page,baseURL})=>{

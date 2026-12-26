@@ -8,6 +8,25 @@ observations stay fenced after pairing. An ordinary revision conflict rolls
 back the active appearance and can be retried from the same row. A pending
 provider response cannot send subtitle cleanup with the newly paired grant.
 
+# Inspected TV playback
+
+Automatic starts on Tizen, webOS and browser TV request gateway inspection,
+including ordinary source selection, Resume, Next and source replacement.
+Tizen and webOS retain native MP4 eligibility when the decoder probe supports
+it. Browser TV requests managed HLS with AAC and supplies its measured video
+limits when available. The shared Web MP4 route can accept AAC without a verified profile,
+so automatic browser-TV starts use the inspected HLS route for copy, remux or
+conversion. The explicit Direct play action can still request the original MP4.
+On web-based hosts the device preference controls the highlighted delivery
+choice in the held source menu.
+
+Unit tests cover incomplete source labels, measured H.264 level limits,
+original MP4 and track selection, remembered speech, and explicit browser
+Direct play fallback after a 406. Shared and native tests, the production
+build and typecheck pass. Chromium fixtures use disposable HTTPS and synthetic
+media to verify the admission requests and playback transitions. Physical TV
+decoder and audio output are unverified.
+
 # Player tracks, timing, subtitle settings and episodes
 
 Browser acceptance uses the real video element and pinned SolidTV renderer over

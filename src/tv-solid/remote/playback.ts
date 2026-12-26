@@ -1810,9 +1810,9 @@ export class RemotePlayback {
     const nativeTracks = restoredNative ?? sound?.nativeTracks ?? (this.nativeTrackSource() && (retireForSeek || this.source?.id === source.id)
       ? this.nativeTrackIntent : {});
     if (!retireForSeek && !preservedProvider) this.providerIntentGeneration++;
-    const directMode = this.nativeTrackSource() || forceGateway || conversion ? false : (direct || (replacement ? this.directMode : false));
-    const effectiveForceGateway = direct && !this.nativeTrackSource() ? false : (forceGateway || Boolean(conversion) || (replacement ? this.forceGatewayMode : false));
     const effectiveConversion = conversion ?? (retireForSeek || (replacement && this.source?.id === source.id) ? this.conversionMode : undefined);
+    const effectiveForceGateway = forceGateway || Boolean(effectiveConversion);
+    const directMode = direct && !effectiveForceGateway && !this.nativeTrackSource();
     if (!isFallback) {
       this.externalIntent++;
       this.fallbackInProgress = false;

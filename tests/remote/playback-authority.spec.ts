@@ -2,6 +2,7 @@ import { remoteTvEntry } from "../preview/platform-entry";
 import { test, expect, type Page } from "@playwright/test";
 import { installRemoteBackend } from "../preview/remote-backend";
 import { focusPlayerTool } from "./navigation-helpers";
+import { expectTvReady } from "./startup-ready";
 const screen = (page: Page) => page.locator("html");
 async function navigateToLive(page: Page) {
   await page.keyboard.press("ArrowUp");
@@ -13,7 +14,7 @@ async function navigateToLive(page: Page) {
   for (let i = target; i < current; i++) await page.keyboard.press("ArrowLeft");
   await page.keyboard.press("Enter");
   await expect(screen(page)).toHaveAttribute("data-tv-screen", "live");
-  await expect(screen(page)).toHaveAttribute("data-tv-ready", "true");
+  await expectTvReady(page);
 }
 test("Live consumes the named best source and an explicit source change still requires selection", async ({
   page,
@@ -24,7 +25,7 @@ test("Live consumes the named best source and an explicit source change still re
     best: true,
   });
   await page.goto(remoteTvEntry("vizio"));
-  await expect(screen(page)).toHaveAttribute("data-tv-ready", "true");
+  await expectTvReady(page);
   await navigateToLive(page);
   expect(fixture.requests.some((r) => r.path === "/api/playback")).toBe(false);
   await page.keyboard.press("Enter");
@@ -33,7 +34,7 @@ test("Live consumes the named best source and an explicit source change still re
       () => fixture.requests.filter((r) => r.path === "/api/playback").length,
     )
     .toBe(1);
-  await expect(screen(page)).toHaveAttribute("data-tv-ready", "true");
+  await expectTvReady(page);
   expect(
     fixture.requests.find((r) => r.path === "/api/playback")?.body.stream_id,
   ).toBe("live-stream-1");
@@ -74,7 +75,7 @@ async function play(page: Page, live = false) {
     "data-tv-sources",
     live ? "2" : "8",
   );
-  await expect(screen(page)).toHaveAttribute("data-tv-ready", "true");
+  await expectTvReady(page);
   // A live channel starts its best source immediately; a VOD title opens the
   // picker first, so its second Enter is what picks the source.
   if (!live) await page.keyboard.press("Enter");
@@ -254,9 +255,9 @@ test("queued playback observations cannot run under a newly paired session", asy
     request.method === "POST" && request.path === "/api/auth/device/refresh",
   )).toBe(true);
   await expect(screen(page)).toHaveAttribute("data-tv-screen", "welcome");
-  await expect(screen(page)).toHaveAttribute("data-tv-ready", "true");
+  await expectTvReady(page);
   await page.keyboard.press("Enter");
-  await expect(screen(page)).toHaveAttribute("data-tv-ready", "true");
+  await expectTvReady(page);
   await page.keyboard.press("Enter");
   await expect(screen(page)).toHaveAttribute("data-tv-screen", "signed-in", {
     timeout: 5000,
@@ -307,7 +308,7 @@ test("a failed source replacement retains its server-bound intent for a later ex
   await focusPlayerTool(page, "sources");
   await page.keyboard.press("Enter");
   await expect(screen(page)).toHaveAttribute("data-tv-sources", "8");
-  await expect(screen(page)).toHaveAttribute("data-tv-ready", "true");
+  await expectTvReady(page);
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await expect
@@ -315,7 +316,7 @@ test("a failed source replacement retains its server-bound intent for a later ex
       () => fixture.requests.filter((r) => r.path === "/api/playback").length,
     )
     .toBe(2);
-  await expect(screen(page)).toHaveAttribute("data-tv-ready", "true");
+  await expectTvReady(page);
   expect(
     await page.locator("video").evaluate((v) => (v as HTMLVideoElement).paused),
   ).toBe(false);
@@ -374,7 +375,7 @@ test("Live uses advertised actions, never writes VOD progress, and changes sourc
   await page.keyboard.press("Enter");
   await expect(screen(page)).toHaveAttribute("data-tv-overlay", "sources");
   await expect(screen(page)).toHaveAttribute("data-tv-sources", "2");
-  await expect(screen(page)).toHaveAttribute("data-tv-ready", "true");
+  await expectTvReady(page);
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await expect
@@ -431,7 +432,7 @@ test("manual replacement reports the admitted clock and executes the server-retu
   await focusPlayerTool(page, "sources");
   await page.keyboard.press("Enter");
   await expect(screen(page)).toHaveAttribute("data-tv-sources", "8");
-  await expect(screen(page)).toHaveAttribute("data-tv-ready", "true");
+  await expectTvReady(page);
   const observedBeforeSelection = await page
     .locator("video")
     .evaluate((video) => (video as HTMLVideoElement).currentTime);
@@ -473,7 +474,7 @@ for (const paused of [false, true]) test(`media seek preserves paused=${paused} 
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "MediaFastForward", repeat: true, bubbles: true }));
   });
   await expect.poll(() => fixture.requests.filter((r) => r.path === "/api/playback").length, { timeout: 20000 }).toBe(2);
-  await expect(screen(page)).toHaveAttribute("data-tv-ready", "true", { timeout: 20000 });
+  await expect(() => expectTvReady(page)).toPass({ timeout: 20000 });
   await expect.poll(() => page.locator("video").evaluate((v) => (v as HTMLVideoElement).paused), { timeout: 20000 }).toBe(paused);
   expect(fixture.requests.filter((r) => r.path === "/api/playback")[1].body.position).toBeGreaterThan(0);
   expect(fixture.requests.filter((r) => r.path === "/api/playback")[1].body.position).toBeLessThan(105);

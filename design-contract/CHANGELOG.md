@@ -1,5 +1,13 @@
 # Design changes
 
+## 2026-12-26 — Verified TV playback and the source hold menu
+
+Proposed [TV delivery](specs/behavior/source-best-match.md#verified-tv-delivery--tv-play-delivery-001)
+checks compatibility for ordinary starts and preserves the original or remux when
+compatible. **Prefer direct play** sets initial focus in the existing hold menu on
+supported non-Roku TVs. **Direct play** requests the original for that source and
+that start.
+
 ## 2026-12-26 — Clearer timing and audio feedback
 
 Proposed [subtitle timing](specs/behavior/subtitle-synchronization.md) shows the applied value once and explains why Auto is unavailable. [Roku recovery](specs/behavior/player-playback-controls.md) confirms the switch to compatible audio.
