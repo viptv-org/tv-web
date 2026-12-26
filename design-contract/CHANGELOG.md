@@ -1,5 +1,17 @@
 # Design changes
 
+## 2026-12-26 — Clearer timing and audio feedback
+
+Proposed [subtitle timing](specs/behavior/subtitle-synchronization.md) shows the applied value once and explains why Auto is unavailable. [Roku recovery](specs/behavior/player-playback-controls.md) confirms the switch to compatible audio.
+
+## 2026-12-26 — A cut download with a connection but no stream
+
+[incomplete-download.md](specs/behavior/incomplete-download.md), [components.md § Player controls](viptv-design-system/components.md#10-player-controls) and [copy.md](viptv-design-system/copy.md) (proposed): when no stream is found at the cut of a download, the page reads "The file on this device ends at [1:48:00]. Download it again, or choose another source." The stream takes over on **Always ask** too. Refs [app#2195](https://github.com/viptv-org/app/issues/2195).
+
+## 2026-12-26 — A refused change says why
+
+[components.md § Feedback, REFUSED-WRITE-001](viptv-design-system/components.md#9-feedback), [copy.md § Errors](viptv-design-system/copy.md#errors), [Settings](specs/behavior/account-and-profile-settings.md) and [tracking-addon-consent.md](specs/behavior/tracking-addon-consent.md) (proposed): a change that jumps back says why beside its control. **Retry** stands there only when trying again can help: after no answer, or when the value was changed on another device, which then shows first. A refusal gives its reason without **Retry**, and "Your server did not allow this." when the server names none. On TV the remote stays on the control. Refs [app#2163](https://github.com/viptv-org/app/issues/2163).
+
 ## 2026-12-26 — Subtitle timing and compact playback controls
 
 Proposed [track panel](specs/behavior/player-audio-subtitles-panel.md),

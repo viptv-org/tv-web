@@ -127,8 +127,8 @@ codec failure. Selecting it initiates a bounded same-source recovery:
    During recovery the row reads **Fixing sound…**, with **Cancel**. Preserve the
    old playable picture where possible; if a reopen is required, use the normal
    buffering ring over the last frame, never the initial opening screen.
-4. On success show **Sound recovery applied** for 4 s; this means a compatible
-   path opened, not that the viewer heard sound. Return focus to Fix missing
+4. Once a compatible audio path has opened, show **Switched to compatible audio**
+   for 4 s. Do not claim the viewer heard sound. Return focus to Fix missing
    sound when the panel remains open. If it is still silent the viewer can
    retry explicitly; do not loop or silently select another provider.
 5. On failure show **Couldn't restore sound. Try again or choose a source.**
@@ -167,6 +167,8 @@ owns the route ladder; this section owns its visible intent and recovery flow.
   with zero tracks. Verify compatible-track and audio-only rungs preserve video,
   then a demonstrated audio-only failure permits same-source H.264 + AAC.
   Preserve language intent, source, seek position and paused state after reopen.
+  Verify **Switched to compatible audio** appears for 4 s only after the player
+  confirms the switch.
 - **PLAY-RECOVERY-03:** failure, timeout, cancellation and late success do
   not loop, change provider or lose position/focus; Choose source is explicit.
   A recoverable reopened stream shows only the post-first-frame buffering ring.

@@ -61,11 +61,17 @@ focus. Accessible announcements report a settled value/status once per gesture
 or automatic application, not every repeat tick.
 Applying/error status takes precedence while a request is pending/failed;
 the automatic/manual policy remains stored independently of that status.
-When the status itself has no signed value, show **Applied: [signed value] s**
-below it. Unavailable reasons use the actual safe capability: **This audio path
-can’t be analysed locally.**, **Automatic sync is unavailable for this subtitle track.**, or
-**Sync worker unavailable. Try again.** Never imply that a server can enable an
-unsupported local route.
+Show the applied value once. **Synced** and **Manual** include it in the
+status. For every other status, show **Applied: [signed value] s** below it,
+keeping the last acknowledged value during pending or failed requests.
+
+Under **Automatic timing unavailable**, show the actual reason:
+
+- Audio acquisition unsupported: **Can’t check timing with this audio. Adjust it manually.**
+- Subtitle track or renderer unsupported: **Auto-sync isn’t available for these subtitles.**
+- Analysis failed: **Couldn’t check timing. Try again.**
+
+Never imply that a server can enable an unsupported local route.
 
 ## Inputs, Auto, Reset and Undo
 
@@ -91,7 +97,7 @@ to Earlier. Back is always available, including when an action is disabled.
   fresh observation generation, and requests original timing while checking.
   It resumes automatic timing even after a manual adjustment. Where acquisition
   and live correction work but quality gates are incomplete, Auto remains an
-  explicit session opt-in with **Experimental sync · not yet qualified** beside
+  explicit session opt-in with **Auto-sync is experimental.** beside
   it and throughout analysis/applied states. It is disabled only when acquisition
   or the renderer cannot support automatic correction, with the route reason.
   This scoped session action does not change the saved global preference.
@@ -169,7 +175,8 @@ Closing restores Audio sync, rather than Subtitle sync, in the originating panel
   acknowledgement; Earlier moves a known cue 100 ms earlier, Later reverses it.
   Verify drift at two playheads, rebased streams and 0.5×/2× playback without
   doubled origin or multiplied correction. A delayed/rejected acknowledgement
-  cannot show success; retry applies once.
+  keeps **Applied: +0.4 s** visible while pending or after failure. Retry applies
+  once. **Synced** and **Manual** each show the value once, without an Applied row.
 - **SYNC-03:** a 1.8 s hold follows the repeat schedule, stops on cancel/focus
   loss and undoes in one action. Test keyboard and D-pad with no seek.
 - **SYNC-04:** manual input during checking/application wins; Auto, Reset and
@@ -179,6 +186,10 @@ Closing restores Audio sync, rather than Subtitle sync, in the originating panel
 - **SYNC-05:** original, observing, applied, ambiguous, unsupported, overloaded
   and expired states expose truthful copy. Silence/music, wrong release, dub and
   sparse/forced tracks abstain. Off and worker failure do not disturb playback.
+  Under **Automatic timing unavailable**, verify unsupported audio shows
+  **Can’t check timing with this audio. Adjust it manually.**, unsupported subtitles
+  show **Auto-sync isn’t available for these subtitles.** and analysis failure
+  shows **Couldn’t check timing. Try again.**
 - **SYNC-06:** default On is enabled only with recorded held-out accuracy,
   resource and continuity gates per route; compile/synthetic/gateway-only success
   cannot enable a default on an unqualified native route. A working but

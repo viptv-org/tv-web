@@ -1,7 +1,7 @@
 {
   "version": 1,
   "repository": "viptv-org/design",
-  "commit": "4ad7a54e6b9c2f826110c6f6654d3e1875b1e192",
+  "commit": "877ad97b08692162154669bd1666e276af47b451",
   "files": {
     "design-contract/.github/pull_request_template.md": {
       "source": ".github/pull_request_template.md",
@@ -13,7 +13,7 @@
     },
     "design-contract/CHANGELOG.md": {
       "source": "CHANGELOG.md",
-      "sha256": "fb8b7fd8e48f6e5cb71f6d5e8397df8ca9535d870ce35fb8f74b13cbc527131b"
+      "sha256": "30ea96903fb6c5b2f1e74129a796cb926233a58f86ef66633f66dd914cd2b13f"
     },
     "design-contract/CONTEXT.md": {
       "source": "CONTEXT.md",
@@ -161,7 +161,7 @@
     },
     "design-contract/specs/behavior/account-and-profile-settings.md": {
       "source": "specs/behavior/account-and-profile-settings.md",
-      "sha256": "dd6f3a4daffe82a8e4db22e6c0974ff8162708a3c3bfebfe0fced5df78cbfa0b"
+      "sha256": "c73b99b8b19fd18c4e4ee8e48d213db626c3b6da434292536ac4c9354c155038"
     },
     "design-contract/specs/behavior/account-setup.md": {
       "source": "specs/behavior/account-setup.md",
@@ -213,7 +213,7 @@
     },
     "design-contract/specs/behavior/incomplete-download.md": {
       "source": "specs/behavior/incomplete-download.md",
-      "sha256": "10416a622c2baa1fb1c7ce98ee8b5354578200fa5b477ab278773a9872a2a00c"
+      "sha256": "0ec518f91750f03a4e73ddfbe563ba1f5bb4d5063d9f73f0a2514f802da3f2b5"
     },
     "design-contract/specs/behavior/integration-permissions.md": {
       "source": "specs/behavior/integration-permissions.md",
@@ -257,7 +257,7 @@
     },
     "design-contract/specs/behavior/player-playback-controls.md": {
       "source": "specs/behavior/player-playback-controls.md",
-      "sha256": "09fd3c8a4ca81be690987794d4bce0296cbfd130cc017f5a47f9d70bb53bc4d0"
+      "sha256": "bf2e7ffc63de51857be9a6e9f31ba98dca1de0add695e7714f81033d39d5c521"
     },
     "design-contract/specs/behavior/provider-first-discovery.md": {
       "source": "specs/behavior/provider-first-discovery.md",
@@ -305,7 +305,7 @@
     },
     "design-contract/specs/behavior/subtitle-synchronization.md": {
       "source": "specs/behavior/subtitle-synchronization.md",
-      "sha256": "226d8b2a4e29540da31bbb08dc016d3814f0069670306ecc45afbf9c787c1a6f"
+      "sha256": "2039c09f8e5ec73a946b5a215f7fb60a5e1f741c7682c7d40da0c46a0035864d"
     },
     "design-contract/specs/behavior/torrent-gateway-sources.md": {
       "source": "specs/behavior/torrent-gateway-sources.md",
@@ -321,7 +321,7 @@
     },
     "design-contract/specs/behavior/tracking-addon-consent.md": {
       "source": "specs/behavior/tracking-addon-consent.md",
-      "sha256": "53de9f9a01cc122dc6a8acaa8ebe92e180c7967311c2c3db2df6468071433d39"
+      "sha256": "3cf8ace70bfeedb09e67fb392dd6f46e43f48cfddc086002001467743e9ece16"
     },
     "design-contract/specs/behavior/tv-browser-renderer.md": {
       "source": "specs/behavior/tv-browser-renderer.md",
@@ -353,11 +353,11 @@
     },
     "design-contract/viptv-design-system/components.md": {
       "source": "viptv-design-system/components.md",
-      "sha256": "c9e0c271cabc9f07204cec02b0008d56ba43de4a0e2c684bfeccc911c0bd81c4"
+      "sha256": "b52c244402b9486dced11b36c54ae928135f963d6629390ee37725cb3059a4f1"
     },
     "design-contract/viptv-design-system/copy.md": {
       "source": "viptv-design-system/copy.md",
-      "sha256": "420e64347a062b0a25ced95d7ad45dcd76b0954ad856778428278ed27fb08895"
+      "sha256": "a05d4e9053fec5536c4d8a80adcbbca8077e476bb43e780c4dda5ad598d2a360"
     },
     "design-contract/viptv-design-system/decisions.md": {
       "source": "viptv-design-system/decisions.md",

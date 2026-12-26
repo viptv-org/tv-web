@@ -771,8 +771,11 @@ switch. Every other account sees no switch.
   their own access lose this gateway at their next playback."** · **Stop
   sharing** / **Cancel**. Cancel leaves the switch on.
 - A failed save puts the switch back and shows **"Could not change sharing. Try
-  again."**, or **"Only the server owner can share a gateway with all
-  accounts."** for `owner_required`.
+  again."** with **Retry**. A refused one shows the reason without **Retry**
+  ([REFUSED-WRITE-001](../../viptv-design-system/components.md#9-feedback)):
+  **"Could not change sharing. Your server did not allow this."**, or **"Only
+  the server owner can share a gateway with all accounts."** for
+  `owner_required`.
 - When sharing is on, **Access to [gateway name]** adds **"Every account on
   this server can already use this gateway. Accounts granted here keep access
   if you stop sharing."** above the grant list.
@@ -1167,8 +1170,12 @@ answers `403 owner_required`.
   no confirmation or step-up stands in between. On success the note follows
   the new state.
 - On failure the switch reverts to the previous state and the page shows
-  **"Could not change who can create accounts. Try again."**, or **"Only the
-  server owner can do this."** for `owner_required`. Focus stays on the switch.
+  **"Could not change who can create accounts. Try again."** with **Retry**. A
+  refusal shows the reason without **Retry**
+  ([REFUSED-WRITE-001](../../viptv-design-system/components.md#9-feedback)):
+  **"Could not change who can create accounts. Your server did not allow
+  this."**, or **"Only the server owner can do this."** for `owner_required`.
+  Focus stays on the switch.
 - The state drives every sign-in surface's **Create account** entry as in
   [SETUP-001](account-setup.md#where-account-creation-happens): while off,
   **Create account** is hidden.
@@ -1529,7 +1536,8 @@ phone):
 A sign-out in flight draws **Signing out…** on the confirming button; success
 removes the row (focus rules below) and refreshes the list. A row that
 disappears stays gone. A failed sign-out keeps the dialog with "Could not sign
-out [device name]. Try again."
+out [device name]. Try again.", or with the reason when the server refused it:
+"Could not sign out [device name]. Your server did not allow this."
 
 ### Per layout
 

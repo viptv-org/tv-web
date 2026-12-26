@@ -1,6 +1,6 @@
 # Roku sound recovery
 
-Design `4ad7a54e6b9c2f826110c6f6654d3e1875b1e192`, PLAY-RECOVERY-02 and PLAY-RECOVERY-03.
+Design `877ad97b08692162154669bd1666e276af47b451`, PLAY-RECOVERY-02 and PLAY-RECOVERY-03.
 
 | State | Evidence | Device limit |
 | --- | --- | --- |

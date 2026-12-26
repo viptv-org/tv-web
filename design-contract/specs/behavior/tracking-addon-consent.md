@@ -182,7 +182,10 @@ this profile.
 - The switch follows the shared instant-feedback rule: the new state, label and
   badge draw optimistically in the frame of the action, and a failed write
   reverts to the last confirmed state and shows **Couldn't change watch activity
-  sharing. Try again.** with **Try again**.
+  sharing. Try again.** with **Retry**. A refused write shows the reason without
+  **Retry**. When the add-on's scope changed on another device, the switch shows
+  the current state and **Retry** sends the viewer's choice again
+  ([REFUSED-WRITE-001](../../viptv-design-system/components.md#9-feedback)).
 - On accepted revocation the server stops `player` and `library` dispatch for
   that profile and add-on, and discards queued-but-unsent events for that
   profile and add-on. Events already in flight cannot be recalled. Nothing is
@@ -432,8 +435,9 @@ Scenarios use the active profile unless stated otherwise. `player` and
 14. **TRACK-CONSENT-14 — Save failure reverts safely.** Make the consent write
     fail. The optimistic switch/badge change reverts to the last confirmed
     state, the inline error reads **Couldn't change watch activity sharing. Try
-    again.** with **Try again**, and no event fence changes on the server. A
-    retry that succeeds updates the state.
+    again.** with **Retry**, and no event fence changes on the server. A retry
+    that succeeds updates the state. When the server refuses the write, the line
+    gives the reason and has no **Retry**.
 15. **TRACK-CONSENT-15 — Stale and replaced profile state is dropped.** Switch
     from a consented profile to another profile while the inventory or write is
     still in flight. The previous **Receives your watch activity** badge and

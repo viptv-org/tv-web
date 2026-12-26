@@ -22,18 +22,20 @@ Proposed scope and availability are defined by
   **Checking sync…**, **Applying timing…**, **Synced [signed value] s**
   (**Synced +1.4 s**), **Already in sync** (confirmed zero only), **Couldn’t find
   a reliable match**, **Automatic timing unavailable**, **Manual [signed value]
-  s** (**Manual −0.3 s**). Manual subtitle helper: **Auto paused**. A state
-  without a signed value retains **Applied: [signed value] s** below it.
+  s** (**Manual −0.3 s**). Manual subtitle helper: **Auto paused**. Show the applied
+  value once. Only statuses without a value show **Applied: [signed value] s** below
+  them, retaining the last confirmed value during pending or failed requests.
 - Actions: **Earlier**, **Later**, **Auto**, **Reset**, **Undo**, **Close**;
   hint **100 ms per press · Hold to adjust faster**. Accessible Earlier/Later
   names: **Subtitles earlier by 100 ms** / **Subtitles later by 100 ms** (use
   **Audio** in Audio sync).
 - Availability/errors: **Select subtitles first**, **Subtitle timing unavailable
   for this track**, **Audio timing unavailable here**, **Couldn't apply timing.
-  Try again.** Experimental opt-in helper: **Experimental sync · not yet
-  qualified**. Route reasons: **This audio path can’t be analysed locally.**, **Automatic sync is
-  unavailable for this subtitle track.**, **Sync worker unavailable. Try again.**
-  Auto defaults on only for a qualified route.
+  Try again.** Experimental opt-in helper: **Auto-sync is experimental.**
+  Auto defaults on only for a qualified route. Match the reason to the failure:
+  - Unsupported audio: **Can’t check timing with this audio. Adjust it manually.**
+  - Unsupported subtitles: **Auto-sync isn’t available for these subtitles.**
+  - Analysis failure: **Couldn’t check timing. Try again.**
 
 ## Names
 
@@ -99,7 +101,7 @@ Playback settings/episodes/recovery ([PLAY-CONTROLS-001](../specs/behavior/playe
   **Close episodes**. Upcoming: **This episode isn't out yet.**
 - Desktop local failure: **Can't play this source on this device.**, **Try again**,
   **Choose source**. Roku: **Fix missing sound**, **Fixing sound…**, **Cancel**,
-  **Sound recovery applied**, **Couldn't restore sound. Try again or choose a
+  **Switched to compatible audio**, **Couldn't restore sound. Try again or choose a
   source.** with **Try again** / **Choose source**.
 
 Next-episode end panel (PLAY-NEXT-AUTOPLAY-001):
@@ -312,7 +314,7 @@ A title's page (`components.md` §6). Phone and tablet switch sections with the 
 - A series without any episodes (proposed): on a tablet **No episodes found.**, in the middle of the half where the episodes would be. If the title didn't load, that half shows the failure with **Try again** instead. The other layouts have no empty half and leave the episode list out.
 - Details tab facts: the label column reads **Season** / **Seasons**, **Episode** / **Episodes**, **Votes** and **Also known as**.
 - Source row under Play: **Auto** while the best source has no quality, then `[provider] · [N sources]` (**1 source** in the singular); a settled search with no rows reads **No sources found** and a failed one **Sources unavailable**. Its accessible name is **Choose source**. TV's source button is **Best match**.
-- My List: **My List** under the phone control, **Add to My List** / **Remove from My List** as the control's accessible name and the tablet, web and TV label, **Saving…** while the write runs, and on failure the line **Could not save this change. Try again.** with **Retry**.
+- My List: **My List** under the phone control, **Add to My List** / **Remove from My List** as the control's accessible name and the tablet, web and TV label, **Saving…** while the write runs, and on failure the line **Could not save this change. Try again.** with **Retry**, or **Could not save this change. Your server did not allow this.** after a refusal.
 - Failures and cover: **This title couldn’t load** with **The provider didn’t return this title’s details.**, **Try again** and **Go back**; **Loading title details** while it reads. TV's dialog is **Title options**, and **No trailer is available for this title.** is its body. The web dialog's close action is **Close details (Esc)** and its pane name **Title details**; TV's season selector closes with **Close seasons** and the picker **Choose season**.
 - Signed out: **Sign in**, **Sign in to watch**, and **Already using VIPTV on a TV? Sign in here with the same account.**
 
@@ -335,7 +337,7 @@ A title's page (`components.md` §6). Phone and tablet switch sections with the 
 - Still checking [2] addons
 - Partial add-on failure (ADDON-FAILURE-001): a Browse/Discover page that loaded shows this above the grid and a Details page near the metadata, only when some results loaded — **`[Add-on] didn't respond`** (two add-ons: **`[Add-on] and [Add-on] didn't respond`**; more: **`[Add-on] and [N] more didn't respond`**) with the action **Manage add-ons** opening Settings › Add-ons. It never replaces or hides the results that loaded.
 - Offline ([OFFLINE-001](../specs/behavior/offline.md)): **You're offline. Downloads still play.** (no network) · **Can't reach your server. Downloads still play.** (network up, server down); on layouts without Downloads the banner reads **You're offline.** / **Can't reach your server.** · page state **You're offline** / **Can't reach your server** with "This page needs your server. Your downloads still play." · **Retry** (pending **Checking…**) · **Downloads** · **Change server** (server down only, not in the browser) · notice for a played title without a download **Needs a connection**.
-- Pending labels (on the acted element, never a toast; §1 button state): **Saving…** · **Removing…** · **Installing…** · **Connecting…** · **Checking…** · **Signing in…** · the play-trigger **Starting playback** (accessible name). The failure line that follows a revert is the existing inline error with **Retry**, not a toast.
+- Pending labels (on the acted element, never a toast; §1 button state): **Saving…** · **Removing…** · **Installing…** · **Connecting…** · **Checking…** · **Signing in…** · the play-trigger **Starting playback** (accessible name). The failure line that follows a revert is the existing inline error, with **Retry** where it can help, not a toast.
 
 ## Errors
 
@@ -347,11 +349,15 @@ A title's page (`components.md` §6). Phone and tablet switch sections with the 
 - Enter an HTTPS manifest URL.
 - That does not look like an addon URL.
 - This addon is already installed.
+- A change that was not saved (REFUSED-WRITE-001, proposed; [components §9](components.md#9-feedback), rule 5). Every line starts with what failed, for example **Could not save this change.** or, on a settings row, **Could not save this setting.**
+  - No answer: `[What failed]` **Try again.** with **Retry**.
+  - Refused: `[What failed]` and the server's reason, or **Your server did not allow this.** when it gives none. A reason with its own sentence, such as **Only the server owner can do this.**, stands alone. No **Retry**.
+  - Changed on another device, with **Retry**: **Settings were changed on another device. Retry to save your choice.** · **Your sources were changed on another device. Retry to remove this one.** · in the source form, which keeps its own Save: **Your sources were changed on another device. Save again to keep your changes.** · watch activity: **This add-on's watch activity scope changed. Check it, then try again.**
 - This source could not be played / The selected source did not become ready in time.
 - Playback failure page: **This source stopped working**; `[Source] didn’t respond. Choose another source.` (`to continue from [time]` when playback had a position above 0); **Try [next source]**, **Choose another source**, **Back**.
 - Slow device (proposed, [PLAY-LONG-WAIT-001](../specs/behavior/long-wait.md)): **This device couldn't show the video** · `The picture took too long on this device. Try again, or choose a source in lower quality.` (`to continue from [time]` when playback had a position above 0) · **Try again**, **Choose another source**, **Back**.
 - Download that can't be played (proposed, same spec): **This download stopped working** · `The file on this device didn't play. Try again, or choose another source.` (`to continue from [time]` when playback had a position above 0) · **Try again**, **Choose another source**, **Back**. Before a stream takes over: **This download could not play. Trying the next best source…**
-- Download that ends too early (proposed, [DL-INCOMPLETE-001](../specs/behavior/incomplete-download.md)), without a connection: **This download is incomplete** · `The file on this device ends at [1:48:00]. Download it again when you're connected.` · **Choose another source**, **Back**. With one, a stream takes over: **This download is incomplete. Continuing from a stream…**
+- Download that ends too early (proposed, [DL-INCOMPLETE-001](../specs/behavior/incomplete-download.md)), without a connection: **This download is incomplete** · `The file on this device ends at [1:48:00]. Download it again when you're connected.` · **Choose another source**, **Back**. With one, a stream takes over: **This download is incomplete. Continuing from a stream…** When no stream is found, the page reads `The file on this device ends at [1:48:00]. Download it again, or choose another source.`
 - Stand-in clip (proposed, [SRC-STAND-IN-001](../specs/behavior/stand-in-clip.md)): **This source isn't ready yet** · `[Source] is still preparing this video. Try again in a few minutes, or choose another source.` (`to continue from [time]` when the viewer had a position above 0) · **Try again**, **Choose another source**, **Back**. After an automatic start: **This source isn't ready yet. Trying the next best source…**
 - Playback could not be restored
 - The TV could not complete this request.
@@ -583,7 +589,7 @@ The TV pairs by QR code or by a browser, both halves on one screen:
   - Sign-in: **Password** **On** / **Off** (Off: "Passkey-only sign-in is on.") · **Passkeys** `[N]` / **None** ("Sign in with your face, fingerprint or screen lock.") · **Passkey-only sign-in** (off: "Turn off password sign-in. You'll sign in with a passkey, or your recovery code if you lose them."; on: "Only passkeys and your recovery code can sign in."; disabled: "Add a passkey first." / "Make a recovery code first." / "Confirm with a passkey on the web to change this.").
   - Two-factor authentication: **Authenticator app** **On** / **Off** (off: "Ask for a code from an app after your password."; on: "Codes from your authenticator app.").
   - Recovery: **Recovery code** **Saved** / **Not set** ("Made [date]. Resets your password if you can't sign in." or, undated, "Resets your password if you can't sign in.").
-  - Server (server owner only): **Allow new accounts** switch ("Anyone who can reach this server can create an account." when on; "Nobody can create a new account on this server." when off; flips in the same frame and reverts on failure with "Could not change who can create accounts. Try again."). When the setting could not be read the row has no switch and reads "Could not load this setting." with **Try again** (pending "Loading…").
+  - Server (server owner only): **Allow new accounts** switch ("Anyone who can reach this server can create an account." when on; "Nobody can create a new account on this server." when off; flips in the same frame and reverts on failure with "Could not change who can create accounts. Try again.", or the reason after a refusal). When the setting could not be read the row has no switch and reads "Could not load this setting." with **Try again** (pending "Loading…").
   - Display name editor: **Display name** · "Up to 80 characters." · **Save** / **Cancel** · "Enter a display name." · "Use at most 80 characters." · "Display name saved." · "Could not save your display name. Try again."
   - Username editor: **Username** · "Letters, numbers, or . _ - @. Up to 80 characters." · **Save** / **Cancel** · "Enter a username." · "Use letters, numbers, or . _ - @ only." · "Use at most 80 characters." · "That username is taken." · "You've changed your username recently. Try again tomorrow." · "Username changed to @[username]." · "Could not change your username. Try again."
   - Step-up: **Confirm it's you** · "Enter your password to continue." (passkey-only: "Use one of your passkeys to continue.") · **Password** · **Authentication code** · **Continue** (**Checking…**) · **Use a passkey instead** / **Use a passkey** · **Cancel** · "That password is not correct." · "That code is not correct. Try again." · "Too many attempts. Wait 1 minute and try again." / "Too many attempts. Wait [n] minutes and try again." · "That passkey didn't work. Try again or use another." · Android "There's no passkey for this server on this device." · "Turn on a password manager in Android settings to use passkeys." · "Could not confirm it's you. Try again."
@@ -595,7 +601,7 @@ The TV pairs by QR code or by a browser, both halves on one screen:
   - TV: **Display name** · **Username** · **Role** · **Password** · **Two-factor authentication** · **Passkeys** · **Recovery code** · **Allow new accounts** (server owner only) with its on or off note, or "Could not load this setting." with **Try again**, then "Change these from VIPTV on your phone or computer, or in a browser."
 - Household PIN: "Use a 4–8 digit PIN to protect leaving kids profiles. Turn off kids mode on all profiles before removing the PIN." A blocked removal reads "Turn off kids restrictions on all profiles before removing the PIN."
 - Devices & sessions (proposed, [ACCT-SPLIT-001 § Devices and sessions](../specs/behavior/account-and-profile-settings.md#devices-and-sessions)): title **Devices & sessions** · "Everywhere [name]'s account is signed in. Signing a device out doesn't delete anything from the account." · group labels **This device** and **Other devices** · a row reads its name over **[Platform] · VIPTV [version] · [profile]** and **[Activity] · Signed in [Dec 14, 3:42 PM]** · activity **Active now**, **Active [N] min ago**, **Active [N]h ago**, **Active yesterday**, **Active [Dec 14]** · platforms **Web**, **Android**, **Android TV**, **iOS**, **Windows**, **macOS**, **Linux**, **TV browser**, **webOS**, **Tizen**, **Roku**, **VIPTV app** · default names **[Browser] on [OS]** (**Chrome on Linux**, **Safari on iPhone**), **Web browser**, **Android phone**, **Fire TV**, **Android TV**, **iPhone**, **iPad**, **Windows computer**, **Mac**, **Linux computer**, **[Platform] TV**, **VIPTV app** · actions **Rename**, **Sign out**, **More** (phone), **Sign out all other devices**, **Sign out of all devices** (not on TV) · pending **Saving…**, **Signing out…** · empty "No other devices are signed in." · **Retry** · **Refresh**.
-- Rename device: **Rename device** · **Device name** · "Only shown in your account's device list." · **Save** / **Cancel** · "Use 1 to 80 characters." · "This device is no longer signed in." · "Could not rename the device. Try again." Sign-out failure: "Could not sign out [device name]. Try again."
+- Rename device: **Rename device** · **Device name** · "Only shown in your account's device list." · **Save** / **Cancel** · "Use 1 to 80 characters." · "This device is no longer signed in." · "Could not rename the device. Try again." Sign-out failure: "Could not sign out [device name]. Try again.", or the reason after a refusal.
 - Change password (opened from **Account & security › Password**): **Current password** · **New password** · **Confirm new password** · **Change password** · **Cancel** · "Password changed. Other devices stay signed in." · "Use at most 256 characters." · "That password is not correct." · "Passwords do not match." · "Too many attempts. Wait 1 minute and try again." / "Too many attempts. Wait [n] minutes and try again." · "Could not change your password. Try again."
 - Delete account on a passkey-only account: **Confirm with a passkey** replaces the password field; without WebAuthn "Delete this account from VIPTV in a browser.".
 - Delete account: type the username to confirm ("Type [username] to confirm"), the account password, plus the household PIN when one is set. "The username or password is not correct." · "The parent PIN is not correct." · "Other accounts still need an owner. Have them delete their accounts first." · "Could not delete your account. Nothing was changed. Try again." Success signs out with "Your account was deleted."
@@ -603,7 +609,7 @@ The TV pairs by QR code or by a browser, both halves on one screen:
 - Own-account writes ([ACCT-SPLIT-001 Roles](../specs/behavior/account-and-profile-settings.md#roles), proposed): members and the server owner change their own Household PIN, devices, add-ons, source integrations, matches and gateways alike. On a kids profile the household PIN has not unlocked, those pages read "Unlock parental controls or switch to an adult profile to change this." `owner_required` means server administration and reads "Only the server owner can do this." The owner lines below stay only for a member on a server that omits `manage_own_account` / `manage_integrations`.
 - Settings › Account › Source integrations: unifies IPTV/Xtream accounts (multi-account status/expiry/streams, adult/XXX filtering, sync/check, Live TV categories & lineup), M3U playlists and VIPTV Sources on one page (no standalone **Xtream connections** row). The legacy read-only line is "Only the account owner can change connections."; a failed request shows its own error instead, never both. While it is unknown what the viewer may change, this page, **Add-ons** and **VOD matches** read "Could not load what you can change here." with **Try again** (pending "Loading…") in place of any read-only line.
 - VOD matches: a profile restriction reads "VOD matches aren’t available for this profile. Unlock parental controls or switch to an adult profile."; the legacy read-only line and the legacy rejected save both read "Only the account owner can change matches."
-- Playback gateways: access lines **Yours** · **Yours · Shared with all server accounts** · **Shared with all server accounts** · **Shared with your account**. Server owner only (proposed): the switch **Share with all server accounts** ("Every account on this server can play through this gateway. They can't see its key or change it.") · **Stop sharing [gateway name]?** ("Accounts without their own access lose this gateway at their next playback.") · **Stop sharing** / **Cancel** · "Could not change sharing. Try again." · "Only the server owner can share a gateway with all accounts." · Access, while shared: "Every account on this server can already use this gateway. Accounts granted here keep access if you stop sharing."
+- Playback gateways: access lines **Yours** · **Yours · Shared with all server accounts** · **Shared with all server accounts** · **Shared with your account**. Server owner only (proposed): the switch **Share with all server accounts** ("Every account on this server can play through this gateway. They can't see its key or change it.") · **Stop sharing [gateway name]?** ("Accounts without their own access lose this gateway at their next playback.") · **Stop sharing** / **Cancel** · "Could not change sharing. Try again.", or the reason after a refusal · "Only the server owner can share a gateway with all accounts." · Access, while shared: "Every account on this server can already use this gateway. Accounts granted here keep access if you stop sharing."
 
 ## Watch-activity tracking add-ons (TRACK-CONSENT-001)
 
@@ -646,7 +652,7 @@ The label is the visible status and is also included in the add-on row's accessi
 - Normal switch note: **Sends this profile's playback and My List activity to [Addon].**
 - Active note: **Sends this profile's playback and My List activity to [Addon].**
 - Kids profile note, with no switch or re-consent action: **Watch activity isn't shared from kids profiles.**
-- Failure line, with the action in place: **Couldn't change watch activity sharing. Try again.** · **Try again**.
+- Failure line, with the action in place: **Couldn't change watch activity sharing. Try again.** · **Retry**. After a refusal the reason stands in place of **Try again.**, without **Retry**.
 - TV **Manage [Addon]** tracking action: **Allow watch activity** (off), **Allow again** (paused), **Turn off watch activity** (active).
 
 ### Native provider overlap (Simkl)

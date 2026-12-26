@@ -41,8 +41,9 @@ Reaching the cut isn't the end of the title:
 - **Up next** doesn't show and no next episode starts.
 
 With a connection, playback goes on from a stream at the same place, with the
-notice **This download is incomplete. Continuing from a stream…** If no stream
-plays, its own failure page follows.
+notice **This download is incomplete. Continuing from a stream…** This applies on
+**Always ask** too, because going on with a film that is already playing isn't a
+new start. If the stream doesn't play, its own failure page follows.
 
 Without a connection, the
 [failure page](../../viptv-design-system/components.md#10-player-controls) reads:
@@ -51,7 +52,13 @@ Without a connection, the
 > The file on this device ends at [1:48:00]. Download it again when you're
 > connected.
 
-Its actions are **Choose another source** and **Back**.
+With a connection but no stream to go on with, the same page reads:
+
+> **This download is incomplete**
+> The file on this device ends at [1:48:00]. Download it again, or choose another
+> source.
+
+The actions of both are **Choose another source** and **Back**.
 
 A start or skip to a place behind the cut does the same at once. **Watch from the
 beginning** plays the file up to its cut.
@@ -80,7 +87,9 @@ A new file has no known cut until playback finds one.
 
 1. A film of 2 hours cut at 1:48:00, offline, played from 1:40:00: it plays to
    1:48:00, then the page above. Continue Watching shows 1:48:00.
-2. The same with a connection: a stream continues at 1:48:00 with the notice.
+2. The same with a connection: a stream continues at 1:48:00 with the notice,
+   with **Default source** on **Best match** and on **Always ask**. When no stream
+   is found, the page above follows with its text for a connection.
 3. The same film, a skip from 1:00:00 to 1:47:50: the last seconds play first.
 4. A file with a damaged part at 60 s: a start at 20 s plays to the damage and
    goes on behind it.
