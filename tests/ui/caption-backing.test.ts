@@ -257,6 +257,55 @@ describe("browser cue position", () => {
     expect([removeCue.mock.calls.length, addCue.mock.calls.length]).toEqual([3, 3]);
   });
 
+  it("leaves an unchanged update alone and only touches active and near cues on a controls toggle", () => {
+    const stats = { reads: 0, writes: 0, indexes: 0 };
+    const values: (number | string)[] = [];
+    const raw = Array.from({ length: 2000 }, (_, index) => {
+      const start = index * 2;
+      let line: number | string = "auto";
+      values.push(line);
+      const cue: any = {
+        startTime: start,
+        endTime: start + 1.5,
+        viptvLifted: false,
+        get line() { stats.reads++; return line; },
+        set line(value: number | string) { stats.writes++; line = value; values[index] = value; },
+      };
+      const startTime = cue.startTime;
+      const endTime = cue.endTime;
+      Object.defineProperty(cue, "startTime", { get() { stats.reads++; return startTime; } });
+      Object.defineProperty(cue, "endTime", { get() { stats.reads++; return endTime; } });
+      return cue;
+    });
+    const cues = new Proxy(raw, {
+      get(target, key, receiver) {
+        if (typeof key === "string" && /^\d+$/.test(key)) stats.indexes++;
+        return Reflect.get(target, key, receiver);
+      },
+    });
+    const active = [raw[1500]];
+    const track = {
+      cues, activeCues: active,
+      addCue: vi.fn(), removeCue: vi.fn(), addEventListener: vi.fn(),
+    };
+    const video = {
+      currentTime: 3000,
+      textTracks: Object.assign([track] as any, { addEventListener: () => {} }),
+    };
+    placeBrowserCues(video as any, -6);
+    expect(values[1500]).toBe(-6);
+    expect(values[1501]).toBe(-6);
+    expect(values[1531]).toBe("auto");
+    stats.reads = 0; stats.writes = 0; stats.indexes = 0;
+    placeBrowserCues(video as any, -6);
+    expect(stats).toEqual({ reads: 0, writes: 0, indexes: 0 });
+    placeBrowserCues(video as any, null);
+    expect(values[1500]).toBe("auto");
+    expect(values[1530]).toBe("auto");
+    expect(values[1531]).toBe("auto");
+    expect(stats).toEqual({ reads: 135, writes: 31, indexes: 42 });
+  });
+
   it("hands the cue line to the player video on the same style update", () => {
     const auto = { line: "auto" } as { line: number | string };
     const track = { cues: [auto], activeCues: [auto] };
