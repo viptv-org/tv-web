@@ -224,7 +224,7 @@ export class RemotePlayback {
   private soundRun?: SoundRecoveryRun;
   private soundOutcome: SoundRecoveryState = "idle";
   private soundAttempted = false;
-  private soundPendingConfirmation?: { leaseId: string; next?: SoundConversion };
+  private soundPendingConfirmation?: { leaseId: string; next?: SoundConversion; origin: SoundRecoveryOrigin };
   private soundProgress?: { leaseId: string; bufferedEnd: number; picture: boolean };
 
   constructor(
@@ -273,7 +273,9 @@ export class RemotePlayback {
         this.observeSoundProgress(lease, snapshot);
       }
       if (lease && this.nativeTrackSource()) {
-        if (this.rokuDecoderFacts.decoderStarted === true) this.acknowledgeFirstFrame(lease);
+        const decoder = this.rokuDecoderFacts;
+        if (snapshot.diagnostics?.firstFrameMs !== undefined ||
+            (decoder.presentationSampling === false && decoder.decoderStarted === true)) this.acknowledgeFirstFrame(lease);
         this.confirmReopenedAudio(lease);
       }
       if (snapshot.state === "playing" && lease) {
@@ -309,7 +311,7 @@ export class RemotePlayback {
           this.started = true;
           this.sourceRetry = undefined;
           this.lastProgress = Date.now();
-          this.acknowledgeFirstFrame(lease);
+          if (!this.nativeTrackSource()) this.acknowledgeFirstFrame(lease);
           this.event("start");
         } else if (this.started && previous !== "playing") {
           this.lastProgress = Date.now();
@@ -726,10 +728,10 @@ export class RemotePlayback {
     this.setSoundRecoveryState("applied");
   }
 
-  private finishSoundRoute(next?: SoundConversion): SoundRecoveryState {
+  private finishSoundRoute(origin: SoundRecoveryOrigin, next?: SoundConversion): SoundRecoveryState {
     if (this.rokuDecoderFacts.audioConfirmed === true) return "applied";
     if (!this.lease) return "failed";
-    this.soundPendingConfirmation = { leaseId: this.lease.id, next };
+    this.soundPendingConfirmation = { leaseId: this.lease.id, next, origin };
     return "idle";
   }
 
@@ -791,8 +793,7 @@ export class RemotePlayback {
     const pending = this.soundPendingConfirmation;
     if (pending && pending.leaseId === this.lease?.id) {
       this.soundPendingConfirmation = undefined;
-      if (pending.next) await this.runSoundRecovery(pending.next);
-      else this.setSoundRecoveryState("failed");
+      await this.runSoundRecovery(pending);
       return;
     }
     if (!this.soundAttempted) await this.fixMissingSound();
@@ -821,10 +822,10 @@ export class RemotePlayback {
     return this.runSoundRecovery();
   }
 
-  private async runSoundRecovery(afterResume?: SoundConversion): Promise<void> {
+  private async runSoundRecovery(afterResume?: { origin: SoundRecoveryOrigin; next?: SoundConversion }): Promise<void> {
     if (!this.canFixMissingSound || this.soundRun) return;
     this.soundPendingConfirmation = undefined;
-    const origin = this.rememberSoundOrigin();
+    const origin = afterResume?.origin ?? this.rememberSoundOrigin();
     if (!origin) return;
     this.soundOrigin = origin;
     this.soundAttempted = true;
@@ -847,14 +848,18 @@ export class RemotePlayback {
     this.setSoundRecoveryState("fixing");
     let outcome: SoundRecoveryState = "failed";
     try {
+      if (afterResume) {
+        await inScope(this.stopCurrent(true), control.signal);
+        if (!afterResume.next) throw new SoundRecoveryError();
+      }
       if (!afterResume && await this.tryCompatibleAudioTrack(run)) {
-        outcome = this.finishSoundRoute("audio");
+        outcome = this.finishSoundRoute(origin, "audio");
         return;
       }
       if (this.lease?.id === origin.leaseId && this.wantedPlaying && this.player.snapshot.state !== "paused") {
         await inScope(this.player.pause().catch(() => {}), control.signal);
       }
-      let conversion: SoundConversion = afterResume ?? "audio";
+      let conversion: SoundConversion = afterResume?.next ?? "audio";
       try {
         await this.openSoundRoute(origin, control.signal, conversion);
       } catch (error) {
@@ -862,7 +867,7 @@ export class RemotePlayback {
         conversion = "audio_video";
         await this.openSoundRoute(origin, control.signal, conversion);
       }
-      outcome = this.finishSoundRoute(conversion === "audio" ? "audio_video" : undefined);
+      outcome = this.finishSoundRoute(origin, conversion === "audio" ? "audio_video" : undefined);
     } catch {
       if (this.soundRun !== run) return;
       const cancelled = this.soundOutcome === "idle";
@@ -874,6 +879,8 @@ export class RemotePlayback {
         try { await this.openSoundRoute(origin, rollback.signal, origin.conversion, true); }
         catch { /* Keep the saved place for an explicit retry. */ }
         finally { clearTimeout(timeout); }
+      } else if (this.lease && this.lease.id !== origin.leaseId) {
+        await this.stopCurrent(false);
       } else if (origin.playable && this.lease?.id === origin.leaseId) {
         if (this.wantedPlaying && this.player.snapshot.state !== "playing") void this.player.play().catch(() => {});
         if (!this.wantedPlaying && this.player.snapshot.state === "playing") void this.player.pause().catch(() => {});
@@ -1697,7 +1704,12 @@ export class RemotePlayback {
       scope = new AbortController();
     this.operation = scope;
     this.lease = lease;
-    if (pendingSoundProof) this.soundPendingConfirmation = { ...pendingSoundProof, leaseId: lease.id };
+    if (pendingSoundProof) {
+      this.soundPendingConfirmation = {
+        ...pendingSoundProof, leaseId: lease.id,
+        origin: { ...pendingSoundProof.origin, position: position ?? pendingSoundProof.origin.position },
+      };
+    }
     this.leaseScopeEpoch = this.api.scopeEpoch;
     this.card = card;
     this.source = source;

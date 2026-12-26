@@ -134,6 +134,7 @@ export class RokuPlayer implements Player, RokuDecoderFacts {
   private openingFailure: Error | undefined;
   private openedAt = 0;
   private didStartDecoder = false;
+  private canSamplePresentation: boolean | undefined;
   private didConfirmAudio = false;
   private initialPosition = 0;
   private firstFrameMs: number | undefined;
@@ -171,8 +172,9 @@ export class RokuPlayer implements Player, RokuDecoderFacts {
       const checkAudio = (this.expectedAudio ?? this.audioObserved) && !this.paused && event.muted !== true;
       const audioPending = reportedState === "playing" && checkAudio && !playableAudio;
       if (reportedState === "playing" || event.decoderStarted) this.didStartDecoder = true;
+      this.canSamplePresentation = event.presentationSampling;
       const pictureObserved = event.videoPresented ||
-        (reportedState === "playing" && reportsFormat(event.videoFormat ?? "") &&
+        (this.canSamplePresentation === false && reportedState === "playing" && reportsFormat(event.videoFormat ?? "") &&
           this.timelineOffset + (Number(event.position) || 0) > this.initialPosition);
       if (this.didStartDecoder && this.firstFrameMs === undefined && pictureObserved) {
         this.firstFrameMs = Math.max(0, Date.now() - this.openedAt);
@@ -251,7 +253,8 @@ export class RokuPlayer implements Player, RokuDecoderFacts {
           transport: this.activeTransport,
           networkTransport: "native-http",
           ...(this.firstFrameMs !== undefined ? { firstFrameMs: this.firstFrameMs } : {}),
-          ...(positionSeconds > this.initialPosition && state === "playing" ? { presentationEvidence: "media-progress" } : {}),
+          ...(this.canSamplePresentation === false && positionSeconds > this.initialPosition && state === "playing"
+            ? { presentationEvidence: "media-progress" } : {}),
           ...(playableAudio && /^[a-z][a-z0-9_]{0,15}$/.test(audioFormat) ? { audioCodec: audioFormat } : {}),
         } : undefined,
         error: failure?.toFailure() ?? (checkAudio ? this.audioFailure ?? null : null),
@@ -307,6 +310,7 @@ export class RokuPlayer implements Player, RokuDecoderFacts {
   }
 
   get decoderStarted(): boolean { return this.didStartDecoder; }
+  get presentationSampling(): boolean | undefined { return this.canSamplePresentation; }
   get audioConfirmed(): boolean { return this.didConfirmAudio; }
 
   get snapshot(): PlayerSnapshot {
@@ -327,6 +331,7 @@ export class RokuPlayer implements Player, RokuDecoderFacts {
     this.openingFailure = undefined;
     this.openedAt = Date.now();
     this.didStartDecoder = false;
+    this.canSamplePresentation = undefined;
     this.didConfirmAudio = false;
     this.firstFrameMs = undefined;
     this.expectedAudio = request.expectedAudio ?? (request.deliveryMode === "direct" ? true : undefined);
@@ -450,6 +455,7 @@ export class RokuPlayer implements Player, RokuDecoderFacts {
     this.openingFailure = undefined;
     this.active = false;
     this.didStartDecoder = false;
+    this.canSamplePresentation = undefined;
     this.didConfirmAudio = false;
     this.playingAttempt?.finish(new DOMException("Playback stopped", "AbortError"));
     this.resetAudioCheck();

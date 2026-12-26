@@ -5,18 +5,22 @@ const host = vi.hoisted(() => ({
   controls: [] as string[],
   captionMode: "Off" as string,
   captionError: null as unknown,
+  audioProbe: undefined as (() => Promise<unknown>) | undefined,
+  workers: [] as any[],
 }));
 vi.mock("@roku-sdk/solid", () => ({
   createElement: (type: string) => { const node: any = { t: type, r: {}, props: {} }; if (type === "video") host.videos.push(node);
-    if (type === "ViptvVideoEvidence") host.evidence.push(node); return node; },
+    if (type === "ViptvVideoEvidence") host.evidence.push(node);
+    if (type === "WorkerTask") host.workers.push(node);
+    return node; },
   insertNode: vi.fn(),
   setProp: (node: any, key: string, value: any) => { node.props[key] = value; if (key === "url" && value) host.videos[host.videos.length - 1]?.props.onState?.("buffering");
     if (node.t === "video" && key === "control") { host.controls.push(value); if (value === "play" || value === "pause") node.props.onState?.(value === "play" ? "playing" : "paused"); } },
   tmTransaction: { removeNode: vi.fn() },
 }));
 vi.mock("../src/roku/worker-task", () => ({
-  postRokuTask: () => ({
-    result: host.captionError
+  postRokuTask: (request: { op: string }) => ({
+    result: request.op === "audio-output" && host.audioProbe ? host.audioProbe() : host.captionError
       ? Promise.reject(host.captionError)
       : Promise.resolve(host.captionMode),
     cancel: vi.fn(),
@@ -27,6 +31,7 @@ beforeEach(() => {
   host.controls = [];
   host.captionMode = "Off";
   host.captionError = null;
+  host.audioProbe = undefined;
 });
 it("ignores segment and error callbacks from a retired native Video node", async () => {
   (globalThis as any).__viptvVideoLayer = { r: {}, t: "group" };
@@ -405,6 +410,57 @@ it("samples the actual selected track and ignores a stale track observation", as
   receive({ sequence: evidence.props.sample, state: "playing", positionseconds: 3,
     audioformat: "aac", currentaudiotrack: "stereo", positioninfosupported: true, audioposition: 3, videoposition: 3 });
   expect(events.at(-1)).toMatchObject({ audioObservationPending: false, audioFormat: "aac", tracks: { selectedAudioId: "stereo" } });
+  off();
+  await video.destroy();
+});
+
+it.each([true, false])("requires audio to advance after resume with presentation sampling %s", async positioninfosupported => {
+  (globalThis as any).__viptvVideoLayer = { r: {}, t: "group" };
+  await video.init();
+  await video.load({ streamUrl: "https://media.example/video.mp4" });
+  const node = host.videos.at(-1)!;
+  const evidence = host.evidence.at(-1)!;
+  const events: video.VideoEvent[] = [];
+  const off = video.subscribe(event => events.push(event));
+  node.props.onState("playing");
+  const read = (position: number, audioPosition: number) => evidence.props.onEvidence({
+    sequence: evidence.props.sample, state: "playing", positionseconds: position, audioformat: "aac",
+    positioninfosupported, audioposition: audioPosition, videoposition: position,
+  });
+  read(8, 8);
+  node.props.onState("paused");
+  video.play();
+  node.props.onState("playing");
+  read(8, 8);
+  expect(events.at(-1)?.audioObservationPending).toBe(true);
+  node.props.onPosition(positioninfosupported ? 9000 : 8000);
+  read(positioninfosupported ? 9 : 8, 8);
+  expect(events.at(-1)?.audioObservationPending).toBe(true);
+  node.props.onPosition(10000);
+  read(10, 10);
+  expect(events.at(-1)).toMatchObject({ audioObservationPending: false, audioFormat: "aac" });
+  off();
+  await video.destroy();
+});
+
+it("forgets the old surround sink when a fresh route probe fails", async () => {
+  (globalThis as any).__viptvVideoLayer = { r: {}, t: "group" };
+  await video.init();
+  await video.load({ streamUrl: "https://media.example/video.m3u8" });
+  const node = host.videos.at(-1)!;
+  const worker = host.workers.at(-1)!;
+  const events: video.VideoEvent[] = [];
+  const off = video.subscribe(event => events.push(event));
+  const output = {
+    aac: true, ac3: { decode: false, passthrough: true },
+    eac3: { decode_channels: 0, passthrough_channels: 8 }, passthrough_active: true,
+  };
+  worker.props.onResponse({ ok: true, result: output });
+  expect(events.at(-1)?.audioOutput).toEqual(output);
+  host.audioProbe = () => Promise.reject(new Error("Probe unavailable"));
+  node.props.onAudioFormat("eac3");
+  await vi.waitFor(() => expect(events.at(-1)?.audioOutputChecking).toBe(false));
+  expect(events.at(-1)?.audioOutput).toBeUndefined();
   off();
   await video.destroy();
 });

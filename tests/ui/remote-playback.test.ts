@@ -29,7 +29,7 @@ function setup(presented = vi.fn(), platform = "web") {
   const failure = vi.fn();
   const player = {
     snapshot: { ...IDLE_SNAPSHOT }, capabilities: { platform: "html5", canSelectAudioTrack: true },
-    decoderStarted: false, audioConfirmed: true,
+    decoderStarted: false, audioConfirmed: true, presentationSampling: true,
     subscribe: vi.fn((listener: any) => { snapshotListener = listener; return () => {}; }), open: vi.fn(async () => {}),
     play: vi.fn(async () => { player.snapshot = { ...player.snapshot, state: "playing" }; }),
     pause: vi.fn(async () => { player.snapshot = { ...player.snapshot, state: "paused" }; }),
@@ -2047,6 +2047,9 @@ describe("Roku missing sound recovery", () => {
     player.decoderStarted = true;
     player.snapshot = { ...player.snapshot, state: "buffering" };
     emit();
+    expect(api.call.mock.calls.filter(([path]) => String(path).endsWith("/first-frame"))).toHaveLength(0);
+    player.snapshot = { ...player.snapshot, diagnostics: { engine: "native-html", transport: "hls", firstFrameMs: 850 } };
+    emit();
     emit();
     expect(api.call.mock.calls.filter(([path]) => String(path).endsWith("/first-frame"))).toEqual([
       ["/api/playback/original/first-frame", "POST", {}],
@@ -2060,6 +2063,16 @@ describe("Roku missing sound recovery", () => {
     emit();
     expect(presented).toHaveBeenCalledOnce();
     expect(api.call.mock.calls.filter(([path]) => String(path).endsWith("/first-frame"))).toHaveLength(1);
+  });
+
+  it("only uses the decoder startup acknowledgement when the Roku has no presentation API", async () => {
+    const { player, api, emit, controller } = await startRoku();
+    player.decoderStarted = true;
+    player.presentationSampling = false;
+    player.snapshot = { ...player.snapshot, state: "buffering" };
+    emit();
+    expect(api.call).toHaveBeenCalledWith("/api/playback/original/first-frame", "POST", {});
+    expect(controller.hasPresentedFrame).toBe(false);
   });
 
   it("passes expected audio and explicit video-only from inspected delivery to Roku", async () => {
@@ -2196,6 +2209,23 @@ describe("Roku missing sound recovery", () => {
     ]);
     expect(player.open).toHaveBeenLastCalledWith(expect.objectContaining({ paused: false }));
     expect(controller.soundRecoveryState).toBe("applied");
+  });
+
+  it("restores the original playable route when both paused recovery rungs fail on resume", async () => {
+    const { controller, api, player } = await startRoku();
+    player.audioConfirmed = false;
+    api.admit.mockResolvedValueOnce(ready("stereo", "encode"))
+      .mockResolvedValueOnce(ready("full", "encode", "encode"))
+      .mockResolvedValueOnce(ready("restored", "copy"));
+    await controller.fixMissingSound();
+    const unsupported = new PlayerOperationError("unsupported-format", "No audio.", undefined, "audio-codec");
+    player.play.mockRejectedValueOnce(unsupported).mockRejectedValueOnce(unsupported);
+    await controller.setPlaying(true);
+    expect(api.release).toHaveBeenCalledWith("/api/playback/stereo");
+    expect(api.release).toHaveBeenCalledWith("/api/playback/full");
+    expect(api.admit.mock.calls.at(-1)?.slice(3, 5)).toEqual([70, { audio_track: 2, subtitle_track: 5 }]);
+    expect(controller.leaseId).toBe("restored");
+    expect(controller.soundRecoveryState).toBe("failed");
   });
 
   it("restores a failed native track selection if audio conversion cannot be admitted", async () => {

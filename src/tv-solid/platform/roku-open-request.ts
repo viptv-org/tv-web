@@ -6,5 +6,6 @@ export interface RokuOpenPlayerRequest extends OpenPlayerRequest {
 
 export interface RokuDecoderFacts {
   readonly decoderStarted: boolean;
+  readonly presentationSampling: boolean | undefined;
   readonly audioConfirmed: boolean;
 }

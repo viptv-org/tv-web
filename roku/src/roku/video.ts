@@ -58,6 +58,7 @@ export type VideoEvent = {
   audioObservationPending?: boolean;
   videoFormat?: string;
   videoPresented?: boolean;
+  presentationSampling?: boolean;
   audioOutput?: RokuAudioOutput;
   audioOutputChecking?: boolean;
   muted?: boolean;
@@ -93,6 +94,7 @@ function observation(error?: string): VideoEvent {
     audioObservationPending: audioObservation !== undefined,
     videoFormat: currentVideoFormat,
     videoPresented: videoSampleObserved,
+    presentationSampling,
     audioOutput,
     audioOutputChecking: !!audioProbe,
     muted: userMuted,
@@ -136,11 +138,13 @@ let unwatchAudioOutput: (() => void) | undefined;
 let decoderStarted = false;
 let currentVideoFormat = "";
 let videoSampleObserved = false;
+let presentationSampling: boolean | undefined;
 let evidenceNode: ReturnType<typeof createElement> | undefined;
 let evidenceSequence = 0;
 let audioObservation: {
   sequence?: number; seek?: number; track?: string; buffering?: boolean;
-  previousPosition?: number; previousAudioSample?: number;
+  resume?: boolean; previousPosition?: number;
+  previousAudioSample?: number; previousClockSample?: number;
 } | undefined;
 let userMuted = false;
 let playbackExpectsAudio: boolean | undefined;
@@ -438,6 +442,7 @@ function receiveAudioObservation(evidence: {
   if (!check || check.sequence !== evidence?.sequence ||
       (evidence.state !== "playing" && evidence.state !== "paused") ||
       !landedAfterSeek(check, Number(evidence.positionseconds))) return;
+  presentationSampling = evidence.positioninfosupported === true;
   const videoPosition = evidence.videoposition;
   if (typeof videoPosition === "number" && Number.isFinite(videoPosition) && videoPosition >= 0) {
     videoSampleObserved = true;
@@ -447,13 +452,17 @@ function receiveAudioObservation(evidence: {
   const audio = String(evidence.audioformat ?? "").trim().toLowerCase();
   const selected = evidence.currentaudiotrack ?? "";
   const hasAudioSample = typeof audioPosition === "number" && Number.isFinite(audioPosition) && audioPosition >= 0;
-  const mustAdvance = check.track !== undefined || check.seek !== undefined;
+  const mustAdvance = check.resume || check.track !== undefined || check.seek !== undefined;
+  const clock = Number(evidence.positionseconds);
+  const clockAdvanced = check.previousClockSample !== undefined && Math.abs(clock - check.previousClockSample) > 0.25;
   const observedNoAudio = playbackExpectsAudio === false ||
     (playbackExpectsAudio === undefined && !selected && availableAudioTracks.length === 0 && audio === "none");
-  const canConfirm = observedNoAudio || !evidence.positioninfosupported || (hasAudioSample &&
+  const canConfirm = observedNoAudio || (presentationSampling ? hasAudioSample &&
     (videoPosition === undefined || Math.abs(audioPosition - videoPosition) <= 2.5) &&
-    (!mustAdvance || (check.previousAudioSample !== undefined && audioPosition !== check.previousAudioSample)));
+    (!mustAdvance || (check.previousAudioSample !== undefined && audioPosition !== check.previousAudioSample))
+    : !mustAdvance || clockAdvanced);
   if (mustAdvance && check.previousAudioSample === undefined && hasAudioSample) check.previousAudioSample = audioPosition;
+  if (mustAdvance && check.previousClockSample === undefined && Number.isFinite(clock)) check.previousClockSample = clock;
   if (!audio || audio === "none" || audio === "unknown") currentAudioFormat = audio;
   if ((!check.track || check.track === selected) && canConfirm) {
     audioObservation = undefined;
@@ -473,7 +482,9 @@ function refreshAudioOutput() {
   audioProbe = probe;
   void probe.result.then(output => {
     if (audioProbe === probe) audioOutput = output;
-  }).catch(() => {}).finally(() => {
+  }).catch(() => {
+    if (audioProbe === probe) audioOutput = undefined;
+  }).finally(() => {
     if (audioProbe !== probe) return;
     audioProbe = undefined;
     notify();
@@ -546,6 +557,7 @@ export async function load(config: {
   decoderStarted = false;
   currentVideoFormat = "";
   videoSampleObserved = false;
+  presentationSampling = undefined;
   audioObservation = undefined;
   audioProbe?.cancel();
   audioProbe = undefined;
@@ -609,7 +621,10 @@ export function play(): void {
   // Roku restarts from PlayStart on "play"; paused nodes need "resume".
   const resume = lastState === "paused";
   if (resume) {
-    audioObservation ??= {};
+    audioObservation = {
+      ...audioObservation, resume: true,
+      sequence: undefined, previousAudioSample: undefined, previousClockSample: undefined,
+    };
     notify();
   }
   setProp(video, "control", resume ? "resume" : "play");
@@ -702,6 +717,7 @@ export async function destroy(): Promise<void> {
   decoderStarted = false;
   currentVideoFormat = "";
   videoSampleObserved = false;
+  presentationSampling = undefined;
   audioObservation = undefined;
   downloads.clear();
   currentAudioFormat = "";

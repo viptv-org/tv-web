@@ -1,11 +1,13 @@
 # Roku sound recovery
 
 Roku asks the gateway to inspect source rows before playback. The selected
-delivery supplies the audio expectation. The adapter reports the picture for
-the first-frame lease acknowledgement and checks the decoder's current format
-and selected track separately. The SceneGraph bridge reads Video's codec,
-currentAudioTrack and positionInfo sample positions directly after a seek or
-track change, so an unchanged codec can be confirmed from new samples.
+delivery supplies the audio expectation. The first rendered video sample
+acknowledges the lease independently of audio. Firmware without positionInfo
+uses the decoder's playing transition for the compatibility acknowledgement.
+The SceneGraph bridge reads Video's codec, currentAudioTrack and positionInfo
+directly after a seek, track switch or resume, so an unchanged codec can be
+confirmed from an advancing audio sample. A failed sink probe invalidates
+surround support. See [Roku Video](https://developer.roku.com/dev/docs/video).
 Fresh Roku probes keep six- and eight-channel
 E-AC-3, local decode and active passthrough distinct. Roku's codec-change event
 refreshes the cap for the current output. Managed playback allows five seconds
