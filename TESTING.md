@@ -1,3 +1,29 @@
+# Roku sound recovery
+
+Roku asks the gateway to inspect source rows before playback. The selected
+delivery supplies the audio expectation. The adapter reports the picture for
+the first-frame lease acknowledgement and checks the decoder's current format
+and selected track separately. Fresh Roku probes keep six- and eight-channel
+E-AC-3, local decode and active passthrough distinct. Roku's codec-change event
+refreshes the cap for the current output. Managed playback allows five seconds
+for the initial audio signal. Later audio checks run after seek, resume, track
+selection and live output changes.
+
+Audio & subtitles always offers Fix missing sound on Roku. Recovery tries a
+compatible same-language track if one is known, then copies video with stereo
+audio conversion. A named compatibility failure permits one H.264 and AAC
+attempt. Cancel and Back fence incoming playback. The same source, pause and
+position are restored where the earlier route can reopen. The local runtime
+observer reports outcome and latency using bounded values.
+
+Native Vitest drives the real Roku adapter with simulated SceneGraph events.
+Controller and API tests cover inspected admission, first-frame lease
+acknowledgement, the polled incompatibility receipt, the bounded recovery ladder,
+cancellation, late release, retained position and track choice. Chromium
+`roku-sound-recovery` uses a simulated Roku player and HTTPS fixture at
+1920×1080. Physical decoder output, audio audibility, lip-sync, and HDMI and
+private-listening transitions remain unverified.
+
 # Subtitle edge style, position and box opacity (#356)
 
 `src/tv-solid/remote/player/caption-backing.ts` parses profile and control colours as `#AARRGGBB` (`#BF000000` is a 75% black box, `#CC000000` an 80% box), resolves `subtitle_edge_style` (`auto`, `outline`, `shadow`, `none`) and `subtitle_lift` (0–40 % of the player height) from the lease's `subtitle_appearance` first and profile preferences second, and keeps today's look (white text, 5 % black outline, no box, bottom) when the server sends neither. The browser `#tv-video::cue` rule draws the 16-step outline ring, the 6 % soft shadow or no edge, the box colour and opacity; automatic-line cues snap above the controls or the Audio & subtitles panel through `placeBrowserCues` and stay on screen, while file-set cue lines stay untouched. The drawn player overlay (Roku provider subtitles) draws the same outline ring, a hard shadow or no edge, the box and lift. Roku native `captionStyle` maps `outline` to `Text/Effect: Uniform`, `shadow` to `ShadowRight`, `none` to `None`, and keeps the box opacity; its caption node exposes no position, only Roku's named colours (app palette hexes read Default), no edge colour and no blurred shadow. Tizen AVPlay draws embedded captions itself and has no app-facing style API; hosted Tizen, webOS and the browser use the `::cue` path. Saving spreads the server's preferences, so `subtitle_edge_style` and `subtitle_lift` are sent back only to servers that sent them.

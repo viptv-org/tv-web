@@ -707,6 +707,7 @@ export class RemotePlayback {
   async adjustProviderSubtitle(seconds: number): Promise<void> { await this.providerCaption?.manual(seconds); }
   async resetProviderSubtitle(): Promise<void> { await this.providerCaption?.reset(); }
   get soundRecoveryState(): SoundRecoveryState { return this.soundOutcome; }
+  get requiresInspectedDelivery(): boolean { return this.nativeTrackSource(); }
   get canFixMissingSound(): boolean {
     return this.nativeTrackSource() && (!!this.soundOrigin || (!!this.card && !!this.source && !!this.lease));
   }
@@ -834,8 +835,8 @@ export class RemotePlayback {
     } finally {
       clearTimeout(absoluteTimeout);
       clearTimeout(idleTimeout!);
-      this.soundProgress = undefined;
       if (this.soundRun === run) {
+        this.soundProgress = undefined;
         this.soundRun = undefined;
         if (outcome === "applied") this.soundOrigin = undefined;
         this.setSoundRecoveryState(outcome);

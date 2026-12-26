@@ -123,6 +123,7 @@ export function createBackScene(options: {
     options.playerScene.next.bump();
     options.setAdvancing(false);
     options.countdown.cancel();
+    if (options.screen() === "player" && options.playerScene.player.cancelSoundRecovery?.()) return;
     if (options.error()) {
       if (options.screen() === "welcome" && !options.startupAuthorityKnown()) {
         if (options.serverConfigurable) {

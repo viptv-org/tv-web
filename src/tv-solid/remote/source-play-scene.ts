@@ -13,7 +13,7 @@ import type { SourcePickerScene } from "./source-picker-scene";
 import type { PlayerChrome } from "./player-chrome";
 import type { AutoplayCountdown } from "./autoplay-countdown";
 import { isSourceHealthFailure, type SourceHealth } from "./source-health";
-import { StandInClipError } from "./playback";
+import { SoundRecoveryError, StandInClipError } from "./playback";
 import { NOT_READY_FAILURE, NOT_READY_FALLBACK_NOTICE, type NotReadyPlayback, type StandInRefusal } from "./stand-in-clip";
 import type { AutomaticResume } from "./source-picker/intent-types";
 import type { PlayerSnapshot } from "../../../vendor/video/src/types";
@@ -237,6 +237,15 @@ export function createSourcePlayScene(options: {
       void options.segments.refresh();
       options.hideControls();
     } catch (error) {
+      if (error instanceof SoundRecoveryError) {
+        sourceIntent++;
+        options.playerScene.manual.clear();
+        options.picker.operation.get()?.abort();
+        options.picker.setSourceLoading(false);
+        options.setLoading(false);
+        options.setShowControls(true);
+        throw new DOMException("Sound recovery needs viewer input", "AbortError");
+      }
       const standIn = error instanceof StandInClipError;
       // Cancellation can leave the outgoing lease alive too. Restore its UI only
       // while this attempt still owns it; never rewind a newer attempt.

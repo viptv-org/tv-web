@@ -38,10 +38,10 @@ export function createShell(options: {
   const call = <T,>(path: string, method = "GET", body?: unknown, signal: AbortSignal = scope.signal) =>
     options.api.call<T>(path, method, body, signal);
 
-  const notify = (message: string) => {
+  const notify = (message: string, timeoutMs = 3500) => {
     options.tv.setNotice(message);
     clearTimeout(noticeTimer);
-    noticeTimer = setTimeout(() => options.tv.setNotice(""), 3500);
+    noticeTimer = setTimeout(() => options.tv.setNotice(""), timeoutMs);
   };
 
   const fail = (e: unknown) => {

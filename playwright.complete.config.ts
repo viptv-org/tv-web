@@ -52,7 +52,7 @@ export const REMOTE_SPECS = [
     "platform-playback.spec.ts",
     "playback-authority.spec.ts",
     "playback-clock-frames.spec.ts",
-    "playback-recovery.spec.ts",
+    "playback-recovery.spec.ts", "roku-sound-recovery.spec.ts",
     "playback-settings.spec.ts",
     "player-gradients.spec.ts",
     "polish.spec.ts",

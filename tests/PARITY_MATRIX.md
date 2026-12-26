@@ -1,3 +1,13 @@
+# Roku sound recovery
+
+Design `4ad7a54e6b9c2f826110c6f6654d3e1875b1e192`, PLAY-RECOVERY-02 and PLAY-RECOVERY-03.
+
+| State | Evidence | Device limit |
+| --- | --- | --- |
+| Fix missing sound with no reported tracks | Chromium with the Roku player contract and zero selectable tracks at 1920×1080. Audio & subtitles opens the 72 px row, Back cancels a pending admission, and focus returns to Fix missing sound. | Shared TV renderer and simulated native player. Physical Roku focus and paint are unverified. |
+| Recovery applied | Chromium renders one four-second confirmation above the tracks panel. Same-source audio-only conversion preserves pause, absolute position and focus. Native event tests cover delayed audio, a video-only source, live format, track and HDMI route changes. | Native tests supply decoder events. Hearing, lip-sync and output setup remain unverified. |
+| Recovery failed | A polled incompatible audio-only delivery permits one full conversion. An unavailable source then leaves Try again focused and Choose source opens the picker without admitting another stream. Controller tests cover cancellation during handoff and restoration. | Physical Roku failure and rollback are unverified. |
+
 # Account setup and avatar catalog
 
 | State | Browser evidence | Device limit |

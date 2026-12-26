@@ -3,6 +3,7 @@ import { createEffect, createMemo, createSignal, on, onMount } from "solid-js";
 import { runtimeObserver } from "../../platform/runtime-observation";
 import { RemoteTvApi } from "../api";
 import { isCatalogScreen } from "../app-types";
+import { SOUND_RECOVERY_APPLIED, SOUND_RECOVERY_FAILED } from "../playback";
 import { cardKey, type Bootstrap, type Card, type LivePage, type Source } from "../types";
 import { AutoplayCountdown } from "../autoplay-countdown";
 import { createCalendarScene } from "../calendar-scene";
@@ -303,6 +304,14 @@ export function createAppScenes(options: {
       notReady: () => !!notReady(), setNotReady, onAutomaticStandIn: options.onAutomaticStandIn,
     });
     const player = playerScene.player;
+    const soundRecovery = createMemo(() => {
+      snapshot();
+      return player.soundRecoveryState;
+    });
+    const soundCanFix = createMemo(() => {
+      snapshot();
+      return player.canFixMissingSound;
+    });
     const deliveryBadge = createMemo(() => {
       snapshot();
       return player.deliveryBadge;
@@ -327,12 +336,12 @@ export function createAppScenes(options: {
     createEffect(() => {
       snapshot();
       const opening = openingSource();
-      if (opening) setHasPresentedFrame(false);
+      if (opening && soundRecovery() !== "fixing") setHasPresentedFrame(false);
       else setHasPresentedFrame(player.hasPresentedFrame);
     });
     const initialBuffering = createMemo(() => {
       const current = snapshot();
-      if (screen() !== "player" || overlay() || error() || openingSource() || hasPresentedFrame()) return false;
+      if (screen() !== "player" || overlay() || error() || openingSource() || hasPresentedFrame() || soundRecovery() === "failed" || soundRecovery() === "diagnosed") return false;
       if (player.isRetrying) return true;
       return loading() ||
         current?.state === "opening" ||
@@ -377,8 +386,9 @@ export function createAppScenes(options: {
       live: livePlayback,
       canPause: () => playerActions().pause, canSeek: () => playerActions().seek,
       canEpisodes: () => playerActions().episodes,
-      canTracks: () => playerActions().tracks && (player.tracks.audio.some(track => track.selectable && track.supported !== false) ||
-        player.tracks.subtitlesSupported || player.providerSubtitleSupport),
+      canTracks: () => soundCanFix() || (playerActions().tracks &&
+        (player.tracks.audio.some(track => track.selectable && track.supported !== false) ||
+        player.tracks.subtitlesSupported || player.providerSubtitleSupport)),
       canChangeSource: () => playerActions().change_source,
       canAspect: () => player.supportsVideoAspect,
       aspectMode,
@@ -387,10 +397,59 @@ export function createAppScenes(options: {
       seekBusy: seeking, pauseRequested, loading, error, playing: () => snapshot()?.state === "playing",
     });
     const { buttons: playerButtons, tools: playerTools, buttonBounds: playerButtonBounds, timelineFocused, setTimelineFocused, hideControls: hidePlayerControls } = chrome;
+    const fixMissingSound = () => { void player.fixMissingSound(); };
     const openTracks = createTrackPicker({player, roku: isRokuUi, selection: {column: setTrackColumn, row: setChoice},
+      tracksEnabled: () => playerActions().tracks,
+      sound: {
+        available: soundCanFix, state: soundRecovery,
+        fix: fixMissingSound, cancel: () => { player.cancelSoundRecovery(); },
+      },
       dialogs: {current: overlay, open: openOverlay, replace: overlays.replace, close: closeOverlay},
       subtitle: {enabled: () => playerActions().subtitle_style, current: preferences, adopt: setPreferences, request: call,
         path: () => api.scoped("/preferences"), override: setCaptionOverride}});
+    createEffect(on(soundRecovery, (state, previous) => {
+      if (screen() !== "player" || state === previous) return;
+      const current = overlay();
+      const tracks = current?.kind === "tracks" && current.title === "Audio & subtitles";
+      const soundDialog = current?.kind === "choices" && current.id === "sound-recovery";
+      if (state === "applied") notify(SOUND_RECOVERY_APPLIED, 4000);
+      if (tracks) {
+        if (state !== "failed" && state !== "diagnosed") {
+          openTracks(true);
+          return;
+        }
+        openTracks(true);
+      }
+      if (state === "fixing") {
+        const dialog = {
+          kind: "choices" as const, id: "sound-recovery", title: "Fixing sound…",
+          items: [{ id: "cancel-sound", label: "Cancel", run: () => { player.cancelSoundRecovery(); } }],
+        };
+        if (soundDialog) overlays.update(dialog);
+        else openOverlay(dialog);
+        setChoice(0);
+      } else if (state === "failed" || state === "diagnosed") {
+        const diagnosed = state === "diagnosed";
+        const dialog = {
+          kind: "choices" as const, id: "sound-recovery",
+          title: diagnosed ? "Roku could not decode this stream's audio." : SOUND_RECOVERY_FAILED,
+          items: [
+            { id: "retry-sound", label: diagnosed ? "Fix missing sound" : "Try again", run: fixMissingSound },
+            { id: "sound-source", label: "Choose source", run: () => {
+              const card = activeAction()?.card;
+              if (!card) return;
+              overlays.hide();
+              void playIntent(card, true, false, activeChannel(), player.canReplaceSource, player.soundRecoveryPosition);
+            } },
+          ],
+        };
+        if (soundDialog) overlays.update(dialog);
+        else openOverlay(dialog, tracks, tracks);
+        setChoice(0);
+      } else {
+        if (soundDialog && !overlays.restoreParent()) overlays.close();
+      }
+    }, { defer: true }));
     const [fontsReady, setFontsReady] = createSignal(false);
     onMount(() => {
       void document.fonts.ready.then(() => setFontsReady(true));
@@ -659,7 +718,7 @@ export function createAppScenes(options: {
     heroCycle, heroIntentCard, heroLogoBox, heroPresentation, heroScene, heroSlide, hidePlayerControls, history, interruptHero, invalidateHistory, isSaved, libraryControlCount, libraryDefaultQuery, libraryQuery, load,
     libraryFilters, librarySort, libraryType, list, liveChannelIndex, liveEmptyFocus, liveFailure, liveGroup, liveIdentity, livePages, liveRecovery, liveScene, liveSpread, liveViewer,
     loadHomePage, loadCalendarMonth, moreChannels, moveChannel, moveSearchRow, moveToItem, navigate, navigationScene, openDetail, releaseTitle: navigationScene.releaseTitle, openSourceMenuOptions, openTracks, pageRequestOwner, pageSignal,
-    paging, picker, pickerCard, player, playerActions, playerButtons, playerButtonBounds, playerScene, playerTools, playerTransport: playerScene.transport, transport: playerScene.transport, initialBuffering, sourceHealth, subtitleCue, subtitleAppearance, subtitleSync, subtitleSyncStatus, deliveryBadge,
+    paging, picker, pickerCard, player, playerActions, playerButtons, playerButtonBounds, playerScene, playerTools, playerTransport: playerScene.transport, transport: playerScene.transport, initialBuffering, soundRecovery, sourceHealth, subtitleCue, subtitleAppearance, subtitleSync, subtitleSyncStatus, deliveryBadge,
     revealEndedControls: playerScene.revealEndedControls, scheduleRevisions: shell.scheduleRevisions, previewCard, programs, refreshChannelPage, refreshDetail, remember, rememberContentFocus, rememberHomeRow, rememberSearchRow,
     resetScope, restartHeroCycling, restartPaging, restorePrevious, retry: () => retry(), savedList, search, searchChannelError, searchChannelPages, searchChannelPaging, searchChannels, searchChannelsPending, searchError, searchMediaPending,
     searchNeedsRetry, searchResults, searchRowIndex, searchRowPositions, searchScene, searchSignal, seasonIndex, segments, session, setCalendar, setCalendarDay, setCalendarEntry, setCalendarHeaderFocus, setCalendarMonth, setDetail, setDetailAction,
