@@ -51,10 +51,12 @@ exercise mismatched native audio, unavailable storage, Reset and a renderer
 that refuses to restore a saved correction. Durable entries contain a digest
 and delay. HTTP sources without delivery release proof and torrents without
 verified file identity stay session-local. Verified vSources discovery
-fingerprints can qualify non-torrent releases. Roku worker tests exercise
-SHA-256 through the native task boundary and a simulated registry across app
+fingerprints can qualify non-torrent releases. Roku worker tests simulate native SHA-256 and registry responses across app
 relaunch, account and profile changes, Reset, the 12-entry cap and refused
-writes. Repeated nudges share one buffered registry update.
+writes. Two playback scenes merge changes through one storage queue. Repeated
+nudges share a buffered registry update, and orderly playback close starts a
+flush immediately. A forced app exit can interrupt a change during the 750 ms
+buffer or before the registry acknowledges the write.
 Embedded browser timing uses accessible text cue data and preserves authored
 cue times and placement. Native embedded tracks without accessible cue data
 display their timing limitation. Device hosts without a secure digest retain

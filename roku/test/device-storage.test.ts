@@ -278,3 +278,45 @@ it('retains the current subtitle delay when native registry writes are refused',
   const fresh = new SubtitleDelayMemory(createRokuSubtitleDelayPort());
   expect(await fresh.get({ ...scope, session: 'fresh-lease' })).toBeUndefined();
 });
+
+
+it('merges updates from two subtitle players and keeps only the newest pending write during a slow save', async () => {
+  vi.useFakeTimers();
+  const { createRokuSubtitleDelayPort } = await import('../src/roku/device-storage');
+  const { SubtitleDelayMemory } = await import('../../src/tv-solid/remote/player/subtitle-delay-memory');
+  const m = memory();
+  const storage = fake.post.getMockImplementation()!;
+  let finishSave!: () => void;
+  let hold = true;
+  fake.post.mockImplementation((request, options) => {
+    if (request.op === 'sha256') return { result: Promise.resolve(createHash('sha256').update(request.text).digest('hex')) };
+    if (request.action === 'save' && hold) {
+      hold = false;
+      return { result: new Promise(resolve => { finishSave = () => resolve(storage(request, options).result); }) };
+    }
+    return storage(request, options);
+  });
+  const port = createRokuSubtitleDelayPort();
+  const playerA = new SubtitleDelayMemory(port);
+  const playerB = new SubtitleDelayMemory(port);
+  const first = { session: 'lease-a', durable: 'release-a' };
+  const second = { session: 'lease-b', durable: 'release-b' };
+  await Promise.all([playerA.set(first, 0.1), playerB.set(second, 0.2)]);
+  const closing = playerA.flush();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(finishSave).toBeDefined();
+
+  await playerA.set(first, 0.3);
+  await vi.advanceTimersByTimeAsync(1500);
+  await playerB.set(second, 0.4);
+  await vi.advanceTimersByTimeAsync(1500);
+  expect(fake.post.mock.calls.filter(([request]) => request.action === 'save')).toHaveLength(1);
+  finishSave();
+  await closing;
+  await vi.advanceTimersByTimeAsync(1500);
+  expect(m.writes).toHaveLength(4);
+
+  const fresh = new SubtitleDelayMemory(createRokuSubtitleDelayPort());
+  expect(await fresh.get({ ...first, session: 'reopen-a' })).toBe(0.3);
+  expect(await fresh.get({ ...second, session: 'reopen-b' })).toBe(0.4);
+});

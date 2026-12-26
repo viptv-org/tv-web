@@ -685,7 +685,7 @@ function releaseMemoryFixture(options: {
   edition?: string;
   fingerprint?: string;
   timingRelease?: string;
-  delivery?: string;
+  delivery?: string | null;
   audioTracks?: Delivery["audio_tracks"];
   selectedAudio?: Delivery["selected_audio"];
   providerId?: string;
@@ -712,7 +712,7 @@ function releaseMemoryFixture(options: {
     : request(path, method));
   const open = async (sourceId: string, candidateId: string, beforeSelect?: () => void) => {
     const source = { id: sourceId, source_fingerprint: options.fingerprint ?? "b".repeat(64),
-      delivery: options.delivery, source_addon_id: options.sourceAddonId ?? "vsources:7", filename: "Private source name" };
+      delivery: options.delivery === null ? undefined : options.delivery ?? "direct", source_addon_id: options.sourceAddonId ?? "vsources:7", filename: "Private source name" };
     f.api.admit.mockResolvedValueOnce(release);
     await f.controller.start(playable, source, false);
     vi.stubGlobal("__viptvCreatePlayer", undefined);
@@ -806,6 +806,7 @@ describe("provider subtitle release memory", () => {
     { name: "missing source fingerprint", scope: { fingerprint: "" } },
     { name: "an HTTP add-on fingerprint based on labels", scope: { sourceAddonId: "addon:7" } },
     { name: "a torrent whose file is unproven", scope: { sourceAddonId: "addon:7", delivery: "torrent" } },
+    { name: "missing vSources delivery type", scope: { delivery: null } },
     { name: "missing provider ID", scope: { providerId: "" } },
     { name: "ambiguous audio", scope: { audioTracks: [{ input_index: 1, selected: true }, { input_index: 2, selected: true }] } },
     { name: "conflicting audio identity", scope: { selectedAudio: { input_index: 2 } } },

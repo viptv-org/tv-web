@@ -33,7 +33,8 @@ export interface SubtitleDelayPort {
   limit: number;
   digest(scope: string): Promise<string>;
   load(): Promise<unknown>;
-  save(rows: [string, number][]): void;
+  update(change: (rows: unknown) => [string, number][] | undefined): Promise<void>;
+  flush(): Promise<void>;
 }
 
 let devicePort: SubtitleDelayPort | undefined;
@@ -87,16 +88,27 @@ export class SubtitleDelayMemory {
     this.writes = this.writes.then(async () => {
       const key = await this.key(durable);
       if (!key) return;
-      const rows = this.port ? await this.port.load() : browserRows();
       const limit = this.port?.limit ?? LIMIT;
-      const delays = storedDelays(rows, limit);
-      if (delays.get(key) === value) return;
-      delays.delete(key);
-      if (value !== undefined) delays.set(key, value);
-      cap(delays, limit);
-      if (this.port) this.port.save([...delays]);
-      else localStorage.setItem(STORAGE_KEY, JSON.stringify([...delays]));
+      const change = (rows: unknown) => {
+        const delays = storedDelays(rows, limit);
+        if (delays.get(key) === value) return undefined;
+        delays.delete(key);
+        if (value !== undefined) delays.set(key, value);
+        cap(delays, limit);
+        return [...delays];
+      };
+      if (this.port) await this.port.update(change);
+      else {
+        const rows = change(browserRows());
+        if (rows) localStorage.setItem(STORAGE_KEY, JSON.stringify(rows));
+      }
     }).catch(() => {});
     return this.writes;
+  }
+
+  async flush() {
+    if (!this.port) return;
+    await this.writes;
+    await this.port.flush();
   }
 }

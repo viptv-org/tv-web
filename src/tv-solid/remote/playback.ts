@@ -905,7 +905,7 @@ export class RemotePlayback {
     const release = delivery?.timing_release;
     const fingerprint = source?.source_fingerprint;
     // Ordinary HTTP add-on fingerprints can be based only on labels.
-    const fingerprintProven = source?.delivery !== "torrent" && /^vsources:[1-9][0-9]*$/.test(source?.source_addon_id ?? source?.source ?? "");
+    const fingerprintProven = source?.delivery === "direct" && /^vsources:[1-9][0-9]*$/.test(source?.source_addon_id ?? source?.source ?? "");
     const digest = /^[a-f0-9]{64}$/;
     const sourceIdentity = release && digest.test(release) ? ["delivery", release]
       : fingerprintProven && fingerprint && digest.test(fingerprint) ? ["discovery", fingerprint] : undefined;
@@ -2275,6 +2275,7 @@ export class RemotePlayback {
     this.videoAspect.reset(true);
     void this.player.setPictureMode?.("fit")?.catch(() => {});
     await this.stopCurrent(false);
+    void this.subtitleTimingMemory.flush();
     this.setTransitionMute(false);
   }
   flushProgress(): Promise<void> {

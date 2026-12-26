@@ -184,27 +184,50 @@ export function createRokuSubtitleDelayPort(): SubtitleDelayPort {
   let stored: [string, number][] | null | undefined;
   let pending: [string, number][] | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let saving: Promise<void> | undefined;
+  let updates = Promise.resolve();
 
-  const flush = () => {
+  const load = async () => {
+    if (stored === undefined && !pending) stored = await storage.load();
+    return pending ?? stored;
+  };
+
+  const flush = (): Promise<void> => {
+    clearTimeout(timer);
+    timer = undefined;
+    if (saving) return saving;
     const rows = pending;
-    if (!rows) return;
-    void storage.save(rows).then(() => { stored = rows; }).catch(() => {}).finally(() => {
+    if (!rows) return Promise.resolve();
+    saving = storage.save(rows).then(() => { stored = rows; }).catch(() => {}).finally(() => {
       if (pending === rows) pending = undefined;
+      saving = undefined;
+      if (pending && timer === undefined) void flush();
     });
+    return saving;
   };
 
   return {
     limit: 12,
     digest: text => postRokuTask<string>({ op: 'sha256', text }, { timeoutMs: 1500 }).result,
     async load() {
-      if (pending) return pending;
-      if (stored === undefined) stored = await storage.load();
-      return stored;
+      await updates;
+      return load();
     },
-    save(rows) {
-      pending = rows;
-      clearTimeout(timer);
-      timer = setTimeout(flush, 750);
+    update(change) {
+      const update = updates.then(async () => {
+        const rows = change(await load());
+        if (!rows) return;
+        pending = rows;
+        clearTimeout(timer);
+        timer = setTimeout(flush, 750);
+      });
+      updates = update.catch(() => {});
+      return update;
+    },
+    async flush() {
+      await updates;
+      await flush();
+      if (pending) await flush();
     },
   };
 }
