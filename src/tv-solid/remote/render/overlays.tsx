@@ -12,6 +12,7 @@ import { SourcePicker } from "../source-picker/SourcePicker";
 import { ChoiceDrawer } from "../ChoiceDrawer";
 import { ProfileEditorView } from "../ProfileEditorView";
 import { TracksDrawer } from "../TracksDrawer";
+import { SubtitleTimingOverlay } from "../SubtitleTimingOverlay";
 import { TextEntryPanel } from "../TextEntryPanel";
 import { AvatarPicker } from "../setup/AvatarPicker";
 import { NextEpisodePanel } from "../NextEpisodePanel";
@@ -87,7 +88,7 @@ export function AppOverlays(props: {
   return <>
     <Show when={!props.openingSource ? props.overlay : undefined}>
       {(modal) => (
-        <OverlayViewport order={10} shade={modal().kind !== "next" ? "rgba(0,0,0,.6)" : undefined} shadeWidth={1920}>
+        <OverlayViewport order={10} shade={modal().kind === "subtitle-timing" ? "rgba(0,0,0,.06)" : modal().kind !== "next" ? "rgba(0,0,0,.6)" : undefined} shadeWidth={1920}>
           <Show when={modal().kind === "next"}>
             <NextEpisodePanel episode={props.episode}
               countdown={props.countdown} selected={props.choice} entered={props.entered} />
@@ -137,8 +138,11 @@ export function AppOverlays(props: {
             <AvatarPicker state={avatarPrompt()!.state} title={avatarPrompt()!.title} />
           </Show>
           <Show when={modal().kind === "tracks"}>
-            <TracksDrawer columns={(modal() as Extract<Overlay, { kind: "tracks" }>).columns}
+            <TracksDrawer dialog={modal() as Extract<Overlay, { kind: "tracks" }>}
               column={props.trackColumn} selected={props.choice} />
+          </Show>
+          <Show when={modal().kind === "subtitle-timing"}>
+            <SubtitleTimingOverlay dialog={modal() as Extract<Overlay, { kind: "subtitle-timing" }>} selected={props.choice} />
           </Show>
           <Show when={modal().kind === "text"}>
             <TextEntryPanel title={textPrompt()?.title ?? ""} numeric={!!textPrompt()?.numeric}

@@ -39,7 +39,7 @@ export function createMoveScene(options: {
   contentFocus: { resolve: (row: never) => number };
   contentRow: () => never;
   libraryControlCount: () => number;
-  navigateOverlay: (overlay: Overlay, dx: number, dy: number) => void;
+  navigateOverlay: (overlay: Overlay, dx: number, dy: number) => void | (() => void);
   playerNavigation: { move: (dx: number, dy: number) => void };
   navigateProfiles: (dx: number, dy: number) => void;
   navigateSetup: (dx: number, dy: number) => void;
@@ -53,7 +53,7 @@ export function createMoveScene(options: {
   navigateLive: (dx: number, dy: number) => boolean;
   navigateContent: (dx: number, dy: number) => void;
 }) {
-  function move(dx: number, dy: number, event?: KeyboardEvent): void {
+  function move(dx: number, dy: number, event?: KeyboardEvent): void | (() => void) {
     options.landing.drop();
     options.rememberContentFocus();
     options.rememberDetailFocus();
@@ -80,7 +80,7 @@ export function createMoveScene(options: {
     options.paging.cancelFocus();
     options.restartHeroCycling();
     if (options.loading() && options.screen() === "welcome") return;
-    if (options.overlay()) { options.navigateOverlay(options.overlay()!, dx, dy); return; }
+    if (dialog) return options.navigateOverlay(dialog, dx, dy);
     if (options.screen() === "welcome") {
       options.setColumn(i => Math.max(0, Math.min(options.welcomeChoices() - 1, Math.min(i, options.welcomeChoices() - 1) + (dy || dx))));
       return;
@@ -204,7 +204,7 @@ export function createKeyboardScene(options: {
 export function createRootInput(options: {
   countdown: { cancel: () => void };
   handleIdleInput: () => boolean;
-  move: (dx: number, dy: number, event?: KeyboardEvent) => void;
+  move: (dx: number, dy: number, event?: KeyboardEvent) => void | (() => void);
   landing: Pick<LandingScene, "drop">;
   back: () => Promise<void>;
   menu: () => void;
@@ -212,7 +212,8 @@ export function createRootInput(options: {
   revealEndedControls: () => boolean;
   restartHeroCycling: () => void;
   playerNavigation: { cancel: () => void };
-  overlay: () => { kind: string } | undefined;
+  overlay: Accessor<Overlay | undefined>;
+  choice?: Accessor<number>;
   passOverlay: () => void;
   manualSourceSelection: () => void;
   press: () => unknown;
@@ -220,7 +221,7 @@ export function createRootInput(options: {
   const arrow = (dx: number, dy: number) => (event?: KeyboardEvent) => {
     if (options.handleIdleInput()) return;
     options.passOverlay();
-    options.move(dx, dy, event);
+    return options.move(dx, dy, event);
   };
   return {
     left: arrow(-1, 0),
@@ -233,6 +234,14 @@ export function createRootInput(options: {
       options.countdown.cancel();
       if (options.handleIdleInput()) return;
       options.passOverlay();
+      const modal = options.overlay();
+      if (modal?.kind === "tracks" || modal?.kind === "subtitle-timing") {
+        return () => {
+          if (options.overlay() !== modal) return;
+          if (event?.key === "Escape") modal.close();
+          else void options.back().catch(options.fail);
+        };
+      }
       void options.back().catch(options.fail);
     },
     menu() {
@@ -252,7 +261,9 @@ export function createRootInput(options: {
       // repeats must not reset it or the 700ms menu never fires.
       if (event?.repeat) return undefined;
       options.restartHeroCycling();
-      if (options.overlay()?.kind === "sources") options.manualSourceSelection();
+      const modal = options.overlay();
+      if (modal?.kind === "subtitle-timing") return modal.press(options.choice?.() ?? 0);
+      if (modal?.kind === "sources") options.manualSourceSelection();
       return options.press();
     },
   };

@@ -323,7 +323,7 @@ export function RootScreen(props: { view: AppView }) {
                   zone={zone()} column={column()} waiting={waiting()} />
               </Show>
             </TvView>
-            <PlayerChrome screen={screen()} overlay={!!overlay()} advancing={advancing()}
+            <PlayerChrome screen={screen()} overlay={!!overlay()} overlayKind={overlay()?.kind} advancing={advancing()}
               openingSource={!!openingSource() && soundRecovery() === "idle"} initialBuffering={initialBuffering()} hasPresentedFrame={hasPresentedFrame()}
               fixingSound={soundRecovery() === "fixing"}
               live={playerLive()}

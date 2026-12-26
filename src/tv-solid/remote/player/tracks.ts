@@ -1,216 +1,327 @@
-import type { Accessor, Setter } from "solid-js";
+import { batch, createSignal, type Accessor, type Setter } from "solid-js";
 import type { RemotePlayback, SoundRecoveryState } from "../playback";
-import type { Overlay } from "../app-types";
+import type { Item, Overlay } from "../app-types";
 import type { Preferences } from "../types";
 import type { ScopedRequest } from "../feature-ports";
-import { audioTrackLabel, subtitleTrackLabel } from "../track-label";
-import { formatSubtitleOffset } from "./provider-subtitles";
+import { audioTrackLines, languageName, subtitleTrackLines } from "../track-label";
+import type { ProviderSubtitle } from "./provider-subtitles";
+import { createTimingOverlay, itemCanFocus, timingActionEnabled } from "./timing-overlay";
+import { formatSubtitleOffset, type SubtitleSyncUiState } from "./subtitle-timing";
 
-interface CaptionOverride {leaseId: string; appearance: {font_scale: number; text_color: string; background_color: string; edge_style?: string; lift?: number}}
-export function createTrackPicker(options: {
-  player: Pick<RemotePlayback, "tracks" | "selectTrack" | "leaseId" | "providerSubtitleSupport" | "providerSubtitles" | "selectProviderSubtitle" | "providerSubtitleSelected" | "providerSubtitleTiming" | "providerSubtitleDelay" | "adjustProviderSubtitle" | "resetProviderSubtitle"> & { providerSubtitleAutoOffset?: number | null }; roku: boolean;
-  selection: {column: Setter<number>; row: Setter<number>};
-  tracksEnabled?: Accessor<boolean>;
-  sound?: { available: Accessor<boolean>; state: Accessor<SoundRecoveryState>; fix: () => void; cancel: () => void };
-  dialogs: {current: Accessor<Overlay | undefined>; open: (value: Overlay) => void; replace: (value: Overlay) => void; close: () => void};
-  subtitle: {enabled: Accessor<boolean>; current: Accessor<Preferences | undefined>; adopt: (value: Preferences | undefined) => void;
-    request: ScopedRequest; path: Accessor<string>; override: (value: CaptionOverride) => void};
-}) {
-  const {player, roku: isRokuUi} = options;
-  const {column: setTrackColumn, row: setChoice} = options.selection;
-  const {current: overlay, open: openOverlay, replace: replaceOverlay, close: closeOverlay} = options.dialogs;
-  const {current: preferences, adopt: setPreferences, request: call, override: setCaptionOverride} = options.subtitle;
-  async function scopedChoice(work: () => Promise<unknown>) {
-    const current = overlay(), lease = player.leaseId;
-    await work();
-    if (overlay() === current && player.leaseId === lease) closeOverlay();
+interface CaptionOverride { leaseId: string; appearance: NonNullable<RemotePlayback["subtitleAppearance"]> }
+type TrackPanel = Extract<Overlay, { kind: "tracks" }>;
+type TrackPlayer = Pick<RemotePlayback, "tracks" | "selectTrack" | "leaseId" | "providerSubtitleSupport" | "providerSubtitles" |
+  "selectProviderSubtitle" | "providerSubtitleSelected" | "providerSubtitle" | "subtitleTiming" | "runSubtitleTiming">;
+type Discovering = { status: "idle" | "loading" | "failed" | "ready"; releases: ProviderSubtitle[] };
+
+const appearanceFields = ["subtitle_font_scale", "subtitle_background_color", "subtitle_text_color", "subtitle_edge_style", "subtitle_lift"];
+const quiet = (id: string, label: string): Item => ({ id, label, passive: true, run: () => {} });
+const heading = (id: string, label: string): Item => ({ id, label, heading: true, run: () => {} });
+const trackError = "Couldn't select this track. Try again.";
+export const subtitlePreferenceError = "Couldn't save this setting. Try again.";
+
+export function captionPreferenceValue(pref: Preferences["preferences"], field: string) {
+  if (field === "subtitle_edge_style" && (pref[field] === "auto" || !pref[field])) {
+    return typeof pref.subtitle_background_color === "string" && !/^#00[0-9a-f]{6}$/i.test(pref.subtitle_background_color)
+      ? "none" : "outline";
   }
-  function openTracks(focusSound = false) {
+  return pref[field];
+}
+
+export function createTrackPicker(options: {
+  player: TrackPlayer;
+  roku: boolean;
+  selection: { column: Setter<number>; row: Setter<number>; currentColumn?: Accessor<number>; currentRow?: Accessor<number> };
+  tracksEnabled?: Accessor<boolean>;
+  revision?: Accessor<unknown>;
+  timing?: Accessor<SubtitleSyncUiState | undefined>;
+  sound?: { available: Accessor<boolean>; state: Accessor<SoundRecoveryState>; fix: () => void; cancel: () => void };
+  dialogs: { current: Accessor<Overlay | undefined>; open: (value: Overlay, child?: boolean) => void; replace: (value: Overlay) => void; close: () => void; parent?: () => boolean };
+  subtitle: { enabled: Accessor<boolean>; current: Accessor<Preferences | undefined>; adopt: (value: Preferences | undefined) => void;
+    request: ScopedRequest; path: Accessor<string>; override: (value: CaptionOverride) => void; settings?: () => void };
+}) {
+  const { player, selection, dialogs, subtitle } = options;
+  const [discovery, setDiscovery] = createSignal<Discovering>({ status: "idle", releases: [] });
+  const [expandedLanguage, setExpandedLanguage] = createSignal<string>();
+  const [expandedStyle, setExpandedStyle] = createSignal<string>();
+  const [pending, setPending] = createSignal<string>();
+  const [failed, setFailed] = createSignal<string>();
+  let panel: TrackPanel | undefined;
+  let discoveredLease: string | undefined;
+  const timingChoices = new Map<string, number>();
+
+  let restoreSettings = false;
+  const timing = () => options.timing?.() ?? player.subtitleTiming;
+
+  function focus(column: number, id?: string) {
+    const items = column === 3 ? panel?.footer : panel?.columns[column]?.items;
+    const index = items?.findIndex(item => item.id === id) ?? -1;
+    batch(() => {
+      selection.column(column);
+      selection.row(Math.max(0, index >= 0 ? index : items?.findIndex(itemCanFocus) ?? 0));
+    });
+  }
+
+  async function discover() {
+    if (discovery().status === "loading") return;
+    const target = panel, lease = player.leaseId;
+    const focusStillOnDiscovery = () => selection.currentColumn?.() === 1 &&
+      panel?.columns[1].items[selection.currentRow?.() ?? -1]?.id === "provider-subtitles";
+    setDiscovery({ status: "loading", releases: [] });
+    try {
+      const releases = await player.providerSubtitles();
+      if (target !== panel || lease !== player.leaseId || dialogs.current() !== target) return;
+      const placeFocus = focusStillOnDiscovery();
+      setDiscovery({ status: "ready", releases });
+      if (placeFocus) focus(1, releases.length ? `language-${languageName(releases[0].language) ?? "Other languages"}` : "off");
+      if (player.providerSubtitleSelected) {
+        const selected = releases.find(release => release.id === player.providerSubtitleSelected);
+        if (selected) setExpandedLanguage(languageName(selected.language) ?? "Other languages");
+      }
+    } catch {
+      if (target === panel && lease === player.leaseId && dialogs.current() === target) setDiscovery({ status: "failed", releases: [] });
+    }
+  }
+
+  async function choose(id: string, work: () => Promise<void>) {
+    if (pending()) return;
+    const target = panel;
+    batch(() => { setPending(id); setFailed(undefined); });
+    try { await work(); }
+    catch { if (panel === target && dialogs.current() === target) setFailed(id); }
+    finally { if (panel === target) setPending(undefined); }
+  }
+
+  function candidateRow(release: ProviderSubtitle, ordinal: number, language: string, ambiguousLabel: boolean): Item {
+    const [name, ...suffix] = release.label.split(" · ");
+    const source = release.provider ?? (languageName(name) === language ? suffix.join(" · ") : "");
+    const sameLanguage = languageName(name) === language && (suffix.length > 0 || !source);
+    const label = ambiguousLabel && sameLanguage ? `Release ${ordinal + 1}` : sameLanguage ? source || release.label : release.label;
+    return {
+      id: release.id, label, indent: true,
+      description: [language, source === label ? undefined : source, release.sdh ? "SDH" : undefined, release.forced ? "Forced" : undefined].filter(Boolean).join(" · "),
+      pending: pending() === release.id,
+      error: failed() === release.id ? trackError : undefined,
+      value: player.providerSubtitleSelected === release.id ? "✓" : "",
+      run: () => choose(release.id, () => player.selectProviderSubtitle(release)),
+    };
+  }
+
+  function subtitleItems(): Item[] {
+    const tracksEnabled = options.tracksEnabled?.() !== false;
+    const selected = player.providerSubtitleSelected;
+    const text = player.tracks.text;
+    const state = discovery();
+    const releases = state.releases.slice();
+    const current = player.providerSubtitle;
+    if (current && !releases.some(release => release.id === current.id)) releases.unshift(current);
+    const byLanguage = new Map<string, ProviderSubtitle[]>();
+    for (const release of releases) {
+      const language = languageName(release.language) ?? "Other languages";
+      const list = byLanguage.get(language) ?? [];
+      list.push(release);
+      byLanguage.set(language, list);
+    }
+    const list: Item[] = [
+      {
+        id: "off", label: "Off", value: !selected && text.every(track => !track.selected) ? "✓" : "",
+        disabled: !tracksEnabled && !selected, pending: pending() === "off", error: failed() === "off" ? trackError : undefined,
+        run: () => choose("off", () => selected ? player.selectProviderSubtitle(null) : player.selectTrack("text", null)),
+      },
+      heading("embedded-heading", "Embedded tracks"),
+      ...(!text.length ? [quiet("embedded-empty", "No embedded subtitle tracks")] : text.map((track, index) => {
+        const id = `text-${track.input_index}`;
+        return {
+          id, ...subtitleTrackLines(track, index + 1), value: !selected && track.selected ? "✓" : "",
+          disabled: !tracksEnabled || track.selectable !== true || track.supported === false, pending: pending() === id,
+          error: failed() === id ? trackError : undefined,
+          run: () => choose(id, () => player.selectTrack("text", track.input_index)),
+        };
+      })),
+      heading("provider-heading", "Provider subtitles"),
+    ];
+    if (!player.providerSubtitleSupport || !tracksEnabled) {
+      list.push(quiet("provider-unavailable", "Provider subtitles unavailable"));
+      return list;
+    }
+    if (state.status !== "ready") list.push({
+      id: "provider-subtitles",
+      label: state.status === "loading" ? "Finding subtitles…" : state.status === "failed" ? "Try again" : "Find provider subtitles",
+      pending: state.status === "loading", disabled: state.status === "loading",
+      error: state.status === "failed" ? "Couldn't find subtitles. Try again." : undefined, run: discover,
+    });
+    else if (!state.releases.length) list.push(quiet("provider-empty", "No provider subtitles found"));
+    for (const [language, choices] of byLanguage) {
+      const id = `language-${language}`;
+      const expanded = language === expandedLanguage();
+      list.push({
+        id, label: language, chevron: true, description: `${choices.length} ${choices.length === 1 ? "release" : "releases"}`,
+        run: () => {
+          setExpandedLanguage(expanded ? undefined : language);
+          focus(1, expanded ? id : choices.find(release => release.id === selected)?.id ?? choices[0].id);
+        },
+      });
+      if (expanded) list.push(...choices.map((release, index) => candidateRow(
+        release, index, language, choices.some(other => other !== release && other.label === release.label),
+      )));
+    }
+    return list;
+  }
+
+  function audioItems(): Item[] {
+    const tracks = player.tracks.audio;
     const sound = options.sound?.available() ? options.sound : undefined;
     const fixing = sound?.state() === "fixing";
-    const tracksEnabled = options.tracksEnabled?.() !== false;
-    const soundItems = !sound ? [] : fixing
-      ? [{ id: "fix-sound", label: "Fixing sound…", run: () => {} },
-         { id: "cancel-sound", label: "Cancel", run: sound.cancel }]
-      : [{ id: "fix-sound", label: "Fix missing sound", run: sound.fix }];
-    const replace = focusSound && overlay()?.kind === "tracks";
-    setTrackColumn(0);
-    const show = replace ? replaceOverlay : openOverlay;
-    show({
-      kind: "tracks",
-      title: "Audio & subtitles",
-      columns: [
-        {
-          title: "Audio",
-          items: [
-            ...(!fixing && tracksEnabled ? player.tracks.audio
-            .filter(
-              (track) =>
-                track.selectable === true && track.supported !== false,
-            )
-            .map((track, index) => ({
-              id: `audio-${track.input_index}`,
-              label: audioTrackLabel(track, index + 1),
-              value: track.selected ? "✓" : "",
-              run: async () => {
-                await player.selectTrack("audio", track.input_index);
-                closeOverlay();
-              },
-            })) : []),
-            ...soundItems,
-          ],
-        },
-        {
-          title: "Subtitles",
-          items: [
-            ...(player.providerSubtitleSupport ? [{
-              id: "provider-subtitles", label: "Find provider subtitles", value: player.providerSubtitleSelected ? "✓" : "",
-              run: async () => {
-                const current = overlay(), lease = player.leaseId;
-                const candidates = await player.providerSubtitles();
-                if (overlay() !== current || player.leaseId !== lease) return;
-                replaceOverlay({ kind: "tracks", title: "Provider subtitles", columns: [{ title: "Subtitles", items: [
-                  { id: "provider-off", label: "Off", value: player.providerSubtitleSelected ? "" : "✓", run: () => scopedChoice(() => player.selectProviderSubtitle(null)) },
-                  ...candidates.map(candidate => ({ id: candidate.id, label: candidate.label, value: player.providerSubtitleSelected === candidate.id ? "✓" : "", run: () => scopedChoice(() => player.selectProviderSubtitle(candidate)) })),
-                ] }] }); setTrackColumn(0); setChoice(0);
-              },
-            }] : []),
-            ...(player.providerSubtitleSelected ? [{
-              id: "provider-timing",
-              label: `Subtitle timing (${player.providerSubtitleDelay > 0 ? "+" : ""}${player.providerSubtitleDelay.toFixed(1)} s)`,
-              value: player.providerSubtitleAutoOffset != null && player.providerSubtitleTiming === "Automatic timing (prototype)"
-                ? `Auto ${formatSubtitleOffset(player.providerSubtitleAutoOffset)}`
-                : player.providerSubtitleTiming === "Checking automatic timing" ? "Syncing…"
-                  : player.providerSubtitleTiming === "Manual timing" ? formatSubtitleOffset(player.providerSubtitleDelay) : "",
-              run: async () => {
-                const openTiming = (keepChoice?: number) => {
-                  const auto = player.providerSubtitleAutoOffset;
-                  const delay = player.providerSubtitleDelay;
-                  const heading = player.providerSubtitleTiming === "Automatic timing (prototype)" && auto != null
-                    ? `${player.providerSubtitleTiming} (${formatSubtitleOffset(auto)})`
-                    : player.providerSubtitleTiming === "Manual timing"
-                      ? `Manual timing (${formatSubtitleOffset(delay)})`
-                      : player.providerSubtitleTiming ?? "Subtitle timing";
-                  const step = async (work: () => Promise<unknown>, rowIndex: number) => {
-                    const current = overlay(), lease = player.leaseId;
-                    await work();
-                    if (overlay() === current && player.leaseId === lease) openTiming(rowIndex);
-                  };
-                  const roundTenth = (value: number) => Math.round(value * 10) / 10;
-                  replaceOverlay({ kind: "tracks", title: "Subtitle timing", columns: [{ title: heading, items: [
-                    { id: "subtitle-earlier", label: "Earlier by 0.5 s", value: formatSubtitleOffset(roundTenth(delay - 0.5)), run: () => step(() => player.adjustProviderSubtitle(roundTenth(delay - 0.5)), 0) },
-                    { id: "subtitle-later", label: "Later by 0.5 s", value: formatSubtitleOffset(roundTenth(delay + 0.5)), run: () => step(() => player.adjustProviderSubtitle(roundTenth(delay + 0.5)), 1) },
-                    { id: "subtitle-earlier-fine", label: "Earlier by 0.1 s", value: formatSubtitleOffset(roundTenth(delay - 0.1)), run: () => step(() => player.adjustProviderSubtitle(roundTenth(delay - 0.1)), 2) },
-                    { id: "subtitle-later-fine", label: "Later by 0.1 s", value: formatSubtitleOffset(roundTenth(delay + 0.1)), run: () => step(() => player.adjustProviderSubtitle(roundTenth(delay + 0.1)), 3) },
-                    { id: "subtitle-earlier-coarse", label: "Earlier by 1.0 s", value: formatSubtitleOffset(roundTenth(delay - 1.0)), run: () => step(() => player.adjustProviderSubtitle(roundTenth(delay - 1.0)), 4) },
-                    { id: "subtitle-later-coarse", label: "Later by 1.0 s", value: formatSubtitleOffset(roundTenth(delay + 1.0)), run: () => step(() => player.adjustProviderSubtitle(roundTenth(delay + 1.0)), 5) },
-                    { id: "subtitle-reset", label: "Reset automatic timing", value: "0.0 s", run: () => step(() => player.resetProviderSubtitle(), 6) },
-                  ] }] });
-                  setTrackColumn(0);
-                  setChoice(keepChoice ?? 0);
-                };
-                openTiming(0);
-              },
-            }] : []),
-            ...(player.tracks.subtitlesSupported
-              ? [
-                  {
-                    id: "off",
-                    label: "Off",
-                    value: !player.providerSubtitleSelected && player.tracks.text.every((track) => !track.selected)
-                      ? "✓"
-                      : "",
-                    run: async () => {
-                      await player.selectTrack("text", null);
-                      closeOverlay();
-                    },
-                  },
-                ]
-              : []),
-            ...player.tracks.text
-              .filter(
-                (track) =>
-                  track.selectable === true && track.supported !== false,
-              )
-              .map((track, index) => ({
-                id: `text-${track.input_index}`,
-                label: subtitleTrackLabel(track, index + 1),
-                value: track.selected ? "✓" : "",
-                run: async () => {
-                  await player.selectTrack("text", track.input_index);
-                  closeOverlay();
-                },
-              })),
-          ],
-        },
-        ...(options.subtitle.enabled()
-          ? [
-              {
-                title: "Subtitle size",
-                items: (
-                  preferences()?.controls?.find(
-                    (control) => control.id === "subtitle_font_scale",
-                  )?.choices ?? []
-                ).filter(option => !isRokuUi || Number(option.value) <= 1.25).map((option) => ({
-                  id: String(option.value),
-                  label: option.label,
-                  value:
-                    preferences()?.preferences.subtitle_font_scale ===
-                    option.value
-                      ? "✓"
-                      : "",
-                  run: async () => {
-                    const previous = preferences()!;
-                    const leaseId = player.leaseId;
-                    const receipt = await call<Preferences>(
-                      options.subtitle.path(),
-                      "PUT",
-                      {
-                        revision: previous.revision,
-                        preferences: {
-                          ...previous.preferences,
-                          subtitle_font_scale: option.value,
-                        },
-                      },
-                    );
-                    setPreferences(receipt);
-                    const p = receipt.preferences;
-                    if (
-                      leaseId &&
-                      player.leaseId === leaseId &&
-                      typeof p.subtitle_font_scale === "number" &&
-                      typeof p.subtitle_text_color === "string" &&
-                      typeof p.subtitle_background_color === "string"
-                    ) {
-                      setCaptionOverride({
-                        leaseId,
-                        appearance: {
-                          font_scale: p.subtitle_font_scale,
-                          text_color: p.subtitle_text_color,
-                          background_color: p.subtitle_background_color,
-                          ...(typeof p.subtitle_edge_style === "string" ? { edge_style: p.subtitle_edge_style } : {}),
-                          ...(typeof p.subtitle_lift === "number" ? { lift: p.subtitle_lift } : {}),
-                        },
-                      });
-                    }
-                    closeOverlay();
-                  },
-                })),
-              },
-            ]
-          : []),
-      ].filter((column) => column.items.length && ((!fixing && tracksEnabled) || column.title === "Audio")),
+    const items: Item[] = tracks.length < 2 ? [quiet("default-audio", "Default audio")] : tracks.map((track, index) => {
+      const id = `audio-${track.input_index}`;
+      return {
+        id, ...audioTrackLines(track, index + 1), value: track.selected ? "✓" : "",
+        disabled: fixing || options.tracksEnabled?.() === false || track.selectable !== true || track.supported === false,
+        pending: pending() === id, error: failed() === id ? trackError : undefined,
+        run: () => choose(id, () => player.selectTrack("audio", track.input_index)),
+      };
     });
-    const modal = overlay();
-    if (modal?.kind === "tracks")
-      setChoice(
-        Math.max(
-          0,
-          modal.columns[0]?.items.findIndex((item) => focusSound
-            ? item.id === (fixing ? "cancel-sound" : "fix-sound")
-            : item.value === "✓") ?? 0,
-        ),
-      );
+    if (sound) items.push(
+      { id: "fix-sound", label: fixing ? "Fixing sound…" : "Fix missing sound", pending: fixing, disabled: fixing, run: sound.fix },
+      ...(fixing ? [{ id: "cancel-sound", label: "Cancel", run: sound.cancel }] : []),
+    );
+    return items;
+  }
+
+  function setAppearance(pref: Preferences, leaseId: string | undefined) {
+    const p = pref.preferences;
+    if (leaseId && player.leaseId === leaseId && typeof p.subtitle_font_scale === "number" &&
+        typeof p.subtitle_text_color === "string" && typeof p.subtitle_background_color === "string") {
+      subtitle.override({ leaseId, appearance: { font_scale: p.subtitle_font_scale, text_color: p.subtitle_text_color,
+        background_color: p.subtitle_background_color, edge_style: typeof p.subtitle_edge_style === "string" ? p.subtitle_edge_style : undefined,
+        lift: typeof p.subtitle_lift === "number" ? p.subtitle_lift : undefined } });
+    }
+  }
+  async function saveAppearance(field: string, value: string | number | boolean | null) {
+    const previous = subtitle.current();
+    if (!previous) throw new Error(subtitlePreferenceError);
+    const lease = player.leaseId;
+    const path = subtitle.path();
+    const optimistic = { ...previous, preferences: { ...previous.preferences, [field]: value } };
+    subtitle.adopt(optimistic);
+    setAppearance(optimistic, lease);
+    try {
+      const receipt = await subtitle.request<Preferences>(path, "PUT", { revision: previous.revision, preferences: optimistic.preferences });
+      if (subtitle.path() === path && subtitle.current() === optimistic) {
+        subtitle.adopt(receipt);
+        setAppearance(receipt, lease);
+      }
+    } catch (error) {
+      if (subtitle.path() === path && subtitle.current() === optimistic) {
+        subtitle.adopt(previous);
+        setAppearance(previous, lease);
+      }
+      throw error;
+    }
+  }
+
+  function styleItems(): Item[] {
+    const pref = subtitle.current();
+    if (!pref) return [quiet("style-unread", "Subtitle appearance unavailable")];
+    if (!subtitle.enabled()) return [quiet("style-unavailable", "Style unavailable for these subtitles")];
+    const items = appearanceFields.flatMap(field => {
+      const control = pref.controls?.find(item => item.id === field);
+      if (!control?.choices?.length) return [];
+      const expanded = expandedStyle() === field;
+      const value = captionPreferenceValue(pref.preferences, field);
+      const current = control.choices.find(choice => choice.value === value);
+      const parent: Item = {
+        id: field, label: control.label, value: current?.label ?? "Custom", chevron: true,
+        run: () => {
+          setExpandedStyle(expanded ? undefined : field);
+          focus(2, expanded ? field : `${field}:${current?.value ?? control.choices![0].value}`);
+        },
+      };
+      return [parent, ...(expanded ? control.choices.map((choice): Item => {
+        const id = `${field}:${choice.value}`;
+        return {
+          id, label: choice.label, value: value === choice.value ? "✓" : "", indent: true,
+          pending: pending() === id, error: failed() === id ? subtitlePreferenceError : undefined,
+          run: () => choose(id, () => saveAppearance(field, choice.value)),
+        };
+      }) : [])];
+    });
+    return items.length ? items : [quiet("style-empty", "No subtitle appearance controls")];
+  }
+
+  function footer(): Item[] {
+    const state = timing();
+    const hasSubtitle = player.providerSubtitleSelected || player.tracks.text.some(track => track.selected);
+    return [
+      { id: "subtitle-sync", label: "Subtitle sync", disabled: !state,
+        description: state ? state.label + (state.effectiveDelaySeconds !== null && !["applied", "manual"].includes(state.status)
+          ? ` · ${formatSubtitleOffset(state.effectiveDelaySeconds)}` : "") :
+          hasSubtitle ? "Subtitle timing unavailable for this track" : "Select subtitles first", run: openTiming },
+      { id: "audio-sync", label: "Audio sync", disabled: true, description: "Audio timing unavailable here", run: () => {} },
+      { id: "subtitle-settings", label: "Subtitles & audio settings", chevron: true, disabled: !subtitle.settings,
+        run: () => { restoreSettings = true; subtitle.settings?.(); } },
+    ];
+  }
+
+  function openTiming() {
+    if (!timing()) return;
+    const key = `${player.leaseId}:${player.providerSubtitleSelected ?? player.tracks.text.find(track => track.selected)?.input_index}`;
+    const next = createTimingOverlay({
+      state: timing,
+      run: (action, step) => { void player.runSubtitleTiming(action, step); },
+      close: () => {
+        timingChoices.clear();
+        timingChoices.set(key, selection.currentRow?.() ?? 0);
+        if (!dialogs.parent?.() && panel) dialogs.replace(panel);
+        focus(3, "subtitle-sync");
+      },
+    });
+    dialogs.open(next, true);
+    const index = timingChoices.get(key) ?? 0;
+    selection.row(timingActionEnabled(timing(), index) ? index : 0);
+  }
+
+  function collapse() {
+    const style = expandedStyle();
+    const language = expandedLanguage();
+    if (style) { setExpandedStyle(undefined); focus(2, style); return true; }
+    if (language) { setExpandedLanguage(undefined); focus(1, `language-${language}`); return true; }
+    return false;
+  }
+
+  function openTracks(focusSound = false) {
+    const existing = Boolean(panel && dialogs.current() === panel);
+    if (discoveredLease !== player.leaseId || !existing && discovery().status === "loading") {
+      discoveredLease = player.leaseId;
+      setDiscovery({ status: "idle", releases: [] });
+    }
+    if (!existing) {
+      setExpandedStyle(undefined);
+      const language = player.providerSubtitle && languageName(player.providerSubtitle.language);
+      setExpandedLanguage(language);
+      setPending(undefined);
+      setFailed(undefined);
+      panel = {
+        kind: "tracks", title: "Audio & subtitles",
+        get columns() {
+          options.revision?.();
+          return [
+            { title: "Audio", items: audioItems() },
+            { title: "Subtitles", items: subtitleItems() },
+            { title: "Subtitle style", items: styleItems() },
+          ];
+        },
+        get footer() { options.revision?.(); return footer(); },
+        close: dialogs.close, back: collapse,
+      };
+      dialogs.open(panel);
+    }
+    if (focusSound) focus(0, options.sound?.state() === "fixing" ? "cancel-sound" : "fix-sound");
+    else if (restoreSettings) { restoreSettings = false; focus(3, "subtitle-settings"); }
+    else {
+      const selected = player.providerSubtitleSelected ?? panel!.columns[1].items.find(item => item.value === "✓")?.id;
+      focus(1, selected ?? "off");
+    }
   }
   return openTracks;
 }

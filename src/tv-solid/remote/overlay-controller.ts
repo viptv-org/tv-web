@@ -33,7 +33,11 @@ export function createOverlayController(options: { focus: OverlayUi; text: Overl
   let frame = 0, timer: ReturnType<typeof setTimeout> | undefined;
   /** The close that is waiting for the drawer to report its own end. */
   let pendingClose: (() => void) | undefined;
-  function dispose() { clearTimeout(timer); cancelAnimationFrame(frame); pendingClose = undefined; }
+  function dispose() {
+    clearTimeout(timer); cancelAnimationFrame(frame); pendingClose = undefined;
+    const layer = current();
+    if (layer?.kind === "subtitle-timing") layer.cancel();
+  }
   function retireAnimations() {
     dispose(); parents.length = 0;
     setClosing(false); setSettled(false); setEntered(false);
@@ -112,5 +116,5 @@ export function createOverlayController(options: { focus: OverlayUi; text: Overl
     return true;
   }
   return { current, front, lingering, pass, entered, closing, settled, open, replace, update, close, restoreParent, captureOrigin,
-    origin: () => origin, hide: () => setCurrent(undefined), retireAnimations, dispose, reportSettled };
+    origin: () => origin, hide: () => { dispose(); setCurrent(undefined); }, retireAnimations, dispose, reportSettled };
 }

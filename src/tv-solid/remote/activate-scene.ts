@@ -110,7 +110,7 @@ export function createActivateScene(options: {
   /** What still answers while the page loads: everything the load leaves in place. */
   function outlivesLoad(): boolean {
     const dialog = options.overlay(), screen = options.screen();
-    if (dialog) return (dialog.kind === "choices" && dialog.id === "sound-recovery") ||
+    if (dialog) return dialog.kind === "tracks" || dialog.kind === "subtitle-timing" || (dialog.kind === "choices" && dialog.id === "sound-recovery") ||
       (dialog.kind !== "sources" && screen !== "player");
     switch (options.zone()) {
       case "nav": return !["welcome", "pairing"].includes(screen);
@@ -145,10 +145,16 @@ export function createActivateScene(options: {
         if (options.choice() === 0) await options.advanceEpisode(); else options.dismissNext();
         return;
       }
+      if (modal.kind === "subtitle-timing") {
+        const release = modal.press(options.choice());
+        release?.();
+        return;
+      }
       if (modal.kind === "tracks") {
-        await options.run(async () => {
-          await modal.columns[options.trackColumn()]?.items[options.choice()]?.run();
-        });
+        const column = options.trackColumn();
+        if (column === 4) { modal.close(); return; }
+        const item = column === 3 ? modal.footer[options.choice()] : modal.columns[column]?.items[options.choice()];
+        if (item && !item.disabled && !item.pending && !item.passive && !item.heading) await item.run();
         return;
       }
       if (modal.kind === "calibration") {

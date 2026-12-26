@@ -103,7 +103,7 @@ export function createAppScenes(options: {
     setPairing, setPairingDeadline, setPairingFocused,
     signedIn, setSignedIn, setQr, setAccountEmail, setCanManageAccount,
     snapshot, setSnapshot, showControls, setShowControls, aspectMode, setAspectMode, pauseRequested, setPauseRequested,
-    seek, setSeek, seeking, setTrackColumn,
+    seek, setSeek, seeking, trackColumn, setTrackColumn,
     activeAction, setActiveAction, activeChannel, setActiveChannel, activeSource, setActiveSource,
     openingSource, notReady, setNotReady, hasPresentedFrame, setHasPresentedFrame, setCaptionOverride, saved, setSaved,
     episodeState, setEpisodeState, setCountdownState, advancing, setAdvancing,
@@ -360,9 +360,7 @@ export function createAppScenes(options: {
       live: livePlayback,
       canPause: () => playerActions().pause, canSeek: () => playerActions().seek,
       canEpisodes: () => playerActions().episodes,
-      canTracks: () => soundCanFix() || (playerActions().tracks &&
-        (player.tracks.audio.some(track => track.selectable && track.supported !== false) ||
-        player.tracks.subtitlesSupported || player.providerSubtitleSupport)),
+      canTracks: () => { playerActions(); return Boolean(player.leaseId) || soundCanFix(); },
       canChangeSource: () => playerActions().change_source,
       canAspect: () => player.supportsVideoAspect,
       aspectMode,
@@ -372,13 +370,15 @@ export function createAppScenes(options: {
     });
     const { buttons: playerButtons, tools: playerTools, buttonBounds: playerButtonBounds, timelineFocused, setTimelineFocused, hideControls: hidePlayerControls } = chrome;
     const fixMissingSound = () => { void player.fixMissingSound(); };
-    const openTracks = createTrackPicker({player, roku: isRokuUi, selection: {column: setTrackColumn, row: setChoice},
+    const trackRevision = createMemo(() => snapshot()?.tracks);
+    const openTracks = createTrackPicker({player, roku: isRokuUi, selection: {column: setTrackColumn, row: setChoice, currentColumn: trackColumn, currentRow: choice},
+      revision: trackRevision, timing: subtitleSync,
       tracksEnabled: () => playerActions().tracks,
       sound: {
         available: soundCanFix, state: soundRecovery,
         fix: fixMissingSound, cancel: () => { player.cancelSoundRecovery(); },
       },
-      dialogs: {current: overlay, open: openOverlay, replace: overlays.replace, close: closeOverlay},
+      dialogs: {current: overlay, open: openOverlay, replace: overlays.replace, close: closeOverlay, parent: overlays.restoreParent},
       subtitle: {enabled: () => playerActions().subtitle_style, current: preferences, adopt: setPreferences, request: call,
         path: () => api.scoped("/preferences"), override: setCaptionOverride}});
     createEffect(on(soundRecovery, (state, previous) => {
@@ -635,6 +635,9 @@ export function createAppScenes(options: {
     function dismissOverlay() {
       if (sourceActions()) { setSourceActions(false); return; }
       if (sourceMenu()) { setSourceMenu(undefined); return; }
+      const current = overlay();
+      if (current?.kind === "subtitle-timing") { current.close(); return; }
+      if (current?.kind === "tracks" && current.back()) return;
       if (!overlays.restoreParent()) closeOverlay();
     }
     const pageRequestOwner = {generation: paging.generation, busy: paging.busy, setBusy: paging.setBusy,

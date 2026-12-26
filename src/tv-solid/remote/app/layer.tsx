@@ -1,4 +1,5 @@
 /** @jsxImportSource @solidtv/solid */
+import { createPlayerPanelInput } from "../player/panel-input";
 import { batch, createEffect, on, onCleanup, type Accessor, type Setter } from "solid-js";
 import { RemoteTvApi } from "../api";
 import { KeyboardView } from "../KeyboardView";
@@ -589,7 +590,10 @@ export function createScreenLayer(options: {
         revealEnded: revealEndedControls, play: playIntent, chrome: {show: setShowControls, hide: hideControls},
         segments: {clear: segments.clear, refresh: refreshPlaybackSegments,
           active: activeSegment, skipEnabled: skipEnabled}, fail});
-      const input = createKeyboardInput({screen, overlay, zone, cancelCountdown: () => countdown.cancel(), hideControls,
+      const panelInput = createPlayerPanelInput({ overlay, choice, select: setChoice, trackColumn, selectTrackColumn: setTrackColumn, fail });
+      window.addEventListener("keyup", panelInput.release, true);
+      onCleanup(() => window.removeEventListener("keyup", panelInput.release, true));
+      const input = createKeyboardInput({screen, overlay, zone, playerPanel: panelInput.key, cancelCountdown: () => countdown.cancel(), hideControls,
         handleIdleInput: () => handleIdleInput(),
         pair: async () => { activateWelcome(); }, stop: leavePlayer, text: setText, query: search, search: updateSearch, fail,
         media: mediaKeys});
@@ -598,8 +602,8 @@ export function createScreenLayer(options: {
         hasCreate: () => setup.registration(),
         changeServer: options.onChangeServer ? () => { void requestChangeServer().catch(fail); } : undefined,
         handleIdleInput: () => handleIdleInput(),
-        textInput,
-        next: {advance: advanceEpisode, dismiss: dismissNext}, cancelHold: () => {heldSelect.cancel(); playerNavigation.cancel();}, cancelCountdown: () => countdown.cancel(),
+        textInput, playerPanel: panelInput.pointer,
+        next: {advance: advanceEpisode, dismiss: dismissNext}, cancelHold: () => {heldSelect.cancel(); playerNavigation.cancel(); panelInput.cancel();}, cancelCountdown: () => countdown.cancel(),
         visible: setHeroVisible, wake: reloadIdleImages, fail}));
       const lifecycle = { suspend: suspendPlayback, resume: resumePlayback };
       onCleanup(platform === "webos"
