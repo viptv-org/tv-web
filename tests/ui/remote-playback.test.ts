@@ -24,7 +24,7 @@ afterEach(async () => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
-function setup(presented = vi.fn(), platform = "web") {
+function setup(presented = vi.fn(), platform = "web", onSubtitleCue?: (text: string) => unknown) {
   let snapshotListener: ((snapshot: any) => void) | undefined;
   const failure = vi.fn();
   const player = {
@@ -50,12 +50,60 @@ function setup(presented = vi.fn(), platform = "web") {
   const publish = vi.fn();
   const video = document.createElement("video");
   const controller = new RemotePlayback(api as unknown as RemoteTvApi,
-    platform, video, publish, failure, presented);
+    platform, video, publish, failure, presented, undefined, undefined, onSubtitleCue);
   controllers.push(controller);
   return { controller, player, api, failure, presented, publish, video, emit: () => snapshotListener?.(player.snapshot) };
 }
 
 describe("remote playback lease transitions", () => {
+  it("keeps the outgoing episode until the incoming renderer confirms a frame", async () => {
+    const { controller, player, api, emit, publish } = setup();
+    const signal = new AbortController();
+    await controller.start(card, { id: "outgoing" }, false);
+    player.snapshot = { ...player.snapshot, state: "playing",
+      diagnostics: { engine: "native-html", transport: "hls", firstFrameMs: 0 },
+      time: { positionSeconds: 105, durationSeconds: 600 } };
+    emit();
+    const next = { ...card, identity: { ...card.identity, id: "episode-2" } };
+    const switching = controller.startEpisode(next, { id: "incoming" }, { resume: false, direct: false, forceGateway: false, signal: signal.signal });
+    await vi.waitFor(() => expect(player.open).toHaveBeenCalledTimes(2));
+    expect(api.release).not.toHaveBeenCalledWith("/api/playback/1");
+    expect(publish.mock.lastCall?.[0].time.positionSeconds).toBe(105);
+    player.snapshot = { ...player.snapshot, state: "playing",
+      diagnostics: { engine: "native-html", transport: "hls", firstFrameMs: 0 },
+      time: { positionSeconds: 1, durationSeconds: 600 } };
+    emit();
+    await switching;
+    expect(api.release).toHaveBeenCalledWith("/api/playback/1");
+    expect(controller.leaseId).toBe("2");
+    expect(publish.mock.lastCall?.[0].time.positionSeconds).toBe(1);
+  });
+
+  it("rolls an aborted episode opening back to its parked lease and exact paused position", async () => {
+    const { controller, player, api, emit } = setup();
+    const signal = new AbortController();
+    await controller.start(card, { id: "outgoing" }, false);
+    player.snapshot = { ...player.snapshot, state: "playing",
+      diagnostics: { engine: "native-html", transport: "hls", firstFrameMs: 0 },
+      time: { positionSeconds: 105, durationSeconds: 600 } };
+    emit();
+    await controller.setPlaying(false);
+    let finish!: () => void;
+    player.open.mockImplementationOnce(() => new Promise(done => { finish = done; }));
+    const next = { ...card, identity: { ...card.identity, id: "episode-2" } };
+    const switching = controller.startEpisode(next, { id: "incoming" }, { resume: false, direct: false, forceGateway: false, signal: signal.signal });
+    const cancelled = expect(switching).rejects.toMatchObject({ name: "AbortError" });
+    await vi.waitFor(() => expect(finish).toBeDefined());
+    signal.abort();
+    await cancelled;
+    finish();
+    expect(controller.leaseId).toBe("1");
+    expect(api.admit).toHaveBeenCalledTimes(2);
+    expect(api.release).toHaveBeenCalledWith("/api/playback/2");
+    expect(api.release).not.toHaveBeenCalledWith("/api/playback/1");
+    expect(player.open).toHaveBeenLastCalledWith(expect.objectContaining({ startAtSeconds: 105, paused: true }));
+  });
+
   it("suspends by releasing the player and restores the same position paused without auto-play", async () => {
     const { controller, player, api, emit, publish } = setup();
     await controller.start(card, { id: "source" }, false, 0, { audio_track: 2 });
@@ -510,6 +558,7 @@ describe('provider-only subtitle capability', () => {
     api.admit.mockResolvedValueOnce({ ...lease('provider-only'), delivery: { ...lease('provider-only').delivery!, external_subtitles_supported: true, provider_subtitles_version: 1, subtitles_supported: false } });
     await controller.start(card, { id: 'source' }, false);
     vi.stubGlobal('__viptvCreatePlayer', undefined);
+    vi.stubGlobal('VTTCue', class {});
     expect(controller.tracks.subtitlesSupported).toBe(false);
     expect(controller.providerSubtitleSupport).toBe(true);
     api.call.mockResolvedValueOnce({ candidates: [{ id: 'scoped-id', label: 'English', language: 'eng' }] });
@@ -533,8 +582,44 @@ describe('provider-only subtitle capability', () => {
   });
 });
 
+it("keeps the live Roku cue callback connected while a different release attaches and fails", async () => {
+  let currentText = "";
+  const f = setup(vi.fn(), "roku", value => { currentText = value; return true; });
+  const ready = lease("provider-native");
+  ready.delivery = { ...ready.delivery!, external_subtitles_supported: true, provider_subtitles_version: 1 };
+  f.api.admit.mockResolvedValueOnce(ready);
+  await f.controller.start(card, { id: "source" }, false);
+  let rejectIncoming!: (error: Error) => void;
+  const asset = { canonical_vtt: "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nFirst old cue\n\n00:00:03.000 --> 00:00:04.000\nSecond old cue\n\n00:00:05.000 --> 00:00:06.000\nThird old cue\n", subtitle_hash: "a".repeat(64) };
+  f.api.call.mockImplementation(async (path: string, _method?: string, body?: { subtitle_id?: string }) => {
+    if (!path.endsWith("/subtitles")) return {};
+    if (body?.subtitle_id === "incoming") return new Promise((_, reject) => { rejectIncoming = reject; });
+    return asset;
+  });
+  await f.controller.selectProviderSubtitle({ id: "outgoing", label: "English", language: "en" });
+  const tick = (positionSeconds: number) => {
+    f.player.snapshot = { ...f.player.snapshot, time: { positionSeconds, durationSeconds: 120 } };
+    f.emit();
+  };
+  tick(1.5);
+  expect(currentText).toBe("First old cue");
+  const replacing = f.controller.selectProviderSubtitle({ id: "incoming", label: "English dub", language: "en" });
+  const failed = expect(replacing).rejects.toThrow("release unavailable");
+  await vi.waitFor(() => expect(rejectIncoming).toBeDefined());
+  tick(3.5);
+  expect(currentText).toBe("Second old cue");
+  rejectIncoming(new Error("release unavailable"));
+  await failed;
+  tick(5.5);
+  expect(currentText).toBe("Third old cue");
+  expect(f.controller.providerSubtitleSelected).toBe("outgoing");
+  await f.controller.selectProviderSubtitle(null);
+  expect(currentText).toBe("");
+});
+
 function providerSeekFixture(changedHash = false, changedAudio = false) {
   const f=setup();
+  Object.assign(f.api, { origin: "https://fixture.example", profile: "qa" });
   let number=0;
   f.api.admit.mockImplementation(async()=> {
     const id=String(++number), value=lease(id);
@@ -567,8 +652,8 @@ it('same-source managed seek preserves provider/manual intent after playback sta
   expect(f.controller.providerSubtitleSelected).toBeUndefined();
   resolveAsset(f.asset);
   await vi.waitFor(()=>expect(f.controller.providerSubtitleSelected).toBe(selectedProvider.id));
-  expect(f.controller.providerSubtitleDelay).toBe(1.5);expect(f.controller.providerSubtitleTiming).toBe('Manual timing');
-  expect(f.api.call).toHaveBeenCalledWith('/api/playback/2/subtitle-sync','PUT',{revision:1,manual:true},expect.any(AbortSignal));
+  expect(f.controller.providerSubtitleDelay).toBe(1.5);expect(f.controller.providerSubtitleTiming).toBe('Manual +1.5 s');
+  expect(f.api.call.mock.calls.some(([path]) => path.endsWith('/subtitle-sync'))).toBe(false);
 });
 it('changed subtitle hash or selected audio invalidates managed-seek retention',async()=> {
   for(const [changedHash,changedAudio] of [[true,false],[false,true]]) {
@@ -613,10 +698,10 @@ it('old gateway without sync preserves provider/manual intent across a managed s
   });
   await f.controller.start(card,{id:'same-source'},false);vi.stubGlobal('__viptvCreatePlayer',undefined);
   await f.controller.selectProviderSubtitle(selectedProvider);await f.controller.adjustProviderSubtitle(1.5);
-  expect(f.controller.providerSubtitleTiming).toBe('Manual timing');
+  expect(f.controller.providerSubtitleTiming).toBe('Manual +1.5 s');
   await f.controller.seek(70,false);
   await vi.waitFor(()=>expect(f.controller.providerSubtitleSelected).toBe(selectedProvider.id));
-  expect(f.controller.providerSubtitleDelay).toBe(1.5);expect(f.controller.providerSubtitleTiming).toBe('Manual timing');
+  expect(f.controller.providerSubtitleDelay).toBe(1.5);expect(f.controller.providerSubtitleTiming).toBe('Manual +1.5 s');
   expect(f.player.open).toHaveBeenCalledTimes(2);expect(f.controller.leaseId).toBe('2');
 });
 

@@ -1,4 +1,6 @@
 import type { Profile } from "./types";
+import type { EpisodePickerStatus, PlayerEpisodeRow } from "./player/episode-picker";
+import type { SubtitleSyncUiState } from "./player/subtitle-timing";
 import type { PickerState } from "./setup/avatar-picker";
 
 export type FixedScreen =
@@ -70,6 +72,13 @@ export type Item = {
   swatches?: string[];
   /** Rows opening a value picker carry the boards' trailing chevron. */
   chevron?: boolean;
+  passive?: boolean;
+  heading?: boolean;
+  pending?: boolean;
+  disabled?: boolean;
+  error?: string;
+  indent?: boolean;
+  section?: "Language" | "Appearance" | "Synchronization";
 };
 export type Overlay =
   | {
@@ -103,4 +112,28 @@ export type Overlay =
       kind: "tracks";
       title: string;
       columns: { title: string; items: Item[] }[];
+      footer: Item[];
+      close: () => void;
+      back: () => boolean;
+    }
+  | {
+      kind: "episodes";
+      title: string;
+      series: string;
+      loadStatus: EpisodePickerStatus;
+      rows: PlayerEpisodeRow[];
+      season?: number;
+      hasSeasons: boolean;
+      move: (dx: number, dy: number) => void;
+      activate: () => Promise<void>;
+      close: () => void;
+      back: () => boolean;
+    }
+  | {
+      kind: "subtitle-timing";
+      title: string;
+      state: SubtitleSyncUiState | undefined;
+      press: (index: number, direction?: number) => void | (() => void);
+      close: () => void;
+      cancel: () => void;
     };

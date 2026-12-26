@@ -1,4 +1,4 @@
-import type { Accessor, Setter } from "solid-js";
+import { batch, type Accessor, type Setter } from "solid-js";
 import { RemoteError, type RemoteTvApi } from "./api";
 import { playbackFailureMessage } from "./refusals";
 import { createSourceIntent } from "./source-picker/intent";
@@ -82,6 +82,13 @@ export function createSourcePlayScene(options: {
   // Captured when the intent starts: `resetScope()` installs a fresh signal, so
   // reading the live scope later would report a cancelled intent as alive.
   let intentSignal = options.signal();
+  let episodePick: {
+    card: Card;
+    signal: AbortSignal;
+    controller: AbortController;
+    opening: boolean;
+    finish: (success: boolean | undefined) => void;
+  } | undefined;
   let returnScreen: string | undefined;
   let returnFocus = { zone: "hero", column: 0, row: 0 };
 
@@ -98,7 +105,7 @@ export function createSourcePlayScene(options: {
       options.leavePage();
       const id = ++sourceIntent, epoch = options.api.scopeEpoch;
       intentSignal = options.signal();
-      if (options.screen() === "player" && !replaceCurrent) options.player.pauseForTransition();
+      if (options.screen() === "player" && !replaceCurrent && !episodePick) options.player.pauseForTransition();
       options.playerScene.manual.clear();
       options.countdown.cancel();
       options.picker.startPosition.begin(card, restart, position);
@@ -117,7 +124,7 @@ export function createSourcePlayScene(options: {
     manual: () => options.picker.manual.get(),
     playerScreen: () => options.screen() === "player",
     memory: card => options.playerScene.sourceMemory(card),
-    presentation: { capture: options.overlays.captureOrigin, hide: options.overlays.hide, show: () => options.picker.open() },
+    presentation: { capture: options.overlays.captureOrigin, hide: options.overlays.hide, show: () => options.picker.open(Boolean(episodePick)) },
     resolve: action => {
       options.picker.startPosition.adopt(action);
       options.picker.setAction(action);
@@ -135,6 +142,8 @@ export function createSourcePlayScene(options: {
     notify: options.notify, fail: options.fail,
     retryNotice: () => autoFailureNotice,
     restoreReturnScreen,
+    episodePending: () => Boolean(episodePick),
+    episodeFailed: () => episodePick?.finish(false),
   });
   const playIntent: PlayIntent = (card, forcePicker, restart, channel, replaceCurrent, position,
     automaticNext, prepared, automaticResume?: AutomaticResume) => {
@@ -142,6 +151,84 @@ export function createSourcePlayScene(options: {
     else automaticSession = undefined;
     return intentPlay(card, forcePicker, restart, channel, replaceCurrent, position, automaticNext, prepared, automaticResume);
   };
+
+  function playPickedEpisode(card: Card, signal: AbortSignal): Promise<boolean | undefined> {
+    if (episodePick || signal.aborted) return Promise.resolve(undefined);
+    return new Promise(resolve => {
+      const controller = new AbortController();
+      const abort = () => { if (episodePick?.controller === controller) cancelEpisodeChoice(); };
+      episodePick = {
+        card, signal, controller, opening: false,
+        finish: success => {
+          signal.removeEventListener("abort", abort);
+          if (episodePick?.controller === controller) episodePick = undefined;
+          resolve(success);
+        },
+      };
+      signal.addEventListener("abort", abort, { once: true });
+      void playIntent(card).then(() => {
+        if (episodePick?.controller === controller && options.overlay()?.kind !== "sources") episodePick.finish(false);
+      }, () => {
+        if (episodePick?.controller === controller) episodePick.finish(false);
+      });
+    });
+  }
+
+  function cancelEpisodeChoice() {
+    const selected = episodePick;
+    if (!selected) return false;
+    selected.controller.abort();
+    sourceIntent++;
+    options.picker.operation.get()?.abort();
+    options.picker.setSourceLoading(false);
+    selected.finish(undefined);
+    return true;
+  }
+
+  async function startPickedEpisode(source: Source, action: TitleAction, direct: boolean, forceGateway: boolean, manual: boolean) {
+    const selected = episodePick;
+    if (!selected || selected.opening || selected.signal.aborted || selected.card.identity.id !== action.card.identity.id) return false;
+    selected.opening = true;
+    options.picker.setFailure("Opening episode…");
+    if (manual) {
+      options.playerScene.manual.set({
+        source: source.id, card: episodeKey(action.card), scope: options.deviceScope(),
+        title: options.deviceTitleKey(options.deviceScope(), action.card),
+      });
+    }
+    try {
+      const position = options.picker.startPosition.current();
+      await options.player.startEpisode(action.card, source, {
+        position, resume: position > 0 || (!options.picker.startPosition.authoritative() && action.resume),
+        direct, forceGateway, signal: selected.controller.signal,
+      });
+      if (episodePick !== selected || selected.signal.aborted) return false;
+      options.transport.retire();
+      options.segments.clear();
+      batch(() => {
+        options.setActiveAction(action);
+        options.setActiveSource(source);
+        options.setActiveChannel(undefined);
+        options.setPlaybackError("");
+        options.setError("");
+      });
+      options.picker.setFailure("");
+      options.picker.operation.get()?.abort();
+      selected.finish(true);
+      void options.segments.refresh();
+      options.hideControls();
+      return true;
+    } catch {
+      if (episodePick === selected && !selected.controller.signal.aborted) {
+        if (manual) options.playerScene.manual.clear();
+        options.picker.setFailed(previous => new Set(previous).add(source.id));
+        options.picker.setFailure("Couldn't play this episode. Try again.");
+      }
+      return false;
+    } finally {
+      selected.opening = false;
+    }
+  }
 
   async function resumeAutomaticStandIn(refusal: StandInRefusal) {
     options.setNotReady(undefined);
@@ -160,6 +247,7 @@ export function createSourcePlayScene(options: {
     const explicitDirect = manual && direct && !forceGateway && !source.live;
     const current = options.picker.action();
     if (!current) return false;
+    if (episodePick) return startPickedEpisode(source, current, resolvedDirect, forceGateway, manual);
     if (manual && options.openingSource()?.id === source.id) return false;
     options.setNotReady(undefined);
     autoFailureNotice = undefined;
@@ -314,10 +402,10 @@ export function createSourcePlayScene(options: {
   }
 
   return {
-    playIntent, playSource, resumeAutomaticStandIn,
+    playIntent, playSource, playPickedEpisode, cancelEpisodeChoice, resumeAutomaticStandIn,
     attempts: { current: () => sourceAttempt, next: () => ++sourceAttempt },
     intents: { current: () => sourceIntent, next: () => ++sourceIntent },
-    cancel(): void { sourceAttempt++; sourceIntent++; },
+    cancel(): void { cancelEpisodeChoice(); sourceAttempt++; sourceIntent++; },
     returnTo: { screen: () => returnScreen, focus: () => returnFocus },
   };
 }

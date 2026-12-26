@@ -1,10 +1,10 @@
 import type { Accessor } from "solid-js";
-import { createEffect, createMemo, createSignal, on, onMount } from "solid-js";
+import { batch, createEffect, createMemo, createSignal, on, onMount } from "solid-js";
 import { runtimeObserver } from "../../platform/runtime-observation";
 import { RemoteTvApi } from "../api";
 import { isCatalogScreen } from "../app-types";
 import { SOUND_RECOVERY_APPLIED, SOUND_RECOVERY_FAILED } from "../playback";
-import { cardKey, type Bootstrap, type Card, type LivePage, type Source } from "../types";
+import { cardKey, type Bootstrap, type Card, type LivePage, type Preferences, type Source } from "../types";
 import { AutoplayCountdown } from "../autoplay-countdown";
 import { createCalendarScene } from "../calendar-scene";
 import { CALENDAR_HEADER_CONTROLS, calendarDetailCard } from "../calendar-model";
@@ -26,7 +26,7 @@ import { createCatalogControls } from "../catalog-controls";
 import { createPagingScene } from "../paging-scene";
 import { createPlayerChrome, isLivePlayback } from "../player-chrome";
 import { createPlaybackSegments } from "../player/segments";
-import { formatSubtitleOffset, type SubtitleSyncUiState } from "../player/provider-subtitles";
+import { type SubtitleSyncUiState } from "../player/provider-subtitles";
 import { captionCssColor, resolveCaptionAppearance } from "../player/caption-backing";
 import { createTrackPicker } from "../player/tracks";
 import { SourceHealth } from "../source-health";
@@ -103,7 +103,7 @@ export function createAppScenes(options: {
     setPairing, setPairingDeadline, setPairingFocused,
     signedIn, setSignedIn, setQr, setAccountEmail, setCanManageAccount,
     snapshot, setSnapshot, showControls, setShowControls, aspectMode, setAspectMode, pauseRequested, setPauseRequested,
-    seek, setSeek, seeking, setTrackColumn,
+    seek, setSeek, seeking, trackColumn, setTrackColumn,
     activeAction, setActiveAction, activeChannel, setActiveChannel, activeSource, setActiveSource,
     openingSource, notReady, setNotReady, hasPresentedFrame, setHasPresentedFrame, setCaptionOverride, saved, setSaved,
     episodeState, setEpisodeState, setCountdownState, advancing, setAdvancing,
@@ -188,7 +188,7 @@ export function createAppScenes(options: {
     const calendarDaysList = calendarScene.days;
     const calendarDayEntries = calendarScene.entries;
     const picker = createSourcePickerScene({
-      api, overlays: { open: value => openOverlay(value), hide: () => overlays.hide(), origin: () => overlays.origin() },
+      api, overlays: { open: (value, nested) => openOverlay(value, nested), hide: () => overlays.hide(), origin: () => overlays.origin() },
       choice, setChoice, screen, signal: () => scopeSignal(), fail: error => fail(error), notify: message => notify(message), setLoading,
       prewarm: () => player.prewarm(), sourceMemory: card => playerScene.sourceMemory(card),
       play: (source, direct, manual, forceGateway) => play(source, direct, manual, forceGateway), drawerOpen: () => overlay()?.kind === "sources",
@@ -258,41 +258,23 @@ export function createAppScenes(options: {
     const { pageSignal, restart: restartPaging, moveToItem, settle: settlePendingFocus } = paging;
     const sourceHealth = new SourceHealth();
     const [subtitleCue, setSubtitleCue] = createSignal("");
-    const [subtitleSync, setSubtitleSync] = createSignal<SubtitleSyncUiState>({
-      status: "idle", label: "", autoOffsetSeconds: null, manualOffsetSeconds: 0,
+    const [subtitleSync, setSubtitleSync] = createSignal<SubtitleSyncUiState>();
+    const [subtitleSettingsVisit, setSubtitleSettingsVisit] = createSignal<{ lease: string; profile: string; playing: boolean }>();
+    createEffect(() => {
+      if (screen() !== "settings" && screen() !== "player") setSubtitleSettingsVisit(undefined);
     });
-    let lastSubtitleSyncStatus: SubtitleSyncUiState["status"] = "idle";
-    const handleSubtitleSync = (next: SubtitleSyncUiState) => {
-      setSubtitleSync(next);
-      if (next.status !== lastSubtitleSyncStatus) {
-        lastSubtitleSyncStatus = next.status;
-        if (next.status === "observing") notify("Auto-syncing subtitles…");
-        else if (next.status === "applied") {
-          notify(next.autoOffsetSeconds != null && Math.abs(next.autoOffsetSeconds) >= 0.05
-            ? `Subtitles synced (${formatSubtitleOffset(next.autoOffsetSeconds)})`
-            : "Subtitles synced");
-        } else if (next.status === "unavailable") {
-          notify("Automatic subtitle sync unavailable");
-        }
-      }
-    };
     const subtitleSyncStatus = createMemo(() => {
       const state = subtitleSync();
-      if (state.status === "observing") return "Auto-syncing subtitles…";
-      if (state.status === "manual" && showControls()) {
-        return `Subtitle timing: ${formatSubtitleOffset(state.manualOffsetSeconds)}`;
-      }
-      if (state.status === "applied" && showControls()) {
-        return state.autoOffsetSeconds != null && Math.abs(state.autoOffsetSeconds) >= 0.05
-          ? `Subtitles synced (${formatSubtitleOffset(state.autoOffsetSeconds)})`
-          : "Subtitles synced";
-      }
-      return "";
+      return showControls() && (state?.status === "manual" || state?.status === "applied") ? state.label : "";
     });
     const playerScene = createPlayerScene({
       api, platform, video: () => document.getElementById("tv-video") as HTMLVideoElement,
       snapshot, setSnapshot, setPauseRequested, screen, home, preferences, deviceScope, devicePlayback,
-      sourceHealth, onSubtitleSync: handleSubtitleSync, onSubtitleCue: setSubtitleCue, onAspectModeChange: setAspectMode,
+      sourceHealth, onSubtitleSync: setSubtitleSync, onSubtitleCue: text => {
+        if (text && screen() !== "player") return false;
+        setSubtitleCue(text);
+        return true;
+      }, retainingForSettings: () => Boolean(subtitleSettingsVisit()), onAspectModeChange: setAspectMode,
       notify: message => notify(message), fail: error => fail(error), retry: work => { retry = work; },
       openingSource: () => openingSource(), overlay: () => overlay(), setShowControls, showControls, setChoice,
       hideControls: () => hideControls(), activeAction, activeChannel, setPresentationRevision,
@@ -386,9 +368,7 @@ export function createAppScenes(options: {
       live: livePlayback,
       canPause: () => playerActions().pause, canSeek: () => playerActions().seek,
       canEpisodes: () => playerActions().episodes,
-      canTracks: () => soundCanFix() || (playerActions().tracks &&
-        (player.tracks.audio.some(track => track.selectable && track.supported !== false) ||
-        player.tracks.subtitlesSupported || player.providerSubtitleSupport)),
+      canTracks: () => { playerActions(); return Boolean(player.leaseId) || soundCanFix(); },
       canChangeSource: () => playerActions().change_source,
       canAspect: () => player.supportsVideoAspect,
       aspectMode,
@@ -398,15 +378,69 @@ export function createAppScenes(options: {
     });
     const { buttons: playerButtons, tools: playerTools, buttonBounds: playerButtonBounds, timelineFocused, setTimelineFocused, hideControls: hidePlayerControls } = chrome;
     const fixMissingSound = () => { void player.fixMissingSound(); };
-    const openTracks = createTrackPicker({player, roku: isRokuUi, selection: {column: setTrackColumn, row: setChoice},
+    const trackRevision = createMemo(() => snapshot()?.tracks);
+    const openTracks = createTrackPicker({player, roku: isRokuUi, selection: {column: setTrackColumn, row: setChoice, currentColumn: trackColumn, currentRow: choice},
+      revision: trackRevision, timing: subtitleSync,
       tracksEnabled: () => playerActions().tracks,
       sound: {
         available: soundCanFix, state: soundRecovery,
         fix: fixMissingSound, cancel: () => { player.cancelSoundRecovery(); },
       },
-      dialogs: {current: overlay, open: openOverlay, replace: overlays.replace, close: closeOverlay},
+      dialogs: {current: overlay, open: openOverlay, replace: overlays.replace, close: closeOverlay, parent: overlays.restoreParent},
       subtitle: {enabled: () => playerActions().subtitle_style, current: preferences, adopt: setPreferences, request: call,
-        path: () => api.scoped("/preferences"), override: setCaptionOverride}});
+        path: () => api.scoped("/preferences"), override: setCaptionOverride, settings: openSubtitleSettings}});
+    function openSubtitleSettings() {
+      const lease = player.leaseId;
+      if (!lease) return;
+      const playing = player.playingIntent;
+      playerScene.transport.retire();
+      batch(() => {
+        setSubtitleSettingsVisit({ lease, profile: api.profile, playing });
+        overlays.hide();
+        setZone("settings-content");
+        setColumn(0);
+        setScreen("settings");
+      });
+      void player.setPlaying(false).catch(fail);
+      void loadSettings(settingsTabIndex("Subtitles & audio"), scopeSignal()).catch(fail);
+    }
+    function returnSubtitleSettings(adjust = false) {
+      const visit = subtitleSettingsVisit();
+      if (!visit) return false;
+      if (api.profile !== visit.profile || player.leaseId !== visit.lease) {
+        setSubtitleSettingsVisit(undefined);
+        return false;
+      }
+      batch(() => {
+        setScreen("player");
+        setSubtitleSettingsVisit(undefined);
+        setZone("hero");
+        setShowControls(true);
+        setLoading(false);
+        setChoice(Math.max(0, playerButtons().findIndex(button => button.id === "tracks")));
+        openTracks();
+        if (adjust) openTracks.openTiming();
+      });
+      if (visit.playing) void player.setPlaying(true).catch(fail);
+      return true;
+    }
+    const subtitleSettingsPlayback = () => subtitleSettingsVisit() ? {
+      state: subtitleSync(),
+      selected: Boolean(player.providerSubtitleSelected || player.tracks.text.some(track => track.selected)),
+      disableAuto: () => player.disableSubtitleAutomaticTiming(),
+      adjust: () => { returnSubtitleSettings(true); },
+    } : undefined;
+    function subtitleStyleChanged(pref: Preferences) {
+      const leaseId = subtitleSettingsVisit()?.lease;
+      if (!leaseId || player.leaseId !== leaseId) return;
+      const p = pref.preferences;
+      if (typeof p.subtitle_font_scale !== "number" || typeof p.subtitle_text_color !== "string" || typeof p.subtitle_background_color !== "string") return;
+      setCaptionOverride({ leaseId, appearance: {
+        font_scale: p.subtitle_font_scale, text_color: p.subtitle_text_color, background_color: p.subtitle_background_color,
+        edge_style: typeof p.subtitle_edge_style === "string" ? p.subtitle_edge_style : undefined,
+        lift: typeof p.subtitle_lift === "number" ? p.subtitle_lift : undefined,
+      } });
+    }
     createEffect(on(soundRecovery, (state, previous) => {
       if (screen() !== "player" || state === previous) return;
       const current = overlay();
@@ -661,6 +695,10 @@ export function createAppScenes(options: {
     function dismissOverlay() {
       if (sourceActions()) { setSourceActions(false); return; }
       if (sourceMenu()) { setSourceMenu(undefined); return; }
+      const current = overlay();
+      if (current?.kind === "subtitle-timing") { current.close(); return; }
+      if (current?.kind === "tracks" && current.back()) return;
+      if (current?.kind === "episodes") { if (!current.back()) current.close(); return; }
       if (!overlays.restoreParent()) closeOverlay();
     }
     const pageRequestOwner = {generation: paging.generation, busy: paging.busy, setBusy: paging.setBusy,
@@ -722,7 +760,7 @@ export function createAppScenes(options: {
     setFontsReady, setHeroVisible, setPresentationRevision, setPreviewCard, setSearchChannelPages, setSearchChannels, setSeasonIndex, setSourceActionChoice, setSourceActions, setSourceFacet, setSourceFilterFocus, setSourceLoading, setSourceMenu, setSourceMenuChoice,
     setTimelineFocused, settlePendingFocus, shelfTitleY, shell, skipEnabled, skipStage, sourceActionChoice, sourceActions, sourceAddonCount, sourceChannel, sourceFacet, sourceFilterFocus, sourceLoading, sourceMenu,
     sourceMenuChoice, sourceMenuOptions, sourcePage, sourceProviderFilter, sourceProviderValue, sourceProviders, sourceQualityValue, sourceSpread, sources, timelineFocused, updateSearch, visibleSources,
-    startupProgress, livePlayback, askedSeason, setAskedSeason, chosenSeason, chosenGroup,
+    startupProgress, livePlayback, subtitleSettingsPlayback, returnSubtitleSettings, subtitleStyleChanged, askedSeason, setAskedSeason, chosenSeason, chosenGroup,
   };
 }
 

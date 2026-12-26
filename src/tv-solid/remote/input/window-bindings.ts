@@ -9,6 +9,7 @@ export function installWindowInputs(options: {
   textInput?: (event: TvTextInputEvent) => void;
   loading: Accessor<boolean>; error: Accessor<string>; pair: () => Promise<void>; create: () => void; changeServer?: () => void; hasCreate?: () => boolean;
   next: {advance: () => Promise<void>; dismiss: () => void};
+  playerPanel?: (x: number, y: number) => void | (() => void);
   cancelHold: () => void; cancelCountdown: () => void; visible: (value: boolean) => void; wake: () => void; fail: (error: unknown) => void;
 }) {
   const {keyboard: input, screen, overlay, loading, error, pair: beginPairing, visible: setHeroVisible, wake: reloadIdleImages, fail} = options;
@@ -16,6 +17,8 @@ export function installWindowInputs(options: {
   const cancelHold = options.cancelHold;
   const handleIdleInput = options.handleIdleInput ?? (() => false);
   let suppressWelcomeClick = false;
+  let releasePanel: (() => void) | undefined;
+  const stopPanel = () => { releasePanel?.(); releasePanel = undefined; };
   const textInput = (event: Event) => {
     // A hardware text event is still a wake press: consume it rather than
     // letting it type into the page behind the saver.
@@ -32,11 +35,18 @@ export function installWindowInputs(options: {
       return;
     }
     suppressWelcomeClick = false;
-    if (overlay()?.kind !== "next") return;
+    const kind = overlay()?.kind;
+    if (kind !== "next" && kind !== "tracks" && kind !== "subtitle-timing" && kind !== "episodes") return;
     const bounds = document.getElementById("app")?.getBoundingClientRect();
     if (!bounds || !bounds.width || !bounds.height) return;
     const x = (event.clientX - bounds.left) * 1920 / bounds.width;
     const y = (event.clientY - bounds.top) * 1080 / bounds.height;
+    if (kind !== "next") {
+      stopPanel();
+      const release = options.playerPanel?.(x, y);
+      if (release) releasePanel = release;
+      return;
+    }
     if (y >= 493 && y <= 565 && x >= 1040 && x <= 1824) {
       if (x <= 1468) void advanceEpisode().catch(fail);
       else if (x >= 1484) dismissNext();
@@ -67,6 +77,9 @@ export function installWindowInputs(options: {
     }
   };
   window.addEventListener("pointerdown", pointer);
+  window.addEventListener("pointerup", stopPanel);
+  window.addEventListener("pointercancel", stopPanel);
+  window.addEventListener("blur", stopPanel);
   window.addEventListener("click", welcomeClick);
   window.addEventListener("touchstart", cancelCountdown);
   let hiddenAt = 0,
@@ -75,6 +88,7 @@ export function installWindowInputs(options: {
     const visible = document.visibilityState === "visible";
     setHeroVisible(visible);
     if (!visible) {
+      stopPanel();
       hiddenAt = Date.now();
     } else if (hiddenAt && Date.now() - hiddenAt > 5_000) {
       hiddenAt = 0;
@@ -96,6 +110,10 @@ export function installWindowInputs(options: {
   document.addEventListener("visibilitychange", visibility);
   return () => {
     window.removeEventListener("pointerdown", pointer);
+    window.removeEventListener("pointerup", stopPanel);
+    window.removeEventListener("pointercancel", stopPanel);
+    window.removeEventListener("blur", stopPanel);
+    stopPanel();
     window.removeEventListener("click", welcomeClick);
     window.removeEventListener("touchstart", cancelCountdown);
     window.removeEventListener("keydown", input, true);
