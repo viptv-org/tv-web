@@ -291,6 +291,7 @@ export interface Program {
 }
 export interface ServerTrack {
   input_index: number;
+  codec?: string;
   title?: string;
   language?: string;
   channels?: number;

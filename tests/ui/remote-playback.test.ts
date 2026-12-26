@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { formatDeliveryBadge, RemotePlayback } from "../../src/tv-solid/remote/playback";
 import { RemoteError, type RemoteTvApi } from "../../src/tv-solid/remote/api";
 import type { Card, Lease, Source } from "../../src/tv-solid/remote/types";
-import { IDLE_SNAPSHOT, type Player } from "../../vendor/video/src/types";
+import { IDLE_SNAPSHOT, PlayerOperationError, type Player } from "../../vendor/video/src/types";
 
 const card: Card = {
   identity: { kind: "movie", id: "title", ids: [] },
@@ -24,7 +24,7 @@ afterEach(async () => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
-function setup(presented = vi.fn()) {
+function setup(presented = vi.fn(), platform = "web") {
   let snapshotListener: ((snapshot: any) => void) | undefined;
   const failure = vi.fn();
   const player = {
@@ -48,7 +48,7 @@ function setup(presented = vi.fn()) {
   const publish = vi.fn();
   const video = document.createElement("video");
   const controller = new RemotePlayback(api as unknown as RemoteTvApi,
-    "web", video, publish, failure, presented);
+    platform, video, publish, failure, presented);
   controllers.push(controller);
   return { controller, player, api, failure, presented, publish, video, emit: () => snapshotListener?.(player.snapshot) };
 }
@@ -2023,5 +2023,201 @@ describe("remembered audio language on direct play", () => {
     await controller.start(card, { id: "source", reuse_audio_language: "en" }, false);
     expect(player.play).toHaveBeenCalledTimes(2);
     expect(failure).not.toHaveBeenCalled();
+  });
+});
+
+describe("Roku missing sound recovery", () => {
+  function ready(id: string, audio_mode: "copy" | "encode" | "none", video_mode: "copy" | "encode" = "copy") {
+    const result = lease(id);
+    result.delivery = { ...result.delivery!, position: 70, duration: 100, audio_mode, video_mode };
+    return result;
+  }
+
+  async function startRoku() {
+    const device = setup(vi.fn(), "roku");
+    device.api.admit.mockResolvedValueOnce(ready("original", "copy"));
+    await device.controller.start(card, { id: "roku-source" }, false, 70, { audio_track: 2, subtitle_track: 5 }, undefined, false, true);
+    return device;
+  }
+
+  it("acknowledges the Roku picture while waiting for audio without reporting source success", async () => {
+    const { player, api, emit, presented, controller } = await startRoku();
+    player.snapshot = { ...player.snapshot, state: "buffering", diagnostics: {
+      engine: "native-html", transport: "hls", firstFrameMs: 850,
+    } };
+    emit();
+    emit();
+    expect(api.call.mock.calls.filter(([path]) => String(path).endsWith("/first-frame"))).toEqual([
+      ["/api/playback/original/first-frame", "POST", {}],
+    ]);
+    expect(presented).not.toHaveBeenCalled();
+    expect(controller.hasPlaybackProgress).toBe(false);
+    player.snapshot = { ...player.snapshot, state: "playing" };
+    emit();
+    expect(presented).toHaveBeenCalledOnce();
+    expect(api.call.mock.calls.filter(([path]) => String(path).endsWith("/first-frame"))).toHaveLength(1);
+  });
+
+  it("passes expected audio and explicit video-only from inspected delivery to Roku", async () => {
+    const { player, api, controller } = await startRoku();
+    expect(player.open).toHaveBeenLastCalledWith(expect.objectContaining({ expectedAudio: true }));
+    api.admit.mockResolvedValueOnce(ready("video-only", "none"));
+    await controller.start(card, { id: "video-only" }, false);
+    expect(player.open).toHaveBeenLastCalledWith(expect.objectContaining({ expectedAudio: false }));
+  });
+
+  it("preserves source, position, requested audio and subtitle while replacing with audio conversion", async () => {
+    const { controller, api, player } = await startRoku();
+    api.admit.mockResolvedValueOnce(ready("with-stereo", "encode"));
+    await controller.fixMissingSound();
+    expect(api.admit.mock.calls[1]).toEqual([
+      { id: "roku-source" }, false, expect.any(AbortSignal), 70,
+      { audio_track: 2, subtitle_track: 5 }, undefined, false,
+      expect.objectContaining({ forceGateway: true, conversion: "audio" }),
+    ]);
+    expect(player.open).toHaveBeenLastCalledWith(expect.objectContaining({ paused: true, startAtSeconds: 70 }));
+    expect(api.release).toHaveBeenCalledWith("/api/playback/original");
+    expect(controller.leaseId).toBe("with-stereo");
+    expect(controller.soundRecoveryState).toBe("applied");
+  });
+
+  it("escalates once after an audio-only compatibility failure", async () => {
+    const { controller, api, player } = await startRoku();
+    await controller.setPlaying(true);
+    api.admit.mockResolvedValueOnce(ready("with-stereo", "encode"))
+      .mockResolvedValueOnce(ready("converted", "encode", "encode"));
+    player.play.mockRejectedValueOnce(new PlayerOperationError("unsupported-format", "Audio could not be decoded.", undefined, "audio-codec"));
+    await controller.fixMissingSound();
+    expect(api.admit.mock.calls.slice(1).map(args => args[7])).toEqual([
+      expect.objectContaining({ conversion: "audio" }),
+      expect.objectContaining({ conversion: "audio_video" }),
+    ]);
+    expect(api.release).toHaveBeenCalledWith("/api/playback/with-stereo");
+    expect(controller.leaseId).toBe("converted");
+  });
+
+  it("tries a supported same-language stereo track before requesting conversion", async () => {
+    const { controller, api } = setup(vi.fn(), "roku");
+    const original = ready("original", "copy");
+    const tracks = [
+      { input_index: 2, codec: "eac3", language: "eng", channels: 6, selected: true },
+      { input_index: 3, codec: "aac", language: "spa", channels: 2, selectable: true, supported: true },
+      { input_index: 4, codec: "aac", language: "en", channels: 2, selectable: true, supported: true },
+    ];
+    original.delivery!.audio_tracks = tracks;
+    const alternate = ready("stereo-track", "copy");
+    alternate.delivery!.audio_tracks = tracks.map(track => ({ ...track, selected: track.input_index === 4 }));
+    api.admit.mockResolvedValueOnce(original).mockResolvedValueOnce(alternate);
+    await controller.start(card, { id: "source" }, false, 70, { subtitle_track: 5 }, undefined, false, true);
+    await controller.fixMissingSound();
+    expect(api.admit.mock.calls[1][4]).toEqual({ audio_track: 4, subtitle_track: 5 });
+    expect(api.admit.mock.calls[1][7]).not.toHaveProperty("conversion");
+    expect(controller.tracks.audio.find(track => track.selected)?.input_index).toBe(4);
+    expect(controller.soundRecoveryState).toBe("applied");
+  });
+
+  it("does not request conversion for a confirmed video-only delivery", async () => {
+    const { controller, api } = setup(vi.fn(), "roku");
+    api.admit.mockResolvedValueOnce(ready("video-only", "none"));
+    await controller.start(card, { id: "video-only" }, false);
+    expect(controller.canFixMissingSound).toBe(true);
+    await controller.fixMissingSound();
+    expect(api.admit).toHaveBeenCalledOnce();
+    expect(controller.leaseId).toBe("video-only");
+    expect(controller.soundRecoveryState).toBe("failed");
+  });
+
+  it("restores the original source and pause after cancellation during decoder handoff", async () => {
+    const { controller, api, player } = await startRoku();
+    api.admit.mockResolvedValueOnce(ready("candidate", "encode"))
+      .mockResolvedValueOnce(ready("restored", "copy"));
+    let opened!: () => void;
+    player.open.mockImplementationOnce(() => new Promise(resolve => { opened = resolve; }));
+    const recovering = controller.fixMissingSound();
+    await vi.waitFor(() => expect(opened).toBeDefined());
+    expect(controller.cancelSoundRecovery()).toBe(true);
+    await recovering;
+    opened();
+    await Promise.resolve();
+    expect(controller.leaseId).toBe("restored");
+    expect(player.open).toHaveBeenLastCalledWith(expect.objectContaining({ paused: true, startAtSeconds: 70 }));
+    expect(api.release).toHaveBeenCalledWith("/api/playback/candidate");
+    expect(controller.soundRecoveryState).toBe("idle");
+  });
+
+  it("times out an idle audio recovery and releases a late admission", async () => {
+    vi.useFakeTimers();
+    const { controller, api } = await startRoku();
+    let admitted!: (candidate: Lease) => void;
+    api.admit.mockImplementationOnce(() => new Promise(resolve => { admitted = resolve; }));
+    const recovering = controller.fixMissingSound();
+    await vi.advanceTimersByTimeAsync(30_000);
+    await recovering;
+    expect(controller.soundRecoveryState).toBe("failed");
+    expect(controller.leaseId).toBe("original");
+    admitted(ready("late", "encode"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(api.release).toHaveBeenCalledWith("/api/playback/late");
+  });
+
+  it("uses audio_video when the server reports an incompatible audio-only output", async () => {
+    const { controller, api } = await startRoku();
+    api.admit.mockRejectedValueOnce(new RemoteError(422, "delivery_unsupported", "Cannot copy this video."))
+      .mockResolvedValueOnce(ready("converted", "encode", "encode"));
+    await controller.fixMissingSound();
+    expect(api.admit.mock.calls.slice(1).map(args => args[7])).toEqual([
+      expect.objectContaining({ conversion: "audio" }),
+      expect.objectContaining({ conversion: "audio_video" }),
+    ]);
+    expect(controller.leaseId).toBe("converted");
+  });
+
+  it("stops automatic attempts after a recovered path loses audio, while offering an explicit retry", async () => {
+    const { controller, api, player, emit } = await startRoku();
+    api.admit.mockResolvedValueOnce(ready("with-stereo", "encode"))
+      .mockResolvedValueOnce(ready("manual-retry", "encode"));
+    await controller.fixMissingSound();
+    expect(controller.soundRecoveryState).toBe("applied");
+    player.snapshot = { ...player.snapshot, state: "error",
+      error: { code: "unsupported-format", reason: "audio-codec", message: "No audio." } };
+    emit();
+    emit();
+    await Promise.resolve();
+    expect(controller.soundRecoveryState).toBe("diagnosed");
+    expect(api.admit).toHaveBeenCalledTimes(2);
+    await controller.fixMissingSound();
+    expect(api.admit).toHaveBeenCalledTimes(3);
+    expect(controller.leaseId).toBe("manual-retry");
+  });
+
+  it("deduplicates and cancels recovery before handoff, releasing a late successful admission", async () => {
+    const { controller, api, player } = await startRoku();
+    let admit!: (value: Lease) => void;
+    api.admit.mockImplementationOnce(() => new Promise(resolve => { admit = resolve; }));
+    const recovering = controller.fixMissingSound();
+    const duplicate = controller.fixMissingSound();
+    await vi.waitFor(() => expect(admit).toBeDefined());
+    expect(api.admit).toHaveBeenCalledTimes(2);
+    expect(controller.cancelSoundRecovery()).toBe(true);
+    await Promise.all([recovering, duplicate]);
+    admit(ready("late", "encode"));
+    await vi.waitFor(() => expect(api.release).toHaveBeenCalledWith("/api/playback/late"));
+    expect(player.open).toHaveBeenCalledOnce();
+    expect(controller.leaseId).toBe("original");
+    expect(controller.soundRecoveryState).toBe("idle");
+  });
+
+  it.each([
+    [503, "gateway_unavailable"],
+    [422, "invalid_request"],
+    [404, "source_unavailable"],
+    [403, "forbidden"],
+  ] as const)("keeps the old route after %d %s without trying to transcode video", async (status, code) => {
+    const { controller, api } = await startRoku();
+    api.admit.mockRejectedValueOnce(new RemoteError(status, code, "Admission failed."));
+    await controller.fixMissingSound();
+    expect(api.admit).toHaveBeenCalledTimes(2);
+    expect(controller.leaseId).toBe("original");
+    expect(controller.soundRecoveryState).toBe("failed");
   });
 });

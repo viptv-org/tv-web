@@ -1641,6 +1641,29 @@ describe("polled playback lease failures", () => {
     expect(playbackFailureStatus("something_else")).toBe(502);
   });
 
+  it("preserves the gateway's incompatible output code across Roku admission polling", async () => {
+    const fetcher = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+      const path = new URL(String(url)).pathname;
+      if (path === "/api/playback" && init?.method === "POST") {
+        expect(JSON.parse(String(init.body))).toMatchObject({
+          stream_id: "source", conversion: "audio", force_gateway: true, audio_track: 2, position: 70,
+        });
+        return response({ id: "pending", status: "starting" });
+      }
+      if (path === "/api/playback/pending" && init?.method === "GET") {
+        return response({ id: "pending", status: "failed", error_code: "delivery_unsupported", error: "Cannot copy this video." });
+      }
+      if (path === "/api/playback/pending" && init?.method === "DELETE") return response({ status: "released" });
+      throw new Error(`Unexpected request: ${path}`);
+    });
+    const api = new RemoteTvApi("https://example.test", store(), fetcher, "roku");
+    await expect(api.admit(
+      { id: "source" }, false, new AbortController().signal, 70, { audio_track: 2 }, undefined, false,
+      { conversion: "audio", forceGateway: true, safeBaseline: true },
+    )).rejects.toMatchObject({ status: 422, code: "delivery_unsupported" });
+    expect(fetcher.mock.calls.map(([, request]) => request?.method)).toEqual(["POST", "GET", "DELETE"]);
+  });
+
   it("keeps the generic 502 classification when a failed lease has no code", async () => {
     const fetcher = vi.fn(async () => response({ id: "lease-failed", status: "failed" }));
     const api = new RemoteTvApi("https://example.test", store(), fetcher, "web");

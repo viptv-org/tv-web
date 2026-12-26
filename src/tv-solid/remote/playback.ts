@@ -1,5 +1,5 @@
 import { TizenAvplayAdapter } from "../../../vendor/video/src/tizen-avplay";
-import type { Player, PlayerSnapshot } from "../../../vendor/video/src/types";
+import { PlayerOperationError, type Player, type PlayerSnapshot } from "../../../vendor/video/src/types";
 import { RemoteTvApi, RemoteError, segment, query, originFields, type AdmitOptions } from "./api";
 import { ProviderSubtitles, type ProviderSubtitle, type ProviderSubtitleIntent, type SubtitleSyncUiState } from "./player/provider-subtitles";
 import { DeferredPlayer } from "./deferred-player";
@@ -9,6 +9,9 @@ import { streamFingerprint } from "./source-health";
 import { ensureTizenSurface } from "../platform/tizen-host";
 import type { PlaybackClientCapabilities } from "../platform/playback-capabilities";
 import { bindVideoAspect, type VideoAspectController, type VideoAspectMode } from "./player/video-aspect";
+import { mediaLanguage } from "../../../vendor/video/src/primitives";
+import { runtimeObserver } from "../platform/runtime-observation";
+import type { RokuOpenPlayerRequest } from "../platform/roku-open-request";
 import { rememberedAudioTrackId } from "./player/remembered-audio";
 import {
   expectedTitleFor,
@@ -49,6 +52,49 @@ export function formatDeliveryBadge(delivery?: Delivery): string {
   }
   return "";
 }
+export const SOUND_RECOVERY_APPLIED = "Sound recovery applied";
+export const SOUND_RECOVERY_FAILED = "Couldn't restore sound. Try again or choose a source.";
+export class SoundRecoveryError extends Error {
+  constructor() {
+    super(SOUND_RECOVERY_FAILED);
+    this.name = "SoundRecoveryError";
+  }
+}
+export type SoundRecoveryState = "idle" | "fixing" | "applied" | "failed" | "diagnosed";
+
+type PlaybackSelection = { audio_track?: number; subtitle_track?: number; subtitles_off?: boolean };
+type PlaybackConversion = AdmitOptions["conversion"];
+type NativeTrackIntent = Pick<RokuOpenPlayerRequest, "audioTrackId" | "textTrackId" | "preferredAudioLanguage" | "preferredSubtitleLanguage">;
+type SoundRecoveryOrigin = {
+  card: Card;
+  source: Source;
+  position: number;
+  selection: PlaybackSelection;
+  nativeTracks: NativeTrackIntent;
+  conversion: PlaybackConversion;
+  provider?: ProviderSubtitleIntent;
+  leaseId?: string;
+  live?: boolean;
+  videoOnly: boolean;
+  playable: boolean;
+  picture: boolean;
+};
+type SoundRecoveryRun = {
+  origin: SoundRecoveryOrigin;
+  control: AbortController;
+  progress: () => void;
+};
+
+function canEscalateSoundRecovery(error: unknown): boolean {
+  if (error instanceof PlayerOperationError) {
+    return error.code === "unsupported-format" &&
+      (error.reason === "audio-codec" || error.reason === "video-codec" || error.reason === "container");
+  }
+  return error instanceof RemoteError && (error.status === 406 || error.status === 422) &&
+    ["delivery_unsupported", "unsupported_format", "unsupported-format", "unsupported_conversion",
+      "compatible_delivery_required", "not_acceptable"].includes(error.code);
+}
+
 const noActions: PlaybackActions = {
   pause: false,
   seek: false,
@@ -96,7 +142,7 @@ export class RemotePlayback {
   private source?: Source;
   private directMode = false;
   private forceGatewayMode = false;
-  private conversionMode?: "video";
+  private conversionMode?: PlaybackConversion;
   private seekView?: { time: PlayerSnapshot["time"]; actions: PlaybackActions; lease: Lease; opened: boolean };
   private sourceRetry?: { card: Card; request: SourceReplacement };
   private heartbeat?: ReturnType<typeof setTimeout>;
@@ -115,6 +161,7 @@ export class RemotePlayback {
   private pendingEvents = 0;
   private started = false;
   private firstVideo = false;
+  private firstFrameAcknowledged = false;
   private presentedNotified = false;
   private videoEvidence?: VideoEvidence;
   private wantedPlaying = true;
@@ -143,7 +190,7 @@ export class RemotePlayback {
     selection: { audio_track?: number; subtitle_track?: number; subtitles_off?: boolean };
     directMode: boolean;
     forceGatewayMode: boolean;
-    conversionMode?: "video";
+    conversionMode?: PlaybackConversion;
     providerIntent?: ProviderSubtitleIntent;
   };
   private fallbackInProgress = false;
@@ -155,11 +202,13 @@ export class RemotePlayback {
   private activity = 0;
   private lastState: PlayerSnapshot["state"] = "idle";
   private unsubscribe: () => void;
-  private selection: {
-    audio_track?: number;
-    subtitle_track?: number;
-    subtitles_off?: boolean;
-  } = {};
+  private selection: PlaybackSelection = {};
+  private nativeTrackIntent: NativeTrackIntent = {};
+  private soundOrigin?: SoundRecoveryOrigin;
+  private soundRun?: SoundRecoveryRun;
+  private soundOutcome: SoundRecoveryState = "idle";
+  private soundAttempted = false;
+  private soundProgress?: { leaseId: string; bufferedEnd: number; picture: boolean };
 
   constructor(
     private api: RemoteTvApi,
@@ -203,6 +252,12 @@ export class RemotePlayback {
       this.lastState = snapshot.state;
       this.present(snapshot);
       const lease = this.lease;
+      if (lease && this.soundRun && lease.id !== this.soundRun.origin.leaseId) {
+        this.observeSoundProgress(lease, snapshot);
+      }
+      if (lease && this.nativeTrackSource() && snapshot.diagnostics?.firstFrameMs !== undefined) {
+        this.acknowledgeFirstFrame(lease);
+      }
       if (snapshot.state === "playing" && lease) {
         const evidence = observedVideoEvidence(snapshot, this.player.capabilities.platform, this.startPosition);
         const videoObserved = evidence !== undefined;
@@ -236,12 +291,7 @@ export class RemotePlayback {
           this.started = true;
           this.sourceRetry = undefined;
           this.lastProgress = Date.now();
-          // The legacy torrent startup budget requires this ACK even without frame APIs.
-          void api
-            .call(`/api/playback/${segment(lease.id)}/first-frame`, "POST", {})
-            .catch((error) => {
-              if (this.lease?.id === lease.id && this.player.snapshot.state !== "ended") this.fail(error);
-            });
+          this.acknowledgeFirstFrame(lease);
           this.event("start");
         } else if (this.started && previous !== "playing") {
           this.lastProgress = Date.now();
@@ -272,6 +322,14 @@ export class RemotePlayback {
     window.addEventListener("keydown", this.interaction, true);
     window.addEventListener("pointerdown", this.interaction, true);
   }
+  private acknowledgeFirstFrame(lease: Lease): void {
+    if (this.firstFrameAcknowledged) return;
+    this.firstFrameAcknowledged = true;
+    void this.api.call(`/api/playback/${segment(lease.id)}/first-frame`, "POST", {}).catch(error => {
+      if (this.lease?.id === lease.id && this.player.snapshot.state !== "ended") this.fail(error);
+    });
+  }
+
   private mediaDurationMilliseconds(): number | null {
     if (this.platform === "tizen" && typeof (globalThis as any).__viptvCreatePlayer !== "function") return null;
     if (typeof (globalThis as any).__SolidTVRokuRenderer !== "undefined") return null;
@@ -398,10 +456,14 @@ export class RemotePlayback {
     } else {
       this.wantedPlaying = playing;
     }
-    if (!this.lease || this.fallbackInProgress) return;
+    if (!this.lease || this.fallbackInProgress || this.soundRun && !this.openingActive) return;
     if (playing) {
       if (this.transitionHeld || (pending && !pending.committed)) return;
-      await this.player.play();
+      try { await this.player.play(); }
+      catch (error) {
+        if (!(error instanceof PlayerOperationError) || error.reason !== "audio-codec" || !this.nativeTrackSource()) throw error;
+        await this.recoverDiagnosedAudio();
+      }
     } else {
       await this.player.pause();
     }
@@ -414,8 +476,12 @@ export class RemotePlayback {
     for (;;) {
       if (!current()) return;
       const playing = this.wantedPlaying;
-      if (playing) await this.player.play();
-      else await this.player.pause();
+      try {
+        if (playing) await this.player.play();
+        else await this.player.pause();
+      } catch (error) {
+        if (!current() || playing === this.wantedPlaying || !isAbortError(error)) throw error;
+      }
       if (!current() || playing === this.wantedPlaying) return;
     }
   }
@@ -518,9 +584,12 @@ export class RemotePlayback {
     return formatDeliveryBadge((this.lease ?? this.seekView?.lease)?.delivery);
   }
   get isRetrying(): boolean {
-    return this.fallbackInProgress;
+    return this.fallbackInProgress || !!this.soundRun;
   }
-  get hasPresentedFrame() { return this.firstVideo && !!this.lease && !this.fallbackInProgress; }
+  get hasPresentedFrame() {
+    if (this.soundRun?.origin.picture) return true;
+    return this.firstVideo && !!this.lease && !this.fallbackInProgress;
+  }
   get firstVideoEvidence() { return this.lease ? this.videoEvidence : undefined; }
   get hasPlaybackProgress() { return this.started && !!this.lease; }
   /**
@@ -637,6 +706,231 @@ export class RemotePlayback {
   }
   async adjustProviderSubtitle(seconds: number): Promise<void> { await this.providerCaption?.manual(seconds); }
   async resetProviderSubtitle(): Promise<void> { await this.providerCaption?.reset(); }
+  get soundRecoveryState(): SoundRecoveryState { return this.soundOutcome; }
+  get canFixMissingSound(): boolean {
+    return this.nativeTrackSource() && (!!this.soundOrigin || (!!this.card && !!this.source && !!this.lease));
+  }
+  get soundRecoveryPosition(): number | undefined { return this.soundOrigin?.position; }
+
+  private setSoundRecoveryState(state: SoundRecoveryState) {
+    this.soundOutcome = state;
+    this.present({ ...this.player.snapshot });
+  }
+
+  private withSelectedTracks(lease: Lease): PlaybackSelection {
+    const audio = lease.delivery?.audio_tracks?.find(track => track.selected);
+    const text = lease.delivery?.subtitle_tracks?.find(track => track.selected);
+    return {
+      ...this.selection,
+      ...(audio ? { audio_track: audio.input_index } : {}),
+      ...(text ? { subtitle_track: text.input_index, subtitles_off: false } : {}),
+    };
+  }
+
+  private rememberSoundOrigin(): SoundRecoveryOrigin | undefined {
+    const card = this.card, source = this.source, lease = this.lease;
+    if (!card || !source || !lease) return this.soundOrigin;
+    const { audio, text } = this.tracks;
+    const selectedAudio = audio.find(track => track.selected);
+    const selectedText = text.find(track => track.selected);
+    const serverAudio = lease.delivery?.audio_tracks?.find(track => track.selected);
+    const serverText = lease.delivery?.subtitle_tracks?.find(track => track.selected);
+    const selection = this.withSelectedTracks(lease);
+    const snapshot = this.player.snapshot;
+    return {
+      card, source, selection,
+      position: lease.delivery?.live ? 0
+        : snapshot.diagnostics?.firstFrameMs !== undefined ? snapshot.time.positionSeconds : this.playbackPosition(),
+      nativeTracks: {
+        ...this.nativeTrackIntent,
+        ...(!serverAudio && (selectedAudio?.language || source.reuse_audio_language)
+          ? { preferredAudioLanguage: selectedAudio?.language ?? source.reuse_audio_language }
+          : {}),
+        ...(!serverText && selectedText?.language ? { preferredSubtitleLanguage: selectedText.language } : {}),
+      },
+      conversion: this.conversionMode, provider: this.providerCaption?.intent, leaseId: lease.id, live: lease.delivery?.live,
+      videoOnly: lease.delivery?.audio_mode === "none",
+      playable: (this.started || snapshot.state === "paused") && !snapshot.error,
+      picture: this.firstVideo || snapshot.diagnostics?.firstFrameMs !== undefined,
+    };
+  }
+
+  private async recoverDiagnosedAudio(): Promise<void> {
+    if (this.soundRun || this.soundOutcome === "failed" || this.soundOutcome === "diagnosed") return;
+    if (!this.soundAttempted) await this.fixMissingSound();
+    else {
+      this.soundOrigin = this.rememberSoundOrigin();
+      this.setSoundRecoveryState("diagnosed");
+    }
+  }
+
+  private observeSoundProgress(lease: Lease, snapshot: PlayerSnapshot) {
+    if (!this.soundRun || !["opening", "buffering", "ready"].includes(snapshot.state)) return;
+    const baseline = this.soundProgress?.leaseId === lease.id ? this.soundProgress : {
+      leaseId: lease.id, bufferedEnd: this.startPosition, picture: false,
+    };
+    const bufferedEnd = Math.max(baseline.bufferedEnd,
+      ...(snapshot.time.bufferedRanges ?? []).map(range => range.end));
+    const picture = snapshot.diagnostics?.firstFrameMs !== undefined;
+    if ((picture && !baseline.picture) ||
+        (bufferedEnd > baseline.bufferedEnd && baseline.bufferedEnd - snapshot.time.positionSeconds < 2)) {
+      this.soundRun.progress();
+    }
+    this.soundProgress = { leaseId: lease.id, bufferedEnd, picture };
+  }
+
+  async fixMissingSound(): Promise<void> {
+    if (!this.canFixMissingSound || this.soundRun) return;
+    const origin = this.rememberSoundOrigin();
+    if (!origin) return;
+    this.soundOrigin = origin;
+    this.soundAttempted = true;
+    if (origin.videoOnly) {
+      this.setSoundRecoveryState("failed");
+      return;
+    }
+    const control = new AbortController();
+    const absoluteTimeout = setTimeout(() => control.abort(), origin.live ? 30_000 : 120_000);
+    let idleTimeout: ReturnType<typeof setTimeout>;
+    const progress = () => {
+      clearTimeout(idleTimeout);
+      idleTimeout = setTimeout(() => control.abort(), 30_000);
+    };
+    const run = { origin, control, progress };
+    this.soundRun = run;
+    progress();
+    this.setSoundRecoveryState("fixing");
+    let outcome: SoundRecoveryState = "failed";
+    try {
+      if (await this.tryCompatibleAudioTrack(run)) {
+        outcome = "applied";
+        return;
+      }
+      if (this.lease?.id === origin.leaseId && this.wantedPlaying && this.player.snapshot.state !== "paused") {
+        await inScope(this.player.pause().catch(() => {}), control.signal);
+      }
+      try {
+        await this.openSoundRoute(origin, control.signal, "audio");
+      } catch (error) {
+        if (control.signal.aborted || !canEscalateSoundRecovery(error)) throw error;
+        await this.openSoundRoute(origin, control.signal, "audio_video");
+      }
+      outcome = "applied";
+    } catch {
+      if (this.soundRun !== run) return;
+      const cancelled = this.soundOutcome === "idle";
+      if (origin.playable && this.lease?.id !== origin.leaseId) {
+        const rollback = new AbortController();
+        run.control = rollback;
+        const timeout = setTimeout(() => rollback.abort(), 30_000);
+        try { await this.openSoundRoute(origin, rollback.signal, origin.conversion, true); }
+        catch { /* Keep the saved place for an explicit retry. */ }
+        finally { clearTimeout(timeout); }
+      } else if (origin.playable && this.lease?.id === origin.leaseId) {
+        if (this.wantedPlaying && this.player.snapshot.state !== "playing") void this.player.play().catch(() => {});
+        if (!this.wantedPlaying && this.player.snapshot.state === "playing") void this.player.pause().catch(() => {});
+      }
+      outcome = cancelled ? "idle" : "failed";
+    } finally {
+      clearTimeout(absoluteTimeout);
+      clearTimeout(idleTimeout!);
+      this.soundProgress = undefined;
+      if (this.soundRun === run) {
+        this.soundRun = undefined;
+        if (outcome === "applied") this.soundOrigin = undefined;
+        this.setSoundRecoveryState(outcome);
+      }
+    }
+  }
+
+  cancelSoundRecovery(): boolean {
+    const run = this.soundRun;
+    if (!run || this.soundOutcome === "idle") return false;
+    this.setSoundRecoveryState("idle");
+    run.control.abort();
+    return true;
+  }
+
+  private clearSoundRecovery(): void {
+    const run = this.soundRun;
+    this.soundRun = undefined;
+    this.soundOrigin = undefined;
+    this.soundOutcome = "idle";
+    this.soundProgress = undefined;
+    run?.control.abort();
+  }
+
+  private async tryCompatibleAudioTrack(run: SoundRecoveryRun): Promise<boolean> {
+    if (!this.lease || this.lease.id !== run.origin.leaseId) return false;
+    const original = this.tracks.audio.find(track => track.selected);
+    const language = original?.language ?? run.origin.nativeTracks.preferredAudioLanguage;
+    if (!language || !original) return false;
+    const normalized = mediaLanguage(language.toLowerCase());
+    const candidate = this.tracks.audio.find(track => !track.selected && track.selectable === true &&
+      track.supported === true && track.codec?.toLowerCase() === "aac" &&
+      track.channels !== undefined && track.channels > 0 && track.channels <= 2 &&
+      track.language && mediaLanguage(track.language.toLowerCase()) === normalized);
+    if (!candidate) return false;
+    const delivery = this.lease.delivery;
+    if (delivery?.audio_tracks?.length) {
+      try {
+        await this.openSoundRoute({
+          ...run.origin, selection: { ...run.origin.selection, audio_track: candidate.input_index },
+        }, run.control.signal, run.origin.conversion);
+      } catch (error) {
+        if (run.control.signal.aborted || isAbortError(error)) throw error;
+        return false;
+      }
+    } else {
+      try { await inScope(this.selectTrack("audio", candidate.input_index), run.control.signal); }
+      catch (error) {
+        if (run.control.signal.aborted || isAbortError(error)) {
+          if (this.soundRun === run && this.lease?.id === run.origin.leaseId) {
+            const track = this.player.snapshot.tracks.audio[original.input_index];
+            if (track) void this.player.selectAudioTrack(track.id).catch(() => {});
+          }
+          throw error;
+        }
+        return false;
+      }
+    }
+    return true;
+  }
+
+  private async openSoundRoute(
+    origin: SoundRecoveryOrigin, signal: AbortSignal, conversion: PlaybackConversion, rollback = false,
+  ): Promise<void> {
+    if (signal.aborted) throw new DOMException("Playback cancelled", "AbortError");
+    const previousLease = this.lease?.id;
+    const abort = () => {
+      this.intentGeneration++;
+      this.pending = undefined;
+      this.operation?.abort();
+      if (this.lease?.id !== previousLease) void this.stopCurrent(false);
+    };
+    signal.addEventListener("abort", abort, { once: true });
+    const startedAt = Date.now();
+    let result = "applied";
+    try {
+      const start = this.startInternal(
+        origin.card, origin.source, false, origin.position, origin.selection, undefined,
+        false, false, false, false, true, true, conversion, origin.provider, true,
+        { nativeTracks: origin.nativeTracks, enforceConversion: !rollback },
+      );
+      await inScope(start, signal);
+    } catch (error) {
+      result = signal.aborted ? "cancelled" : canEscalateSoundRecovery(error) ? "incompatible" : "failed";
+      throw error;
+    } finally {
+      signal.removeEventListener("abort", abort);
+      const at = Date.now();
+      runtimeObserver()?.({
+        phase: "roku-sound-recovery", at, operation: rollback ? "restore" : conversion ?? "track",
+        latencyMs: Math.max(0, at - startedAt), result,
+      });
+    }
+  }
+
   private nativeTrackSource(): boolean {
     return this.platform === "roku" || this.player.capabilities.engine === "roku-native";
   }
@@ -657,6 +951,8 @@ export class RemotePlayback {
       input_index: index,
       title: track.label,
       ...(track.language ? { language: track.language } : {}),
+      ...(track.codec ? { codec: track.codec } : {}),
+      ...("channels" in track && typeof track.channels === "number" ? { channels: track.channels } : {}),
       selected: !suppressed && track.id === selectedId,
       selectable: selectable && track.available,
       supported: track.available,
@@ -695,6 +991,7 @@ export class RemotePlayback {
         if (kind === "audio") return;
         if (selectedId === null && !this.embeddedCaptionSuppressed) return;
         await this.player.selectTextTrack(null);
+        this.nativeTrackIntent = { ...this.nativeTrackIntent, textTrackId: null, preferredSubtitleLanguage: undefined };
         this.present({ ...this.player.snapshot });
         return;
       }
@@ -704,9 +1001,11 @@ export class RemotePlayback {
       if (kind === "audio") {
         if (!this.player.capabilities.canSelectAudioTrack) throw new Error("This player cannot select audio tracks.");
         await this.player.selectAudioTrack(track.id);
+        this.nativeTrackIntent = { ...this.nativeTrackIntent, audioTrackId: track.id, preferredAudioLanguage: track.language };
       } else {
         if (!this.player.capabilities.canSelectTextTrack) throw new Error("This player cannot select subtitle tracks.");
         await this.player.selectTextTrack(track.id);
+        this.nativeTrackIntent = { ...this.nativeTrackIntent, textTrackId: track.id, preferredSubtitleLanguage: track.language };
       }
       this.present({ ...this.player.snapshot });
       return;
@@ -876,7 +1175,7 @@ export class RemotePlayback {
       !this.fallbackInProgress &&
       this.lease?.delivery?.kind === "gateway" &&
       this.lease.delivery.video_mode === "copy" &&
-      this.conversionMode !== "video" &&
+      this.conversionMode !== "video" && this.conversionMode !== "audio_video" &&
       !!this.card &&
       !!this.source
     );
@@ -937,6 +1236,7 @@ export class RemotePlayback {
     return (
       this.started &&
       !!failure &&
+      (!this.nativeTrackSource() || failure.reason === "video-codec" || failure.reason === "container") &&
       this.lease?.delivery?.kind === "direct" &&
       !this.forceGatewayMode &&
       !!this.card &&
@@ -948,15 +1248,13 @@ export class RemotePlayback {
       failure?.code === "unsupported-format" && failure?.reason === "container";
     const isCopiedHlsStall =
       failure?.code === "performance-limited" && failure?.reason === "rendering";
-    const isRokuMidPlaybackCopyError =
-      (this.platform === "roku" || typeof (globalThis as any).__SolidTVRokuRenderer !== "undefined") &&
-      this.started &&
-      !!failure;
+    const isRokuVideoFailure = this.nativeTrackSource() && failure?.reason === "video-codec";
     return (
-      (isContainerRefusal || isCopiedHlsStall || isRokuMidPlaybackCopyError) &&
+      !this.soundRun &&
+      (isContainerRefusal || isCopiedHlsStall || isRokuVideoFailure) &&
       this.lease?.delivery?.kind === "gateway" &&
       this.lease.delivery.video_mode !== "encode" &&
-      this.conversionMode !== "video" &&
+      this.conversionMode !== "video" && this.conversionMode !== "audio_video" &&
       !!this.card &&
       !!this.source
     );
@@ -972,6 +1270,16 @@ export class RemotePlayback {
   }
   private fail(error: Error, fromDecoder = false, decoderFailure?: PlayerSnapshot["error"]) {
     this.clearStallWatchdogs();
+    if (fromDecoder && this.nativeTrackSource() && decoderFailure?.reason === "audio-codec") {
+      const audioError = new PlayerOperationError(decoderFailure.code, decoderFailure.message, undefined, decoderFailure.reason);
+      if (this.openingActive) {
+        this.openingError = audioError;
+        this.openingFailure = decoderFailure;
+      } else {
+        void this.recoverDiagnosedAudio();
+      }
+      return;
+    }
     if (fromDecoder && !isAbortError(error) && this.canEscalateMidPlaybackDirect(decoderFailure ?? { code: "unknown", message: error.message })) {
       if (this.openingActive) {
         this.openingError = error;
@@ -1268,16 +1576,23 @@ export class RemotePlayback {
     safeBaseline = false,
     forceGateway = false,
     isFallback = false,
-    conversion?: "video",
+    conversion?: PlaybackConversion,
     preservedProvider?: ProviderSubtitleIntent,
     preserveIntent = false,
+    sound?: { nativeTracks: NativeTrackIntent; enforceConversion: boolean },
   ): Promise<void> {
+    if (!isFallback) {
+      if ((this.source ?? this.soundOrigin?.source)?.id !== source.id) this.soundAttempted = false;
+      this.clearSoundRecovery();
+    }
     this.pendingStandIn = undefined;
     this.seekView = undefined;
     const previousProviderContext = retireForSeek ? this.providerContext() : undefined;
+    const nativeTracks = sound?.nativeTracks ?? (this.nativeTrackSource() && (retireForSeek || this.source?.id === source.id)
+      ? this.nativeTrackIntent : {});
     if (!retireForSeek && !preservedProvider) this.providerIntentGeneration++;
-    const directMode = forceGateway || conversion ? false : (direct || (replacement ? this.directMode : false));
-    const effectiveForceGateway = direct ? false : (forceGateway || Boolean(conversion) || (replacement ? this.forceGatewayMode : false));
+    const directMode = this.nativeTrackSource() || forceGateway || conversion ? false : (direct || (replacement ? this.directMode : false));
+    const effectiveForceGateway = direct && !this.nativeTrackSource() ? false : (forceGateway || Boolean(conversion) || (replacement ? this.forceGatewayMode : false));
     const effectiveConversion = conversion ?? (retireForSeek || (replacement && this.source?.id === source.id) ? this.conversionMode : undefined);
     if (!isFallback) {
       this.externalIntent++;
@@ -1320,14 +1635,15 @@ export class RemotePlayback {
     let lease: Lease;
     try {
       if (!directMode && !safeBaseline && typeof this.api.resolveCapabilities === "function") {
-        capabilities = await this.api.resolveCapabilities();
+        capabilities = await this.api.resolveCapabilities(undefined, this.nativeTrackSource());
         if (intent !== this.intentGeneration || admitScope.signal.aborted)
           throw new DOMException("Playback cancelled", "AbortError");
       }
-      const requestedEnhanced = !directMode && !safeBaseline && capabilities?.enhanced === true;
+      const passCapabilities = !directMode && !safeBaseline && capabilities &&
+        (capabilities.enhanced || this.nativeTrackSource());
       const admitOptions: AdmitOptions | undefined = safeBaseline
         ? { safeBaseline: true, ...(effectiveConversion ? { conversion: effectiveConversion } : {}) }
-        : requestedEnhanced
+        : passCapabilities
           ? {
               capabilities,
               ...(effectiveForceGateway ? { forceGateway: true } : {}),
@@ -1354,6 +1670,19 @@ export class RemotePlayback {
       throw new DOMException("Playback cancelled", "AbortError");
     }
     const admittedDelivery = lease.delivery!;
+    const audioConverted = admittedDelivery.audio_mode === "encode";
+    const videoCopied = admittedDelivery.video_mode === "copy";
+    if (sound?.enforceConversion && conversion && admittedDelivery.audio_mode === "none") {
+      void this.api.release(`/api/playback/${segment(lease.id)}`);
+      this.discardPending(intent);
+      throw new RemoteError(422, "source_audio_missing", "This source does not include audio.");
+    }
+    if (sound?.enforceConversion && ((conversion === "audio" && (!audioConverted || !videoCopied)) ||
+        (conversion === "audio_video" && (!audioConverted || admittedDelivery.video_mode !== "encode")))) {
+      void this.api.release(`/api/playback/${segment(lease.id)}`);
+      this.discardPending(intent);
+      throw new RemoteError(406, "unsupported_conversion", "The server could not provide this sound recovery path.");
+    }
     const admittedPositionMillis = Math.max(0, Math.round(
       ((admittedDelivery.position ?? 0) + (admittedDelivery.timeline_offset_seconds ?? 0)) * 1000,
     ));
@@ -1395,21 +1724,23 @@ export class RemotePlayback {
     this.card = card;
     this.source = source;
     this.selection = selection;
+    this.nativeTrackIntent = nativeTracks;
     this.directMode = directMode;
     this.forceGatewayMode = effectiveForceGateway;
     this.conversionMode = effectiveConversion;
     this.sequence = 0;
     this.started = false;
     this.firstVideo = false;
+    this.firstFrameAcknowledged = false;
     this.presentedNotified = false;
     this.videoEvidence = undefined;
     const delivery = lease.delivery!;
     const autoDirectAttempt = !directMode && !effectiveForceGateway && !safeBaseline && delivery.kind === "direct";
     const enhancedAttempt = !directMode && !safeBaseline && capabilities?.enhanced === true && delivery.kind === "gateway";
-    const nextFallback: "gateway" | "baseline" | undefined =
-      autoDirectAttempt ? "gateway" : enhancedAttempt ? "baseline" : undefined;
-    this.fallbackStage = nextFallback;
-    this.fallbackRetry = nextFallback
+    const nextFallback: "gateway" | "baseline" | undefined = this.nativeTrackSource()
+      ? undefined : autoDirectAttempt ? "gateway" : enhancedAttempt ? "baseline" : undefined;
+    this.fallbackStage = sound ? undefined : nextFallback;
+    this.fallbackRetry = !sound && nextFallback
       ? {
           card,
           source,
@@ -1427,7 +1758,9 @@ export class RemotePlayback {
     try {
       if (generation !== this.generation || intent !== this.intentGeneration)
         throw new DOMException("Playback cancelled", "AbortError");
-      await this.player.open({
+      const selectedAudio = delivery.audio_tracks?.find(track => track.selected);
+      const selectedText = delivery.subtitle_tracks?.find(track => track.selected);
+      const request: RokuOpenPlayerRequest = {
         url: delivery.url,
         kind: delivery.live ? "live" : "vod",
         startAtSeconds: delivery.position ?? 0,
@@ -1439,11 +1772,20 @@ export class RemotePlayback {
         // The gateway publishes only the server-selected subtitle rendition.
         // Language carries that presentation intent without passing input-track
         // indices to a native output-track API.
-        preferredSubtitleLanguage: delivery.subtitle_tracks?.find(track => track.selected)?.language
-          ?? (delivery.subtitle_tracks?.some(track => track.selected) ? "und" : undefined),
-        ...(delivery.subtitle_tracks && !delivery.subtitle_tracks.some(track => track.selected)
-          ? { textTrackId: null } : {}),
-      });
+        preferredSubtitleLanguage: selectedText?.language ?? (selectedText ? "und" : undefined),
+        ...(delivery.subtitle_tracks && !selectedText ? { textTrackId: null } : {}),
+        ...(this.nativeTrackSource() ? {
+          ...(!delivery.subtitle_tracks?.length ? {
+            preferredSubtitleLanguage: nativeTracks.preferredSubtitleLanguage,
+            textTrackId: selection.subtitles_off ? null : nativeTracks.textTrackId,
+          } : {}),
+          preferredAudioLanguage: selectedAudio?.language ?? nativeTracks.preferredAudioLanguage ?? source.reuse_audio_language,
+          ...(!delivery.audio_tracks?.length ? { audioTrackId: nativeTracks.audioTrackId } : {}),
+          expectedAudio: delivery.audio_mode === "none" ? false : delivery.audio_mode !== undefined || !!selectedAudio || undefined,
+          audioChannels: delivery.audio_mode === "encode" ? 2 : selectedAudio?.channels,
+        } : {}),
+      };
+      await this.player.open(request);
       if (generation !== this.generation || intent !== this.intentGeneration) {
         await this.dropIncoming(lease);
         throw new DOMException("Playback cancelled", "AbortError");
@@ -1481,7 +1823,16 @@ export class RemotePlayback {
       const failureFromError = error instanceof Error && "code" in error && "reason" in error
         ? { code: String((error as any).code), reason: String((error as any).reason), message: error.message } as PlayerSnapshot["error"]
         : undefined;
+      const audioFailure = (this.openingFailure as PlayerSnapshot["error"] | undefined)?.reason === "audio-codec" ||
+        (error instanceof PlayerOperationError && error.reason === "audio-codec");
+      if (audioFailure && this.nativeTrackSource() && !sound && generation === this.generation && intent === this.intentGeneration) {
+        await this.recoverDiagnosedAudio();
+        if (this.soundOutcome === "applied") return;
+        if (this.soundOutcome === "failed" || this.soundOutcome === "diagnosed") throw new SoundRecoveryError();
+        throw new DOMException("Playback cancelled", "AbortError");
+      }
       const escalateCompatible =
+        !sound &&
         generation === this.generation &&
         intent === this.intentGeneration &&
         !isAbortError(error) &&
@@ -1561,14 +1912,12 @@ export class RemotePlayback {
   }
   /** Stop and release a decoder whose start a newer intent superseded. */
   private async dropIncoming(lease: Lease): Promise<void> {
-    if (this.lease && this.lease.id !== lease.id) return;
-    if (this.lease?.id === lease.id) {
-      this.lease = undefined;
-      this.leaseScopeEpoch = undefined;
-      this.card = undefined;
-      this.source = undefined;
-      this.retireHeartbeat();
-    }
+    if (this.lease?.id !== lease.id) return;
+    this.lease = undefined;
+    this.leaseScopeEpoch = undefined;
+    this.card = undefined;
+    this.source = undefined;
+    this.retireHeartbeat();
     try { await this.player.stop(); } catch { /* the decoder may already be closed */ }
     await this.api.release(`/api/playback/${segment(lease.id)}`);
   }
@@ -1623,8 +1972,9 @@ export class RemotePlayback {
       }
     }
     const held = { time: { ...(this.seekView?.time ?? this.player.snapshot.time), positionSeconds: clampedTarget }, actions: this.actions, lease: this.lease, opened: false };
+    const selection = this.nativeTrackSource() ? this.withSelectedTracks(this.lease) : this.selection;
     const opening = this.start(
-      this.card, this.source, false, clampedTarget, this.selection,
+      this.card, this.source, false, clampedTarget, selection,
       undefined, this.directMode, false, true, false, this.forceGatewayMode, true,
     );
     this.seekView = held;
@@ -1645,6 +1995,8 @@ export class RemotePlayback {
     await this.stopPlayback(true);
   }
   private async stopPlayback(clearSuspended: boolean) {
+    this.clearSoundRecovery();
+    this.soundAttempted = false;
     if (clearSuspended) this.suspended = undefined;
     this.providerIntentGeneration++;
     this.seekView = undefined;
@@ -1709,6 +2061,7 @@ export class RemotePlayback {
     this.card = undefined;
     this.source = undefined;
     this.selection = {};
+    this.nativeTrackIntent = {};
     let stopping: Promise<void>;
     try { stopping = this.player.stop(); }
     catch (error) { stopping = Promise.reject(error); }
