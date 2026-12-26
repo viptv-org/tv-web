@@ -247,7 +247,7 @@ export function createSourcePlayScene(options: {
     const explicitDirect = manual && direct && !forceGateway && !source.live;
     const current = options.picker.action();
     if (!current) return false;
-    if (episodePick) return startPickedEpisode(source, current, resolvedDirect, forceGateway, manual);
+    if (episodePick) return startPickedEpisode(source, current, explicitDirect, forceGateway, manual);
     if (manual && options.openingSource()?.id === source.id) return false;
     options.setNotReady(undefined);
     autoFailureNotice = undefined;

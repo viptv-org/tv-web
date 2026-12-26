@@ -31,6 +31,7 @@ async function playFirst(page:Page) {
 
 test('prepares the next episode without admission, Next bypasses Ask and never overwrites the manual choice',async({page,baseURL})=>{
  const fixture=await installRemoteBackend(page,baseURL!,{media:true,episodeFlow:true});
+ await preferDirectPlay(page);
  await playFirst(page);
  await expect(page.locator('html')).toHaveAttribute('data-tv-next-prepared','true');
  expect(fixture.requests.filter(r=>r.path==='/api/playback'&&r.method==='POST')).toHaveLength(1);
@@ -39,6 +40,9 @@ test('prepares the next episode without admission, Next bypasses Ask and never o
  await focusTool(page,'next');
  await page.keyboard.press('Enter');
  await expect.poll(()=>fixture.requests.filter(r=>r.path==='/api/playback'&&r.method==='POST').length).toBe(2);
+ expect(fixture.requests.filter(r=>r.path==='/api/playback'&&r.method==='POST')[1].body).toMatchObject({
+  force_gateway:true,client:{can_play_direct:false},
+ });
  await expect(page.locator('html')).toHaveAttribute('data-tv-overlay','');
  expect(await page.evaluate(()=>localStorage.getItem('viptv-device-playback:v1'))).toBe(remembered);
  const nextDiscovery=fixture.requests.filter(r=>r.path==='/api/streams'&&r.body.episode===2);
