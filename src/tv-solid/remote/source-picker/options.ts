@@ -10,7 +10,7 @@ export const sourceActionOptions = [
       {
         id: "direct",
         label: "Direct play",
-        detail: "Try this source on this device · no transcoder",
+        detail: "Try the original stream if this device can play it.",
       },
       {
         id: "gateway",

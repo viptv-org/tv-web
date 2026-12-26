@@ -1,7 +1,7 @@
 {
   "version": 1,
   "repository": "viptv-org/design",
-  "commit": "877ad97b08692162154669bd1666e276af47b451",
+  "commit": "379fa7ba8ed0daeb067916777e87b1d8128142fa",
   "files": {
     "design-contract/.github/pull_request_template.md": {
       "source": ".github/pull_request_template.md",
@@ -13,7 +13,7 @@
     },
     "design-contract/CHANGELOG.md": {
       "source": "CHANGELOG.md",
-      "sha256": "30ea96903fb6c5b2f1e74129a796cb926233a58f86ef66633f66dd914cd2b13f"
+      "sha256": "a158f8b65ec7a46b4df036c5ed29da8820ec3543892d0f38a02721b20b2b3605"
     },
     "design-contract/CONTEXT.md": {
       "source": "CONTEXT.md",
@@ -105,7 +105,7 @@
     },
     "design-contract/docs/playback/PLAYBACK_CAPABILITIES.md": {
       "source": "docs/playback/PLAYBACK_CAPABILITIES.md",
-      "sha256": "e2ab688872463690f2d912354483599d110f31aec7741adcf3b3244627cc33f4"
+      "sha256": "341d0404aeb17f50a812a14ea5e2c4e79a7b6f1ec570423f761bcd74372430a5"
     },
     "design-contract/docs/playback/PLAYBACK_ERROR_COPY.md": {
       "source": "docs/playback/PLAYBACK_ERROR_COPY.md",
@@ -161,7 +161,7 @@
     },
     "design-contract/specs/behavior/account-and-profile-settings.md": {
       "source": "specs/behavior/account-and-profile-settings.md",
-      "sha256": "c73b99b8b19fd18c4e4ee8e48d213db626c3b6da434292536ac4c9354c155038"
+      "sha256": "cc4511660160ad802d3e020ac1ef47a844619e35b99a79d78af06b30dd623dac"
     },
     "design-contract/specs/behavior/account-setup.md": {
       "source": "specs/behavior/account-setup.md",
@@ -281,7 +281,7 @@
     },
     "design-contract/specs/behavior/source-best-match.md": {
       "source": "specs/behavior/source-best-match.md",
-      "sha256": "f04605b6f9e2804a36bb17fd66a721fa9df2827c0200d5fd9d536876b13ae86f"
+      "sha256": "0dcd85c06bab5ee28df90331fc5a4e32223a06b73fe0d6baed07c1d512b290e9"
     },
     "design-contract/specs/behavior/source-drawer.md": {
       "source": "specs/behavior/source-drawer.md",
@@ -353,11 +353,11 @@
     },
     "design-contract/viptv-design-system/components.md": {
       "source": "viptv-design-system/components.md",
-      "sha256": "b52c244402b9486dced11b36c54ae928135f963d6629390ee37725cb3059a4f1"
+      "sha256": "3d274dc9d1bfa2aa133ca581b500fba1b99cbc66d92e3ac2b82a4209894686a8"
     },
     "design-contract/viptv-design-system/copy.md": {
       "source": "viptv-design-system/copy.md",
-      "sha256": "a05d4e9053fec5536c4d8a80adcbbca8077e476bb43e780c4dda5ad598d2a360"
+      "sha256": "995e4654b7ea9cf9745401351866e41fe4745dcccc4c0dc48027596e31cf1b14"
     },
     "design-contract/viptv-design-system/decisions.md": {
       "source": "viptv-design-system/decisions.md",

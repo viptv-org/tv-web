@@ -10,6 +10,9 @@ Transcoding is a last resort. A player adapter must first inspect the selected s
 
 No probe may override product intent. Ordinary Play/Sources remains explicit source selection, and exact-source Resume retains its own narrowly defined path. Two paths do start on their own, whatever the profile's **Default source** says: a title with a remembered source on this device ([SRC-BEST-MATCH-001 § Remembered source](../../specs/behavior/source-best-match.md#remembered-source)) and the controlled next episode with its last-three-minutes preparation ([PLAY-NEXT-AUTOPLAY-001](../../specs/behavior/next-episode-autoplay.md#how-the-next-episode-starts)). Both fall back over the ranked rows on a start failure, as the announced, capped fallback in [SRC-BEST-MATCH-001](../../specs/behavior/source-best-match.md) defines (partly implemented). A failed path must preserve pause/position/track intent and expose retry/Choose source rather than silently selecting a different provider. See the [Roku UX contract](../../specs/behavior/roku-ux-contract.md).
 
+[TV-PLAY-DELIVERY-001](../../specs/behavior/source-best-match.md#verified-tv-delivery--tv-play-delivery-001)
+defines the shared TV client's inspected starts and the explicit original request.
+
 ## Verified capability facts
 
 ### Browser native video and Mediabunny

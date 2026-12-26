@@ -212,11 +212,6 @@ test("queued playback observations cannot run under a newly paired session", asy
   await page.waitForTimeout(150);
   expect(progress).toBe(1);
 });
-async function chooseLargerSubtitles(page: Page) {
-  for (const key of ["ArrowRight", "ArrowUp", "Enter", "ArrowDown", "Enter"])
-    await page.keyboard.press(key);
-}
-
 test("track focus follows server selection and confirmed subtitle size changes the active decoder style", async ({
   page,
   baseURL,
@@ -230,7 +225,8 @@ test("track focus follows server selection and confirmed subtitle size changes t
   await page.keyboard.press("Enter");
   await expect(screen(page)).toHaveAttribute("data-tv-overlay", "tracks");
   await expect(screen(page)).toHaveAttribute("data-tv-focus", /:2$/);
-  await chooseLargerSubtitles(page);
+  for (const key of ["ArrowRight", "ArrowUp", "Enter", "ArrowDown", "Enter"])
+    await page.keyboard.press(key);
   await expect
     .poll(() =>
       fixture.requests.some(
