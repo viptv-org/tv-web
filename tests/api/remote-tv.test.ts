@@ -7,6 +7,7 @@ import {
   RemoteError,
   type SessionStore,
 } from "../../src/tv-solid/remote/api";
+import type { PlaybackClientCapabilities } from "../../src/tv-solid/platform/playback-capabilities";
 import type { Tokens, Card } from "../../src/tv-solid/remote/types";
 const response = (value: unknown, status = 200) =>
   new Response(JSON.stringify(value), {
@@ -1449,8 +1450,8 @@ describe("playback admission capabilities payload", () => {
     expect(thirdBody.device.containers).toBeUndefined();
   });
 
-  const tvCaps = {
-    containers: ["hls_fmp4", "hls_ts", "mp4"] as const,
+  const tvCapabilities: PlaybackClientCapabilities = {
+    containers: ["hls_fmp4", "hls_ts", "mp4"],
     video: [
       { codec: "h264" as const, max_width: 1920, max_height: 1080, max_level: 41, ten_bit: false, hdr: [] },
       { codec: "hevc" as const, max_width: 3840, max_height: 2160, max_level: 153, ten_bit: true, hdr: ["hdr10" as const] },
@@ -1461,7 +1462,6 @@ describe("playback admission capabilities payload", () => {
     max_height: 2160,
     enhanced: true,
   };
-  const tvCapabilities = { ...tvCaps, containers: [...tvCaps.containers] };
 
   it.each(["tizen", "webos", "web"] as const)(
     "requests inspected %s playback with actual receiver limits when only source labels are available",
@@ -1488,14 +1488,43 @@ describe("playback admission capabilities payload", () => {
             can_play_direct: false,
             max_width: 3840,
             max_height: 2160,
-            video: tvCaps.video,
+            video: tvCapabilities.video,
             video_codecs: ["h264", "hevc"],
-            containers: platform === "web" ? ["hls_fmp4", "hls_ts"] : tvCaps.containers,
-            audio_codecs: platform === "web" ? ["aac"] : tvCaps.audio_codecs,
+            containers: platform === "web" ? ["hls_fmp4", "hls_ts"] : tvCapabilities.containers,
+            audio_codecs: platform === "web" ? ["aac"] : tvCapabilities.audio_codecs,
           },
         });
         expect(request).not.toHaveProperty("conversion");
       }
+    },
+  );
+
+  it.each(["tizen", "webos"] as const)(
+    "keeps remembered language on %s inspected MP4 and honors explicit stream indexes",
+    async platform => {
+      const mp4 = {
+        kind: "gateway", mode: "direct", video_mode: "copy", audio_mode: "copy",
+        format: "mp4", url: "https://media.example/original.mp4",
+      };
+      const fetcher = vi.fn(async () => readyLease());
+      fetcher.mockResolvedValueOnce(response({
+        id: "verified", status: "ready", expires_at: Date.now() / 1000 + 120, delivery: mp4,
+      }));
+      const api = new RemoteTvApi("https://example.test", store(), fetcher, platform);
+      api.preferredSourceDiscoverySupported = true;
+      const source = { id: "source", reuse_audio_language: "ja" };
+      const signal = new AbortController().signal;
+      const original = await api.admit(source, false, signal, 0, {}, undefined, true, { capabilities: tvCapabilities });
+      expect(original.delivery).toEqual(mp4);
+
+      await api.admit(source, false, signal, 23, { audio_track: 3, subtitle_track: 8 }, undefined, true, { capabilities: tvCapabilities });
+      const [selectedOriginal, selectedTracks] = (fetcher.mock.calls as unknown as [string, RequestInit][])
+        .map(([, request]) => JSON.parse(String(request.body)));
+      expect(selectedOriginal).toMatchObject({ audio_language: "ja", client: { containers: tvCapabilities.containers } });
+      expect(selectedTracks).toMatchObject({
+        position: 23, audio_track: 3, subtitle_track: 8, force_gateway: true, client: { can_play_direct: false },
+      });
+      expect(selectedTracks).not.toHaveProperty("audio_language");
     },
   );
 
@@ -1515,15 +1544,15 @@ describe("playback admission capabilities payload", () => {
     expect(direct).toMatchObject({
       force_gateway: false, stream_id: "manual", position: 12,
       client: {
-        platform: "web", can_play_direct: true, containers: tvCaps.containers,
-        video: tvCaps.video, audio_codecs: tvCaps.audio_codecs,
+        platform: "web", can_play_direct: true, containers: tvCapabilities.containers,
+        video: tvCapabilities.video, audio_codecs: tvCapabilities.audio_codecs,
       },
     });
     expect(inspected).toMatchObject({
       force_gateway: true, stream_id: "manual", position: 12,
       client: {
         platform: "web", can_play_direct: false, containers: ["hls_fmp4", "hls_ts"],
-        video: tvCaps.video, audio_codecs: ["aac"],
+        video: tvCapabilities.video, audio_codecs: ["aac"],
       },
     });
     expect(inspected.request_id).not.toBe(direct.request_id);

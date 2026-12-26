@@ -1389,10 +1389,14 @@ export class RemoteTvApi {
     const explicitDirect = direct && !roku && !source.live && !conversion &&
       options?.forceGateway !== true && selection.audio_track === undefined &&
       selection.subtitle_track === undefined && selection.subtitles_off !== true;
+    const audioLanguage = this.preferredSourceDiscoverySupported && selection.audio_track === undefined
+      ? source.reuse_audio_language
+      : undefined;
     const hasVideoFacts = capabilities?.enhanced || Boolean(capabilities?.video.length);
     const device = capabilities && (hasVideoFacts || explicitDirect) ? capabilities : SAFE_BASELINE_CAPABILITIES;
     const submitAdmit = (useDirect: boolean) => {
       const browserInspection = this.platform === "web" && !useDirect;
+      const selectAudioOnServer = !useDirect || this.platform === "tizen" || this.platform === "webos";
       // The shared Web MP4 route accepts AAC without a verified profile.
       const client = {
         platform: useDirect && this.platform === "vizio" ? "web" : this.platform,
@@ -1420,7 +1424,7 @@ export class RemoteTvApi {
           resume,
           position: position ?? 0,
           ...selection,
-          ...(this.preferredSourceDiscoverySupported && !useDirect && selection.audio_track === undefined && source.reuse_audio_language ? { audio_language: source.reuse_audio_language } : {}),
+          ...(selectAudioOnServer && audioLanguage ? { audio_language: audioLanguage } : {}),
           ...(replaceSource ? { replace_source: replaceSource } : {}),
         },
         signal,
