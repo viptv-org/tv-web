@@ -311,7 +311,7 @@ it.each(["direct", "managed"] as const)("rejects %s playback with a picture and 
     await player.open({ url: "https://media.example/video", kind: "vod", deliveryMode, expectedAudio: true });
     native.play.mockImplementationOnce(() => emit({ state: "playing", position: 1, duration: 100, audioFormat: "none" }));
     const result = player.play().catch(error => error);
-    await vi.advanceTimersByTimeAsync(2000);
+    await vi.advanceTimersByTimeAsync(5100);
     expect(await result).toMatchObject({ code: "unsupported-format", reason: "audio-codec" });
     expect(progress).not.toContain("playing");
     expect(player.snapshot.diagnostics?.firstFrameMs).toEqual(expect.any(Number));
@@ -387,6 +387,55 @@ it("cancels an audio confirmation immediately when the decoder is stopped", asyn
     expect(await result).toMatchObject({ name: "AbortError" });
     expect(vi.getTimerCount()).toBe(0);
     await player.dispose();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("allows a managed stream with audio that begins several seconds after its first frame", async () => {
+  vi.useFakeTimers();
+  try {
+    const player = createPlayer();
+    await player.open({ url: "https://media.example/video", kind: "vod", deliveryMode: "managed", expectedAudio: true });
+    native.play.mockImplementationOnce(() => emit({ state: "playing", position: 1, duration: 100, audioFormat: "none" }));
+    const started = player.play();
+    await vi.advanceTimersByTimeAsync(3250);
+    expect(player.snapshot).toMatchObject({ state: "buffering", error: null });
+    emit({ state: "playing", position: 4.25, duration: 100, audioFormat: "aac" });
+    await expect(started).resolves.toBeUndefined();
+    expect(player.snapshot.state).toBe("playing");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("rechecks an E-AC-3 stream when the sink changes from active eight-channel passthrough to six-channel decode", async () => {
+  vi.useFakeTimers();
+  try {
+    const player = createPlayer();
+    const output = { aac: true, ac3: { decode: true, passthrough: true },
+      eac3: { decode_channels: 6, passthrough_channels: 8 }, passthrough_active: true };
+    await player.open({ url: "https://media.example/video", kind: "live", expectedAudio: true, audioChannels: 8 });
+    native.play.mockImplementationOnce(() => emit({ state: "playing", position: 1, duration: 0, audioFormat: "eac3", audioOutput: output }));
+    await player.play();
+    emit({ state: "playing", position: 2, duration: 0, audioFormat: "eac3",
+      audioOutput: { ...output, passthrough_active: false } });
+    await vi.advanceTimersByTimeAsync(1600);
+    expect(player.snapshot.error).toMatchObject({ reason: "audio-codec" });
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("does not treat a muted node as a failure or request that it be unmuted", async () => {
+  vi.useFakeTimers();
+  try {
+    const player = createPlayer();
+    await player.open({ url: "https://media.example/video", kind: "live", expectedAudio: true });
+    native.play.mockImplementationOnce(() => emit({ state: "playing", position: 1, duration: 0, audioFormat: "none", muted: true }));
+    await player.play();
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(player.snapshot).toMatchObject({ state: "playing", error: null });
   } finally {
     vi.useRealTimers();
   }

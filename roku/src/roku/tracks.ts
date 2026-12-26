@@ -9,6 +9,7 @@ export type RokuTrack = {
   language?: string;
   description?: string;
   codec?: string;
+  channels?: number;
   type?: string;
 };
 
@@ -51,6 +52,7 @@ export function normalizeRokuTracks(value: unknown, kind: RokuTrackKind): RokuTr
     const label = title || description || trackLanguage || name || `${kind === "audio" ? "Audio" : "Subtitle"} ${index + 1}`;
     const type = text(read(record, "TrackType", "trackType", "Type", "type"));
     const codec = text(read(record, "Format", "format", "Codec", "codec"));
+    const channels = Number(read(record, "Channels", "channels", "ChCnt", "chcnt"));
     tracks.push({
       id,
       name: name || id,
@@ -59,6 +61,7 @@ export function normalizeRokuTracks(value: unknown, kind: RokuTrackKind): RokuTr
       ...(description ? { description } : {}),
       ...(type ? { type } : {}),
       ...(codec ? { codec } : {}),
+      ...(Number.isInteger(channels) && channels > 0 ? { channels } : {}),
     });
   });
   return tracks;

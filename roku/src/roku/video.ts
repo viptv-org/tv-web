@@ -11,7 +11,8 @@ import { DownloadedSegments, type BufferedRange } from "./buffered-segments";
 
 import { nativeCaptionStyle, type CaptionAppearance } from "./caption-style";
 import { chooseRokuTrack, normalizeRokuTracks, type RokuTrack } from "./tracks";
-import { postRokuTask } from "./worker-task";
+import { probeRokuAudioOutput, watchRokuAudioOutput, type RokuAudioOutput } from "./capabilities";
+import { postRokuTask, type RokuTaskHandle } from "./worker-task";
 
 let captionAppearance: CaptionAppearance = {};
 let appliedCaptionStyle = "";
@@ -53,6 +54,10 @@ export type VideoEvent = {
   position: number;
   duration: number;
   audioFormat?: string;
+  audioOutput?: RokuAudioOutput;
+  audioOutputChecking?: boolean;
+  muted?: boolean;
+  presented?: boolean;
   bufferedRanges?: BufferedRange[];
   tracks?: VideoTracks;
   error?: string;
@@ -75,28 +80,30 @@ function currentTracks(): VideoTracks {
 export function availableTracks(): VideoTracks {
   return currentTracks();
 }
-export function subscribe(listener: (event: VideoEvent) => void): () => void {
-  listeners.add(listener);
-  listener({
+function observation(error?: string): VideoEvent {
+  return {
     state: lastState,
     position: currentPosition,
     duration: currentDuration,
     audioFormat: currentAudioFormat,
-    bufferedRanges: downloads.ranges().map(range => ({ ...range, start: Math.max(currentPosition, range.start) })).filter(range => range.end > range.start),
-    tracks: currentTracks(),
-  });
-  return () => listeners.delete(listener);
-}
-function notify(error?: string) {
-  const event = {
-    state: lastState,
-    position: currentPosition,
-    duration: currentDuration,
-    audioFormat: currentAudioFormat,
+    audioOutput,
+    audioOutputChecking: !!audioProbe,
+    muted: userMuted,
+    presented: presentedFrame,
     bufferedRanges: downloads.ranges().map(range => ({ ...range, start: Math.max(currentPosition, range.start) })).filter(range => range.end > range.start),
     tracks: currentTracks(),
     error,
   };
+}
+
+export function subscribe(listener: (event: VideoEvent) => void): () => void {
+  listeners.add(listener);
+  listener(observation());
+  return () => listeners.delete(listener);
+}
+
+function notify(error?: string) {
+  const event = observation(error);
   listeners.forEach((listener) => {
     try { listener(event); } catch (failure) { console.error(LOG + " subscriber failure " + String(failure)); }
   });
@@ -115,6 +122,11 @@ let rootOverride: any = null;
 let currentPosition = 0;
 let currentDuration = 0;
 let currentAudioFormat = "";
+let audioOutput: RokuAudioOutput | undefined;
+let audioProbe: RokuTaskHandle<RokuAudioOutput> | undefined;
+let unwatchAudioOutput: (() => void) | undefined;
+let presentedFrame = false;
+let userMuted = false;
 let lastState = "none";
 let activeSession = false;
 let backdrop: any = null;
@@ -215,10 +227,7 @@ function applySubtitleTracks(value: unknown): void {
 function applyAudioTracks(value: unknown): void {
   availableAudioTracks = normalizeRokuTracks(value, "audio");
   const chosen = chooseRokuTrack(availableAudioTracks, requestedAudioTrackId, requestedAudioLanguage);
-  if (chosen) {
-    selectedAudioTrackName = chosen.name;
-    setProp(video, "audioTrack", chosen.name);
-  }
+  if (chosen && chosen.name !== selectedAudioTrackName) setProp(video, "audioTrack", chosen.name);
   notify();
 }
 
@@ -271,6 +280,7 @@ export async function init(element?: any): Promise<void> {
   setProp(video, "seamlessAudioTrackSelection", true);
   setProp(video, "onAudioFormat", safe((value: any) => {
     currentAudioFormat = String(value ?? "").trim().toLowerCase();
+    refreshAudioOutput();
     notify();
   }));
 
@@ -279,6 +289,11 @@ export async function init(element?: any): Promise<void> {
     "onState",
     safe((value: any) => {
       lastState = String(value);
+      if (lastState === "playing") {
+        const firstFrame = !presentedFrame;
+        presentedFrame = true;
+        if (firstFrame) refreshAudioOutput();
+      }
       if (lastState === "playing" && pauseOnStart) {
         pauseOnStart = false;
         lastState = "buffering";
@@ -289,7 +304,7 @@ export async function init(element?: any): Promise<void> {
       state.playingState = lastState === "playing";
       if (lastState === "paused" && warmingPaused) {
         warmingPaused = false;
-        setProp(video, "mute", false);
+        setProp(video, "mute", userMuted);
       }
       if ((!warmingPaused && (lastState === "buffering" || lastState === "playing")) || lastState === "paused") accept();
       if (lastState === "error") console.error(LOG + " state=error");
@@ -359,6 +374,28 @@ export async function init(element?: any): Promise<void> {
     return;
   }
   attach(target);
+  unwatchAudioOutput = watchRokuAudioOutput(target, safe((output: RokuAudioOutput) => {
+    audioProbe?.cancel();
+    audioProbe = undefined;
+    audioOutput = output;
+    notify();
+  }));
+}
+
+function refreshAudioOutput() {
+  if (currentAudioFormat !== "ac3" && currentAudioFormat !== "eac3") return;
+  const target = appRoot();
+  if (!target) return;
+  audioProbe?.cancel();
+  const probe = probeRokuAudioOutput(target);
+  audioProbe = probe;
+  void probe.result.then(output => {
+    if (audioProbe === probe) audioOutput = output;
+  }).catch(() => {}).finally(() => {
+    if (audioProbe !== probe) return;
+    audioProbe = undefined;
+    notify();
+  });
 }
 
 async function captureOriginalCaptionMode(owner: any): Promise<string | undefined> {
@@ -421,6 +458,9 @@ export async function load(config: {
   currentPosition = 0;
   currentDuration = 0;
   currentAudioFormat = "";
+  presentedFrame = false;
+  audioProbe?.cancel();
+  audioProbe = undefined;
   availableTextTracks = [];
   availableAudioTracks = [];
   selectedTextTrackName = "";
@@ -450,7 +490,7 @@ export async function load(config: {
   pauseOnStart = config.paused === true;
   warmingPaused = pauseOnStart;
   setProp(video, "autoplayAfterSeek", !pauseOnStart);
-  setProp(video, "mute", pauseOnStart);
+  setProp(video, "mute", pauseOnStart || userMuted);
   setProp(content, "url", streamUrl);
   setProp(content, "streamFormat", config.streamFormat || "");
   setProp(content, "live", config.live === true);
@@ -481,6 +521,12 @@ export function play(): void {
   // Roku restarts from PlayStart on "play"; paused nodes need "resume".
   setProp(video, "control", lastState === "paused" ? "resume" : "play");
   state.playingState = true;
+}
+
+export function setMuted(muted: boolean): void {
+  userMuted = muted;
+  if (video) setProp(video, "mute", warmingPaused || muted);
+  notify();
 }
 
 export function pause(): void {
@@ -545,12 +591,17 @@ export async function selectAudioTrack(id: string): Promise<void> {
   if (!target) return;
   requestedAudioTrackId = track?.id ?? id;
   requestedAudioLanguage = track?.language;
-  selectedAudioTrackName = target;
   setProp(video, "audioTrack", target);
   notify();
 }
 
 export async function destroy(): Promise<void> {
+  unwatchAudioOutput?.();
+  unwatchAudioOutput = undefined;
+  audioProbe?.cancel();
+  audioProbe = undefined;
+  audioOutput = undefined;
+  presentedFrame = false;
   downloads.clear();
   currentAudioFormat = "";
   pauseOnStart = false;

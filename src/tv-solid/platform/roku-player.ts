@@ -9,7 +9,6 @@ import {
   EMPTY_TRACKS,
   IDLE_SNAPSHOT,
   PlayerOperationError,
-  type OpenPlayerRequest,
   type Player,
   type PlayerCapabilities,
   type PlayerListener,
@@ -18,6 +17,9 @@ import {
   type PlayerState,
 } from "../../../vendor/video/src/types";
 import * as nativeVideo from "../../../roku/src/roku/video";
+import type { RokuAudioOutput } from "../../../roku/src/roku/capabilities";
+import { runtimeObserver } from "./runtime-observation";
+import type { RokuOpenPlayerRequest } from "./roku-open-request";
 import { tracksFromRokuTracks } from "./roku-tracks";
 
 function mapState(value: string): PlayerState {
@@ -42,7 +44,7 @@ function mapState(value: string): PlayerState {
   }
 }
 
-function resolveRokuStreamFormat(request: OpenPlayerRequest): string {
+function resolveRokuStreamFormat(request: RokuOpenPlayerRequest): string {
   const fmt = request.deliveryFormat?.toLowerCase();
   if (fmt === "mp4" || fmt === "m4v" || fmt === "mov") return "mp4";
   if (fmt === "mkv") return "mkv";
@@ -58,7 +60,20 @@ function resolveRokuStreamFormat(request: OpenPlayerRequest): string {
 
 const AUDIO_MISSING_GRACE_MS = 1500;
 const AUDIO_UNKNOWN_GRACE_MS = 2500;
+const INITIAL_MANAGED_AUDIO_GRACE_MS = 5000;
 const PLAY_TIMEOUT_MS = 15000;
+
+function activeAudioPath(format: string, output: RokuAudioOutput | undefined, channels?: number): boolean {
+  if (!output) return true;
+  if (format === "ac3") {
+    return output.ac3.decode === true || (output.passthrough_active === true && output.ac3.passthrough === true);
+  }
+  if (format === "eac3") {
+    const limit = Math.max(output.eac3.decode_channels, output.passthrough_active ? output.eac3.passthrough_channels : 0);
+    return limit >= (channels ?? 1);
+  }
+  return true;
+}
 
 function nativeFailure(message = "Roku could not decode this source."): PlayerOperationError {
   if (/\b406\b|not acceptable|compatible_delivery_required/i.test(message)) {
@@ -100,6 +115,11 @@ export class RokuPlayer implements Player {
   private openedAt = 0;
   private firstFrameMs: number | undefined;
   private expectedAudio: boolean | undefined;
+  private audioChannels: number | undefined;
+  private wantedAudioId: string | undefined;
+  private initialManagedAudio = false;
+  private audioCheckStartedAt: number | undefined;
+  private lastNativeState: PlayerState = "idle";
   private audioObserved = false;
   private audioTimer: ReturnType<typeof setTimeout> | undefined;
   private audioFailure: PlayerFailure | undefined;
@@ -112,25 +132,38 @@ export class RokuPlayer implements Player {
     this.detach = nativeVideo.subscribe((event) => {
       if (!this.active) return;
       const reportedState = mapState(event.state);
+      this.lastNativeState = reportedState;
       const tracks = event.tracks ? tracksFromRokuTracks(event.tracks) : this.latest.tracks;
       const audioFormat = (event.audioFormat ?? "").trim().toLowerCase();
-      const playableAudio = audioFormat !== "" && audioFormat !== "none" && audioFormat !== "unknown";
-      if (tracks.audio.length || event.tracks?.selectedAudioId || playableAudio) this.audioObserved = true;
-      const checkAudio = (this.expectedAudio ?? this.audioObserved) && !this.paused;
+      const detectedAudio = audioFormat !== "" && audioFormat !== "none" && audioFormat !== "unknown";
+      if (tracks.audio.length || event.tracks?.selectedAudioId || detectedAudio) this.audioObserved = true;
+      const selected = !this.wantedAudioId || this.wantedAudioId === tracks.selectedAudioId;
+      const compatible = activeAudioPath(audioFormat, event.audioOutput, this.audioChannels);
+      const checkingOutput = event.audioOutputChecking && (audioFormat === "ac3" || audioFormat === "eac3");
+      const playableAudio = detectedAudio && selected && compatible && !checkingOutput;
+      const checkAudio = (this.expectedAudio ?? this.audioObserved) && !this.paused && event.muted !== true;
       const audioPending = reportedState === "playing" && checkAudio && !playableAudio;
-      if (reportedState === "playing" && this.firstFrameMs === undefined) {
+      if ((reportedState === "playing" || event.presented) && this.firstFrameMs === undefined) {
         this.firstFrameMs = Math.max(0, Date.now() - this.openedAt);
       }
       if (audioPending && !this.audioTimer && !this.audioFailure) {
+        const reason = !compatible ? "output-unsupported" : !selected ? "track-unconfirmed" : audioFormat === "none" ? "no-playable-audio" : "decoder-metadata-pending";
+        const wait = this.initialManagedAudio && compatible ? INITIAL_MANAGED_AUDIO_GRACE_MS
+          : audioFormat === "none" || !compatible ? AUDIO_MISSING_GRACE_MS : AUDIO_UNKNOWN_GRACE_MS;
+        this.audioCheckStartedAt = Date.now();
         this.audioTimer = setTimeout(() => {
           this.audioTimer = undefined;
-          this.failAudio();
-        }, audioFormat === "none" ? AUDIO_MISSING_GRACE_MS : AUDIO_UNKNOWN_GRACE_MS);
+          this.failAudio(reason);
+        }, wait);
       } else if (!audioPending) {
+        if (playableAudio && reportedState === "playing") {
+          if (this.audioCheckStartedAt !== undefined || this.initialManagedAudio) this.reportAudio("confirmed");
+          this.initialManagedAudio = false;
+        }
         this.clearAudioTimer();
       }
       const state = reportedState === "playing"
-        ? this.audioFailure ? "error" : audioPending ? "buffering" : this.paused ? "paused" : "playing"
+        ? this.audioFailure && checkAudio ? "error" : audioPending ? "buffering" : this.paused ? "paused" : "playing"
         : reportedState;
       const nativePosition = Number(event.position) || 0;
       const nativeDuration = Number(event.duration) || 0;
@@ -189,7 +222,7 @@ export class RokuPlayer implements Player {
           firstFrameMs: this.firstFrameMs,
           ...(playableAudio ? { audioCodec: audioFormat } : {}),
         },
-        error: failure?.toFailure() ?? this.audioFailure ?? null,
+        error: failure?.toFailure() ?? (checkAudio ? this.audioFailure ?? null : null),
       };
       if (failure && (this.opening || this.playingAttempt)) {
         if (this.opening) this.openingFailure = failure;
@@ -204,6 +237,7 @@ export class RokuPlayer implements Player {
   private clearAudioTimer(): void {
     if (this.audioTimer !== undefined) clearTimeout(this.audioTimer);
     this.audioTimer = undefined;
+    this.audioCheckStartedAt = undefined;
   }
 
   private resetAudioCheck(): void {
@@ -211,7 +245,16 @@ export class RokuPlayer implements Player {
     this.audioFailure = undefined;
   }
 
-  private failAudio(): void {
+  private reportAudio(result: string) {
+    const at = Date.now();
+    runtimeObserver()?.({
+      phase: "roku-audio-check", at, result,
+      latencyMs: Math.max(0, at - (this.audioCheckStartedAt ?? this.openedAt)),
+    });
+  }
+
+  private failAudio(reason: string): void {
+    this.reportAudio(reason);
     const error = new PlayerOperationError(
       "unsupported-format", "Roku could not decode this stream's audio.", undefined, "audio-codec",
     );
@@ -240,7 +283,7 @@ export class RokuPlayer implements Player {
     return () => this.listeners.delete(listener);
   }
 
-  async open(request: OpenPlayerRequest): Promise<void> {
+  async open(request: RokuOpenPlayerRequest): Promise<void> {
     const generation = ++this.openGeneration;
     this.playingAttempt?.finish(new DOMException("Playback replaced", "AbortError"));
     this.resetAudioCheck();
@@ -251,6 +294,9 @@ export class RokuPlayer implements Player {
     this.firstFrameMs = undefined;
     this.expectedAudio = request.expectedAudio ?? (request.deliveryMode === "direct" ? true : undefined);
     this.audioObserved = false;
+    this.audioChannels = request.audioChannels;
+    this.wantedAudioId = request.audioTrackId;
+    this.initialManagedAudio = request.deliveryMode === "managed";
     this.paused = request.paused === true;
     this.timelineOffset = Number(request.timelineOffsetSeconds) || 0;
     this.timelineDuration =
@@ -329,6 +375,10 @@ export class RokuPlayer implements Player {
     return promise;
   }
 
+  async setMuted(muted: boolean): Promise<void> {
+    nativeVideo.setMuted(muted);
+  }
+
   async pause(): Promise<void> {
     this.paused = true;
     this.resetAudioCheck();
@@ -382,12 +432,34 @@ export class RokuPlayer implements Player {
     if (!track || !track.available) {
       throw new PlayerOperationError("unsupported-operation", "That audio track is not available in this stream.");
     }
+    this.wantedAudioId = track.id;
+    this.audioChannels = undefined;
+    this.resetAudioCheck();
+    if (this.lastNativeState !== "playing" || this.paused) {
+      await nativeVideo.selectAudioTrack(track.id);
+      return;
+    }
+    const generation = this.openGeneration;
     await nativeVideo.selectAudioTrack(track.id);
-    this.latest = {
-      ...this.latest,
-      tracks: { ...this.latest.tracks, selectedAudioId: track.id },
-    };
-    this.emit();
+    if (generation !== this.openGeneration) throw new DOMException("Playback replaced", "AbortError");
+    if (this.latest.tracks.selectedAudioId === track.id && this.latest.state === "playing") return;
+    await new Promise<void>((resolve, reject) => {
+      const unsubscribe = this.subscribe(snapshot => {
+        if (generation !== this.openGeneration) finish(new DOMException("Playback replaced", "AbortError"));
+        else if (snapshot.error) finish(new PlayerOperationError(snapshot.error.code, snapshot.error.message, undefined, snapshot.error.reason));
+        else if (snapshot.tracks.selectedAudioId === track.id && snapshot.state === "playing") finish();
+        else if (this.wantedAudioId !== track.id) finish(new DOMException("Audio selection replaced", "AbortError"));
+      });
+      const timer = setTimeout(() => finish(new PlayerOperationError(
+        "unsupported-format", "Roku could not play the selected audio track.", undefined, "audio-codec",
+      )), INITIAL_MANAGED_AUDIO_GRACE_MS + AUDIO_MISSING_GRACE_MS);
+      const finish = (error?: Error) => {
+        clearTimeout(timer);
+        unsubscribe();
+        if (error) reject(error);
+        else resolve();
+      };
+    });
   }
 
   async selectTextTrack(id: string | null): Promise<void> {

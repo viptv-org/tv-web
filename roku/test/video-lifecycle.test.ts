@@ -295,6 +295,8 @@ it("publishes and switches native audio tracks", async () => {
     { Track: "jpn-1", Language: "jpn", Name: "Japanese", Format: "AAC" },
   ]);
   expect(node.props.audioTrack).toBe("jpn-1");
+  expect(video.availableTracks().selectedAudioId).toBeNull();
+  node.props.onCurrentAudioTrack("jpn-1");
   expect(video.availableTracks()).toMatchObject({
     selectedAudioId: "jpn-1",
     audio: [
@@ -304,6 +306,8 @@ it("publishes and switches native audio tracks", async () => {
   });
   await video.selectAudioTrack("eng-1");
   expect(node.props.audioTrack).toBe("eng-1");
+  expect(video.availableTracks().selectedAudioId).toBe("jpn-1");
+  node.props.onCurrentAudioTrack("eng-1");
   expect(video.availableTracks().selectedAudioId).toBe("eng-1");
   await video.destroy();
   delete (globalThis as any).__viptvVideoLayer;

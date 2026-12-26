@@ -18,7 +18,7 @@ vi.mock('@roku-sdk/solid', () => ({
   tmTransaction: { removeNode: host.remove },
 }));
 
-import { probeRokuCapabilities, type RokuDeviceCapabilities } from '../src/roku/capabilities';
+import { probeRokuCapabilities, watchRokuAudioOutput, type RokuDeviceCapabilities } from '../src/roku/capabilities';
 
 beforeEach(() => {
   host.props = {};
@@ -40,7 +40,10 @@ it('queries WorkerTask with device-capabilities and resolves hardware & EDID fac
       vp9: { supported: true, ten_bit: true },
       av1: { supported: false, ten_bit: false },
     },
-    audio: { aac: true, ac3: true, eac3: true },
+    audio: {
+      aac: true, ac3: { decode: false, passthrough: true },
+      eac3: { decode_channels: 6, passthrough_channels: 8 }, passthrough_active: true,
+    },
   };
   const promise = probeRokuCapabilities({ parent: {}, timeoutMs: 4000 });
   expect(host.props.request).toEqual({ op: 'device-capabilities' });
@@ -87,5 +90,24 @@ it('uses verified Roku BrightScript strings in WorkerTask.brs and avoids unsuppo
   expect(brs).not.toContain('ColorSpace');
   expect(brs).not.toContain('GetUIResolution');
   expect(brs).not.toContain('GetDisplaySize');
-  expect(brs).not.toContain('eac3_channels');
+  expect(brs).toContain("di.EnableCodecCapChangedEvent(true)");
+  expect(brs).toContain("info.audioCodecCapabilityChanged");
+  expect(brs).toContain("di.IsPassthruCodecActive()");
+});
+
+it("observes updated output routes and stops listening when playback ends", () => {
+  const received = vi.fn();
+  const detach = watchRokuAudioOutput({}, received);
+  expect(host.props.request).toEqual({ op: "watch-audio-output" });
+  const output = { aac: true, ac3: { decode: false, passthrough: true },
+    eac3: { decode_channels: 0, passthrough_channels: 8 }, passthrough_active: true };
+  host.props.onResponse({ ok: true, result: output });
+  host.props.onResponse({ ok: true, result: { ...output, passthrough_active: false } });
+  expect(received).toHaveBeenCalledTimes(2);
+  expect(received).toHaveBeenLastCalledWith({ ...output, passthrough_active: false });
+  detach();
+  expect(host.props.control).toBe("STOP");
+  expect(host.remove).toHaveBeenCalledOnce();
+  host.props.onResponse({ ok: true, result: output });
+  expect(received).toHaveBeenCalledTimes(2);
 });

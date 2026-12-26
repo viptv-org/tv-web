@@ -1355,9 +1355,9 @@ export class RemoteTvApi {
   setHdrModeProvider(provider: () => HdrPassthroughMode | Promise<HdrPassthroughMode>): void {
     this.hdrModeProvider = provider;
   }
-  async resolveCapabilities(hdrMode?: HdrPassthroughMode): Promise<PlaybackClientCapabilities> {
+  async resolveCapabilities(hdrMode?: HdrPassthroughMode, fresh = false): Promise<PlaybackClientCapabilities> {
     const mode = hdrMode ?? await this.hdrModeProvider();
-    return probePlaybackCapabilities(this.platform, mode);
+    return probePlaybackCapabilities(this.platform, mode, fresh);
   }
   async admit(
     source: Source,
@@ -1373,6 +1373,8 @@ export class RemoteTvApi {
     direct = false,
     options?: AdmitOptions,
   ): Promise<Lease> {
+    const roku = this.platform === "roku";
+    direct = direct && !roku;
     let requestId = requestUuid();
     let id: string | undefined;
     const started = Date.now();
@@ -1382,7 +1384,7 @@ export class RemoteTvApi {
     if (!safeBaseline) {
       hdrMode = await this.hdrModeProvider();
       abort(signal);
-      capabilities = options?.capabilities ?? await this.resolveCapabilities(hdrMode);
+      capabilities = options?.capabilities ?? await this.resolveCapabilities(hdrMode, roku);
       abort(signal);
     }
     const enhanced = !safeBaseline && capabilities?.enhanced === true;
@@ -1429,7 +1431,7 @@ export class RemoteTvApi {
               video_codecs: [...SAFE_BASELINE_CAPABILITIES.video_codecs],
               audio_codecs: [...SAFE_BASELINE_CAPABILITIES.audio_codecs],
             }
-      : enhanced && capabilities
+      : capabilities && (enhanced || (roku && capabilities.video.length > 0))
         ? {
             platform: this.platform,
             max_width: capabilities.max_width,

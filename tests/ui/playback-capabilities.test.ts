@@ -61,7 +61,7 @@ describe("Roku hardware & live EDID probe", () => {
         vp9: { supported: true, ten_bit: true },
         av1: { supported: true, ten_bit: true },
       },
-      audio: { aac: true, ac3: true, eac3: true },
+      audio: { aac: true, ac3: true, eac3: { decode_channels: 6, passthrough_channels: 8 } },
     }));
     vi.stubGlobal("__viptvProbeRokuCapabilities", probe);
 
@@ -105,7 +105,7 @@ describe("Roku hardware & live EDID probe", () => {
           vp9: { supported: true, ten_bit: true },
           av1: { supported: false, ten_bit: false },
         },
-        audio: { aac: true, ac3: true, eac3: true },
+        audio: { aac: true, ac3: true, eac3: { decode_channels: 6, passthrough_channels: 8 } },
       })),
     );
 
@@ -134,7 +134,7 @@ describe("Roku hardware & live EDID probe", () => {
           vp9: { supported: true, ten_bit: true },
           av1: { supported: false, ten_bit: false },
         },
-        audio: { aac: true, ac3: true, eac3: true },
+        audio: { aac: true, ac3: true, eac3: { decode_channels: 6, passthrough_channels: 8 } },
       })),
     );
 
@@ -163,7 +163,7 @@ describe("Roku hardware & live EDID probe", () => {
           vp9: { supported: true, ten_bit: true },
           av1: { supported: false, ten_bit: false },
         },
-        audio: { aac: true, ac3: true, eac3: true },
+        audio: { aac: true, ac3: true, eac3: { decode_channels: 6, passthrough_channels: 8 } },
       })),
     );
 
@@ -649,7 +649,7 @@ describe("toRankingDeviceCapability and canAttemptAutoDirectPlay", () => {
         { codec: "dts", support: "unsupported" },
       ],
       containers: ["hls_fmp4", "hls_ts", "mp4"],
-      can_play_direct: true,
+      can_play_direct: false,
       max_bitrate_mbps: 65,
     });
     expect(toRankingDeviceCapability(roku4kHdr, "vizio")).toMatchObject({
@@ -660,26 +660,26 @@ describe("toRankingDeviceCapability and canAttemptAutoDirectPlay", () => {
     expect(toRankingDeviceCapability(roku4kHdr, "web").can_play_direct).toBe(true);
   });
 
-  it("allows auto-direct on compatible Roku/webOS/Tizen/Web HTTPS sources and declines Vizio or incompatible ones", () => {
+  it("keeps automatic direct playback for qualified webOS, Tizen and Web sources", () => {
     expect(
       canAttemptAutoDirectPlay(
         "roku",
         { delivery: "direct", video_codec: "HEVC", audio_codecs: ["DD+"], dynamic_range: ["HDR10"] },
         roku4kHdr,
       ),
-    ).toBe(true);
+    ).toBe(false);
     expect(canAttemptAutoDirectPlay("webos", { delivery: "direct" }, roku4kHdr)).toBe(true);
     expect(canAttemptAutoDirectPlay("tizen", { delivery: "direct" }, roku4kHdr)).toBe(true);
     expect(canAttemptAutoDirectPlay("web", { delivery: "direct" }, roku4kHdr)).toBe(true);
 
-    // Hybrid DV + HDR10 falls back to HDR10 base layer on HDR10-capable Roku TVs.
+    // Even hybrid HDR labels cannot establish an inspected Roku rendition.
     expect(
       canAttemptAutoDirectPlay(
         "roku",
         { delivery: "direct", video_codec: "hevc", audio_codecs: ["eac3"], dynamic_range: ["DV", "HDR10"] },
         roku4kHdr,
       ),
-    ).toBe(true);
+    ).toBe(false);
 
     // Vizio, baseline, torrent, explicit track selection, DV-only without DV display, HDR when off, unsupported video/audio.
     expect(canAttemptAutoDirectPlay("vizio", { delivery: "direct" }, roku4kHdr)).toBe(false);
@@ -919,30 +919,30 @@ describe("client Direct Play guardrails", () => {
 
   it("requires every source audio codec to be supported regardless of order", () => {
     expect(canAttemptAutoDirectPlay(
-      "roku",
+      "webos",
       { delivery: "direct", video_codec: "h264", audio_codecs: ["truehd", "ac3"] },
       caps1080,
     )).toBe(false);
     expect(canAttemptAutoDirectPlay(
-      "roku",
+      "webos",
       { delivery: "direct", video_codec: "h264", audio_codecs: ["ac3", "truehd"] },
       caps1080,
     )).toBe(false);
     expect(canAttemptAutoDirectPlay(
-      "roku",
+      "webos",
       { delivery: "direct", video_codec: "h264", audio_codecs: ["ac3", "aac"] },
       caps1080,
     )).toBe(true);
   });
 
   it("rejects a source that exceeds the known panel height", () => {
-    expect(canAttemptAutoDirectPlay("roku", { delivery: "direct", quality_height: 2160 }, caps1080)).toBe(false);
+    expect(canAttemptAutoDirectPlay("webos", { delivery: "direct", quality_height: 2160 }, caps1080)).toBe(false);
     expect(canAttemptAutoDirectPlay(
-      "roku",
+      "webos",
       { delivery: "direct", presentation: { quality: "4K" } },
       caps1080,
     )).toBe(false);
-    expect(canAttemptAutoDirectPlay("roku", { delivery: "direct", quality_height: 1080 }, caps1080)).toBe(true);
+    expect(canAttemptAutoDirectPlay("webos", { delivery: "direct", quality_height: 1080 }, caps1080)).toBe(true);
   });
 
   it("reads sibling audio.eac3_channels emitted by WorkerTask.brs", async () => {
