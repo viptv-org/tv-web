@@ -37,6 +37,7 @@ const WIDTH = 1920;
 const HEIGHT = 1080;
 /** How long load() waits for the node to acknowledge a new content URL. */
 const ACCEPT_TIMEOUT_MS = 3000;
+const ERROR_INFO_GRACE_MS = 80;
 const CAPTION_MODES = ["off", "on", "instant replay", "when mute", "text"];
 
 export const state = {
@@ -103,6 +104,7 @@ export function subscribe(listener: (event: VideoEvent) => void): () => void {
 }
 
 function notify(error?: string) {
+  if (lastState === "error" && error === undefined) return;
   const event = observation(error);
   listeners.forEach((listener) => {
     try { listener(event); } catch (failure) { console.error(LOG + " subscriber failure " + String(failure)); }
@@ -131,6 +133,9 @@ let lastState = "none";
 let activeSession = false;
 let backdrop: any = null;
 let pendingAccept: (() => void) | null = null;
+let failureTimer: ReturnType<typeof setTimeout> | undefined;
+let failureMessage: string | undefined;
+let failed = false;
 let availableTextTracks: RokuTrack[] = [];
 let availableAudioTracks: RokuTrack[] = [];
 let selectedTextTrackName = "";
@@ -170,6 +175,29 @@ function accept(): void {
   const resolve = pendingAccept;
   pendingAccept = null;
   if (resolve) resolve();
+}
+
+function clearFailure() {
+  clearTimeout(failureTimer);
+  failureTimer = undefined;
+  failureMessage = undefined;
+  failed = false;
+}
+
+function reportFailure(message?: string, complete = false) {
+  if (failed) return;
+  state.playingState = false;
+  lastState = "error";
+  if (message) failureMessage = message;
+  const emit = () => {
+    clearTimeout(failureTimer);
+    failureTimer = undefined;
+    failed = true;
+    notify(failureMessage ?? "Playback error");
+    accept();
+  };
+  if (complete) emit();
+  else if (failureTimer === undefined) failureTimer = setTimeout(emit, ERROR_INFO_GRACE_MS);
 }
 
 function attach(target: any): void {
@@ -288,11 +316,15 @@ export async function init(element?: any): Promise<void> {
     video,
     "onState",
     safe((value: any) => {
+      if (String(value) === "error") {
+        reportFailure();
+        return;
+      }
+      const previous = lastState;
       lastState = String(value);
       if (lastState === "playing") {
-        const firstFrame = !presentedFrame;
         presentedFrame = true;
-        if (firstFrame) refreshAudioOutput();
+        if (previous !== "playing") refreshAudioOutput();
       }
       if (lastState === "playing" && pauseOnStart) {
         pauseOnStart = false;
@@ -307,7 +339,6 @@ export async function init(element?: any): Promise<void> {
         setProp(video, "mute", userMuted);
       }
       if ((!warmingPaused && (lastState === "buffering" || lastState === "playing")) || lastState === "paused") accept();
-      if (lastState === "error") console.error(LOG + " state=error");
       notify();
     })
   );
@@ -327,46 +358,20 @@ export async function init(element?: any): Promise<void> {
       notify();
     })
   );
-  setProp(
-    video,
-    "onErrorCode",
-    safe((value: any) => {
-      state.playingState = false;
-      lastState = "error";
-      console.error(LOG + " errorCode=" + String(value));
-      notify("Playback error " + String(value));
-      accept();
-    })
-  );
-  setProp(
-    video,
-    "onErrorInfo",
-    safe((value: any) => {
-      if (!value || typeof value !== "object") return;
-      if (value.ignored === true) return;
-      const status = value.httpstatus ?? value.httpStatus ?? value.status ?? value.statusCode;
-      const detail = value.dbgmsg ?? value.errorMsg ?? value.message ?? "";
-      if (status !== undefined || detail) {
-        state.playingState = false;
-        lastState = "error";
-        const msg = [status !== undefined ? "HTTP " + String(status) : "", String(detail || "")].filter(Boolean).join(" ");
-        console.error(LOG + " errorInfo=" + msg);
-        notify(msg || "Playback error");
-        accept();
-      }
-    })
-  );
-  setProp(
-    video,
-    "onErrorMsg",
-    safe((value: any) => {
-      state.playingState = false;
-      lastState = "error";
-      console.error(LOG + " errorMsg=" + String(value));
-      notify(String(value));
-      accept();
-    })
-  );
+  setProp(video, "onErrorCode", safe((value: any) => {
+    const code = Number(value);
+    if (Number.isInteger(code) && code !== 0) reportFailure("Playback error " + String(code));
+  }));
+  setProp(video, "onErrorInfo", safe((value: any) => {
+    if (!value || typeof value !== "object" || value.ignored === true) return;
+    const status = Number(value.httpstatus ?? value.httpStatus ?? value.status ?? value.statusCode);
+    const detail = String(value.dbgmsg ?? value.errorMsg ?? value.message ?? "");
+    if (status >= 400 && status <= 599) reportFailure(`HTTP ${status} ${detail}`.trim(), true);
+    else if (detail) reportFailure(detail, true);
+  }));
+  setProp(video, "onErrorMsg", safe((value: any) => {
+    if (value) reportFailure(String(value));
+  }));
 
   const target = rootOverride || asScenegraphNode(element) || appRoot();
   if (!target) {
@@ -452,6 +457,7 @@ export async function load(config: {
   // Stop the previous stream first, otherwise the node keeps the old manifest.
   setProp(video, "control", "stop");
 
+  clearFailure();
   downloads.clear();
   segmentEvents = 0;
   lastSegment = null;
@@ -596,6 +602,8 @@ export async function selectAudioTrack(id: string): Promise<void> {
 }
 
 export async function destroy(): Promise<void> {
+  activeSession = false;
+  clearFailure();
   unwatchAudioOutput?.();
   unwatchAudioOutput = undefined;
   audioProbe?.cancel();

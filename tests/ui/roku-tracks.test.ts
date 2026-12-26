@@ -20,8 +20,8 @@ describe("Roku track metadata mapping", () => {
     });
     expect(tracks).toEqual({
       audio: [
-        { id: "eng-1", label: "English", language: "eng", available: true },
-        { id: "spa-1", label: "Spanish", language: "spa", available: true },
+        { id: "eng-1", label: "English", language: "eng", codec: "AAC", available: true },
+        { id: "spa-1", label: "Spanish", language: "spa", codec: "AAC", available: true },
       ],
       text: [
         { id: "eia608/1", label: "eia608/1", available: true },

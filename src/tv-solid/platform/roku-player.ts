@@ -66,20 +66,36 @@ const PLAY_TIMEOUT_MS = 15000;
 function activeAudioPath(format: string, output: RokuAudioOutput | undefined, channels?: number): boolean {
   if (!output) return true;
   if (format === "ac3") {
-    return output.ac3.decode === true || (output.passthrough_active === true && output.ac3.passthrough === true);
+    return output.ac3?.decode === true || (output.passthrough_active === true && output.ac3?.passthrough === true);
   }
   if (format === "eac3") {
-    const limit = Math.max(output.eac3.decode_channels, output.passthrough_active ? output.eac3.passthrough_channels : 0);
+    const limit = Math.max(output.eac3?.decode_channels ?? 0,
+      output.passthrough_active ? output.eac3?.passthrough_channels ?? 0 : 0);
     return limit >= (channels ?? 1);
   }
   return true;
 }
 
-function nativeFailure(message = "Roku could not decode this source."): PlayerOperationError {
+function nativeFailure(message = ""): PlayerOperationError {
   if (/\b406\b|not acceptable|compatible_delivery_required/i.test(message)) {
-    return new PlayerOperationError("unsupported-format", message, undefined, "container");
+    return new PlayerOperationError("unsupported-format", "Roku could not play this delivery format.", undefined, "container");
   }
-  return new PlayerOperationError("unknown", message);
+  if (/\bHTTP (?:401|403)\b/i.test(message)) {
+    return new PlayerOperationError("authorization-failed", "Roku could not access this stream.", undefined, "authorization");
+  }
+  if (/\bHTTP (?:404|410)\b/i.test(message)) {
+    return new PlayerOperationError("expired-source", "This stream is no longer available.");
+  }
+  if (/audio (?:codec|format).*unsupported|(?:decode|decoding).*audio|audio.*(?:decode|decoding)/i.test(message)) {
+    return new PlayerOperationError("unsupported-format", "Roku could not decode this stream's audio.", undefined, "audio-codec");
+  }
+  if (/video (?:codec|format).*unsupported|(?:decode|decoding).*video|video.*(?:decode|decoding)/i.test(message)) {
+    return new PlayerOperationError("unsupported-format", "Roku could not decode this stream's video.", undefined, "video-codec");
+  }
+  if (/\bHTTP (?:408|5\d\d)\b|connection|timed out/i.test(message)) {
+    return new PlayerOperationError("connection-failed", "Roku lost its connection to this stream.", undefined, "network");
+  }
+  return new PlayerOperationError("unknown", "Roku could not decode this source.");
 }
 const SEEK_TARGET_TIMEOUT_MS = 3000;
 const SEEK_LANDING_TOLERANCE_SECONDS = 2.5;
@@ -141,15 +157,16 @@ export class RokuPlayer implements Player {
       const compatible = activeAudioPath(audioFormat, event.audioOutput, this.audioChannels);
       const checkingOutput = event.audioOutputChecking && (audioFormat === "ac3" || audioFormat === "eac3");
       const playableAudio = detectedAudio && selected && compatible && !checkingOutput;
+      const incompatible = !compatible && !checkingOutput;
       const checkAudio = (this.expectedAudio ?? this.audioObserved) && !this.paused && event.muted !== true;
       const audioPending = reportedState === "playing" && checkAudio && !playableAudio;
       if ((reportedState === "playing" || event.presented) && this.firstFrameMs === undefined) {
         this.firstFrameMs = Math.max(0, Date.now() - this.openedAt);
       }
       if (audioPending && !this.audioTimer && !this.audioFailure) {
-        const reason = !compatible ? "output-unsupported" : !selected ? "track-unconfirmed" : audioFormat === "none" ? "no-playable-audio" : "decoder-metadata-pending";
-        const wait = this.initialManagedAudio && compatible ? INITIAL_MANAGED_AUDIO_GRACE_MS
-          : audioFormat === "none" || !compatible ? AUDIO_MISSING_GRACE_MS : AUDIO_UNKNOWN_GRACE_MS;
+        const reason = incompatible ? "output-unsupported" : !selected ? "track-unconfirmed" : audioFormat === "none" ? "no-playable-audio" : "decoder-metadata-pending";
+        const wait = this.initialManagedAudio && !incompatible ? INITIAL_MANAGED_AUDIO_GRACE_MS
+          : audioFormat === "none" || incompatible ? AUDIO_MISSING_GRACE_MS : AUDIO_UNKNOWN_GRACE_MS;
         this.audioCheckStartedAt = Date.now();
         this.audioTimer = setTimeout(() => {
           this.audioTimer = undefined;
@@ -220,7 +237,7 @@ export class RokuPlayer implements Player {
           transport: this.activeTransport,
           networkTransport: "native-http",
           firstFrameMs: this.firstFrameMs,
-          ...(playableAudio ? { audioCodec: audioFormat } : {}),
+          ...(playableAudio && /^[a-z][a-z0-9_]{0,15}$/.test(audioFormat) ? { audioCodec: audioFormat } : {}),
         },
         error: failure?.toFailure() ?? (checkAudio ? this.audioFailure ?? null : null),
       };
@@ -294,7 +311,7 @@ export class RokuPlayer implements Player {
     this.firstFrameMs = undefined;
     this.expectedAudio = request.expectedAudio ?? (request.deliveryMode === "direct" ? true : undefined);
     this.audioObserved = false;
-    this.audioChannels = request.audioChannels;
+    this.audioChannels = request.audioChannels && request.audioChannels > 0 ? request.audioChannels : undefined;
     this.wantedAudioId = request.audioTrackId;
     this.initialManagedAudio = request.deliveryMode === "managed";
     this.paused = request.paused === true;
@@ -333,7 +350,8 @@ export class RokuPlayer implements Player {
         ...(startAt > 0 ? { startAtSeconds: startAt } : {}),
         live: request.kind === "live",
         paused: request.paused,
-        captionsEnabled: request.preferredSubtitleLanguage !== undefined && request.textTrackId !== null,
+        captionsEnabled: request.textTrackId !== null &&
+          (request.textTrackId !== undefined || request.preferredSubtitleLanguage !== undefined),
         preferredSubtitleLanguage: request.preferredSubtitleLanguage,
         textTrackId: request.textTrackId,
         preferredAudioLanguage: request.preferredAudioLanguage,
@@ -404,13 +422,14 @@ export class RokuPlayer implements Player {
   }
 
   async stop(): Promise<void> {
-    this.openGeneration++;
+    const generation = ++this.openGeneration;
     this.opening = false;
     this.openingFailure = undefined;
     this.active = false;
     this.playingAttempt?.finish(new DOMException("Playback stopped", "AbortError"));
     this.resetAudioCheck();
     await nativeVideo.destroy();
+    if (generation !== this.openGeneration) return;
     this.timelineOffset = 0;
     this.timelineDuration = null;
     this.seekTarget = null;

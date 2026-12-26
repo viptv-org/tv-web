@@ -24,7 +24,7 @@ it("rejects decoder startup failure so the caller can execute its gateway recove
   native.load.mockImplementationOnce(async () => {
     emit({ state: "error", position: 0, duration: 0, error: "no valid bitrates" });
   });
-  await expect(player.open({ url: "https://media.example/index.m3u8", kind: "vod" })).rejects.toThrow("no valid bitrates");
+  await expect(player.open({ url: "https://media.example/index.m3u8", kind: "vod" })).rejects.toMatchObject({ code: "unknown" });
   expect(seen.some(snapshot => snapshot.error)).toBe(false);
 });
 it("continues reporting failures after a stream has opened", async () => {
@@ -33,7 +33,7 @@ it("continues reporting failures after a stream has opened", async () => {
   native.load.mockResolvedValueOnce(undefined);
   await player.open({ url: "https://media.example/index.m3u8", kind: "vod" });
   emit({ state: "error", position: 4, duration: 60, error: "Source failed" });
-  expect(seen[seen.length - 1].error.message).toBe("Source failed");
+  expect(seen[seen.length - 1].error).toMatchObject({ code: "unknown" });
 });
 
 it("rejects decode errors after prebuffer without emitting a second fatal error", async () => {
@@ -42,7 +42,7 @@ it("rejects decode errors after prebuffer without emitting a second fatal error"
   native.load.mockResolvedValueOnce(undefined);
   await player.open({ url: "https://media.example/index.m3u8", kind: "vod" });
   native.play.mockImplementationOnce(() => emit({ state: "error", position: 0, duration: 0, error: "Decode failed" }));
-  await expect(player.play()).rejects.toThrow("Decode failed");
+  await expect(player.play()).rejects.toMatchObject({ code: "unknown" });
   expect(seen.some(snapshot => snapshot.error)).toBe(false);
 });
 it("waits for actual playing before completing startup", async () => {
@@ -439,4 +439,15 @@ it("does not treat a muted node as a failure or request that it be unmuted", asy
   } finally {
     vi.useRealTimers();
   }
+});
+
+it("reports typed native authorization failure without copying media URLs or native details", async () => {
+  const player = createPlayer();
+  await player.open({ url: "https://media.example/video", kind: "vod" });
+  native.play.mockImplementationOnce(() => emit({
+    state: "error", position: 0, duration: 0, error: "HTTP 403 https://media.example/private?token=secret",
+  }));
+  await expect(player.play()).rejects.toMatchObject({
+    code: "authorization-failed", reason: "authorization", message: "Roku could not access this stream.",
+  });
 });

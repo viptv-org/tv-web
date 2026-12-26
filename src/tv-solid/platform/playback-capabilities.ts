@@ -432,12 +432,13 @@ async function probeRoku(): Promise<PlaybackClientCapabilities> {
   }
 
   const audio: string[] = ["aac"];
+  const aac = raw.audio?.aac;
+  const probeHasAac = aac === true || (typeof aac === "object" && aac.supported === true);
   const ac3 = raw.audio?.ac3;
-  if (ac3 === true || (typeof ac3 === "object" &&
-      (ac3.decode === true || (raw.audio?.passthrough_active === true && ac3.passthrough === true)))) {
-    audio.push("ac3");
-  }
-  const eac3MaxChannels = rokuEac3Channels(raw.audio);
+  const ac3Supported = ac3 === true || (typeof ac3 === "object" &&
+    (ac3.decode === true || (raw.audio?.passthrough_active === true && ac3.passthrough === true)));
+  if (probeHasAac && ac3Supported) audio.push("ac3");
+  const eac3MaxChannels = probeHasAac ? rokuEac3Channels(raw.audio) : undefined;
   if (eac3MaxChannels) audio.push("eac3");
 
   return finalizeCapabilities(["hls_fmp4", "hls_ts", "mp4", "mkv"], video, audio, modeDims, {

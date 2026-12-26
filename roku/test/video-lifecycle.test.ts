@@ -201,6 +201,22 @@ it("ignores non-fatal Roku error info but still fails real errors", async () => 
   delete (globalThis as any).__viptvVideoLayer;
 });
 
+it("waits for the structured Roku failure when state and error code arrive first", async () => {
+  (globalThis as any).__viptvVideoLayer = { r: {}, t: "group" };
+  await video.init();
+  const failures: (string | undefined)[] = [];
+  const off = video.subscribe(event => { if (event.state === "error") failures.push(event.error); });
+  const node = host.videos[host.videos.length - 1];
+  node.props.onState("error");
+  node.props.onErrorCode(-3);
+  node.props.onPosition(2500);
+  node.props.onErrorInfo({ httpstatus: 403 });
+  expect(failures).toEqual(["HTTP 403"]);
+  off();
+  await video.destroy();
+  delete (globalThis as any).__viptvVideoLayer;
+});
+
 it("disables native captions when the text track is cleared", async () => {
   (globalThis as any).__viptvVideoLayer = { r: {}, t: "group" };
   await video.init();
