@@ -102,8 +102,8 @@ Native direct play on the phone is unaffected.
 - Image subtitles (PGS, VobSub) are not offered while casting; the track panel
   shows them disabled with **Not available while casting**. Burning them in is
   not part of this spec.
-- The receiver draws cues with the profile's subtitle size and background, the
-  same values the phone uses.
+- The receiver draws cues with the profile's subtitle size, colours, edge style
+  and position, the same values the phone uses.
 
 ### Cast tokens and leases
 
@@ -327,16 +327,16 @@ plays the phone's own source, and the phone keeps its player:
   when iOS gives no AirPlay name. Geometry is in
   [components §10](../../viptv-design-system/components.md#10-player-controls).
   The controls, their hiding and every gesture stay the same.
-- **Subtitles inside the file:** the TV draws them; the profile's size and
-  background don't reach it. The phone draws none. The panel's **Size** and
-  **Background** still save, and apply once the picture is back.
+- **Subtitles inside the file:** the TV draws them; the profile's
+  subtitle styles don't reach it. The phone draws none. The panel's styles still
+  save, and apply once the picture is back.
 - **Provider subtitles:** the app draws these itself and can't hand them to the
   TV. While one is selected the label adds **These subtitles can’t show on the
   TV**. In the track panel their rows are disabled with **Not available on the
   TV**; the selected one keeps its check, and **Off** and the file's own
   subtitles stay available.
 - **Back on the phone:** the picture and the selected subtitles return, with the
-  cue of that moment and the profile's size and background.
+  cue of that moment and the profile's styles.
 - **Next, Previous and autoplay** keep the picture on the TV. The opening screen
   of the next title replaces the label while it shows.
 - **Background and lock:** the TV keeps playing. If the picture comes back while

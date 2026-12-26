@@ -264,8 +264,9 @@ open. There is one channel and no backend version contract; the feed's notes
 carry any request to update the server too. A feed's
 `min_supported_version_code` above the installed build makes the prompt
 required: it returns on every return to the app, and **Later** still lets the
-viewer keep using it. GitHub Releases is the planned future source (owner
-decision 2026-10-27).
+viewer keep using it. When that server gives no feed, the app asks the address
+built into it ([app#2030](https://github.com/viptv-org/app/issues/2030)); for
+release builds that is a feed on GitHub Releases (owner decision 2026-10-27).
 See the [app updates contract](../specs/behavior/app-updates.md).
 
 The 2026-12-03 owner request ([app#1245](https://github.com/viptv-org/app/issues/1245)):

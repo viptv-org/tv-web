@@ -1,5 +1,81 @@
 # Design changes
 
+## 2026-12-26 — Unknown stream health and unknown rights say so
+
+[components.md § Feedback, PART-RETRY-001](viptv-design-system/components.md#9-feedback), [Settings § States](specs/behavior/account-and-profile-settings.md#states), [integration-permissions.md § Authority](specs/behavior/integration-permissions.md#authority), [live-empty-state.md](specs/behavior/live-empty-state.md) and [copy.md](viptv-design-system/copy.md) (proposed): when it could not be read what a session or profile may change, **Add-ons**, **Source integrations**, **VOD matches** and Live say "Could not load what you can change here." with **Try again** instead of turning read-only. The Live organizer's health card says "Could not load stream health." with **Try again** instead of **Idle**. An answer read before stays in use when a later read fails, and an unknown one still grants nothing. Refs [app#2160](https://github.com/viptv-org/app/issues/2160).
+
+## 2026-12-26 — Skip times are asked for again, and credits wait for the length
+
+[auto-skip-segments.md § Reading the markers](specs/behavior/auto-skip-segments.md#reading-the-markers) and [§ When a segment skips](specs/behavior/auto-skip-segments.md#when-a-segment-skips) (proposed): a late answer with the intro, recap and credits times is used while that playback is open, and a request that fails is asked again a few times with growing pauses. An empty answer or a refusal is final, and closing or changing the playback ends the asking. Credits of a last episode or movie whose length isn't known yet show **Skip credits** first and jump once the length is known. No new copy. Refs [app#2172](https://github.com/viptv-org/app/issues/2172), [app#2161](https://github.com/viptv-org/app/issues/2161).
+
+## 2026-12-25 — About names the skip-time databases
+
+[account-and-profile-settings.md § Skip-time sources](specs/behavior/account-and-profile-settings.md#skip-time-sources) and [copy.md](viptv-design-system/copy.md) (proposed): Settings › About credits **"Skip times from AniSkip, Anime Skip and TheIntroDB."** and **"AniSkip data is available under the ODbL 1.0."** Each name and **ODbL 1.0** opens its site on phone, tablet, desktop and web; TV draws both lines as plain text. Refs [app#2165](https://github.com/viptv-org/app/issues/2165).
+
+## 2026-12-25 — A part of a settings page that could not be read can be asked for again
+
+[components.md § Feedback, PART-RETRY-001](viptv-design-system/components.md#9-feedback), [Settings § States](specs/behavior/account-and-profile-settings.md#states) and [copy.md](viptv-design-system/copy.md) (proposed): when only one profile's limits or leave PIN status could not be read, that profile gets its own **Try again** on **Parental controls**, and the controls that need the missing value stay off. A profile without kids restrictions says its limits are unavailable too. **Allow new accounts** no longer disappears when it could not be read: it reads "Could not load this setting." with **Try again**. Refs [app#2153](https://github.com/viptv-org/app/issues/2153).
+
+## 2026-12-25 — Skeletons start where the content starts
+
+[components.md § Feedback, SKELETON-PLACE-001](viptv-design-system/components.md#9-feedback) and [live-empty-state.md](specs/behavior/live-empty-state.md) (proposed): the first skeleton row starts at the x and y of the first loaded row, with the page's margins, headings and controls in place, and a progress line takes no room while skeletons stand in. Live's loading form follows the guide: its search field, filters, preview panel and six guide rows. [copy.md](viptv-design-system/copy.md): a series without any episodes reads **No episodes found.** on a tablet, in the half where its episodes would be, and a failed load says so there. Refs [app#2139](https://github.com/viptv-org/app/issues/2139).
+
+## 2026-12-25 — Subtitles: edge style, box opacity and position
+
+[PLAY-TRACKS-001](specs/behavior/player-audio-subtitles-panel.md#inline-settings) with [Caption look](specs/behavior/player-audio-subtitles-panel.md#caption-look) and [Position](specs/behavior/player-audio-subtitles-panel.md#position), [subtitle-mode.md](specs/behavior/subtitle-mode.md), [copy.md](viptv-design-system/copy.md), [components.md § Player controls](viptv-design-system/components.md#10-player-controls) and [cast-to-tv.md](specs/behavior/cast-to-tv.md) (proposed): the profile gains **Edge style** (**Outline**, **Shadow**, **None**), background opacity (**25%** to **100%**) and **Position** (**Bottom**, **Raised**, **High**), and the player panel gains **Text colour**, **Edge style** and **Position**. Untouched profiles keep white text with a black outline at the usual size and place. On TV the panel's third column is **Subtitle style** and its choices are saved. Subtitles rest above the controls on every platform. Two new preferences: `subtitle_edge_style` and `subtitle_lift`. Refs [app#695](https://github.com/viptv-org/app/issues/695).
+
+## 2026-12-25 — TV: a button's icon and label sit in its middle
+
+[components.md § Buttons, TV-BUTTON-ROOM-001](viptv-design-system/components.md#1-buttons) (proposed): **Play** on Home, **Play** and **Resume** on a title and the calendar's button centre their icon and label like every other TV button, instead of leaving the spare room on the right. **Resume** with the time left keeps the label at the start and the time at the end. Nothing moves while the play is pending. Sizes stay as they are. Refs [app#2142](https://github.com/viptv-org/app/issues/2142).
+
+## 2026-12-24 — Downloads belong to one server and one profile
+
+[DOWNLOADS-001 § Whose downloads the page shows](specs/behavior/downloads.md#whose-downloads-the-page-shows), [§ One server, one profile](specs/behavior/downloads.md#one-server-one-profile) and [copy.md § Downloads](viptv-design-system/copy.md#downloads) (proposed): an adult profile sees every profile's downloads on this server, its own first, and can delete any one or all of them after a confirmation. **Delete** on a series asks first as well, with the count and size. A kids profile sees and deletes only its own, with no hint of others. A download, its unsent progress and its waiting next episode belong to one server; another server's downloads show as one line with their size and a **Delete**, on adult profiles only. After **Change server** the sign-in screen says "Your downloads stay on this device for when you come back." A cold start opens Downloads offline only for the last open profile's downloads on the saved server ([OFFLINE-001](specs/behavior/offline.md)). When the device takes longer than 4 s to open the saved sign-in, the startup screen says so and offers **Try again**, **Change server** and **Check for updates** ([STARTUP-RECOVERY-001](specs/behavior/startup-recovery.md)). Refs [app#2033](https://github.com/viptv-org/app/issues/2033), [app#2044](https://github.com/viptv-org/app/issues/2044).
+
+## 2026-12-24 — The kids rule also covers Sign out and an expired session
+
+[change-server.md § Kids profiles, KIDS-SIGN-IN-001](specs/behavior/change-server.md#kids-profiles) (proposed), with [Settings](specs/behavior/account-and-profile-settings.md) and [copy.md](viptv-design-system/copy.md#connect-and-the-sign-in-choice): after **Sign out** or an expired session that started from a kids profile, the sign-in screen has no **Create account** and no **Use without an account** until somebody has signed in, also after a restart. No new copy. Refs [app#2073](https://github.com/viptv-org/app/issues/2073).
+
+## 2026-12-24 — TV: the offline banner takes its own room
+
+[offline.md § What the viewer sees, TV-BANNER-ROOM-001](specs/behavior/offline.md#what-the-viewer-sees), [app-updates.md § Update prompt](specs/behavior/app-updates.md#update-prompt) and [components.md § Feedback](viptv-design-system/components.md#9-feedback) (proposed): on TV the banner is one row above the page and its header instead of a card over them, so it no longer hides the page title and the focused row. The crash card, the update card and notices move down with the page. Up goes from the page to the crash card, the header and then **Retry**. No new copy. Refs [app#2070](https://github.com/viptv-org/app/issues/2070).
+
+## 2026-12-24 — TV pages make room for larger text
+
+[components.md § Feedback, TV-TEXT-001](viptv-design-system/components.md#9-feedback) and [startup-recovery.md § Copy and placement](specs/behavior/startup-recovery.md#copy-and-placement) (proposed): on TV a block that grows with the text size pushes what follows down, a page that then doesn't fit scrolls, and the guide's rows grow so both lines of a cell fit. The player's times and still preview keep clear of the seek bar's ring. At text size 1.0 only those times move, 14 × scale down. Refs [app#2062](https://github.com/viptv-org/app/issues/2062), [app#2063](https://github.com/viptv-org/app/issues/2063), [app#2064](https://github.com/viptv-org/app/issues/2064).
+
+## 2026-12-24 — The app can update without its server
+
+[app-updates.md § Where updates come from](specs/behavior/app-updates.md#where-updates-come-from) and [§ Sign-in and startup screens](specs/behavior/app-updates.md#sign-in-and-startup-screens), [startup-recovery.md](specs/behavior/startup-recovery.md), [copy.md](viptv-design-system/copy.md) and [components.md](viptv-design-system/components.md) (proposed): when the server gives no usable feed, or there is no server, an update comes from the address built into the app. The first sign-in step and the startup screen with its reason get **Check for updates**. **Update** on **Update required** keeps the notice open and says what it finds: **Checking for updates…**, **No newer version of VIPTV is available yet. Try again later.** or why the check failed. A device without a network reads **You're offline. Connect to the internet to check for updates.** Refs [app#2030](https://github.com/viptv-org/app/issues/2030).
+
+## 2026-12-24 — Change server, from every screen and without losing the old one
+
+[CHANGE-SERVER-001](specs/behavior/change-server.md) (proposed), with [offline.md](specs/behavior/offline.md#what-the-viewer-sees), [startup-recovery.md](specs/behavior/startup-recovery.md), [Settings](specs/behavior/account-and-profile-settings.md), [components.md § Feedback](viptv-design-system/components.md#9-feedback) and [copy.md](viptv-design-system/copy.md#connect-and-the-sign-in-choice): **Change server** is on the startup screen (it replaces **Change connection** there), the offline banner, Downloads line and page state, in Settings above **Sign out**, on **Who's watching?** and on the PIN, **Edit profile** and account setup pages, on every client except the browser. The old session ends only when another server has signed the viewer in; until then **Back to [server]** returns to where they were. Downloads are never deleted. A kids profile gets no **Create account** and no **Use without an account** there. Refs [app#2031](https://github.com/viptv-org/app/issues/2031).
+
+## 2026-12-24 — Downloads follow a kids profile's limits
+
+[DOWNLOADS-001 § Kids profile limits](specs/behavior/downloads.md#kids-profile-limits) and [copy.md § Downloads](viptv-design-system/copy.md#downloads) (proposed): once the device knows a title is over a kids profile's limit or blocked, the download is no longer listed or playable on that profile and a running download for it stops. The file stays, so allowing the title again brings it back without another download. Offline, the last known rules apply. Refs [app#2021](https://github.com/viptv-org/app/issues/2021).
+
+## 2026-12-24 — TV: the crash card stacks under the update card and Up reaches it
+
+[app-updates.md § Update prompt](specs/behavior/app-updates.md#update-prompt) (proposed): on TV the crash report card stacks below the update card in the top-right corner instead of being covered by it, and the cards' buttons grow with their labels. The crash card still never takes focus when it arrives. On Home and Settings it sits between the header and the page: Up from the page's top control reaches **Send report** and Up again the header; Down goes header, card, page. Closing the card, or Down from it, returns to the page control that last had focus. Refs [app#1916](https://github.com/viptv-org/app/issues/1916).
+
+## 2026-12-24 — A full-screen cover closes the keyboard
+
+[components.md § Overlays, COVER-KEYBOARD-001](viptv-design-system/components.md#8-overlays) and [app-updates.md § Focus and inputs](specs/behavior/app-updates.md#focus-and-inputs) (proposed): the Updating screen, the expanded cast controller, the TV remote and the iOS screen-sharing cover take focus from the page behind them and close its keyboard, which stays closed until the viewer picks a field again. The field keeps its text. When the cover goes away, focus is back on the control that had it on TV and for a hardware keyboard. No new copy. Refs [app#2004](https://github.com/viptv-org/app/issues/2004).
+
+## 2026-12-24 — An update keeps its file and its screen until it ends
+
+[app-updates.md § When the app checks](specs/behavior/app-updates.md#when-the-app-checks) and [§ Update flow](specs/behavior/app-updates.md#update-flow) (proposed): a newer build found while an update installs, or while **Allow updates** or **Let VIPTV reopen after updates** waits, is offered when that install ended or was put off. On Android 11, which closes VIPTV when the install permission is turned on, the next start continues the install once from the file it already has. With a server every start checks for updates at once; the 10-minute limit is for a return to the running app. No new copy. Refs [app#1995](https://github.com/viptv-org/app/issues/1995), [app#1994](https://github.com/viptv-org/app/issues/1994).
+
+## 2026-12-24 — An update doesn't interrupt a dialog or a text field
+
+[app-updates.md § Update prompt](specs/behavior/app-updates.md#update-prompt) (proposed): the page around an update card works while the card shows. A download that finishes while a dialog, sheet or menu is open, or while a text field has the focus, comes back as **Update ready** and waits for **Install** instead of starting the install. No new copy. Refs [app#2017](https://github.com/viptv-org/app/issues/2017).
+
+## 2026-12-24 — The update's settings steps notice the setting
+
+[app-updates.md § Updating screen](specs/behavior/app-updates.md#updating-screen), [copy.md](viptv-design-system/copy.md) and [components.md](viptv-design-system/components.md) (proposed): **Allow updates** and **Let VIPTV reopen after updates** notice the setting the moment it is turned on. Behind the system screen the page reads **Turned on** · **Go back to continue the update.**, and the install starts once, when the viewer is back, however they got to the setting. Coming back without the install permission reads **Updates aren't allowed yet**. Refs [app#1989](https://github.com/viptv-org/app/issues/1989).
+
 ## 2026-12-24 — Every catalog row on Home ends in a See all card
 
 [copy.md § Home](viptv-design-system/copy.md#home) (proposed): Continue Watching, My List and every Home row that comes from a catalog end in a **See all** card. A catalog row loads up to 60 titles, then the card; a shorter list shows it after its last title unless the row already holds everything. Its caption on a catalog row is **Browse and filter**, with no count because the total isn't known, and its accessible name is **See all [row]**. It opens Browse on that row's list with that list's filters, and Back returns to the card. Phone, tablet, desktop and web keep the **See all** link at the end of the heading; TV draws the card only. Refs [design#405](https://github.com/viptv-org/design/issues/405).

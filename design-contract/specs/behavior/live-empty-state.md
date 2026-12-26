@@ -108,7 +108,12 @@ promotes a member and an explicit false wins. Local mode is the app's own local
 build. The identity is requested when this state first appears. Until it
 answers, the text block draws without an action block or who line and reserves
 their height; the primary takes focus the frame it appears. No other loading
-state is drawn for this.
+state is drawn for this. When the request fails, that place reads **Could not load
+what you can change here.** with **Try again**
+([PART-RETRY-001](../../viptv-design-system/components.md#9-feedback)); on TV the
+primary takes focus when the answer allows it, otherwise the **Live** tab does.
+The same line stands on a loaded Live page that would offer **Organize**, and in
+the no-channels and failed forms that would offer **Source integrations**.
 
 **Set up live TV** opens **Settings › Account › Source integrations** — the
 unified account page where multi-account IPTV/Xtream connections, M3U playlists,
@@ -130,13 +135,15 @@ run. The page ground is `bg` and the page keeps its normal inset.
   exists, because switching source is the recovery path. Favourites and Group
   stay hidden while there are no channels: there is nothing yet to favourite or
   group.
-- **Still loading:** no copy and no artwork. Six skeleton channel rows in the
-  page's own row shape, in `surface-1` with the existing shimmer — TV rows
-  1728 × 72, 8 apart, with a 50-wide number bar and a 300-wide title bar; P and
-  W rows 72 tall with a 64 × 48 logo block and two bars, 150 and 96 wide on P
-  and 220 and 160 wide on W, 8 apart. The page's linear progress bar keeps
-  running under the chrome. The page never says "No channels" while a request
-  is still open.
+- **Still loading:** no copy and no artwork. Skeletons in `surface-1` with the
+  existing shimmer stand where the loaded page has its search field, filter
+  chips and preview panel. Below them, clear of the time ruler, are six
+  skeleton rows in the guide's own shape: the channel cell and one programme
+  block beside it, with the guide's row height and gaps, and on P a bar for the
+  channel name above the block. The first of them starts where the first channel
+  row starts (SKELETON-PLACE-001, proposed). The page's linear progress bar
+  keeps running over the top of the page and takes no room. The page never says
+  "No channels" while a request is still open.
 - **Answered with no channels:** headline, the server's own human reason when it
   sent one (the app's `ServerMessages` filter still decides that), and
   **Try again** as the primary when the failure is retryable. **Source
@@ -283,8 +290,8 @@ at the page column's own top padding — T x 96, top 60, or top 24 when the
 Source chip is drawn above it; W x 40, top 28; P x 16, top 8. T headline 44/700 line
 50, body 24/400 line 34; W headline 28/700 line 34, body 15/400 line 22; P
 headline 20/700 line 26, body 14/400 line 21. Actions use each layout's primary
-and secondary geometry above. Skeleton rows start where channel rows start
-today.
+and secondary geometry above. Skeleton rows start where the guide's channel rows
+start.
 
 ## Focus, input and timing
 
@@ -367,7 +374,8 @@ button in the no-source state.
 8. **LIVE-EMPTY-08 (no channels, loading):** one connection configured, the
     request open. The Source chip is present when a second connection exists and
     absent with one; no "No channels" copy is visible; six skeleton rows and the
-    progress bar are, on TV, phone and desktop.
+    progress bar are, on TV, phone and desktop. When the channels arrive, the
+    first channel row is where the first skeleton row was.
 9. **LIVE-EMPTY-09 (no channels, failure):** the request answers with zero
     channels and a reason. The headline, the server's human reason and **Try
     again** appear; there is no artwork; OK/Tap retries, returns to the loading
@@ -452,7 +460,7 @@ failed first request. app#349's own change is
   **Could not load Live TV.**, the message it read and **Try again**, never the
   no-channels headline or neutral body
   (`aFailedFirstRequestShowsTheErrorStateNotNoChannels`).
-- The loading form draws six skeletons in the page's row shape and no copy, with
+- The loading form draws six skeletons in the guide's row shape and no copy, with
   the page's progress bar; the Source chip survives only while a second enabled
   connection exists; Favourites and Group wait for channels.
 - **Source integrations** is absent when the viewer may not change sources;

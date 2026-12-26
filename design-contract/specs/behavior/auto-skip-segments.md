@@ -53,7 +53,8 @@ landed. So:
 | Presses **Undo** | plays, and does not skip again this playback |
 
 Markers that arrive after playback started follow the same rule: playback
-that ran from before the segment skips it when the markers arrive.
+that ran from before the segment skips it when the markers arrive. A segment
+that has already passed by then is left alone; playback never jumps back.
 
 **Credits.** Credits that end more than 10 s before the media's end (a
 post-credits scene or a next-episode preview follows) skip like an intro:
@@ -64,9 +65,27 @@ known, reaching them opens the Up next panel as today
 ([next-episode-autoplay.md](next-episode-autoplay.md)) and nothing skips;
 without one (a movie, a finale), playback jumps to the segment's end.
 
+That jump needs the media's length. While the length is unknown, credits with
+no next episode show the **Skip credits** prompt, and playback jumps once the
+length is known. If it never becomes known, nothing jumps by itself, and the
+prompt seeks to the segment's end.
+
 With a setting off, its segments only show the **Skip intro**, **Skip recap**
 or **Skip credits** prompt, as today. The prompt also shows while a segment
 plays on purpose.
+
+## Reading the markers
+
+The player asks for the markers when a playback opens, and again for each new
+playback: another source, or the next episode.
+
+- Playback never waits for them, and a failure shows nothing.
+- An answer is used however late it comes, while that playback is open.
+- A request that fails or times out is asked again a few times with growing
+  pauses. Any answer ends the asking, also an empty one or a refusal. Closing
+  or changing the playback ends it at once, with the request still under way.
+- A download uses the markers stored with it until the server answers. Offline
+  it doesn't ask.
 
 ## Skipped notice
 
@@ -109,3 +128,12 @@ After an automatic skip, a notice takes the skip prompt's place for 5 s:
    episode is known; otherwise the **Skip credits** prompt shows.
 10. A `mixed` intro at 1:00–2:30, setting on, playback from 0:30: the intro
     plays and the **Skip intro** prompt shows.
+11. The last episode's length is unknown when its credits start, setting on:
+    the **Skip credits** prompt shows and the credits play. Once the length is
+    known, playback jumps to the end.
+12. The markers of an intro at 1:00–2:30 arrive 12 s after the episode opened
+    at 0:30: playback skips the intro at 1:00. When they arrive at 3:00,
+    nothing skips.
+13. The first request for the markers fails and the second succeeds: the intro
+    skips as in 1, and no message shows. After an empty answer nothing more is
+    asked.

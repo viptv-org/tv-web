@@ -87,8 +87,8 @@ value stays the label alone. The row lives on **Subtitles & audio** as **Subtitl
 Playback page no longer shows **Start with subtitles**.
 
 TV **Subtitles & audio** is one vertical list, moved with Up/Down, in this
-order: Audio language, Subtitles, Subtitle language, Subtitle size, Subtitle
-background, Subtitle colour. Each row shows its value and opens the standard
+order: Audio language, Subtitles, Subtitle language, Size, Background, Text
+colour, Edge style, Position. Each row shows its value and opens the standard
 one-choice dialog; Left goes to the sidebar; initial focus is the first row.
 The live subtitle preview is a non-focusable panel beside the list. This
 replaces the canvas board's horizontal choice rows for D-pad use; the canvas

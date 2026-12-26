@@ -305,6 +305,8 @@ export interface Delivery {
     font_scale: number;
     text_color: string;
     background_color: string;
+    edge_style?: string;
+    lift?: number;
   };
   audio_tracks?: ServerTrack[];
   subtitle_tracks?: ServerTrack[];

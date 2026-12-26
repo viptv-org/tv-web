@@ -3,6 +3,7 @@ import { RemoteError, type RemoteTvApi } from "./api";
 import { stremioHome } from "./stremio-home";
 import { applyCaptionAppearance } from "./player/caption-appearance";
 import { setRendererPaused } from "../renderer-loop";
+import { FRAME, LAYOUT } from "./layout";
 import type { Card, Home, Preferences } from "./types";
 import type { PlayerSnapshot } from "../../../vendor/video/src/types";
 
@@ -19,11 +20,12 @@ export function createAppEffects(options: {
   screen: Accessor<string>;
   home: Accessor<Home | undefined>;
   busy: Accessor<boolean>;
-  overlay: Accessor<unknown>;
+  overlay: Accessor<{ kind?: string } | undefined>;
   selected: Accessor<Card | undefined>;
   seasonIndex: Accessor<number>;
   preferences: Accessor<Preferences | undefined>;
   snapshot: Accessor<PlayerSnapshot | undefined>;
+  showControls: Accessor<boolean>;
   pauseRenderer?: Accessor<boolean>;
   captionOverride: Accessor<{ leaseId: string; appearance: unknown } | undefined>;
   replaceHome: (value: Home | undefined) => void;
@@ -96,7 +98,8 @@ export function createAppEffects(options: {
     options.snapshot();
     const override = options.captionOverride();
     const appearance = override?.leaseId === options.player.leaseId ? override?.appearance : options.player.subtitleAppearance;
-    applyCaptionAppearance(appearance as never, options.preferences()?.preferences as never);
+    const covered = options.overlay()?.kind === "tracks" ? 0.5 : options.showControls() ? (FRAME.height - LAYOUT.controlRow) / FRAME.height : 0;
+    applyCaptionAppearance(appearance as never, options.preferences()?.preferences as never, covered);
   });
 
   /** Uninterrupted fullscreen playback needs no UI frames; sleep the renderer

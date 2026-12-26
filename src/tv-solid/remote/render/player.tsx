@@ -2,7 +2,7 @@
 import { For, Show, type Accessor } from "solid-js";
 import { TvView } from "../../runtime";
 import { Label } from "../visuals";
-import { LAYOUT } from "../layout";
+import { FRAME, LAYOUT } from "../layout";
 import { BusySpinner, BusySurface } from "../BusySurface";
 import { PlayerControlsView, SkipIntroButton } from "../PlayerControlsView";
 import { SKIP_FADE, skipLabel, type SkipOffer } from "../player/skip-intro";
@@ -39,7 +39,7 @@ export function PlayerChrome(props: {
   segments?: Accessor<readonly PlaybackSegment[]>;
   subtitleSyncStatus?: string;
   subtitleCue?: string;
-  subtitleAppearance?: { fontScale: number; textColor: string; backgroundColor: string };
+  subtitleAppearance?: { fontScale: number; textColor: string; backgroundColor: string; edgeStyle?: string; lift?: number };
   deliveryBadge?: string;
   snapshot: Accessor<PlayerSnapshot | undefined>;
   action: TitleAction | undefined;
@@ -64,7 +64,14 @@ export function PlayerChrome(props: {
   };
   const cueBoxColor = () => cueStyle().boxColor ?? "rgba(0,0,0,0)";
   const cueBoxHeight = () => Math.round(cueLines() * cueFontSize() * 1.32 + 28);
-  const cueBoxY = () => (props.overlay ? 516 : props.showControls ? 820 : 1012) - cueBoxHeight();
+  const cueBoxBottom = () => {
+    const rest = 68 + Math.round(FRAME.height * cueStyle().lift);
+    const clearance = props.overlay ? 564 : props.showControls ? 260 : 0;
+    const bottom = FRAME.height - Math.max(rest, clearance);
+    const floor = props.overlay ? FRAME.height - 564 : FRAME.height / 2;
+    return Math.max(bottom, floor);
+  };
+  const cueBoxY = () => cueBoxBottom() - cueBoxHeight();
   const presentedLive = () => props.live === true && props.hasPresentedFrame === true;
   const notReady = () => props.screen === "player" && props.notReady;
   return <>
@@ -96,7 +103,7 @@ export function PlayerChrome(props: {
               lineheight={1.32}
               maxwidth={1424}
               maxlines={3}
-              color={layer.outline ? "#000000" : cueStyle().textColor}
+              color={layer.kind === "text" ? cueStyle().textColor : "#000000"}
               content={props.subtitleCue!.trim()}
             />
           )}
