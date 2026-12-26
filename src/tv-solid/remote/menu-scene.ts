@@ -39,6 +39,7 @@ export function createMenuScene(options: {
   sourceMenu: Accessor<"quality" | "provider" | undefined>;
   setSourceActions: (value: boolean) => void;
   setSourceActionChoice: (value: number) => void;
+  preferDirect: Accessor<boolean>;
   picker: SourcePickerScene;
   player: PlayerScene["player"];
   playerScene: Pick<PlayerScene, "advanceEpisode" | "revealEndedControls">;
@@ -96,7 +97,7 @@ export function createMenuScene(options: {
     if (options.sourceActions()) return;
     if (options.overlay()?.kind === "sources" && !options.sourceFilterFocus() &&
       !options.sourceMenu() && options.visibleSources().length) {
-      options.setSourceActionChoice(0);
+      options.setSourceActionChoice(options.preferDirect() ? 0 : 1);
       options.setSourceActions(true);
       return;
     }

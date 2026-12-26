@@ -184,7 +184,7 @@ export async function installRemoteBackend(page:Page,origin:string,options:{
     best?: boolean;
     captionTracks?: boolean;
     captionMedia?: boolean;
-    bilingualDirect?: boolean;
+    bilingualAudio?: boolean;
     channelSearch?: boolean;
     delayLibrary?: boolean;
     emptySources?: boolean;
@@ -308,8 +308,16 @@ export async function installRemoteBackend(page:Page,origin:string,options:{
    if (name === 'captions.vtt') return route.fulfill({contentType:'text/vtt',body:'WEBVTT\n\n00:00:00.000 --> 00:00:05.000\nCaption pipeline check\n'});
    if (name === 'video.m3u8') return route.fulfill({contentType:'application/vnd.apple.mpegurl',body:readFileSync(resolve('tests/fixtures/hls/index.m3u8'))});
   }
-  if (options.bilingualDirect) {
-   if (name === 'index.m3u8') return route.fulfill({ contentType:'application/vnd.apple.mpegurl', body:'#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="Español",LANGUAGE="spa",DEFAULT=YES,AUTOSELECT=YES,URI="audio-spa.m3u8"\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="English",LANGUAGE="eng",DEFAULT=NO,AUTOSELECT=YES,URI="audio-eng.m3u8"\n#EXT-X-STREAM-INF:BANDWIDTH=180000,CODECS="avc1.640029,mp4a.40.2",AUDIO="aud"\nvideo.m3u8\n' });
+  if (options.bilingualAudio) {
+   if (name === 'index.m3u8') {
+    const english = new URL(route.request().url()).searchParams.get('audio') === 'en';
+    return route.fulfill({ contentType:'application/vnd.apple.mpegurl', body:
+      '#EXTM3U\n' +
+      (english ? '' : '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="Español",LANGUAGE="spa",DEFAULT=YES,AUTOSELECT=YES,URI="audio-spa.m3u8"\n') +
+      `#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="English",LANGUAGE="eng",DEFAULT=${english ? 'YES' : 'NO'},AUTOSELECT=YES,URI="audio-eng.m3u8"\n` +
+      '#EXT-X-STREAM-INF:BANDWIDTH=180000,CODECS="avc1.640029,mp4a.40.2",AUDIO="aud"\nvideo.m3u8\n',
+    });
+   }
    if (['video.m3u8','audio-spa.m3u8','audio-eng.m3u8'].includes(name)) return route.fulfill({contentType:'application/vnd.apple.mpegurl',body:readFileSync(resolve('tests/fixtures/hls/index.m3u8'))});
   }
   if (name === 'index.m3u8' && options.mediaPlaylistRepeats) {
@@ -417,7 +425,7 @@ export async function installRemoteBackend(page:Page,origin:string,options:{
     return send({id:'job-1'});
   }
     if(/\/live\/[^/]+\/sources$/.test(path))return send({streams:[{id:"live-stream-0",name:"Live source A"},{id:"live-stream-1",name:"Live source B"}],live:true,action:{card:{identity:{kind:"live",id:path.split('/').at(-2)!,ids:[]},provider_id:"m3u:1",title:"Server live channel",badges:[],poster:null,landscape:null,logo:null},label:"Watch live",resume:false,source_selection:options.best?"best":"ask"}});
-  const streams=Array.from({length:8},(_,i)=>{const h=options.bilingualDirect?1080:i<2?2160:i<5?1080:720;const name=i%2?'[Provider 2]':'LordStreams';const quality=h>=2160?'4K':`${h}p`;return {id:`stream-${i}`,source_addon_id:'addon:fixture',audio_languages:options.sourceAudioLanguages ?? ['en'],presentation:options.sourcePresentation ?? {source_id:i%2?'supplier-b':'supplier-a',provider_name:i%2?'Supplier B':'Supplier A'},name,detail:'WEB-DL · HEVC · 5.1 · 18.4 GB',quality_height:h,view:{title:name,body:'WEB-DL · HEVC · 5.1 · 18.4 GB',quality_label:quality,format_label:i===0?'HDR10 · Dolby Atmos':'HEVC',addon_label:`[Add-on ${i%2?'B':'A'}]`,provider_label:name}};});
+  const streams=Array.from({length:8},(_,i)=>{const h=options.bilingualAudio?1080:i<2?2160:i<5?1080:720;const name=i%2?'[Provider 2]':'LordStreams';const quality=h>=2160?'4K':`${h}p`;return {id:`stream-${i}`,source_addon_id:'addon:fixture',audio_languages:options.sourceAudioLanguages ?? ['en'],presentation:options.sourcePresentation ?? {source_id:i%2?'supplier-b':'supplier-a',provider_name:i%2?'Supplier B':'Supplier A'},name,detail:'WEB-DL · HEVC · 5.1 · 18.4 GB',quality_height:h,view:{title:name,body:'WEB-DL · HEVC · 5.1 · 18.4 GB',quality_label:quality,format_label:i===0?'HDR10 · Dolby Atmos':'HEVC',addon_label:`[Add-on ${i%2?'B':'A'}]`,provider_label:name}};});
   if(path==='/api/streams/job-1'){
       const publishDiscovery=(events:any[],done:boolean)=>send({events:events.map(event=>({...event,streams:event.streams.filter((source:any)=>(!preferredSupplier||source.presentation?.source_id===preferredSupplier)&&(!excludedSupplier||source.presentation?.source_id!==excludedSupplier)).slice(0,preferredSupplier?1:undefined)})),done,...(options.preferredDiscovery?{phase:discoveryPhase}:{})});
       const after=Number(url.searchParams.get('after')??0);
@@ -492,8 +500,8 @@ export async function installRemoteBackend(page:Page,origin:string,options:{
         expires_at: options.stallRenewal ? Math.ceil(Date.now()/1000) + 3 : Math.floor(Date.now()/1000) + 3600,
         renew_after_seconds: 1,
         delivery: {
-          kind: options.bilingualDirect && !body.force_gateway ? "direct" : "gateway",
-          url: `${origin}/media/${leaseId}/index.m3u8`,
+          kind: options.bilingualAudio && !body.force_gateway ? "direct" : "gateway",
+          url: `${origin}/media/${leaseId}/index.m3u8${options.bilingualAudio && body.force_gateway && body.audio_language === "en" ? "?audio=en" : ""}`,
           format: "hls",
           position: leasePosition,
           timeline_offset_seconds: 0,

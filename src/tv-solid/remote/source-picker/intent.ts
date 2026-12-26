@@ -20,7 +20,6 @@ export function createSourceIntent(options: {
   failure: {current: Accessor<string>; set: Setter<string>}; rows: Accessor<Source[]>; reconcile: (rows: Source[]) => void;
   publish: (operation: AbortController, rows: Source[], page: SourcePage, ids: string[], height?: number) => void;
   play: (source: Source, direct?: boolean, manual?: boolean, forceGateway?: boolean) => Promise<boolean>; notify: (message: string) => void; fail: (error: unknown) => void;
-  preferDirect?: () => boolean;
   retryNotice?: () => string | undefined;
   restoreReturnScreen?: () => void;
 }) {
@@ -172,7 +171,7 @@ export function createSourceIntent(options: {
           publish: (value, page, ids) => {setSourcePage(page);setAllSourceIds(ids);reconcileSources(value);}, ready: () => {setLoading(false);},
           maxAttempts: channel ? 1 : 3,
           resume: automaticResume,
-          play: source => playSource(source, Boolean(options.preferDirect?.()), false), notify,
+          play: source => playSource(source, false, false), notify,
           retryNotice: options.retryNotice});
         if (result === "cancelled") return;
         if (result === "started") {operation.abort();setSourceLoading(false);return;}
