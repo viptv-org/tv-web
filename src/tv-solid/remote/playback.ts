@@ -11,7 +11,7 @@ import type { PlaybackClientCapabilities } from "../platform/playback-capabiliti
 import { bindVideoAspect, type VideoAspectController, type VideoAspectMode } from "./player/video-aspect";
 import { mediaLanguage } from "../../../vendor/video/src/primitives";
 import { runtimeObserver } from "../platform/runtime-observation";
-import type { RokuOpenPlayerRequest } from "../platform/roku-open-request";
+import type { RokuDecoderFacts, RokuOpenPlayerRequest } from "../platform/roku-open-request";
 import { rememberedAudioTrackId } from "./player/remembered-audio";
 import {
   expectedTitleFor,
@@ -52,7 +52,7 @@ export function formatDeliveryBadge(delivery?: Delivery): string {
   }
   return "";
 }
-export const SOUND_RECOVERY_APPLIED = "Sound recovery applied";
+export const SOUND_RECOVERY_APPLIED = "Switched to compatible audio";
 export const SOUND_RECOVERY_FAILED = "Couldn't restore sound. Try again or choose a source.";
 export class SoundRecoveryError extends Error {
   constructor() {
@@ -65,6 +65,22 @@ export type SoundRecoveryState = "idle" | "fixing" | "applied" | "failed" | "dia
 type PlaybackSelection = { audio_track?: number; subtitle_track?: number; subtitles_off?: boolean };
 type PlaybackConversion = AdmitOptions["conversion"];
 type NativeTrackIntent = Pick<RokuOpenPlayerRequest, "audioTrackId" | "textTrackId" | "preferredAudioLanguage" | "preferredSubtitleLanguage">;
+type PlaybackStartOptions = {
+  position?: number;
+  selection?: PlaybackSelection;
+  replacement?: SourceReplacement;
+  direct?: boolean;
+  paused?: boolean;
+  retireForSeek?: boolean;
+  safeBaseline?: boolean;
+  forceGateway?: boolean;
+  isFallback?: boolean;
+  conversion?: PlaybackConversion;
+  preservedProvider?: ProviderSubtitleIntent;
+  preserveIntent?: boolean;
+  sound?: { nativeTracks: NativeTrackIntent; enforceConversion: boolean };
+};
+type SoundConversion = "audio" | "audio_video";
 type SoundRecoveryOrigin = {
   card: Card;
   source: Source;
@@ -208,6 +224,7 @@ export class RemotePlayback {
   private soundRun?: SoundRecoveryRun;
   private soundOutcome: SoundRecoveryState = "idle";
   private soundAttempted = false;
+  private soundPendingConfirmation?: { leaseId: string; next?: SoundConversion };
   private soundProgress?: { leaseId: string; bufferedEnd: number; picture: boolean };
 
   constructor(
@@ -255,8 +272,9 @@ export class RemotePlayback {
       if (lease && this.soundRun && lease.id !== this.soundRun.origin.leaseId) {
         this.observeSoundProgress(lease, snapshot);
       }
-      if (lease && this.nativeTrackSource() && snapshot.diagnostics?.firstFrameMs !== undefined) {
-        this.acknowledgeFirstFrame(lease);
+      if (lease && this.nativeTrackSource()) {
+        if (this.rokuDecoderFacts.decoderStarted === true) this.acknowledgeFirstFrame(lease);
+        this.confirmReopenedAudio(lease);
       }
       if (snapshot.state === "playing" && lease) {
         const evidence = observedVideoEvidence(snapshot, this.player.capabilities.platform, this.startPosition);
@@ -459,8 +477,10 @@ export class RemotePlayback {
     if (!this.lease || this.fallbackInProgress || this.soundRun && !this.openingActive) return;
     if (playing) {
       if (this.transitionHeld || (pending && !pending.committed)) return;
-      try { await this.player.play(); }
-      catch (error) {
+      try {
+        await this.player.play();
+        if (this.lease) this.confirmReopenedAudio(this.lease);
+      } catch (error) {
         if (!(error instanceof PlayerOperationError) || error.reason !== "audio-codec" || !this.nativeTrackSource()) throw error;
         await this.recoverDiagnosedAudio();
       }
@@ -535,22 +555,11 @@ export class RemotePlayback {
     if (!suspended) return false;
     this.suspended = undefined;
     this.readmitUsed = false;
-    await this.startInternal(
-      suspended.card,
-      suspended.source,
-      false,
-      suspended.position,
-      suspended.selection,
-      undefined,
-      suspended.directMode,
-      true,
-      false,
-      false,
-      suspended.forceGatewayMode,
-      false,
-      suspended.conversionMode,
-      suspended.providerIntent,
-    );
+    await this.startInternal(suspended.card, suspended.source, false, {
+      position: suspended.position, selection: suspended.selection,
+      direct: suspended.directMode, paused: true, forceGateway: suspended.forceGatewayMode,
+      conversion: suspended.conversionMode, preservedProvider: suspended.providerIntent,
+    });
     return true;
   }
   /** Mute the decoder while an opaque preparation screen covers it. */
@@ -706,6 +715,24 @@ export class RemotePlayback {
   }
   async adjustProviderSubtitle(seconds: number): Promise<void> { await this.providerCaption?.manual(seconds); }
   async resetProviderSubtitle(): Promise<void> { await this.providerCaption?.reset(); }
+  private get rokuDecoderFacts(): Partial<RokuDecoderFacts> {
+    return this.player as Player & Partial<RokuDecoderFacts>;
+  }
+
+  private confirmReopenedAudio(lease: Lease): void {
+    if (this.soundPendingConfirmation?.leaseId !== lease.id || this.rokuDecoderFacts.audioConfirmed !== true) return;
+    this.soundPendingConfirmation = undefined;
+    this.soundOrigin = undefined;
+    this.setSoundRecoveryState("applied");
+  }
+
+  private finishSoundRoute(next?: SoundConversion): SoundRecoveryState {
+    if (this.rokuDecoderFacts.audioConfirmed === true) return "applied";
+    if (!this.lease) return "failed";
+    this.soundPendingConfirmation = { leaseId: this.lease.id, next };
+    return "idle";
+  }
+
   get soundRecoveryState(): SoundRecoveryState { return this.soundOutcome; }
   get requiresInspectedDelivery(): boolean { return this.nativeTrackSource(); }
   get canFixMissingSound(): boolean {
@@ -758,6 +785,13 @@ export class RemotePlayback {
 
   private async recoverDiagnosedAudio(): Promise<void> {
     if (this.soundRun || this.soundOutcome === "failed" || this.soundOutcome === "diagnosed") return;
+    const pending = this.soundPendingConfirmation;
+    if (pending && pending.leaseId === this.lease?.id) {
+      this.soundPendingConfirmation = undefined;
+      if (pending.next) await this.runSoundRecovery(pending.next);
+      else this.setSoundRecoveryState("failed");
+      return;
+    }
     if (!this.soundAttempted) await this.fixMissingSound();
     else {
       this.soundOrigin = this.rememberSoundOrigin();
@@ -780,8 +814,13 @@ export class RemotePlayback {
     this.soundProgress = { leaseId: lease.id, bufferedEnd, picture };
   }
 
-  async fixMissingSound(): Promise<void> {
+  fixMissingSound(): Promise<void> {
+    return this.runSoundRecovery();
+  }
+
+  private async runSoundRecovery(afterResume?: SoundConversion): Promise<void> {
     if (!this.canFixMissingSound || this.soundRun) return;
+    this.soundPendingConfirmation = undefined;
     const origin = this.rememberSoundOrigin();
     if (!origin) return;
     this.soundOrigin = origin;
@@ -803,20 +842,22 @@ export class RemotePlayback {
     this.setSoundRecoveryState("fixing");
     let outcome: SoundRecoveryState = "failed";
     try {
-      if (await this.tryCompatibleAudioTrack(run)) {
-        outcome = "applied";
+      if (!afterResume && await this.tryCompatibleAudioTrack(run)) {
+        outcome = this.finishSoundRoute("audio");
         return;
       }
       if (this.lease?.id === origin.leaseId && this.wantedPlaying && this.player.snapshot.state !== "paused") {
         await inScope(this.player.pause().catch(() => {}), control.signal);
       }
+      let conversion: SoundConversion = afterResume ?? "audio";
       try {
-        await this.openSoundRoute(origin, control.signal, "audio");
+        await this.openSoundRoute(origin, control.signal, conversion);
       } catch (error) {
-        if (control.signal.aborted || !canEscalateSoundRecovery(error)) throw error;
-        await this.openSoundRoute(origin, control.signal, "audio_video");
+        if (conversion !== "audio" || control.signal.aborted || !canEscalateSoundRecovery(error)) throw error;
+        conversion = "audio_video";
+        await this.openSoundRoute(origin, control.signal, conversion);
       }
-      outcome = "applied";
+      outcome = this.finishSoundRoute(conversion === "audio" ? "audio_video" : undefined);
     } catch {
       if (this.soundRun !== run) return;
       const cancelled = this.soundOutcome === "idle";
@@ -856,6 +897,7 @@ export class RemotePlayback {
     const run = this.soundRun;
     this.soundRun = undefined;
     this.soundOrigin = undefined;
+    this.soundPendingConfirmation = undefined;
     this.soundOutcome = "idle";
     this.soundProgress = undefined;
     run?.control.abort();
@@ -883,15 +925,14 @@ export class RemotePlayback {
         return false;
       }
     } else {
+      const originalId = this.player.snapshot.tracks.selectedAudioId;
       try { await inScope(this.selectTrack("audio", candidate.input_index), run.control.signal); }
       catch (error) {
-        if (run.control.signal.aborted || isAbortError(error)) {
-          if (this.soundRun === run && this.lease?.id === run.origin.leaseId) {
-            const track = this.player.snapshot.tracks.audio[original.input_index];
-            if (track) void this.player.selectAudioTrack(track.id).catch(() => {});
-          }
-          throw error;
+        if (originalId && this.soundRun === run && this.lease?.id === run.origin.leaseId) {
+          const restore = this.player.selectAudioTrack(originalId).catch(() => {});
+          if (!run.control.signal.aborted) await inScope(restore, run.control.signal);
         }
+        if (run.control.signal.aborted || isAbortError(error)) throw error;
         return false;
       }
     }
@@ -913,11 +954,11 @@ export class RemotePlayback {
     const startedAt = Date.now();
     let result = "applied";
     try {
-      const start = this.startInternal(
-        origin.card, origin.source, false, origin.position, origin.selection, undefined,
-        false, false, false, false, true, true, conversion, origin.provider, true,
-        { nativeTracks: origin.nativeTracks, enforceConversion: !rollback },
-      );
+      const start = this.startInternal(origin.card, origin.source, false, {
+        position: origin.position, selection: origin.selection, conversion, preservedProvider: origin.provider,
+        forceGateway: true, isFallback: true, preserveIntent: true,
+        sound: { nativeTracks: origin.nativeTracks, enforceConversion: !rollback },
+      });
       await inScope(start, signal);
     } catch (error) {
       result = signal.aborted ? "cancelled" : canEscalateSoundRecovery(error) ? "incompatible" : "failed";
@@ -1128,23 +1169,10 @@ export class RemotePlayback {
         this.fail(failure instanceof Error ? failure : new Error(String(failure)));
         return false;
       }
-      await this.startInternal(
-        card,
-        next,
-        false,
-        position,
-        selection,
-        undefined,
-        directMode,
-        false,
-        false,
-        false,
-        forceGatewayMode,
-        true,
-        conversionMode,
-        retainedProvider,
-        true,
-      );
+      await this.startInternal(card, next, false, {
+        position, selection, direct: directMode, forceGateway: forceGatewayMode,
+        conversion: conversionMode, preservedProvider: retainedProvider, isFallback: true, preserveIntent: true,
+      });
       return true;
     } catch (error) {
       if (this.externalIntent !== retryExternal || isAbortError(error)) return false;
@@ -1303,23 +1331,10 @@ export class RemotePlayback {
         try {
           try { await this.stopCurrent(true); } catch { /* dead decoder already errored */ }
           if (retryIntent !== this.intentGeneration) return;
-          await this.startInternal(
-            card,
-            source,
-            false,
-            position,
-            selection,
-            undefined,
-            false,
-            false,
-            false,
-            false,
-            true,
-            true,
-            undefined,
-            retainedProvider,
-            true,
-          );
+          await this.startInternal(card, source, false, {
+            position, selection, forceGateway: true, preservedProvider: retainedProvider,
+            isFallback: true, preserveIntent: true,
+          });
         } catch (retryError) {
           if (isAbortError(retryError)) return;
           if (retryExternal === this.externalIntent) {
@@ -1357,23 +1372,10 @@ export class RemotePlayback {
         try {
           try { await this.stopCurrent(true); } catch { /* dead decoder already errored */ }
           if (retryIntent !== this.intentGeneration) return;
-          await this.startInternal(
-            card,
-            source,
-            false,
-            position,
-            selection,
-            undefined,
-            false,
-            false,
-            false,
-            resetBaseline,
-            true,
-            true,
-            "video",
-            retainedProvider,
-            true,
-          );
+          await this.startInternal(card, source, false, {
+            position, selection, forceGateway: true, safeBaseline: resetBaseline, conversion: "video",
+            preservedProvider: retainedProvider, isFallback: true, preserveIntent: true,
+          });
         } catch (retryError) {
           if (isAbortError(retryError)) return;
           if (retryExternal === this.externalIntent) {
@@ -1407,23 +1409,11 @@ export class RemotePlayback {
           try {
             try { await this.stopCurrent(true); } catch { /* dead decoder already errored */ }
             if (retryIntent !== this.intentGeneration) return;
-            await this.startInternal(
-              retry.card,
-              retry.source,
-              retry.resume,
-              this.playbackPosition(),
-              retry.selection,
-              undefined,
-              false,
-              false,
-              false,
-              stage === "baseline",
-              stage === "gateway",
-              true,
-              undefined,
-              undefined,
-              true,
-            );
+            await this.startInternal(retry.card, retry.source, retry.resume, {
+              position: this.playbackPosition(), selection: retry.selection,
+              safeBaseline: stage === "baseline", forceGateway: stage === "gateway",
+              isFallback: true, preserveIntent: true,
+            });
           } catch (retryError) {
             if (isAbortError(retryError)) return;
             if (retryExternal === this.externalIntent) {
@@ -1546,42 +1536,22 @@ export class RemotePlayback {
     preserveIntent = false,
   ): Promise<void> {
     this.readmitUsed = false;
-    return this.startInternal(
-      card,
-      source,
-      resume,
-      position,
-      selection,
-      replacement,
-      direct,
-      paused,
-      retireForSeek,
-      safeBaseline,
-      forceGateway,
-      false,
-      undefined,
-      undefined,
-      preserveIntent,
-    );
+    return this.startInternal(card, source, resume, {
+      position, selection, replacement, direct, paused, retireForSeek, safeBaseline, forceGateway, preserveIntent,
+    });
   }
+
   private async startInternal(
     card: Card,
     source: Source,
     resume: boolean,
-    position?: number,
-    selection: typeof this.selection = {},
-    replacement?: SourceReplacement,
-    direct = false,
-    paused = false,
-    retireForSeek = false,
-    safeBaseline = false,
-    forceGateway = false,
-    isFallback = false,
-    conversion?: PlaybackConversion,
-    preservedProvider?: ProviderSubtitleIntent,
-    preserveIntent = false,
-    sound?: { nativeTracks: NativeTrackIntent; enforceConversion: boolean },
+    {
+      position, selection = {}, replacement, direct = false, paused = false, retireForSeek = false,
+      safeBaseline = false, forceGateway = false, isFallback = false, conversion, preservedProvider,
+      preserveIntent = false, sound,
+    }: PlaybackStartOptions,
   ): Promise<void> {
+    const pendingSoundProof = retireForSeek ? this.soundPendingConfirmation : undefined;
     if (!isFallback) {
       if ((this.source ?? this.soundOrigin?.source)?.id !== source.id) this.soundAttempted = false;
       this.clearSoundRecovery();
@@ -1721,6 +1691,7 @@ export class RemotePlayback {
       scope = new AbortController();
     this.operation = scope;
     this.lease = lease;
+    if (pendingSoundProof) this.soundPendingConfirmation = { ...pendingSoundProof, leaseId: lease.id };
     this.leaseScopeEpoch = this.api.scopeEpoch;
     this.card = card;
     this.source = source;
@@ -1828,7 +1799,7 @@ export class RemotePlayback {
         (error instanceof PlayerOperationError && error.reason === "audio-codec");
       if (audioFailure && this.nativeTrackSource() && !sound && generation === this.generation && intent === this.intentGeneration) {
         await this.recoverDiagnosedAudio();
-        if (this.soundOutcome === "applied") return;
+        if (this.soundOutcome === "applied" || this.soundPendingConfirmation) return;
         if (this.soundOutcome === "failed" || this.soundOutcome === "diagnosed") throw new SoundRecoveryError();
         throw new DOMException("Playback cancelled", "AbortError");
       }
@@ -1855,42 +1826,17 @@ export class RemotePlayback {
         }
       }
       if (escalateCompatible && intent === this.intentGeneration) {
-        return await this.startInternal(
-          card,
-          source,
-          false,
-          this.playbackPosition(),
-          { ...selection },
-          undefined,
-          false,
-          false,
-          false,
-          false,
-          true,
-          true,
-          "video",
-          retainedProvider,
-          true,
-        );
+        return await this.startInternal(card, source, false, {
+          position: this.playbackPosition(), selection, forceGateway: true, conversion: "video",
+          preservedProvider: retainedProvider, isFallback: true, preserveIntent: true,
+        });
       }
       if (canFallback && stage && retry && intent === this.intentGeneration) {
-        return await this.startInternal(
-          retry.card,
-          retry.source,
-          retry.resume,
-          this.playbackPosition(),
-          retry.selection,
-          undefined,
-          false,
-          false,
-          false,
-          stage === "baseline",
-          stage === "gateway",
-          true,
-          undefined,
-          undefined,
-          true,
-        );
+        return await this.startInternal(retry.card, retry.source, retry.resume, {
+          position: this.playbackPosition(), selection: retry.selection,
+          safeBaseline: stage === "baseline", forceGateway: stage === "gateway",
+          isFallback: true, preserveIntent: true,
+        });
       }
       throw error;
     } finally {

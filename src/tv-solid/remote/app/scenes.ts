@@ -414,11 +414,8 @@ export function createAppScenes(options: {
       const soundDialog = current?.kind === "choices" && current.id === "sound-recovery";
       if (state === "applied") notify(SOUND_RECOVERY_APPLIED, 4000);
       if (tracks) {
-        if (state !== "failed" && state !== "diagnosed") {
-          openTracks(true);
-          return;
-        }
         openTracks(true);
+        if (state !== "failed" && state !== "diagnosed") return;
       }
       if (state === "fixing") {
         const dialog = {

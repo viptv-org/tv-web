@@ -19,6 +19,8 @@ async function playWithEmptyTracks(page: Page, origin: string) {
     };
     (window as typeof window & { __viptvCreatePlayer: () => unknown }).__viptvCreatePlayer = () => ({
       get snapshot() { return snapshot; },
+      get decoderStarted() { return snapshot.diagnostics?.firstFrameMs !== undefined; },
+      get audioConfirmed() { return snapshot.state === "playing" || snapshot.state === "paused"; },
       capabilities: { platform: "html5", engine: "roku-native" },
       subscribe: (next: typeof emit) => { emit = next; return () => { emit = () => {}; }; },
       open: async (request: OpenPlayerRequest) => publish({
@@ -107,10 +109,10 @@ test("Roku Fix missing sound is reachable without tracks and Back cancels a pend
     expect.objectContaining({ stream_id: "stream-0", conversion: "audio", force_gateway: true, position: 70 }),
     expect.objectContaining({ stream_id: "stream-0", conversion: "audio", force_gateway: true, position: 70 }),
   ]);
-  await expect.poll(() => drawnText(page, "Sound recovery applied")).toBe(1);
+  await expect.poll(() => drawnText(page, "Switched to compatible audio")).toBe(1);
   const visibleAt = Date.now();
   await page.screenshot({ path: testInfo.outputPath("sound-recovery-applied.png") });
-  await expect.poll(() => drawnText(page, "Sound recovery applied"), { timeout: 5500 }).toBe(0);
+  await expect.poll(() => drawnText(page, "Switched to compatible audio"), { timeout: 5500 }).toBe(0);
   expect(Date.now() - visibleAt).toBeGreaterThanOrEqual(3300);
 });
 

@@ -3,7 +3,10 @@
 Roku asks the gateway to inspect source rows before playback. The selected
 delivery supplies the audio expectation. The adapter reports the picture for
 the first-frame lease acknowledgement and checks the decoder's current format
-and selected track separately. Fresh Roku probes keep six- and eight-channel
+and selected track separately. The SceneGraph bridge reads Video's codec,
+currentAudioTrack and positionInfo sample positions directly after a seek or
+track change, so an unchanged codec can be confirmed from new samples.
+Fresh Roku probes keep six- and eight-channel
 E-AC-3, local decode and active passthrough distinct. Roku's codec-change event
 refreshes the cap for the current output. Managed playback allows five seconds
 for the initial audio signal. Later audio checks run after seek, resume, track
@@ -13,7 +16,10 @@ Audio & subtitles always offers Fix missing sound on Roku. Recovery tries a
 compatible same-language track if one is known, then copies video with stereo
 audio conversion. A named compatibility failure permits one H.264 and AAC
 attempt. Cancel and Back fence incoming playback. The same source, pause and
-position are restored where the earlier route can reopen. The local runtime
+position are restored where the earlier route can reopen. The four-second
+confirmation appears once the decoder confirms the new audio path. A paused
+replacement without audio evidence waits for resume before showing it.
+The local runtime
 observer reports outcome and latency using bounded values.
 
 Native Vitest drives the real Roku adapter with simulated SceneGraph events.
