@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component name="ViptvVideoEvidence" extends="Group">
+    <interface>
+        <field id="target" type="node" />
+        <field id="sample" type="integer" onChange="sampleVideo" />
+        <field id="evidence" type="assocarray" />
+    </interface>
+    <script type="text/brightscript" uri="ViptvVideoEvidence.brs" />
+</component>

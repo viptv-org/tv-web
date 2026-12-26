@@ -6,7 +6,7 @@ vi.mock("../src/roku/video", () => ({
   play: native.play, pause: vi.fn(), seek: vi.fn(), destroy: vi.fn(async () => {}),
 }));
 import { RokuPlayer } from "../../src/tv-solid/platform/roku-player";
-const emit = (event: any) => native.listeners.forEach(listener => listener(event));
+const emit = (event: any) => native.listeners.forEach(listener => listener({ videoFormat: "mpeg4_10b", videoPresented: true, ...event }));
 const players: RokuPlayer[] = [];
 function createPlayer() {
   const player = new RokuPlayer();
@@ -121,7 +121,7 @@ it("rejects silent direct play (audioFormat='none') so caller falls back to gate
       deliveryFormat: "mkv",
     });
     native.play.mockImplementationOnce(() =>
-      emit({ state: "playing", position: 0.5, duration: 6000, audioFormat: "eac3" }),
+      emit({ state: "playing", position: 0.5, duration: 6000, audioFormat: "aac" }),
     );
     await expect(player.play()).resolves.toBeUndefined();
   } finally {
@@ -359,7 +359,7 @@ it("allows a brief live format change, and checks an expected format again after
     await player.play();
     emit({ state: "playing", position: 2, duration: 0, audioFormat: "unknown" });
     await vi.advanceTimersByTimeAsync(1000);
-    emit({ state: "playing", position: 3, duration: 0, audioFormat: "eac3" });
+    emit({ state: "playing", position: 3, duration: 0, audioFormat: "pcm" });
     await vi.advanceTimersByTimeAsync(2600);
     expect(player.snapshot).toMatchObject({ state: "playing", error: null });
     await player.pause();
@@ -450,4 +450,53 @@ it("reports typed native authorization failure without copying media URLs or nat
   await expect(player.play()).rejects.toMatchObject({
     code: "authorization-failed", reason: "authorization", message: "Roku could not access this stream.",
   });
+});
+
+it("does not accept old AAC evidence while the decoder is sampling the arrived seek position", async () => {
+  vi.useFakeTimers();
+  try {
+    const player = createPlayer();
+    await player.open({ url: "https://media.example/video.mp4", kind: "vod", expectedAudio: true });
+    native.play.mockImplementationOnce(() => emit({ state: "playing", position: 2, duration: 100, audioFormat: "aac" }));
+    await player.play();
+    await player.seek(70);
+    emit({ state: "playing", position: 70, duration: 100, audioFormat: "aac", audioObservationPending: true });
+    expect(player.snapshot.state).toBe("buffering");
+    emit({ state: "playing", position: 71, duration: 100, audioFormat: "none", audioObservationPending: false });
+    await vi.advanceTimersByTimeAsync(2600);
+    expect(player.snapshot.error).toMatchObject({ reason: "audio-codec" });
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it.each(["probe missing", "channels unknown"])("does not consider E-AC-3 confirmed with %s", async condition => {
+  vi.useFakeTimers();
+  try {
+    const player = createPlayer();
+    const output = condition === "channels unknown" ? {
+      aac: true, ac3: { decode: false, passthrough: true },
+      eac3: { decode_channels: 0, passthrough_channels: 8 }, passthrough_active: true,
+    } : undefined;
+    await player.open({ url: "https://media.example/video.mp4", kind: "vod", expectedAudio: true, audioChannels: output ? undefined : 6 });
+    native.play.mockImplementationOnce(() => emit({ state: "playing", position: 1, duration: 100, audioFormat: "eac3", audioOutput: output }));
+    const playing = player.play().catch(error => error);
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(await playing).toMatchObject({ reason: "audio-codec" });
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("exposes decoder startup before it observes a playing video stream", async () => {
+  const player = createPlayer();
+  await player.open({ url: "https://media.example/video", kind: "vod", expectedAudio: true });
+  native.play.mockImplementationOnce(() => emit({
+    state: "playing", position: 0, duration: 100, videoFormat: "", videoPresented: false, audioFormat: "aac",
+  }));
+  await player.play();
+  expect(player.decoderStarted).toBe(true);
+  expect(player.snapshot.diagnostics?.firstFrameMs).toBeUndefined();
+  emit({ state: "playing", position: 1, duration: 100, videoFormat: "mpeg4_10b", audioFormat: "aac" });
+  expect(player.snapshot.diagnostics?.firstFrameMs).toEqual(expect.any(Number));
 });

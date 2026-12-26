@@ -19,7 +19,7 @@ import {
 import * as nativeVideo from "../../../roku/src/roku/video";
 import type { RokuAudioOutput } from "../../../roku/src/roku/capabilities";
 import { runtimeObserver } from "./runtime-observation";
-import type { RokuOpenPlayerRequest } from "./roku-open-request";
+import type { RokuDecoderFacts, RokuOpenPlayerRequest } from "./roku-open-request";
 import { tracksFromRokuTracks } from "./roku-tracks";
 
 function mapState(value: string): PlayerState {
@@ -64,16 +64,20 @@ const INITIAL_MANAGED_AUDIO_GRACE_MS = 5000;
 const PLAY_TIMEOUT_MS = 15000;
 
 function activeAudioPath(format: string, output: RokuAudioOutput | undefined, channels?: number): boolean {
-  if (!output) return true;
   if (format === "ac3") {
-    return output.ac3?.decode === true || (output.passthrough_active === true && output.ac3?.passthrough === true);
+    return channels !== undefined && channels <= 6 &&
+      (output?.ac3?.decode === true || (output?.passthrough_active === true && output.ac3?.passthrough === true));
   }
   if (format === "eac3") {
-    const limit = Math.max(output.eac3?.decode_channels ?? 0,
-      output.passthrough_active ? output.eac3?.passthrough_channels ?? 0 : 0);
-    return limit >= (channels ?? 1);
+    const limit = Math.max(output?.eac3?.decode_channels ?? 0,
+      output?.passthrough_active === true ? output.eac3?.passthrough_channels ?? 0 : 0);
+    return channels !== undefined && channels <= limit;
   }
-  return true;
+  return !["ac4", "dts", "mat"].includes(format);
+}
+
+function reportsFormat(format: string): boolean {
+  return format !== "" && format !== "none" && format !== "unknown";
 }
 
 function nativeFailure(message = ""): PlayerOperationError {
@@ -100,7 +104,7 @@ function nativeFailure(message = ""): PlayerOperationError {
 const SEEK_TARGET_TIMEOUT_MS = 3000;
 const SEEK_LANDING_TOLERANCE_SECONDS = 2.5;
 
-export class RokuPlayer implements Player {
+export class RokuPlayer implements Player, RokuDecoderFacts {
   readonly capabilities: PlayerCapabilities = {
     platform: "html5",
     engine: "roku-native",
@@ -129,6 +133,9 @@ export class RokuPlayer implements Player {
   private opening = false;
   private openingFailure: Error | undefined;
   private openedAt = 0;
+  private didStartDecoder = false;
+  private didConfirmAudio = false;
+  private initialPosition = 0;
   private firstFrameMs: number | undefined;
   private expectedAudio: boolean | undefined;
   private audioChannels: number | undefined;
@@ -151,16 +158,23 @@ export class RokuPlayer implements Player {
       this.lastNativeState = reportedState;
       const tracks = event.tracks ? tracksFromRokuTracks(event.tracks) : this.latest.tracks;
       const audioFormat = (event.audioFormat ?? "").trim().toLowerCase();
-      const detectedAudio = audioFormat !== "" && audioFormat !== "none" && audioFormat !== "unknown";
+      const detectedAudio = reportsFormat(audioFormat);
       if (tracks.audio.length || event.tracks?.selectedAudioId || detectedAudio) this.audioObserved = true;
       const selected = !this.wantedAudioId || this.wantedAudioId === tracks.selectedAudioId;
-      const compatible = activeAudioPath(audioFormat, event.audioOutput, this.audioChannels);
-      const checkingOutput = event.audioOutputChecking && (audioFormat === "ac3" || audioFormat === "eac3");
+      const actualTrack = event.tracks?.audio.find(track => track.id === tracks.selectedAudioId);
+      const compatible = activeAudioPath(audioFormat, event.audioOutput, actualTrack?.channels ?? this.audioChannels);
+      const checkingOutput = event.audioObservationPending ||
+        (event.audioOutputChecking && (audioFormat === "ac3" || audioFormat === "eac3"));
       const playableAudio = detectedAudio && selected && compatible && !checkingOutput;
       const incompatible = !compatible && !checkingOutput;
+      this.didConfirmAudio = playableAudio && (reportedState === "playing" || reportedState === "paused");
       const checkAudio = (this.expectedAudio ?? this.audioObserved) && !this.paused && event.muted !== true;
       const audioPending = reportedState === "playing" && checkAudio && !playableAudio;
-      if ((reportedState === "playing" || event.presented) && this.firstFrameMs === undefined) {
+      if (reportedState === "playing" || event.decoderStarted) this.didStartDecoder = true;
+      const pictureObserved = event.videoPresented ||
+        (reportedState === "playing" && reportsFormat(event.videoFormat ?? "") &&
+          this.timelineOffset + (Number(event.position) || 0) > this.initialPosition);
+      if (this.didStartDecoder && this.firstFrameMs === undefined && pictureObserved) {
         this.firstFrameMs = Math.max(0, Date.now() - this.openedAt);
       }
       if (audioPending && !this.audioTimer && !this.audioFailure) {
@@ -232,13 +246,14 @@ export class RokuPlayer implements Player {
         state,
         time: { positionSeconds, durationSeconds, bufferedRanges },
         tracks,
-        diagnostics: this.firstFrameMs === undefined ? undefined : {
+        diagnostics: this.didStartDecoder ? {
           engine: "native-html",
           transport: this.activeTransport,
           networkTransport: "native-http",
-          firstFrameMs: this.firstFrameMs,
+          ...(this.firstFrameMs !== undefined ? { firstFrameMs: this.firstFrameMs } : {}),
+          ...(positionSeconds > this.initialPosition && state === "playing" ? { presentationEvidence: "media-progress" } : {}),
           ...(playableAudio && /^[a-z][a-z0-9_]{0,15}$/.test(audioFormat) ? { audioCodec: audioFormat } : {}),
-        },
+        } : undefined,
         error: failure?.toFailure() ?? (checkAudio ? this.audioFailure ?? null : null),
       };
       if (failure && (this.opening || this.playingAttempt)) {
@@ -291,6 +306,9 @@ export class RokuPlayer implements Player {
     });
   }
 
+  get decoderStarted(): boolean { return this.didStartDecoder; }
+  get audioConfirmed(): boolean { return this.didConfirmAudio; }
+
   get snapshot(): PlayerSnapshot {
     return this.latest;
   }
@@ -308,6 +326,8 @@ export class RokuPlayer implements Player {
     this.opening = true;
     this.openingFailure = undefined;
     this.openedAt = Date.now();
+    this.didStartDecoder = false;
+    this.didConfirmAudio = false;
     this.firstFrameMs = undefined;
     this.expectedAudio = request.expectedAudio ?? (request.deliveryMode === "direct" ? true : undefined);
     this.audioObserved = false;
@@ -316,6 +336,7 @@ export class RokuPlayer implements Player {
     this.initialManagedAudio = request.deliveryMode === "managed";
     this.paused = request.paused === true;
     this.timelineOffset = Number(request.timelineOffsetSeconds) || 0;
+    this.initialPosition = this.timelineOffset + (Number(request.startAtSeconds) || 0);
     this.timelineDuration =
       Number(request.timelineDurationSeconds) > 0
         ? Number(request.timelineDurationSeconds)
@@ -331,8 +352,7 @@ export class RokuPlayer implements Player {
       diagnostics: undefined,
       error: null,
       time: {
-        positionSeconds:
-          this.timelineOffset + (Number(request.startAtSeconds) || 0),
+        positionSeconds: this.initialPosition,
         durationSeconds: this.timelineDuration,
         bufferedRanges: [],
       },
@@ -350,6 +370,7 @@ export class RokuPlayer implements Player {
         ...(startAt > 0 ? { startAtSeconds: startAt } : {}),
         live: request.kind === "live",
         paused: request.paused,
+        expectedAudio: this.expectedAudio,
         captionsEnabled: request.textTrackId !== null &&
           (request.textTrackId !== undefined || request.preferredSubtitleLanguage !== undefined),
         preferredSubtitleLanguage: request.preferredSubtitleLanguage,
@@ -373,6 +394,7 @@ export class RokuPlayer implements Player {
     if (this.playingAttempt) return this.playingAttempt.promise;
     if (this.latest.state === "playing" && !this.paused) return Promise.resolve();
     this.paused = false;
+    this.didConfirmAudio = false;
     this.resetAudioCheck();
     let finish!: (error?: Error) => void;
     const promise = new Promise<void>((resolve, reject) => {
@@ -407,6 +429,7 @@ export class RokuPlayer implements Player {
   async seek(positionSeconds: number): Promise<void> {
     const target = Math.max(0, Number(positionSeconds) || 0);
     this.resetAudioCheck();
+    this.didConfirmAudio = false;
     this.seekTarget = target;
     this.seekTargetAt = Date.now();
     this.seekBaselineNative = null;
@@ -426,6 +449,8 @@ export class RokuPlayer implements Player {
     this.opening = false;
     this.openingFailure = undefined;
     this.active = false;
+    this.didStartDecoder = false;
+    this.didConfirmAudio = false;
     this.playingAttempt?.finish(new DOMException("Playback stopped", "AbortError"));
     this.resetAudioCheck();
     await nativeVideo.destroy();
@@ -452,6 +477,7 @@ export class RokuPlayer implements Player {
       throw new PlayerOperationError("unsupported-operation", "That audio track is not available in this stream.");
     }
     this.wantedAudioId = track.id;
+    this.didConfirmAudio = false;
     this.audioChannels = undefined;
     this.resetAudioCheck();
     if (this.lastNativeState !== "playing" || this.paused) {

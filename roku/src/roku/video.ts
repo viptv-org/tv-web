@@ -55,10 +55,13 @@ export type VideoEvent = {
   position: number;
   duration: number;
   audioFormat?: string;
+  audioObservationPending?: boolean;
+  videoFormat?: string;
+  videoPresented?: boolean;
   audioOutput?: RokuAudioOutput;
   audioOutputChecking?: boolean;
   muted?: boolean;
-  presented?: boolean;
+  decoderStarted?: boolean;
   bufferedRanges?: BufferedRange[];
   tracks?: VideoTracks;
   error?: string;
@@ -87,10 +90,13 @@ function observation(error?: string): VideoEvent {
     position: currentPosition,
     duration: currentDuration,
     audioFormat: currentAudioFormat,
+    audioObservationPending: audioObservation !== undefined,
+    videoFormat: currentVideoFormat,
+    videoPresented: videoSampleObserved,
     audioOutput,
     audioOutputChecking: !!audioProbe,
     muted: userMuted,
-    presented: presentedFrame,
+    decoderStarted,
     bufferedRanges: downloads.ranges().map(range => ({ ...range, start: Math.max(currentPosition, range.start) })).filter(range => range.end > range.start),
     tracks: currentTracks(),
     error,
@@ -127,8 +133,17 @@ let currentAudioFormat = "";
 let audioOutput: RokuAudioOutput | undefined;
 let audioProbe: RokuTaskHandle<RokuAudioOutput> | undefined;
 let unwatchAudioOutput: (() => void) | undefined;
-let presentedFrame = false;
+let decoderStarted = false;
+let currentVideoFormat = "";
+let videoSampleObserved = false;
+let evidenceNode: ReturnType<typeof createElement> | undefined;
+let evidenceSequence = 0;
+let audioObservation: {
+  sequence?: number; seek?: number; track?: string; buffering?: boolean;
+  previousPosition?: number; previousAudioSample?: number;
+} | undefined;
 let userMuted = false;
+let playbackExpectsAudio: boolean | undefined;
 let lastState = "none";
 let activeSession = false;
 let backdrop: any = null;
@@ -208,6 +223,7 @@ function attach(target: any): void {
   // otherwise hides the video). The Player unmounts destroy()s them.
   if (backdrop) insertNode(parent, backdrop);
   insertNode(parent, video);
+  if (evidenceNode) insertNode(parent, evidenceNode);
 }
 
 function appRoot(): any {
@@ -307,8 +323,16 @@ export async function init(element?: any): Promise<void> {
   }));
   setProp(video, "seamlessAudioTrackSelection", true);
   setProp(video, "onAudioFormat", safe((value: any) => {
+    if (audioObservation) {
+      sampleAudio();
+      return;
+    }
     currentAudioFormat = String(value ?? "").trim().toLowerCase();
     refreshAudioOutput();
+    notify();
+  }));
+  setProp(video, "onVideoFormat", safe((value: any) => {
+    currentVideoFormat = String(value ?? "").trim().toLowerCase();
     notify();
   }));
 
@@ -322,9 +346,11 @@ export async function init(element?: any): Promise<void> {
       }
       const previous = lastState;
       lastState = String(value);
+      if (lastState === "buffering" && audioObservation) audioObservation.buffering = true;
       if (lastState === "playing") {
-        presentedFrame = true;
-        if (previous !== "playing") refreshAudioOutput();
+        if (!decoderStarted) audioObservation ??= {};
+        decoderStarted = true;
+        if (previous !== "playing" && !audioObservation) refreshAudioOutput();
       }
       if (lastState === "playing" && pauseOnStart) {
         pauseOnStart = false;
@@ -338,6 +364,7 @@ export async function init(element?: any): Promise<void> {
         warmingPaused = false;
         setProp(video, "mute", userMuted);
       }
+      if ((lastState === "playing" || lastState === "paused") && audioObservation?.seek === undefined) sampleAudio();
       if ((!warmingPaused && (lastState === "buffering" || lastState === "playing")) || lastState === "paused") accept();
       notify();
     })
@@ -347,6 +374,7 @@ export async function init(element?: any): Promise<void> {
     "onPosition",
     safe((value: any) => {
       currentPosition = toSeconds(value);
+      sampleAudio();
       notify();
     })
   );
@@ -378,6 +406,9 @@ export async function init(element?: any): Promise<void> {
     console.error(LOG + " init: no SceneGraph root available");
     return;
   }
+  evidenceNode = createElement("ViptvVideoEvidence");
+  setProp(evidenceNode, "target", video);
+  setProp(evidenceNode, "onEvidence", safe(receiveAudioObservation));
   attach(target);
   unwatchAudioOutput = watchRokuAudioOutput(target, safe((output: RokuAudioOutput) => {
     audioProbe?.cancel();
@@ -385,6 +416,52 @@ export async function init(element?: any): Promise<void> {
     audioOutput = output;
     notify();
   }));
+}
+
+function landedAfterSeek(check: NonNullable<typeof audioObservation>, position: number) {
+  return check.seek === undefined || Math.abs(position - check.seek) <= 2.5 ||
+    (check.buffering === true && Math.abs(position - (check.previousPosition ?? position)) > 0.25);
+}
+
+function sampleAudio() {
+  if (!evidenceNode || !audioObservation || !landedAfterSeek(audioObservation, currentPosition)) return;
+  audioObservation.sequence = ++evidenceSequence;
+  setProp(evidenceNode, "sample", evidenceSequence);
+}
+
+function receiveAudioObservation(evidence: {
+  sequence: number; state: string; positionseconds: number;
+  audioformat?: string; currentaudiotrack?: string; videoformat?: string;
+  positioninfosupported?: boolean; audioposition?: number; videoposition?: number;
+}) {
+  const check = audioObservation;
+  if (!check || check.sequence !== evidence?.sequence ||
+      (evidence.state !== "playing" && evidence.state !== "paused") ||
+      !landedAfterSeek(check, Number(evidence.positionseconds))) return;
+  const videoPosition = evidence.videoposition;
+  if (typeof videoPosition === "number" && Number.isFinite(videoPosition) && videoPosition >= 0) {
+    videoSampleObserved = true;
+  }
+  currentVideoFormat = String(evidence.videoformat ?? "").trim().toLowerCase();
+  const audioPosition = evidence.audioposition;
+  const audio = String(evidence.audioformat ?? "").trim().toLowerCase();
+  const selected = evidence.currentaudiotrack ?? "";
+  const hasAudioSample = typeof audioPosition === "number" && Number.isFinite(audioPosition) && audioPosition >= 0;
+  const mustAdvance = check.track !== undefined || check.seek !== undefined;
+  const observedNoAudio = playbackExpectsAudio === false ||
+    (playbackExpectsAudio === undefined && !selected && availableAudioTracks.length === 0 && audio === "none");
+  const canConfirm = observedNoAudio || !evidence.positioninfosupported || (hasAudioSample &&
+    (videoPosition === undefined || Math.abs(audioPosition - videoPosition) <= 2.5) &&
+    (!mustAdvance || (check.previousAudioSample !== undefined && audioPosition !== check.previousAudioSample)));
+  if (mustAdvance && check.previousAudioSample === undefined && hasAudioSample) check.previousAudioSample = audioPosition;
+  if (!audio || audio === "none" || audio === "unknown") currentAudioFormat = audio;
+  if ((!check.track || check.track === selected) && canConfirm) {
+    audioObservation = undefined;
+    currentAudioFormat = audio;
+    selectedAudioTrackName = selected;
+    refreshAudioOutput();
+  }
+  notify();
 }
 
 function refreshAudioOutput() {
@@ -432,6 +509,7 @@ export async function load(config: {
   startAtSeconds?: number;
   captionsEnabled?: boolean;
   paused?: boolean;
+  expectedAudio?: boolean;
   live?: boolean;
   preferredSubtitleLanguage?: string;
   textTrackId?: string | null;
@@ -464,7 +542,11 @@ export async function load(config: {
   currentPosition = 0;
   currentDuration = 0;
   currentAudioFormat = "";
-  presentedFrame = false;
+  playbackExpectsAudio = config.expectedAudio;
+  decoderStarted = false;
+  currentVideoFormat = "";
+  videoSampleObserved = false;
+  audioObservation = undefined;
   audioProbe?.cancel();
   audioProbe = undefined;
   availableTextTracks = [];
@@ -525,7 +607,12 @@ export function play(): void {
   }
   ensureAttached();
   // Roku restarts from PlayStart on "play"; paused nodes need "resume".
-  setProp(video, "control", lastState === "paused" ? "resume" : "play");
+  const resume = lastState === "paused";
+  if (resume) {
+    audioObservation ??= {};
+    notify();
+  }
+  setProp(video, "control", resume ? "resume" : "play");
   state.playingState = true;
 }
 
@@ -548,7 +635,9 @@ export function seek(seconds: number): void {
   downloads.clear();
   if (!video) return;
   const target = typeof seconds === "number" && isFinite(seconds) && seconds > 0 ? seconds : 0;
+  audioObservation = { seek: target, previousPosition: currentPosition };
   setProp(video, "seek", target);
+  notify();
 }
 
 export async function selectTextTrack(name: string | null): Promise<void> {
@@ -597,6 +686,7 @@ export async function selectAudioTrack(id: string): Promise<void> {
   if (!target) return;
   requestedAudioTrackId = track?.id ?? id;
   requestedAudioLanguage = track?.language;
+  audioObservation = { track: target };
   setProp(video, "audioTrack", target);
   notify();
 }
@@ -609,7 +699,10 @@ export async function destroy(): Promise<void> {
   audioProbe?.cancel();
   audioProbe = undefined;
   audioOutput = undefined;
-  presentedFrame = false;
+  decoderStarted = false;
+  currentVideoFormat = "";
+  videoSampleObserved = false;
+  audioObservation = undefined;
   downloads.clear();
   currentAudioFormat = "";
   pauseOnStart = false;
@@ -633,6 +726,8 @@ export async function destroy(): Promise<void> {
     if (parent) tmTransaction.removeNode(parent, video);
   }
   if (backdrop && parent) tmTransaction.removeNode(parent, backdrop);
+  if (evidenceNode && parent) tmTransaction.removeNode(parent, evidenceNode);
+  evidenceNode = undefined;
   backdrop = null;
   activeSession = false;
   lastState = "stopped";
