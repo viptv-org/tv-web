@@ -70,6 +70,8 @@ test('Tizen SDK boundary keeps native output below controls and preserves paused
   await focusPlayerTool(page, 'tracks'); await page.keyboard.press('Enter');
   await expect(screen).toHaveAttribute('data-tv-overlay', 'tracks');
   await page.keyboard.press('ArrowUp'); await page.keyboard.press('Enter');
+  await expect(screen).toHaveAttribute('data-tv-overlay', 'tracks');
+  await page.keyboard.press('Escape');
   await expect(screen).toHaveAttribute('data-tv-overlay', '');
   await expect(screen).toHaveAttribute('data-tv-player-state', 'paused');
   expect((await calls()).pause).toBe(1);

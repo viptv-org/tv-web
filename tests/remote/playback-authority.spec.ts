@@ -128,8 +128,11 @@ test("Live track selection sends an observation for server replacement without r
   expect(request.position).toBe(0);
   expect(request.replace_source.playback_id).toBe("fixture-playback");
   expect(request.replace_source.observed_position).toBeGreaterThan(0);
+  await expect(screen(page)).toHaveAttribute("data-tv-overlay", "tracks");
+  await page.keyboard.press("Escape");
   await expect(screen(page)).toHaveAttribute("data-tv-overlay", "");
 });
+
 test("definitive authentication loss during a player mutation stops media and clears the profile view", async ({
   page,
   baseURL,
@@ -209,6 +212,11 @@ test("queued playback observations cannot run under a newly paired session", asy
   await page.waitForTimeout(150);
   expect(progress).toBe(1);
 });
+async function chooseLargerSubtitles(page: Page) {
+  for (const key of ["ArrowRight", "ArrowUp", "Enter", "ArrowDown", "Enter"])
+    await page.keyboard.press(key);
+}
+
 test("track focus follows server selection and confirmed subtitle size changes the active decoder style", async ({
   page,
   baseURL,
@@ -221,11 +229,8 @@ test("track focus follows server selection and confirmed subtitle size changes t
   await focusPlayerTool(page, "tracks");
   await page.keyboard.press("Enter");
   await expect(screen(page)).toHaveAttribute("data-tv-overlay", "tracks");
-  await expect(screen(page)).toHaveAttribute("data-tv-focus", /:1$/);
-  await page.keyboard.press("ArrowRight");
-  await expect(screen(page)).toHaveAttribute("data-tv-focus", /:1$/);
-  await page.keyboard.press("ArrowDown");
-  await page.keyboard.press("Enter");
+  await expect(screen(page)).toHaveAttribute("data-tv-focus", /:2$/);
+  await chooseLargerSubtitles(page);
   await expect
     .poll(() =>
       fixture.requests.some(
