@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { installRemoteBackend } from "../preview/remote-backend";
-import { focusPlayerTool } from "./navigation-helpers";
+import { focusPlayerTool, openNavigation } from "./navigation-helpers";
 import { expectTvReady } from "./startup-ready";
 import type { Card } from "../../src/tv-solid/remote/types";
 
@@ -178,4 +178,23 @@ test("episode rows show release and progress facts and Back cancels a late repla
   late();
   await text(page, "Playing");
   await expect(state(page)).toHaveAttribute("data-tv-player-state", "paused");
+});
+
+test("subtitle settings keeps its preview and a retry when controls are unavailable", async ({ page, baseURL }, info) => {
+  await installRemoteBackend(page, baseURL!);
+  let prefsUnavailable = false;
+  await page.route("**/api/profiles/*/preferences", route => prefsUnavailable
+    ? route.fulfill({ status: 503, json: { error: "Preferences are temporarily unavailable" } }) : route.fallback());
+  await page.goto("/tv/?focusdebug=1");
+  await expectTvReady(page);
+  await openNavigation(page, "profiles");
+  await press(page, "ArrowDown", "Enter");
+  await expect(state(page)).toHaveAttribute("data-tv-screen", "settings");
+  await expectTvReady(page);
+  prefsUnavailable = true;
+  await press(page, "ArrowDown");
+  await text(page, "Couldn't load subtitle settings.");
+  await text(page, "This is how your subtitles look.");
+  await text(page, "Open a video to adjust timing.");
+  await page.screenshot({ path: info.outputPath("subtitle-settings-unavailable.png") });
 });

@@ -10,7 +10,7 @@ export function TracksDrawer(props: { dialog: Extract<Overlay, { kind: "tracks" 
     <TvView {...TRACK_PANEL} shape="row" color={palette.surface}>
       <Label x={32} y={22} size={34} font="Onest700" content="Audio & subtitles" />
       <ClosePanel {...TRACK_CLOSE} focused={props.column === 4} />
-      <TvView x={32} y={86} w={1664} h={1} color="#383638" />
+      <TvView x={32} y={75} w={1664} h={1} color="#383638" />
       <For each={props.dialog.columns}>
         {(column, index) => {
           const active = () => index() === props.column;
@@ -21,12 +21,12 @@ export function TracksDrawer(props: { dialog: Extract<Overlay, { kind: "tracks" 
             return column.items.slice(0, first).reverse().find(item => item.heading)?.label;
           };
           return <TvView x={TRACK_COLUMN.x + index() * (TRACK_COLUMN.w + TRACK_COLUMN.gap)}>
-            <Label y={92} size={21} font="Onest700" color={palette.muted} content={column.title} />
+            <Label y={80} size={21} font="Onest700" color={palette.muted} content={column.title} />
             <Show when={groupAbove()}>
-              <Label x={336} y={94} w={202} align="right" size={16} color={palette.muted} content={groupAbove()!} />
+              <Label x={336} y={83} w={202} align="right" size={16} color={palette.muted} content={groupAbove()!} />
             </Show>
             <Show when={index() > 0}>
-              <TvView x={-12} y={102} w={1} h={TRACK_COLUMN.listHeight} color="#383638" />
+              <TvView x={-12} y={105} w={1} h={TRACK_COLUMN.listHeight} color="#383638" />
             </Show>
             <For each={rows()}>
               {row => <TrackPanelRow item={row.item} x={0} y={TRACK_COLUMN.y + row.y} w={TRACK_COLUMN.w} h={row.h}
@@ -41,8 +41,8 @@ export function TracksDrawer(props: { dialog: Extract<Overlay, { kind: "tracks" 
           </TvView>;
         }}
       </For>
-      <TvView x={32} y={363} w={1664} h={1} color="#383638" />
-      <Label x={32} y={371} size={19} font="Onest700" color={palette.muted} content="Synchronization" />
+      <TvView x={32} y={349} w={1664} h={1} color="#383638" />
+      <Label x={32} y={354} size={19} font="Onest700" color={palette.muted} content="Synchronization" />
       <For each={props.dialog.footer}>
         {(item, index) => <TrackPanelRow item={item} x={TRACK_FOOTER.x + index() * (TRACK_FOOTER.w + TRACK_FOOTER.gap)}
           y={TRACK_FOOTER.y} w={TRACK_FOOTER.w} h={TRACK_FOOTER.h} focused={props.column === 3 && index() === props.selected} footer />}

@@ -12,7 +12,10 @@ export interface ProviderSubtitle {
   language: string;
   provider?: string;
   provider_id?: string;
+  provider_label?: string;
+  release_label?: string;
   release_identity?: string;
+  dub_language?: string;
   sdh?: boolean;
   forced?: boolean;
 }
@@ -25,15 +28,29 @@ export interface ProviderSubtitleIntent {
   scope?: string;
 }
 
+const nonDialogue = /^(?:[♪♫♬].*|\[[^\]]+]\s*|\([^)]*\)\s*|(?:opening|ending|theme) (?:song|music)\b.*)$/i;
+const namedDub = /\b(?:dub(?:bed)?\s*[:=]\s*([a-z]+(?:-[a-z]{2,4})?)|([a-z]+)[ -]+dub(?:bed)?)\b/gi;
+
 export function providerAutoUnavailable(candidate: ProviderSubtitle, delivery: Delivery | undefined) {
-  if (candidate.forced || /\b(?:forced|signs\s*(?:and|&|\+)\s*songs|signs[- ]only)\b/i.test(candidate.label)) return unsupportedSubtitleTiming;
+  if (candidate.forced || /\b(?:forced|signs\s*(?:and|&|\+)\s*songs|signs[- ]only)\b/i.test(candidate.release_label ?? candidate.label)) return unsupportedSubtitleTiming;
   const audio = delivery?.audio_tracks?.filter(track => track.selected) ?? [];
+  const selected = delivery?.selected_audio ?? audio[0];
   if (delivery?.kind !== "gateway" || delivery.format?.toLowerCase() !== "hls" || delivery.live ||
-      (delivery.timeline_offset_seconds ?? 0) !== 0 || audio.length !== 1 || delivery.audio_mode === "none" ||
+      (delivery.mode !== "remux" && delivery.mode !== "transcode") || (delivery.timeline_offset_seconds ?? 0) !== 0 ||
+      audio.length !== 1 || !selected || selected.input_index !== audio[0].input_index || selected.output_audio_ordinal !== 0 ||
+      (delivery.audio_mode !== "copy" && delivery.audio_mode !== "encode") ||
       (typeof delivery.duration === "number" && delivery.duration > 0 && delivery.duration < 62) ||
       ["fmp4", "mp4", "cmaf"].includes(delivery.container?.toLowerCase() ?? "")) return unsupportedAudioAnalysis;
-  const audioLanguage = languageName(audio[0].language), subtitleLanguage = languageName(candidate.language);
-  return audioLanguage && subtitleLanguage && audioLanguage !== subtitleLanguage ? unsupportedAudioAnalysis : undefined;
+  const actual = languageName(selected.language ?? audio[0].language);
+  const declared = [candidate.dub_language];
+  (candidate.release_label ?? candidate.label).replace(namedDub, (match, after, before) => {
+    declared.push(after ?? before);
+    return match;
+  });
+  return declared.some(value => {
+    const dub = languageName(value);
+    return dub && dub !== actual;
+  }) ? unsupportedAudioAnalysis : undefined;
 }
 
 type Request = <T>(path: string, method?: string, body?: unknown, signal?: AbortSignal) => Promise<T>;
@@ -106,9 +123,14 @@ export class ProviderSubtitles {
     }
     this.hash = asset.subtitle_hash;
     this.initialDelay = retained?.manual ? retained.delaySeconds : await this.options.memory?.(this.hash);
-    this.timing = new SubtitleTiming(canonical, this.hash, this.options.autoAvailable !== false,
+    if (this.retired) throw new DOMException('Subtitle selection cancelled', 'AbortError');
+    const dialogue = canonical.some(cue => cue.text.split(/\r?\n/).some(line => {
+      const text = line.trim();
+      return Boolean(text && !nonDialogue.test(text) && /[^\s\d.,!?♪♫♬-]/.test(text));
+    }));
+    this.timing = new SubtitleTiming(canonical, this.hash, this.options.autoAvailable !== false && dialogue,
       window => this.project(window.texts.join('\n').slice(0, 8192), Boolean(this.timing?.snapshot.pending)),
-      state => { if (this.ready) this.onChange?.(state); }, this.options.autoReason ?? unsupportedAudioAnalysis);
+      state => { if (this.ready) this.onChange?.(state); }, !dialogue ? unsupportedSubtitleTiming : this.options.autoReason ?? unsupportedAudioAnalysis);
   }
 
   activate(titleSeconds: number) {

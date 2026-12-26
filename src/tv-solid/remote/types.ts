@@ -295,6 +295,7 @@ export interface Program {
 }
 export interface ServerTrack {
   input_index: number;
+  output_audio_ordinal?: number;
   codec?: string;
   title?: string;
   language?: string;
@@ -314,6 +315,7 @@ export interface Delivery {
     lift?: number;
   };
   audio_tracks?: ServerTrack[];
+  selected_audio?: ServerTrack | null;
   subtitle_tracks?: ServerTrack[];
   subtitles_supported?: boolean;
   kind: "gateway" | "direct";

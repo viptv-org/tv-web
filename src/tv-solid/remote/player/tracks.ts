@@ -1,4 +1,4 @@
-import { batch, createSignal, type Accessor, type Setter } from "solid-js";
+import { batch, createEffect, createSignal, type Accessor, type Setter } from "solid-js";
 import type { RemotePlayback, SoundRecoveryState } from "../playback";
 import type { Item, Overlay } from "../app-types";
 import type { Preferences } from "../types";
@@ -42,6 +42,24 @@ export function createTrackPicker(options: {
 
   let restoreSettings = false;
   const timing = () => options.timing?.() ?? player.subtitleTiming;
+  if (selection.currentColumn && selection.currentRow) {
+    let previous: { panel: TrackPanel; column: number; row: number; ids: string[] } | undefined;
+    createEffect(() => {
+      const open = dialogs.current();
+      if (open?.kind !== "tracks") { previous = undefined; return; }
+      const column = selection.currentColumn!();
+      const row = selection.currentRow!();
+      const ids = (column === 3 ? open.footer : open.columns[column]?.items ?? []).map(item => item.id);
+      const before = previous;
+      previous = { panel: open, column, row, ids };
+      if (!before || before.panel !== open || before.column !== column || before.row !== row || before.ids[row] === ids[row]) return;
+      const next = ids.indexOf(before.ids[row]);
+      if (next >= 0) {
+        previous.row = next;
+        selection.row(next);
+      }
+    });
+  }
 
   function focus(column: number, id?: string) {
     const items = column === 3 ? panel?.footer : panel?.columns[column]?.items;
@@ -84,9 +102,10 @@ export function createTrackPicker(options: {
 
   function candidateRow(release: ProviderSubtitle, ordinal: number, language: string, ambiguousLabel: boolean): Item {
     const [name, ...suffix] = release.label.split(" · ");
-    const source = release.provider ?? (languageName(name) === language ? suffix.join(" · ") : "");
+    const source = release.provider ?? release.provider_label ?? (languageName(name) === language ? suffix.join(" · ") : "");
     const sameLanguage = languageName(name) === language && (suffix.length > 0 || !source);
-    const label = ambiguousLabel && sameLanguage ? `Release ${ordinal + 1}` : sameLanguage ? source || release.label : release.label;
+    const primary = release.release_label || (sameLanguage ? source || release.label : release.label);
+    const label = ambiguousLabel ? (!release.release_label && sameLanguage ? `Release ${ordinal + 1}` : `${primary} · Release ${ordinal + 1}`) : primary;
     return {
       id: release.id, label, indent: true,
       description: [language, source === label ? undefined : source, release.sdh ? "SDH" : undefined, release.forced ? "Forced" : undefined].filter(Boolean).join(" · "),
@@ -152,7 +171,7 @@ export function createTrackPicker(options: {
         },
       });
       if (expanded) list.push(...choices.map((release, index) => candidateRow(
-        release, index, language, choices.some(other => other !== release && other.label === release.label),
+        release, index, language, choices.some(other => other !== release && (other.release_label ?? other.label) === (release.release_label ?? release.label)),
       )));
     }
     return list;
@@ -162,7 +181,7 @@ export function createTrackPicker(options: {
     const tracks = player.tracks.audio;
     const sound = options.sound?.available() ? options.sound : undefined;
     const fixing = sound?.state() === "fixing";
-    const items: Item[] = tracks.length < 2 ? [quiet("default-audio", "Default audio")] : tracks.map((track, index) => {
+    const items: Item[] = tracks.length < 2 ? [] : tracks.map((track, index) => {
       const id = `audio-${track.input_index}`;
       return {
         id, ...audioTrackLines(track, index + 1), value: track.selected ? "✓" : "",
@@ -175,6 +194,7 @@ export function createTrackPicker(options: {
       { id: "fix-sound", label: fixing ? "Fixing sound…" : "Fix missing sound", pending: fixing, disabled: fixing, run: sound.fix },
       ...(fixing ? [{ id: "cancel-sound", label: "Cancel", run: sound.cancel }] : []),
     );
+    if (tracks.length < 2) items.push(quiet("default-audio", "Default audio"));
     return items;
   }
 
@@ -303,13 +323,19 @@ export function createTrackPicker(options: {
           ];
         },
         get footer() { options.revision?.(); return footer(); },
-        close: dialogs.close, back: collapse,
+        close: () => {
+          if (options.sound?.state() === "fixing") options.sound.cancel();
+          else dialogs.close();
+        },
+        back: collapse,
       };
       dialogs.open(panel);
     }
     if (focusSound) focus(0, options.sound?.state() === "fixing" ? "cancel-sound" : "fix-sound");
     else if (restoreSettings) { restoreSettings = false; focus(3, "subtitle-settings"); }
-    else {
+    else if (options.sound?.available() && !player.tracks.audio.length && !player.tracks.text.length && !player.providerSubtitleSelected) {
+      focus(0, "fix-sound");
+    } else {
       const selected = player.providerSubtitleSelected ?? panel!.columns[1].items.find(item => item.value === "✓")?.id;
       focus(1, selected ?? "off");
     }

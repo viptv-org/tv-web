@@ -194,14 +194,20 @@ it('does not qualify automatic drift, unidentified audio, incompatible packages,
   const { providerAutoUnavailable } = await import('../../src/tv-solid/remote/player/provider-subtitles');
   const transport = {
     kind: 'gateway' as const, url: 'https://media.example/video.m3u8', format: 'hls', duration: 120,
-    audio_tracks: [{ input_index: 0, selected: true, language: 'eng' }],
+    mode: 'remux' as const, audio_mode: 'copy' as const,
+    audio_tracks: [{ input_index: 0, selected: true, language: 'eng', output_audio_ordinal: 0 }],
   };
   expect(providerAutoUnavailable(candidate, transport)).toBeUndefined();
   expect(providerAutoUnavailable({ ...candidate, forced: true }, transport)).toBeTruthy();
   expect(providerAutoUnavailable({ ...candidate, label: 'English Signs & Songs' }, transport)).toBeTruthy();
-  expect(providerAutoUnavailable({ ...candidate, language: 'ja' }, transport)).toBeTruthy();
+  expect(providerAutoUnavailable({ ...candidate, language: 'ja' }, transport)).toBeUndefined();
+  expect(providerAutoUnavailable({ ...candidate, label: 'Japanese dub version' }, transport)).toBeTruthy();
+  expect(providerAutoUnavailable({ ...candidate, dub_language: 'ja' }, transport)).toBeTruthy();
   for (const route of [
     { ...transport, audio_tracks: [] },
+    { ...transport, audio_tracks: [{ ...transport.audio_tracks[0], output_audio_ordinal: 1 }] },
+    { ...transport, selected_audio: { ...transport.audio_tracks[0], input_index: 9 } },
+    { ...transport, mode: 'direct' as const },
     { ...transport, audio_tracks: [...transport.audio_tracks, ...transport.audio_tracks] },
     { ...transport, duration: 40 },
     { ...transport, container: 'fmp4' },
@@ -215,5 +221,19 @@ it('does not qualify automatic drift, unidentified audio, incompatible packages,
   tick(4.1);
   expect(captions.uiState?.effectiveDelaySeconds).toBe(0);
   expect(captions.uiState?.status).toBe('unavailable');
+  captions.dispose();
+});
+
+it('keeps manual timing for a file whose cues are all sound labels or lyrics', async () => {
+  const { captions, request } = fixture();
+  request.mockImplementationOnce(async () => ({
+    ...asset, canonical_vtt: "WEBVTT\n\n00:00:00.000 --> 00:00:04.000\n[Door opens]\n\n00:00:05.000 --> 00:00:06.000\n♪ Opening theme ♪\n",
+  }));
+  await captions.attach();
+  await captions.auto();
+  expect(request.mock.calls.map(([path]) => path)).toEqual([attachment]);
+  expect(captions.uiState?.autoAvailable).toBe(false);
+  await captions.act('later');
+  expect(captions.uiState?.label).toBe('Manual +0.1 s');
   captions.dispose();
 });

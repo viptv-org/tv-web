@@ -99,20 +99,32 @@ function SettingsRow(props: { x: number; y: number; item: SettingsPresentation; 
   const detail = () => props.item.error ?? props.item.description;
   const selected = () => props.item.value === "✓";
   const top = () => props.item.passive ? 26 : detail() ? 25 : 35;
+  const labelLeft = () => selected() ? 54 : 20;
+  const controlRight = () => props.item.chevron ? 45 : 24;
+  const cell = () => {
+    const available = DETAIL_WIDTH - labelLeft() - controlRight();
+    if (!props.item.pending && (!props.item.value || selected())) return { label: available, value: 0 };
+    const width = (content: string, size: number, font: string) => measureTvText({ content, size, font, maxlines: 1 }).w;
+    const label = width(props.item.label, 24, "Onest600");
+    const value = width(props.item.pending ? "…" : props.item.value ?? "", 22, "Onest");
+    const gap = 20;
+    const target = Math.min(available * 0.6, Math.max(118, value + 4), Math.max(118, available - label - gap));
+    return { label: available - gap - target, value: target };
+  };
   return <TvView x={props.x} y={props.y} w={DETAIL_WIDTH} h={props.item.passive ? 48 : 70} shape="settingsRow"
     color={props.focused ? palette.text : props.item.passive ? "rgba(0,0,0,0)" : palette.surface}>
     <Show when={selected()}>
       <TvView x={16} centerY={35} w={24} h={24} src={icon("check", props.focused)} />
     </Show>
-    <Label x={selected() ? 54 : 20} centerY={top()} size={props.item.passive ? 20 : 24} font="Onest600"
-      maxwidth={props.item.value && !selected() ? 346 : 532} maxlines={1} content={props.item.label}
+    <Label x={labelLeft()} centerY={top()} size={props.item.passive ? 20 : 24} font="Onest600"
+      maxwidth={cell().label} maxlines={1} content={props.item.label}
       color={props.focused ? "#111113" : props.item.disabled || props.item.passive ? palette.muted : palette.text} />
     <Show when={detail()}>
       <Label x={selected() ? 54 : 20} centerY={50} size={17} maxlines={1} maxwidth={DETAIL_WIDTH - 42}
         content={detail()!} color={props.focused ? "#4A4945" : props.item.error ? "#FFB2A8" : palette.muted} />
     </Show>
     <Show when={props.item.pending || (props.item.value && !selected())}>
-      <Label x={382} centerY={top()} w={props.item.chevron ? 223 : 247} align="right" size={22} maxlines={1}
+      <Label x={DETAIL_WIDTH - controlRight() - cell().value} centerY={top()} w={cell().value} align="right" size={22} maxlines={1}
         content={props.item.pending ? "…" : props.item.value!} color={props.focused ? "#111113" : palette.muted} />
     </Show>
     <Show when={props.item.chevron}>

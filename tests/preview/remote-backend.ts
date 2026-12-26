@@ -500,8 +500,8 @@ export async function installRemoteBackend(page:Page,origin:string,options:{
           timeline_offset_seconds: 0,
           ...(options.mediaDurationSeconds === null ? {} : { duration: options.mediaDurationSeconds ?? 5 }),
           live: leaseLive,
-          ...(options.providerCaptions ? { external_subtitles_supported: true, provider_subtitles_version: 1 } : {}),
-          ...(options.selectedAudioLanguage ? {audio_tracks:[{input_index:0,language:options.selectedAudioLanguage,selected:true,supported:true,selectable:true}]} : {}),
+          ...(options.providerCaptions ? { external_subtitles_supported: true, provider_subtitles_version: 1, mode: "remux", audio_mode: "copy" } : {}),
+          ...(options.selectedAudioLanguage ? {audio_tracks:[{input_index:0,language:options.selectedAudioLanguage,output_audio_ordinal:0,selected:true,supported:true,selectable:true}]} : {}),
           ...(options.captionTracks ? {subtitles_supported:true,subtitle_tracks:[{input_index:2,title:"English",language:"en",selected:!options.captionMedia || body.subtitles_off !== true,selectable:true,supported:true}],subtitle_appearance:{
             font_scale: typeof preferences.preferences.subtitle_font_scale === "number" ? preferences.preferences.subtitle_font_scale : 1,
             text_color: typeof preferences.preferences.subtitle_text_color === "string" ? preferences.preferences.subtitle_text_color : "#FFFFFF",

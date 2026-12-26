@@ -92,7 +92,9 @@ export function AppOverlays(props: {
   return <>
     <Show when={!props.openingSource ? props.overlay : undefined}>
       {(modal) => (
-        <OverlayViewport order={10} shade={subtitleChoice() ? undefined : modal().kind === "subtitle-timing" || modal().kind === "episodes" ? "rgba(0,0,0,.06)" : modal().kind !== "next" ? "rgba(0,0,0,.6)" : undefined} shadeWidth={1920}>
+        <OverlayViewport order={10} shade={subtitleChoice() || modal().kind === "next" ? undefined :
+          modal().kind === "subtitle-timing" || modal().kind === "episodes" ? "rgba(0,0,0,.06)" :
+          modal().kind === "tracks" ? "rgba(0,0,0,.24)" : "rgba(0,0,0,.6)"} shadeWidth={1920}>
           <Show when={modal().kind === "next"}>
             <NextEpisodePanel episode={props.episode}
               countdown={props.countdown} selected={props.choice} entered={props.entered} />

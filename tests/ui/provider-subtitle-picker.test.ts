@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { SoundRecoveryState } from "../../src/tv-solid/remote/playback";
 import { createTrackPicker } from '../../src/tv-solid/remote/player/tracks';
 import type { Overlay } from '../../src/tv-solid/remote/app-types';
 
@@ -7,7 +8,7 @@ const candidates = [
   { id: 'release-b', label: 'English Blu-ray release', language: 'eng', provider: 'OpenSubtitles v3' },
 ];
 
-function fixture() {
+function fixture(sound?: { available: () => boolean; state: () => SoundRecoveryState; fix: () => void; cancel: () => void }) {
   let modal: Overlay | undefined;
   let column = 0, row = 0;
   const player = {
@@ -19,7 +20,7 @@ function fixture() {
     runSubtitleTiming: vi.fn(),
   };
   const open = createTrackPicker({
-    player: player as any, roku: true,
+    player: player as any, roku: true, sound,
     selection: {
       column: (value: any) => column = typeof value === 'function' ? value(column) : value,
       row: (value: any) => row = typeof value === 'function' ? value(row) : value,
@@ -66,6 +67,23 @@ describe('provider subtitle picker', () => {
     expect(f.item('release-a')?.error).toBe("Couldn't select this track. Try again.");
     expect(f.item('release-b')?.value).toBe('✓');
     expect(f.item('release-a')?.value).toBe('');
+  });
+
+  it('keeps Fix missing sound primary without reported tracks and cancels back to it', async () => {
+    let state: SoundRecoveryState = "idle";
+    const cancel = vi.fn(() => { state = "idle"; });
+    const fix = vi.fn(() => { state = "fixing"; });
+    const f = fixture({ available: () => true, state: () => state, cancel, fix });
+    f.open();
+    expect(f.focus()).toBe("fix-sound");
+    await f.item("fix-sound")?.run();
+    f.open(true);
+    expect(f.focus()).toBe("cancel-sound");
+    f.panel().close();
+    expect(cancel).toHaveBeenCalledOnce();
+    f.open(true);
+    expect(f.focus()).toBe("fix-sound");
+    expect(f.item("off")).toBeDefined();
   });
 
   it('supports discovery error, retry, and empty results without closing the panel', async () => {

@@ -6,7 +6,10 @@ selection, the continued presentation of the prior cue while another release
 attaches, the transition from pending to an acknowledged timing offset, 100 ms
 nudging, settings return with paused playback, and cancellation during episode
 replacement. 1920 × 1080 captures cover the track panel, timing overlay, subtitle
-settings preview and in-player episode rows. Captures stay outside git.
+settings preview and in-player episode rows. A preference read failure keeps
+the sample and a scoped retry. Roku recovery tests cover initial Fix missing
+sound focus with empty tracks, pending cancellation and the explicit fallback
+path. Captures stay outside git.
 
 Unit cases cover caption projection refusal and retry on browser and simulated
 native overlay hosts, proven zero versus ambiguity, unsupported versions and

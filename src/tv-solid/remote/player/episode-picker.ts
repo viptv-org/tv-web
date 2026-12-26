@@ -138,8 +138,10 @@ export function createEpisodePicker(options: {
     const current = switching;
     if (!current) return false;
     switching = undefined;
+    const row = rows().findIndex(card => cardKey(card) === pending());
     current.abort();
     setPending(undefined);
+    if (row >= 0) options.select(row);
     return true;
   }
   function close() {
