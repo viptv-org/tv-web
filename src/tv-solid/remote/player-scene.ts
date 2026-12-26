@@ -41,7 +41,7 @@ export function createPlayerScene(options: {
   deviceScope: () => string;
   devicePlayback: DevicePlayback;
   sourceHealth?: SourceHealth;
-  onSubtitleSync?: (state: SubtitleSyncUiState) => void;
+  onSubtitleSync?: (state: SubtitleSyncUiState | undefined) => void;
   onSubtitleCue?: (text: string) => void;
   onAspectModeChange?: (mode: VideoAspectMode) => void;
   notify: (message: string) => void;

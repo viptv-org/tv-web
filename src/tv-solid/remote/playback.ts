@@ -2,6 +2,7 @@ import { TizenAvplayAdapter } from "../../../vendor/video/src/tizen-avplay";
 import { PlayerOperationError, type Player, type PlayerSnapshot } from "../../../vendor/video/src/types";
 import { RemoteTvApi, RemoteError, segment, query, originFields, type AdmitOptions } from "./api";
 import { ProviderSubtitles, type ProviderSubtitle, type ProviderSubtitleIntent, type SubtitleSyncUiState } from "./player/provider-subtitles";
+import type { SubtitleTimingAction } from "./player/subtitle-timing";
 import { DeferredPlayer } from "./deferred-player";
 import { inScope } from "./operation-scope";
 import { renewWithinLease } from "./lease-renewal";
@@ -150,6 +151,9 @@ export class RemotePlayback {
   private readonly prewarmable?: { prewarm: () => void };
   private readonly videoAspect: VideoAspectController;
   private providerCaption?: ProviderSubtitles;
+  private pendingProviderCaption?: ProviderSubtitles;
+  private readonly subtitleObservationQueue = { tail: Promise.resolve() as Promise<unknown> };
+  private readonly subtitleTimingMemory = new Map<string, number>();
   private providerOperation = 0;
   private providerIntentGeneration = 0;
   private embeddedCaptionSuppressed = false;
@@ -234,7 +238,7 @@ export class RemotePlayback {
     private publish: (snapshot: PlayerSnapshot) => void,
     private failure: (error: Error, position?: number) => void,
     private presented?: (leaseId: string, card: Card, source: Source) => void,
-    private onSubtitleSync?: (state: SubtitleSyncUiState) => void,
+    private onSubtitleSync?: (state: SubtitleSyncUiState | undefined) => void,
     onAspectModeChange?: (mode: VideoAspectMode) => void,
     private onSubtitleCue?: (text: string) => void,
     private expectedTitle: (card: Card, source: Source, positionMillis: number) => ExpectedTitle =
@@ -542,7 +546,7 @@ export class RemotePlayback {
       directMode: this.directMode,
       forceGatewayMode: this.forceGatewayMode,
       conversionMode: this.conversionMode,
-      providerIntent: this.providerCaption?.intent,
+      providerIntent: this.providerIntent(),
     };
     this.suspended = capture;
     try {
@@ -674,49 +678,118 @@ export class RemotePlayback {
     }
   }
   get providerSubtitleSupport() {
-    const canRender =
-      (typeof this.video.addTextTrack === "function" && this.player.capabilities.platform !== "tizen" && !(globalThis as any).__viptvCreatePlayer) ||
-      (typeof this.onSubtitleCue === "function" && Boolean((globalThis as any).__viptvCreatePlayer));
+    const canRender = this.nativeTrackSource() ? Boolean(this.onSubtitleCue) :
+      typeof this.video.addTextTrack === "function" && typeof VTTCue === "function" && this.player.capabilities.platform !== "tizen";
     return this.lease?.delivery?.provider_subtitles_version === 1 && !!this.lease?.delivery?.external_subtitles_supported && canRender;
   }
   get providerSubtitleSelected() { return this.providerCaption?.ready ? this.providerCaption.selected.id : undefined; }
   get providerSubtitleTiming() { return this.providerCaption?.state; }
   get providerSubtitleDelay() { return this.providerCaption?.manualSeconds ?? 0; }
   get providerSubtitleAutoOffset() { return this.providerCaption?.autoOffsetSeconds ?? null; }
+  get subtitleTiming() { return this.providerCaption?.uiState; }
+  get providerSubtitle() { return this.providerCaption?.selected; }
   async providerSubtitles(): Promise<ProviderSubtitle[]> {
     const lease = this.lease, card = this.card;
     if (!lease || !card || !this.providerSubtitleSupport) return [];
-    const result = await this.api.call<{ candidates: ProviderSubtitle[] }>(`/api/subtitles/${segment(card.identity.kind)}/${segment(card.identity.id)}?${query(originFields(card))}`);
-    return this.lease?.id === lease.id ? result.candidates.slice(0, 80) : [];
+    const result = await this.api.call<{ candidates: ProviderSubtitle[]; providers?: { state?: string }[] }>(
+      `/api/subtitles/${segment(card.identity.kind)}/${segment(card.identity.id)}?${query(originFields(card))}`);
+    if (this.lease?.id !== lease.id) return [];
+    if (!result.candidates.length && result.providers?.some(provider => provider.state === "failed")) {
+      throw new Error("Couldn't find subtitles. Try again.");
+    }
+    return result.candidates.slice(0, 80);
   }
   async selectProviderSubtitle(candidate: ProviderSubtitle | null): Promise<void> {
+    if (candidate?.id === this.providerSubtitleSelected) return;
     const intent = ++this.providerIntentGeneration;
     await this.applyProviderSubtitle(candidate, intent);
   }
   private async applyProviderSubtitle(candidate: ProviderSubtitle | null, intent: number, retained?: ProviderSubtitleIntent): Promise<void> {
     if (intent !== this.providerIntentGeneration) return;
-    const token = ++this.providerOperation, lease = this.lease;
-    this.providerCaption?.dispose(); this.providerCaption = undefined;
-    if (!candidate || !lease || !this.providerSubtitleSupport) return;
-    await this.player.selectTextTrack(null).catch(() => {});
-    if (intent !== this.providerIntentGeneration || token !== this.providerOperation || this.lease?.id !== lease.id) return;
-    this.embeddedCaptionSuppressed = true;
-    const captions = new ProviderSubtitles(this.video, this.api.call.bind(this.api), `/api/playback/${segment(lease.id)}`, candidate, this.onSubtitleSync, this.onSubtitleCue);
-    this.providerCaption = captions;
-    try {
-      await captions.attach(retained);
-      if (intent === this.providerIntentGeneration && token === this.providerOperation && this.lease?.id === lease.id) captions.tick(this.player.snapshot.time.positionSeconds);
+    const token = ++this.providerOperation, lease = this.lease, scope = this.providerContext();
+    this.pendingProviderCaption?.dispose();
+    this.pendingProviderCaption = undefined;
+    const previous = this.providerCaption;
+    if (!candidate) {
+      this.rememberProviderTiming(scope);
+      previous?.dispose();
+      this.providerCaption = undefined;
+      this.onSubtitleSync?.(undefined);
+      return;
     }
-    catch (error) { if (this.providerCaption === captions) { captions.dispose(); this.providerCaption = undefined; } throw error; }
+    if (!lease || !this.providerSubtitleSupport || !this.actions.tracks) throw new Error("Provider subtitles are unavailable.");
+    const current = () => intent === this.providerIntentGeneration && token === this.providerOperation &&
+      this.lease === lease && this.api.scopeEpoch === this.leaseScopeEpoch;
+    const delivery = lease.delivery;
+    const currentText = this.player.snapshot.tracks.selectedTextId;
+    const captions = new ProviderSubtitles(this.video, this.api.call.bind(this.api), `/api/playback/${segment(lease.id)}`, candidate,
+      state => { if (this.providerCaption === captions) this.onSubtitleSync?.(state); }, this.onSubtitleCue, {
+        overlay: this.nativeTrackSource(),
+        autoAvailable: delivery?.kind === "gateway" && delivery.format?.toLowerCase() === "hls" && !delivery.live &&
+          (delivery.timeline_offset_seconds ?? 0) === 0 && delivery.audio_tracks?.some(track => track.selected) === true,
+        observationQueue: this.subtitleObservationQueue,
+        memory: hash => scope ? this.subtitleTimingMemory.get(`${scope}:${hash}`) : undefined,
+      });
+    this.pendingProviderCaption = captions;
+    let suppressed = false;
+    try {
+      const verified = retained && { ...retained, manual: retained.manual && scope !== undefined && retained.scope === scope };
+      await captions.prepare(verified);
+      if (!current()) throw new DOMException("Subtitle selection cancelled", "AbortError");
+      if (!previous && (currentText !== null || this.tracks.text.some(track => track.selected))) {
+        await this.player.selectTextTrack(null);
+        suppressed = true;
+      }
+      if (!current()) throw new DOMException("Subtitle selection cancelled", "AbortError");
+      captions.activate(this.player.snapshot.time.positionSeconds);
+      this.rememberProviderTiming(scope);
+      previous?.dispose(true);
+      this.embeddedCaptionSuppressed = true;
+      this.providerCaption = captions;
+      this.onSubtitleSync?.(captions.uiState);
+      this.present({ ...this.player.snapshot });
+    } catch (error) {
+      captions.dispose();
+      if (suppressed && current() && currentText !== null) await this.player.selectTextTrack(currentText).catch(() => {});
+      throw error;
+    } finally {
+      if (this.pendingProviderCaption === captions) this.pendingProviderCaption = undefined;
+    }
   }
   private providerContext(card = this.card, source = this.source, lease = this.lease): string | undefined {
     const audio = lease?.delivery?.audio_tracks?.filter(track => track.selected);
-    if (!card || !source || !audio || audio.length !== 1) return undefined;
-    return JSON.stringify([card.identity, card.metadata_origin ?? null, source.id,
-      audio.map(track => [track.input_index, track.language ?? null, track.title ?? null])]);
+    if (!card || !source || !this.api.profile || audio?.length !== 1) return undefined;
+    return JSON.stringify([this.api.origin, this.api.profile, card.identity, card.metadata_origin ?? null,
+      source.id, streamFingerprint(source), audio[0].input_index, audio[0].language ?? null, audio[0].title ?? null]);
   }
-  async adjustProviderSubtitle(seconds: number): Promise<void> { await this.providerCaption?.manual(seconds); }
-  async resetProviderSubtitle(): Promise<void> { await this.providerCaption?.reset(); }
+  private providerIntent(): ProviderSubtitleIntent | undefined {
+    const intent = this.providerCaption?.intent;
+    return intent ? { ...intent, scope: this.providerContext() } : undefined;
+  }
+  private rememberProviderTiming(scope = this.providerContext()) {
+    const intent = this.providerCaption?.intent;
+    if (!scope || !intent) return;
+    const key = `${scope}:${intent.subtitleHash}`;
+    if (intent.manual) {
+      this.subtitleTimingMemory.delete(key);
+      this.subtitleTimingMemory.set(key, intent.delaySeconds);
+      if (this.subtitleTimingMemory.size > 64) this.subtitleTimingMemory.delete(this.subtitleTimingMemory.keys().next().value!);
+    } else this.subtitleTimingMemory.delete(key);
+  }
+  async runSubtitleTiming(action: SubtitleTimingAction, step?: number) {
+    const captions = this.providerCaption;
+    await captions?.act(action, step);
+    if (captions && captions === this.providerCaption) this.rememberProviderTiming();
+  }
+  async adjustProviderSubtitle(seconds: number): Promise<void> {
+    await this.providerCaption?.manual(seconds);
+    this.rememberProviderTiming();
+  }
+  async resetProviderSubtitle(): Promise<void> { await this.runSubtitleTiming("reset"); }
+  disableSubtitleAutomaticTiming() {
+    this.providerCaption?.disableAuto();
+    this.rememberProviderTiming();
+  }
   private get rokuDecoderFacts(): Partial<RokuDecoderFacts> {
     return this.player as Player & Partial<RokuDecoderFacts>;
   }
@@ -781,7 +854,7 @@ export class RemotePlayback {
           : {}),
         ...(!serverText && selectedText?.language ? { preferredSubtitleLanguage: selectedText.language } : {}),
       },
-      conversion: this.conversionMode, provider: this.providerCaption?.intent, leaseId: lease.id, live: lease.delivery?.live,
+      conversion: this.conversionMode, provider: this.providerIntent(), leaseId: lease.id, live: lease.delivery?.live,
       videoOnly: lease.delivery?.audio_mode === "none",
       playable: (this.started || snapshot.state === "paused") && !snapshot.error,
       picture: this.firstVideo || snapshot.diagnostics?.firstFrameMs !== undefined,
@@ -1160,7 +1233,7 @@ export class RemotePlayback {
     const live = source.live === true || this.lease?.delivery?.live === true;
     const position = live ? 0 : this.playbackPosition();
     const selection = { ...this.selection };
-    const retainedProvider = this.providerCaption?.intent;
+    const retainedProvider = this.providerIntent();
     const directMode = this.directMode, forceGatewayMode = this.forceGatewayMode, conversionMode = this.conversionMode;
     clearTimeout(this.heartbeat);
     clearTimeout(this.expiry);
@@ -1333,7 +1406,7 @@ export class RemotePlayback {
       const live = this.lease?.delivery?.live === true;
       const position = live ? 0 : this.playbackPosition();
       const selection = { ...this.selection };
-      const retainedProvider = this.providerCaption?.intent;
+      const retainedProvider = this.providerIntent();
       const retryIntent = this.intentGeneration;
       const retryExternal = this.externalIntent;
       this.fallbackStage = undefined;
@@ -1373,7 +1446,7 @@ export class RemotePlayback {
       const live = this.lease?.delivery?.live === true;
       const position = live ? 0 : this.playbackPosition();
       const selection = { ...this.selection };
-      const retainedProvider = this.providerCaption?.intent;
+      const retainedProvider = this.providerIntent();
       const retryIntent = this.intentGeneration;
       const retryExternal = this.externalIntent;
       const resetBaseline = this.shouldResetEscalationToBaseline(decoderFailure);
@@ -1571,7 +1644,10 @@ export class RemotePlayback {
     }
     this.pendingStandIn = undefined;
     this.seekView = undefined;
-    const previousProviderContext = retireForSeek ? this.providerContext() : undefined;
+    const outgoingCaption = this.providerIntent();
+    const sameRelease = card.identity.id === this.card?.identity.id && source.id === this.source?.id;
+    const retainedOnReplacement = retireForSeek || (sameRelease && selection.subtitles_off === undefined && selection.subtitle_track === undefined)
+      ? outgoingCaption : undefined;
     const nativeTracks = sound?.nativeTracks ?? (this.nativeTrackSource() && (retireForSeek || this.source?.id === source.id)
       ? this.nativeTrackIntent : {});
     if (!retireForSeek && !preservedProvider) this.providerIntentGeneration++;
@@ -1679,7 +1755,7 @@ export class RemotePlayback {
         throw new StandInClipError({ card, source, positionMillis: admittedPositionMillis });
       }
     }
-    const retainedProvider = preservedProvider ?? (previousProviderContext ? this.providerCaption?.intent : undefined);
+    const retainedProvider = preservedProvider ?? retainedOnReplacement;
     const retainedProviderGeneration = this.providerIntentGeneration;
     const retiring = this.stopCurrent(true, retireForSeek);
     const handoff = new AbortController();
@@ -1803,7 +1879,7 @@ export class RemotePlayback {
         throw new DOMException("Playback cancelled", "AbortError");
       }
       if (this.openingError) throw this.openingError;
-      if (retainedProvider && retainedProviderGeneration === this.providerIntentGeneration && (preservedProvider || previousProviderContext === this.providerContext())) {
+      if (retainedProvider && retainedProviderGeneration === this.providerIntentGeneration) {
         void this.applyProviderSubtitle(retainedProvider.selected, retainedProviderGeneration, retainedProvider).catch(() => {});
       }
     } catch (error) {
@@ -1921,6 +1997,7 @@ export class RemotePlayback {
         );
       if (isDirectOrRangeProxied || inBufferedWindow) {
         try {
+          this.providerCaption?.discontinuity();
           await this.player.seek(clampedTarget);
           if (this.wantedPlaying && this.player.snapshot.state === "paused") {
             await this.player.play().catch(() => {});
@@ -1994,7 +2071,14 @@ export class RemotePlayback {
   }
   private async stopCurrent(waitForControl: boolean, keepPicture = false) {
     this.clearStallWatchdogs();
-    this.providerOperation++; this.providerCaption?.dispose(); this.providerCaption = undefined; this.embeddedCaptionSuppressed = false;
+    this.providerOperation++;
+    this.pendingProviderCaption?.dispose();
+    this.pendingProviderCaption = undefined;
+    this.rememberProviderTiming();
+    this.providerCaption?.dispose();
+    this.providerCaption = undefined;
+    this.embeddedCaptionSuppressed = false;
+    this.onSubtitleSync?.(undefined);
     this.onSubtitleCue?.("");
     this.transitionHeld = false;
     this.firstVideo = false;

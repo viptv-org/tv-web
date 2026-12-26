@@ -26,7 +26,7 @@ import { createCatalogControls } from "../catalog-controls";
 import { createPagingScene } from "../paging-scene";
 import { createPlayerChrome, isLivePlayback } from "../player-chrome";
 import { createPlaybackSegments } from "../player/segments";
-import { formatSubtitleOffset, type SubtitleSyncUiState } from "../player/provider-subtitles";
+import { type SubtitleSyncUiState } from "../player/provider-subtitles";
 import { captionCssColor, resolveCaptionAppearance } from "../player/caption-backing";
 import { createTrackPicker } from "../player/tracks";
 import { SourceHealth } from "../source-health";
@@ -258,41 +258,15 @@ export function createAppScenes(options: {
     const { pageSignal, restart: restartPaging, moveToItem, settle: settlePendingFocus } = paging;
     const sourceHealth = new SourceHealth();
     const [subtitleCue, setSubtitleCue] = createSignal("");
-    const [subtitleSync, setSubtitleSync] = createSignal<SubtitleSyncUiState>({
-      status: "idle", label: "", autoOffsetSeconds: null, manualOffsetSeconds: 0,
-    });
-    let lastSubtitleSyncStatus: SubtitleSyncUiState["status"] = "idle";
-    const handleSubtitleSync = (next: SubtitleSyncUiState) => {
-      setSubtitleSync(next);
-      if (next.status !== lastSubtitleSyncStatus) {
-        lastSubtitleSyncStatus = next.status;
-        if (next.status === "observing") notify("Auto-syncing subtitles…");
-        else if (next.status === "applied") {
-          notify(next.autoOffsetSeconds != null && Math.abs(next.autoOffsetSeconds) >= 0.05
-            ? `Subtitles synced (${formatSubtitleOffset(next.autoOffsetSeconds)})`
-            : "Subtitles synced");
-        } else if (next.status === "unavailable") {
-          notify("Automatic subtitle sync unavailable");
-        }
-      }
-    };
+    const [subtitleSync, setSubtitleSync] = createSignal<SubtitleSyncUiState>();
     const subtitleSyncStatus = createMemo(() => {
       const state = subtitleSync();
-      if (state.status === "observing") return "Auto-syncing subtitles…";
-      if (state.status === "manual" && showControls()) {
-        return `Subtitle timing: ${formatSubtitleOffset(state.manualOffsetSeconds)}`;
-      }
-      if (state.status === "applied" && showControls()) {
-        return state.autoOffsetSeconds != null && Math.abs(state.autoOffsetSeconds) >= 0.05
-          ? `Subtitles synced (${formatSubtitleOffset(state.autoOffsetSeconds)})`
-          : "Subtitles synced";
-      }
-      return "";
+      return showControls() && (state?.status === "manual" || state?.status === "applied") ? state.label : "";
     });
     const playerScene = createPlayerScene({
       api, platform, video: () => document.getElementById("tv-video") as HTMLVideoElement,
       snapshot, setSnapshot, setPauseRequested, screen, home, preferences, deviceScope, devicePlayback,
-      sourceHealth, onSubtitleSync: handleSubtitleSync, onSubtitleCue: setSubtitleCue, onAspectModeChange: setAspectMode,
+      sourceHealth, onSubtitleSync: setSubtitleSync, onSubtitleCue: setSubtitleCue, onAspectModeChange: setAspectMode,
       notify: message => notify(message), fail: error => fail(error), retry: work => { retry = work; },
       openingSource: () => openingSource(), overlay: () => overlay(), setShowControls, showControls, setChoice,
       hideControls: () => hideControls(), activeAction, activeChannel, setPresentationRevision,
