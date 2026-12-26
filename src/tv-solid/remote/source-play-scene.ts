@@ -73,7 +73,6 @@ export function createSourcePlayScene(options: {
   sourceHealth?: SourceHealth;
   onFallbackSuccess?: (card: Card, source: Source) => void;
   sourceChannel: () => string | undefined;
-  preferDirect?: () => boolean;
   signal: () => AbortSignal;
 }) {
   let sourceIntent = 0;
@@ -140,7 +139,6 @@ export function createSourcePlayScene(options: {
     health: options.sourceHealth,
     onFallbackSuccess: (card, source) => options.onFallbackSuccess?.(card, source),
     play: (source, direct, manual, forceGateway) => playSource(source, direct, manual, forceGateway),
-    preferDirect: options.preferDirect,
     notify: options.notify, fail: options.fail,
     retryNotice: () => autoFailureNotice,
     restoreReturnScreen,
@@ -245,11 +243,11 @@ export function createSourcePlayScene(options: {
     await running;
   }
 
-  async function playSource(source: Source, direct?: boolean, manual = true, forceGateway = false): Promise<boolean> {
-    const resolvedDirect = forceGateway || source.live ? false : (direct ?? Boolean(options.preferDirect?.()));
+  async function playSource(source: Source, direct = false, manual = true, forceGateway = false): Promise<boolean> {
+    const explicitDirect = manual && direct && !forceGateway && !source.live;
     const current = options.picker.action();
     if (!current) return false;
-    if (episodePick) return startPickedEpisode(source, current, resolvedDirect, forceGateway, manual);
+    if (episodePick) return startPickedEpisode(source, current, explicitDirect, forceGateway, manual);
     if (manual && options.openingSource()?.id === source.id) return false;
     options.setNotReady(undefined);
     autoFailureNotice = undefined;
@@ -314,7 +312,7 @@ export function createSourcePlayScene(options: {
     let started = false;
     try {
       await startSourceCandidate({
-        player: options.player, source, action: current, direct: resolvedDirect, manual, replacing: options.picker.replacing(),
+        player: options.player, source, action: current, direct: explicitDirect, manual, replacing: options.picker.replacing(),
         preserveIntent, position: options.picker.startPosition.current,
         positionIsAuthoritative: options.picker.startPosition.authoritative,
         forceGateway,

@@ -185,7 +185,7 @@ export function createScreenLayer(options: {
         // Save per-media override only so global defaults stay intact for other titles.
         void devicePlayback.rememberSource(scope, deviceTitleKey(scope, card), source, language, true).catch(() => {});
       },
-      sourceChannel, preferDirect: () => devicePlayback.preferDirectPlay, signal: () => scopeSignal(),
+      sourceChannel, signal: () => scopeSignal(),
     });
     const playIntent = sourcePlay.playIntent, playSource = sourcePlay.playSource;
     const resumeAutomaticStandIn = (refusal: StandInRefusal) => sourcePlay.resumeAutomaticStandIn(refusal);
@@ -531,6 +531,7 @@ export function createScreenLayer(options: {
       sourceFilterFocus, sourceFacet, sourcePage, selected, focusedCard, heroIntentCard, isSaved, cardKey,
       channels, searchChannels, settingsItems: () => settingsItems(), visibleSources, sourceActions, sourceMenu,
       setSourceActions: value => setSourceActions(value), setSourceActionChoice: value => setSourceActionChoice(value),
+      preferDirect: () => platform === "roku" || devicePlayback.preferDirectPlay,
       picker, player, playerScene, chrome, activeAction, activeChannel, playIntent, advanceEpisode, countdown,
       showLiveMenu: channel => showLiveMenu(channel), showCardMenu: card => showCardMenu(card),
       manageProfile: index => manageProfile(index), canManageProfiles: () => canManageProfiles(),

@@ -469,7 +469,7 @@ describe("remote playback lease transitions", () => {
     await controller.replaceSource({ id: "replacement" });
     await controller.replaceSource({ id: "another" });
     expect(api.admit.mock.calls[3][5]).toEqual({ playback_id: "2", observed_position: 0 });
-    expect(api.admit.mock.calls[3][6]).toBe(true);
+    expect(api.admit.mock.calls[3][6]).toBe(false);
     await controller.stop();
     await controller.start(card, { id: "fresh" }, false);
     expect(api.admit.mock.calls[4][6]).toBe(false);
@@ -1303,6 +1303,22 @@ describe("1-shot safe-baseline automatic fallback", () => {
     await vi.waitFor(() => expect(controller.isRetrying).toBe(false));
     expect(observedRetrying.at(-1)).toBe(false);
     expect(controller.leaseId).toBe("baseline-2");
+  });
+
+  it("inspects a normally selected replacement after an explicit Direct play choice", async () => {
+    const { controller, api } = setup();
+    api.admit.mockResolvedValueOnce({
+      ...lease("original"),
+      delivery: { kind: "direct", url: "https://media.example/original.mp4", format: "mp4" },
+    });
+    await controller.start(card, { id: "source-1" }, false, 0, {}, undefined, true);
+    await controller.replaceSource({ id: "source-2" });
+
+    expect(api.admit.mock.calls[0][6]).toBe(true);
+    expect(api.admit.mock.calls[1]).toEqual([
+      { id: "source-2" }, false, expect.any(AbortSignal), undefined, {},
+      { playback_id: "original", observed_position: 0 }, false,
+    ]);
   });
 
   it("switches from direct playback to explicit gateway delivery via replaceSource(source, true)", async () => {

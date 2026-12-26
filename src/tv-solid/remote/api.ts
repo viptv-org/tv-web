@@ -2,7 +2,6 @@ import { inScope } from "./operation-scope";
 import { LIVE_FAVORITES_GROUP } from "./live/favorites";
 import { runtimeObserver } from "../platform/runtime-observation";
 import {
-  canAttemptAutoDirectPlay,
   probePlaybackCapabilities,
   SAFE_BASELINE_CAPABILITIES,
   toRankingDeviceCapability,
@@ -1374,7 +1373,6 @@ export class RemoteTvApi {
     options?: AdmitOptions,
   ): Promise<Lease> {
     const roku = this.platform === "roku";
-    direct = direct && !roku;
     let requestId = requestUuid();
     let id: string | undefined;
     const started = Date.now();
@@ -1387,89 +1385,46 @@ export class RemoteTvApi {
       capabilities = options?.capabilities ?? await this.resolveCapabilities(hdrMode, roku);
       abort(signal);
     }
-    const enhanced = !safeBaseline && capabilities?.enhanced === true;
     const conversion = options?.conversion;
-    const autoDirect =
-      !direct &&
-      enhanced &&
-      capabilities !== undefined &&
-      options?.forceGateway !== true &&
-      !conversion &&
-      canAttemptAutoDirectPlay(this.platform, source, capabilities, selection, hdrMode);
-    const forceGateway = (!direct && !autoDirect) || Boolean(conversion);
-    const directPlatform = this.platform === "vizio" ? "web" : this.platform;
-    const client = direct
-      ? enhanced && capabilities
-        ? {
-            platform: directPlatform,
-            max_width: capabilities.max_width,
-            max_height: capabilities.max_height,
-            can_play_direct: true,
-            containers: capabilities.containers,
-            video: capabilities.video,
-            video_codecs: capabilities.video_codecs,
-            audio_codecs: capabilities.audio_codecs,
-            ...(capabilities.eac3_max_channels ? { eac3_channels: capabilities.eac3_max_channels } : {}),
-            ...(hdrMode !== "auto" ? { hdr_mode: hdrMode } : {}),
-          }
-        : capabilities
-          ? {
-              platform: directPlatform,
-              max_width: capabilities.max_width,
-              max_height: capabilities.max_height,
-              can_play_direct: true,
-              video_codecs: capabilities.video_codecs,
-              audio_codecs: capabilities.audio_codecs,
-              ...(capabilities.eac3_max_channels ? { eac3_channels: capabilities.eac3_max_channels } : {}),
-              ...(hdrMode !== "auto" ? { hdr_mode: hdrMode } : {}),
-            }
-          : {
-              platform: directPlatform,
-              max_width: SAFE_BASELINE_CAPABILITIES.max_width,
-              max_height: SAFE_BASELINE_CAPABILITIES.max_height,
-              can_play_direct: true,
-              video_codecs: [...SAFE_BASELINE_CAPABILITIES.video_codecs],
-              audio_codecs: [...SAFE_BASELINE_CAPABILITIES.audio_codecs],
-            }
-      : capabilities && (enhanced || (roku && capabilities.video.length > 0))
-        ? {
-            platform: this.platform,
-            max_width: capabilities.max_width,
-            max_height: capabilities.max_height,
-            can_play_direct: autoDirect,
-            containers: capabilities.containers,
-            video: capabilities.video,
-            video_codecs: capabilities.video_codecs,
-            audio_codecs: capabilities.audio_codecs,
-            ...(capabilities.eac3_max_channels ? { eac3_channels: capabilities.eac3_max_channels } : {}),
-            ...(hdrMode !== "auto" ? { hdr_mode: hdrMode } : {}),
-          }
-        : {
-            platform: this.platform,
-            max_width: SAFE_BASELINE_CAPABILITIES.max_width,
-            max_height: SAFE_BASELINE_CAPABILITIES.max_height,
-            can_play_direct: false,
-            video_codecs: [...SAFE_BASELINE_CAPABILITIES.video_codecs],
-            audio_codecs: [...SAFE_BASELINE_CAPABILITIES.audio_codecs],
-          };
-    const submitAdmit = (overrideForceGateway: boolean) => {
-      const effectiveForceGateway = overrideForceGateway ? true : forceGateway;
-      const effectiveClient = overrideForceGateway
-        ? { ...client, can_play_direct: false }
-        : client;
+    const explicitDirect = direct && !roku && !source.live && !conversion &&
+      options?.forceGateway !== true && selection.audio_track === undefined &&
+      selection.subtitle_track === undefined && selection.subtitles_off !== true;
+    const audioLanguage = this.preferredSourceDiscoverySupported && selection.audio_track === undefined
+      ? source.reuse_audio_language
+      : undefined;
+    const hasVideoFacts = capabilities?.enhanced || Boolean(capabilities?.video.length);
+    const device = capabilities && (hasVideoFacts || explicitDirect) ? capabilities : SAFE_BASELINE_CAPABILITIES;
+    const submitAdmit = (useDirect: boolean) => {
+      const browserInspection = this.platform === "web" && !useDirect;
+      const selectAudioOnServer = !useDirect || this.platform === "tizen" || this.platform === "webos";
+      // The shared Web MP4 route accepts AAC without a verified profile.
+      const client = {
+        platform: useDirect && this.platform === "vizio" ? "web" : this.platform,
+        max_width: device.max_width,
+        max_height: device.max_height,
+        can_play_direct: useDirect,
+        video_codecs: device.video_codecs,
+        audio_codecs: browserInspection ? SAFE_BASELINE_CAPABILITIES.audio_codecs : device.audio_codecs,
+        ...(hasVideoFacts ? {
+          containers: browserInspection ? device.containers.filter(container => container !== "mp4") : device.containers,
+          video: device.video,
+        } : {}),
+        ...(!browserInspection && device.eac3_max_channels ? { eac3_channels: device.eac3_max_channels } : {}),
+        ...(hdrMode !== "auto" ? { hdr_mode: hdrMode } : {}),
+      };
       return this.call<Lease>(
         "/api/playback",
         "POST",
         {
           request_id: requestId,
           stream_id: source.id,
-          client: effectiveClient,
-          force_gateway: effectiveForceGateway,
+          client,
+          force_gateway: !useDirect,
           ...(conversion ? { conversion } : {}),
           resume,
           position: position ?? 0,
           ...selection,
-          ...(this.preferredSourceDiscoverySupported && effectiveForceGateway && selection.audio_track === undefined && source.reuse_audio_language ? { audio_language: source.reuse_audio_language } : {}),
+          ...(selectAudioOnServer && audioLanguage ? { audio_language: audioLanguage } : {}),
           ...(replaceSource ? { replace_source: replaceSource } : {}),
         },
         signal,
@@ -1478,15 +1433,11 @@ export class RemoteTvApi {
     try {
       let value: Lease;
       try {
-        value = await submitAdmit(false);
+        value = await submitAdmit(explicitDirect);
       } catch (error) {
-        if (
-          error instanceof RemoteError &&
-          error.status === 406 &&
-          (autoDirect || (!forceGateway && !conversion))
-        ) {
+        if (explicitDirect && error instanceof RemoteError && error.status === 406) {
           requestId = requestUuid();
-          value = await submitAdmit(true);
+          value = await submitAdmit(false);
         } else {
           throw error;
         }
