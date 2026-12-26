@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { webcrypto } from "node:crypto";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { formatDeliveryBadge, RemotePlayback } from "../../src/tv-solid/remote/playback";
 import { RemoteError, type RemoteTvApi } from "../../src/tv-solid/remote/api";
 import type { Card, Lease, Source } from "../../src/tv-solid/remote/types";
@@ -640,6 +641,52 @@ function providerSeekFixture(changedHash = false, changedAudio = false) {
   return {...f,asset,record,track};
 }
 const selectedProvider={id:'scoped-provider',label:'English',language:'en'};
+function releaseMemoryFixture() {
+  const f = providerSeekFixture();
+  Object.assign(f.api, { accountId: "test-account" });
+  const open = async (sourceId: string, candidateId: string) => {
+    const source = { id: sourceId, source_fingerprint: "b".repeat(64), filename: "Private source name" };
+    await f.controller.start(card, source, false);
+    vi.stubGlobal("__viptvCreatePlayer", undefined);
+    f.api.call.mockResolvedValueOnce({ candidates: [{ id: candidateId, label: "English", language: "en", provider_id: "addon:5" }] });
+    const [candidate] = await f.controller.providerSubtitles();
+    await f.controller.selectProviderSubtitle(candidate);
+  };
+  const tick = (positionSeconds: number) => {
+    f.video.currentTime = positionSeconds;
+    f.player.snapshot = { ...f.player.snapshot, time: { positionSeconds, durationSeconds: 120 } };
+    f.emit();
+  };
+  return { ...f, open, tick };
+}
+
+describe("provider subtitle release memory", () => {
+  const storageKey = "viptv.subtitle-delay.v1";
+  beforeEach(() => {
+    vi.stubGlobal("crypto", webcrypto);
+    localStorage.removeItem(storageKey);
+  });
+  afterEach(() => localStorage.removeItem(storageKey));
+
+  it("restores acknowledged manual timing after fresh source and caption discovery", async () => {
+    const first = releaseMemoryFixture();
+    await first.open("source-first", "caption-first");
+    await first.controller.adjustProviderSubtitle(0.3);
+    expect(first.controller.subtitleTiming).toMatchObject({ status: "manual", effectiveDelaySeconds: 0.3, reason: "Auto paused" });
+    await vi.waitFor(() => expect(localStorage.getItem(storageKey)).toMatch(/^\[\["[a-f0-9]{64}",0\.3\]\]$/));
+    await first.controller.dispose();
+
+    const fresh = releaseMemoryFixture();
+    await fresh.open("source-fresh", "caption-fresh");
+    expect(fresh.controller.providerSubtitleSelected).toBe("caption-fresh");
+    expect(fresh.controller.subtitleTiming).toMatchObject({ status: "manual", effectiveDelaySeconds: 0.3, reason: "Auto paused" });
+    fresh.tick(10.1);
+    expect(fresh.track.addCue).not.toHaveBeenCalled();
+    fresh.tick(10.4);
+    expect(fresh.track.addCue).toHaveBeenCalledWith(expect.objectContaining({ text: "Dialogue" }));
+  });
+});
+
 it('same-source managed seek preserves provider/manual intent after playback starts and revalidation',async()=> {
   const f=providerSeekFixture();await f.controller.start(card,{id:'same-source'},false);vi.stubGlobal('__viptvCreatePlayer',undefined);
   await f.controller.selectProviderSubtitle(selectedProvider);await f.controller.adjustProviderSubtitle(1.5);

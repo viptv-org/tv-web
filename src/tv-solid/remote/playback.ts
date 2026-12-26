@@ -802,11 +802,12 @@ export class RemotePlayback {
   private async applyProviderSubtitle(candidate: ProviderSubtitle | null, intent: number, retained?: ProviderSubtitleIntent): Promise<void> {
     if (intent !== this.providerIntentGeneration) return;
     const token = ++this.providerOperation, lease = this.lease, scope = this.providerContext();
+    const epoch = this.leaseScopeEpoch;
     this.pendingProviderCaption?.dispose();
     this.pendingProviderCaption = undefined;
     const previous = this.providerCaption;
     if (!candidate) {
-      this.rememberProviderTiming(scope);
+      this.rememberProviderTiming();
       previous?.dispose();
       if (previous) this.onSubtitleCue?.("");
       this.providerCaption = undefined;
@@ -815,21 +816,26 @@ export class RemotePlayback {
     }
     if (!lease || !this.providerSubtitleSupport || !this.actions.tracks) throw new Error("Provider subtitles are unavailable.");
     const current = () => intent === this.providerIntentGeneration && token === this.providerOperation &&
-      this.lease?.id === lease.id && this.api.scopeEpoch === this.leaseScopeEpoch;
+      this.lease?.id === lease.id && this.api.scopeEpoch === epoch;
     const delivery = lease.delivery;
+    const memoryScope = this.providerTimingScope(candidate, delivery);
     const currentText = this.player.snapshot.tracks.selectedTextId;
     const autoReason = providerAutoUnavailable(candidate, delivery);
     const captions: ProviderSubtitles = new ProviderSubtitles(this.video, this.api.call.bind(this.api), `/api/playback/${segment(lease.id)}`, candidate,
       state => { if (this.providerCaption === captions) this.onSubtitleSync?.(state); },
       text => {
-        const active = this.providerCaption === captions && this.lease?.id === lease.id && this.api.scopeEpoch === this.leaseScopeEpoch;
+        const active = this.providerCaption === captions && this.lease?.id === lease.id && this.api.scopeEpoch === epoch;
         return (active || current()) && this.onSubtitleCue ? this.onSubtitleCue(text) : false;
       }, {
         overlay: this.nativeTrackSource(),
         autoAvailable: !autoReason,
         autoReason,
         observationQueue: this.subtitleObservationQueue,
-        memory: hash => this.subtitleTimingMemory.get(`${scope ?? lease.id}:${candidate.release_identity ?? candidate.id}:${hash}`, Boolean(scope)),
+        memory: {
+          get: hash => this.subtitleTimingMemory.get(memoryScope(hash)),
+          set: (hash, delay) => this.api.scopeEpoch === epoch
+            ? this.subtitleTimingMemory.set(memoryScope(hash), delay) : Promise.resolve(),
+        },
       });
     this.pendingProviderCaption = captions;
     let suppressed = false;
@@ -844,7 +850,7 @@ export class RemotePlayback {
       }
       if (!current()) throw new DOMException("Subtitle selection cancelled", "AbortError");
       captions.activate(this.player.snapshot.time.positionSeconds);
-      this.rememberProviderTiming(scope);
+      this.rememberProviderTiming();
       previous?.dispose(true);
       this.embeddedCaptionSuppressed = true;
       this.providerCaption = captions;
@@ -864,16 +870,34 @@ export class RemotePlayback {
     return JSON.stringify([this.api.origin, this.api.profile, card.identity, card.metadata_origin ?? null,
       source.id, streamFingerprint(source), audio[0].input_index, audio[0].language ?? null, audio[0].title ?? null]);
   }
+  private providerTimingScope(candidate: ProviderSubtitle, delivery?: Delivery) {
+    const card = this.card, fingerprint = this.source?.source_fingerprint;
+    const { accountId, origin, profile } = this.api;
+    const selected = delivery?.audio_tracks?.filter(track => track.selected) ?? [];
+    const audio = selected[0];
+    const reportedAudio = delivery?.selected_audio;
+    const episode = card?.identity.episode;
+    const media = card && [card.provider_id, card.metadata_origin ?? null, card.identity.kind, card.identity.id,
+      episode ? [episode.order, episode.season, episode.episode] : null];
+    const stable = media && origin && accountId && profile && fingerprint && /^[a-f0-9]{64}$/.test(fingerprint) &&
+      selected.length === 1 && Number.isInteger(audio.input_index) && audio.input_index >= 0 &&
+      (!reportedAudio || reportedAudio.input_index === audio.input_index) && candidate.provider_id && candidate.language
+      ? [origin, accountId, profile, media, fingerprint, [audio.input_index, audio.language, audio.title],
+        candidate.provider_id, candidate.language, candidate.release_identity ?? null]
+      : undefined;
+    const session = [this.generation, this.leaseScopeEpoch, candidate.id, selected.map(track => track.input_index),
+      this.nativeTrackIntent.audioTrackId ?? this.player.snapshot.tracks.selectedAudioId];
+    return (hash: string) => ({
+      session: JSON.stringify([...session, hash]),
+      durable: stable ? JSON.stringify(["provider-release", ...stable, hash]) : undefined,
+    });
+  }
   private providerIntent(): ProviderSubtitleIntent | undefined {
     const intent = this.providerCaption?.intent;
     return intent ? { ...intent, scope: this.providerContext() } : undefined;
   }
-  private rememberProviderTiming(scope = this.providerContext()) {
-    const intent = this.providerCaption?.intent;
-    const identity = scope ?? this.lease?.id;
-    if (!identity || !intent) return;
-    const key = `${identity}:${intent.selected.release_identity ?? intent.selected.id}:${intent.subtitleHash}`;
-    void this.subtitleTimingMemory.set(key, intent.manual ? intent.delaySeconds : undefined, Boolean(scope));
+  private rememberProviderTiming() {
+    this.providerCaption?.rememberTiming();
   }
   private updateEmbeddedTiming() {
     if (this.nativeTrackSource() || this.player.capabilities.platform === "tizen" || !this.lease ||

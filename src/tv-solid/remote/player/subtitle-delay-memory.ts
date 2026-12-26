@@ -30,25 +30,31 @@ function cap(delays: Map<string, number | undefined>) {
   if (delays.size > LIMIT) delays.delete(delays.keys().next().value!);
 }
 
+export interface SubtitleDelayScope {
+  session: string;
+  durable?: string;
+}
+
 export class SubtitleDelayMemory {
   private readonly session = new Map<string, number | undefined>();
   private writes = Promise.resolve();
 
-  async get(scope: string, persist = true) {
-    if (this.session.has(scope)) return this.session.get(scope);
-    if (!persist) return undefined;
-    const key = await opaqueKey(scope);
+  async get({ session, durable }: SubtitleDelayScope) {
+    if (this.session.has(session)) return this.session.get(session);
+    if (!durable) return undefined;
+    await this.writes;
+    const key = await opaqueKey(durable);
     return key ? storedDelays().get(key) : undefined;
   }
 
-  set(scope: string, delay: number | undefined, persist = true): Promise<void> {
+  set({ session, durable }: SubtitleDelayScope, delay: number | undefined): Promise<void> {
     const value = valid(delay) ? delay : undefined;
-    this.session.delete(scope);
-    this.session.set(scope, value);
+    this.session.delete(session);
+    this.session.set(session, value);
     cap(this.session);
-    if (!persist) return Promise.resolve();
+    if (!durable) return Promise.resolve();
     this.writes = this.writes.then(async () => {
-      const key = await opaqueKey(scope);
+      const key = await opaqueKey(durable);
       if (!key) return;
       const delays = storedDelays();
       if (delays.get(key) === value) return;

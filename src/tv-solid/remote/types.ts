@@ -213,6 +213,7 @@ export interface Source {
   seeders?: number;
   source_name?: string;
   source_addon_id?: string;
+  source_fingerprint?: string;
   reuse_audio_language?: string;
   size_bytes?: number | null;
   presentation?: {
