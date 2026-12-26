@@ -252,10 +252,8 @@ describe("LG webOS capability probe", () => {
     expect(caps.audio_codecs).toEqual(["aac", "ac3", "eac3"]);
   });
 
-  it("keeps the 1080p SDR fallback when the webOS SDK is absent", async () => {
-    stubMediaSource((mime) =>
-      ['video/mp4; codecs="avc1.640029"', 'audio/mp4; codecs="mp4a.40.2"'].includes(mime),
-    );
+  it("keeps the 1080p SDR fallback without webOS SDK or decoder evidence", async () => {
+    stubMediaSource(() => false);
 
     const caps = await probePlaybackCapabilities("webos", "auto");
     expect(caps).toEqual(SAFE_BASELINE_CAPABILITIES);
@@ -270,7 +268,9 @@ describe("LG webOS capability probe", () => {
     );
 
     const caps = await probePlaybackCapabilities("webos", "auto");
-    expect(caps).toEqual(SAFE_BASELINE_CAPABILITIES);
+    expect(caps).toMatchObject({
+      max_height: 1080, max_width: 1920, enhanced: false, video: [{ max_level: 41, hdr: [] }],
+    });
   });
 
   it("keeps the 1080p SDR fallback when webOS.deviceInfo never answers", async () => {
@@ -282,7 +282,9 @@ describe("LG webOS capability probe", () => {
 
     const pending = probePlaybackCapabilities("webos", "auto");
     await vi.advanceTimersByTimeAsync(1_500);
-    expect(await pending).toEqual(SAFE_BASELINE_CAPABILITIES);
+    expect(await pending).toMatchObject({
+      max_height: 1080, max_width: 1920, enhanced: false, video: [{ max_level: 41, hdr: [] }],
+    });
   });
 
   it("combines webOS.deviceInfo UHD + Dolby Vision + HDR10 with MSE codecs and respects HDR overrides", async () => {
@@ -520,7 +522,7 @@ describe("Generic Web browser capability probe", () => {
     expect(offCaps.video.find((v) => v.codec === "hevc")?.hdr).toEqual([]);
   });
 
-  it("returns SAFE_BASELINE_CAPABILITIES when a browser only supports 1080p SDR H.264 + AAC", async () => {
+  it.each(["web", "webos", "tizen"] as const)("retains a measured H.264 4.1 limit and containers for %s inspection at baseline quality", async platform => {
     stubScreen(1920, 1080);
     stubDynamicRange(false);
     stubMediaSource((mime) =>
@@ -531,8 +533,19 @@ describe("Generic Web browser capability probe", () => {
       value: undefined,
     });
 
-    const caps = await probePlaybackCapabilities("web", "auto");
-    expect(caps).toEqual(SAFE_BASELINE_CAPABILITIES);
+    for (const hdr of ["auto", "off"] as const) {
+      const caps = await probePlaybackCapabilities(platform, hdr);
+      expect(caps).toEqual({
+        enhanced: false,
+        max_width: 1920,
+        max_height: 1080,
+        containers: ["hls_fmp4", "hls_ts", "mp4"],
+        video_codecs: ["h264"],
+        audio_codecs: ["aac"],
+        video: [{ codec: "h264", max_width: 1920, max_height: 1080, max_level: 41, ten_bit: false, hdr: [] }],
+      });
+      expect(toRankingDeviceCapability(caps, platform)).toEqual({ max_height: 1080 });
+    }
   });
 
   it("falls back to video.canPlayType AC-3/E-AC-3 on webOS and Tizen", async () => {

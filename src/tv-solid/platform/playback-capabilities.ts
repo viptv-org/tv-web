@@ -138,7 +138,6 @@ function isEnhancedCapabilities(caps: Omit<PlaybackClientCapabilities, "enhanced
 }
 
 interface FinalizeOptions {
-  /** Keep a 720p Roku's facts instead of collapsing to the 1080p baseline. */
   preserveFacts?: boolean;
   eac3MaxChannels?: 6 | 8;
 }
@@ -193,7 +192,6 @@ export function applyHdrPassthroughMode(
       fact.hdr = [];
     }
     next.enhanced = isEnhancedCapabilities(next);
-    if (!next.enhanced) return cloneCapabilities(SAFE_BASELINE_CAPABILITIES);
     return next;
   }
   // hdrMode === "on": on 10-bit HEVC (if supported), ensure at least HDR10 + HLG,
@@ -569,7 +567,9 @@ async function probeWebOs(): Promise<PlaybackClientCapabilities> {
     });
   }
 
-  return finalizeCapabilities(["hls_fmp4", "hls_ts", "mp4"], video, probeMseAudio("webos"), panel);
+  return finalizeCapabilities(["hls_fmp4", "hls_ts", "mp4"], video, probeMseAudio("webos"), panel, {
+    preserveFacts: true,
+  });
 }
 
 function safeWebapisFlag(getter: () => unknown): boolean {
@@ -649,7 +649,9 @@ async function probeTizen(): Promise<PlaybackClientCapabilities> {
       hdr: tenBit ? [...hdr] : [],
     });
   }
-  return finalizeCapabilities(["hls_fmp4", "hls_ts", "mp4"], video, probeMseAudio("tizen"), panel);
+  return finalizeCapabilities(["hls_fmp4", "hls_ts", "mp4"], video, probeMseAudio("tizen"), panel, {
+    preserveFacts: true,
+  });
 }
 
 async function probeVizio(): Promise<PlaybackClientCapabilities> {
@@ -907,7 +909,9 @@ async function probeWeb(): Promise<PlaybackClientCapabilities> {
     }
   }
 
-  return finalizeCapabilities(["hls_fmp4", "hls_ts", "mp4"], video, probeMseAudio("web"), panel);
+  return finalizeCapabilities(["hls_fmp4", "hls_ts", "mp4"], video, probeMseAudio("web"), panel, {
+    preserveFacts: true,
+  });
 }
 
 function runPlatformProbe(platform: CapabilityPlatform): Promise<PlaybackClientCapabilities> {
