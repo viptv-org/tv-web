@@ -151,6 +151,7 @@ export function hydrateV4Card(
     kind: raw.identity.kind,
     id: raw.identity.id,
     ids: raw.identity.ids ?? [],
+    ...(raw.identity.edition == null ? {} : { edition: raw.identity.edition }),
     episode: raw.identity.episode
       ? {
           order: raw.identity.episode.order ?? "aired",

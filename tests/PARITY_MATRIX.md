@@ -780,7 +780,7 @@ Private screenshot and hardware results are recorded separately from source cove
 | Calibration | Rounded adjustment panel; screen measurement box retains square edges |
 | Sources | Discovery pending, partial, empty, failed, ready, best match, options and source actions; source-preparation browser cases |
 | Tracks | Grouped Audio, Embedded tracks, Provider subtitles and Subtitle style; one active release mark and row-local pending/failure. HTTPS browser tests cover provider attach and retained cues. Roku sound recovery has its separate simulated acceptance. |
-| Subtitle sync | Compact correction overlay with signed renderer-acknowledged timing, experimental gateway Auto, reset, undo and held nudges. Browser caption and simulated native overlay tests cover projection. Physical timing is pending. |
+| Subtitle sync | Compact correction overlay with signed renderer-acknowledged timing, experimental gateway Auto, reset, undo and held nudges. HTTPS Chromium verifies restored cue timing after reload and fresh grants. Simulated native overlay tests cover projection, including mismatched audio. Physical timing is pending. |
 | Episodes | Dedicated thumbnail rows with coordinates, progress, Playing status and scoped replacement. HTTPS browser test covers current-row close and cancellation; decoder-seam tests cover presentation and rollback. Physical TV verification is pending. |
 | Next | Countdown, cancellation, keep watching and focused actions; episode-autoplay browser cases |
 | Transient layers | Loading, saving, busy spinner, playback buffering, notice, idle and wake use existing bounds and paint order; layout-audit and display browser cases |

@@ -869,6 +869,9 @@ export class RemoteTvApi {
     if (!this.profile) throw new Error("Choose a profile first.");
     return `/api/profiles/${segment(this.profile)}${suffix}`;
   }
+  get accountId() {
+    return this.tokens?.accountId;
+  }
   get scopeEpoch() {
     return this.epoch;
   }

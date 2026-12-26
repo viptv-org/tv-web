@@ -60,7 +60,10 @@ interface ProviderOptions {
   autoReason?: string;
   overlay?: boolean;
   observationQueue?: ObservationQueue;
-  memory?: (hash: string) => number | undefined | Promise<number | undefined>;
+  memory?: {
+    get(hash: string): Promise<number | undefined>;
+    set(hash: string, delay: number | undefined): Promise<void>;
+  };
 }
 
 const providerTracks = new WeakMap<HTMLVideoElement, TextTrack>();
@@ -107,6 +110,15 @@ export class ProviderSubtitles {
       delaySeconds: this.manualSeconds } : undefined;
   }
 
+  rememberTiming(clear = false) {
+    const intent = this.intent, timing = this.timing;
+    if (!intent || !timing) return;
+    const snapshot = timing.snapshot;
+    if (intent.manual || (clear && snapshot.rendererAcknowledged && !snapshot.applicationFailed)) {
+      void this.options.memory?.set(intent.subtitleHash, intent.manual ? intent.delaySeconds : undefined);
+    }
+  }
+
   async prepare(retained?: ProviderSubtitleIntent) {
     const asset = await this.request<{ canonical_vtt: string; subtitle_hash: string }>(`${this.path}/subtitles`, 'POST',
       { subtitle_id: this.selected.id }, this.abort.signal);
@@ -122,7 +134,7 @@ export class ProviderSubtitles {
       throw new Error('Subtitles are not supported on this device.');
     }
     this.hash = asset.subtitle_hash;
-    this.initialDelay = retained?.manual ? retained.delaySeconds : await this.options.memory?.(this.hash);
+    this.initialDelay = retained?.manual ? retained.delaySeconds : await this.options.memory?.get(this.hash);
     if (this.retired) throw new DOMException('Subtitle selection cancelled', 'AbortError');
     const dialogue = canonical.some(cue => cue.text.split(/\r?\n/).some(line => {
       const text = line.trim();

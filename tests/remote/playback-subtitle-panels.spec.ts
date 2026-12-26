@@ -36,6 +36,10 @@ const accepted = {
 
 async function start(page: Page) {
   await page.goto("/tv/?focusdebug=1");
+  await openPlayback(page);
+}
+
+async function openPlayback(page: Page) {
   await expectTvReady(page);
   await press(page, "Enter");
   await expect(state(page)).toHaveAttribute("data-tv-overlay", "sources");
@@ -137,6 +141,57 @@ test("provider release pending, experimental timing, and subtitle settings retai
   await expect(state(page)).toHaveAttribute("data-tv-overlay", "tracks");
   await expect(state(page)).toHaveAttribute("data-tv-player-state", "paused");
   expect(fixture.requests.filter(request => request.path === "/api/playback" && request.method === "POST")).toHaveLength(1);
+});
+
+test("remembers the exact subtitle release and its manual cue timing after reload", async ({ page, baseURL }) => {
+  const fixture = await installRemoteBackend(page, baseURL!, {
+    media: true, selectedAudioLanguage: "en", mediaDurationSeconds: 120, providerCaptions: true, rotateSourceGrants: true,
+  });
+  let discovery = 0;
+  const selectedGrants: string[] = [];
+  await page.route("**/api/subtitles/**", route => route.fulfill({ json: { candidates: [
+    { id: `caption-grant-${++discovery}`, label: "English release", language: "en", provider_id: "addon:5" },
+  ] } }));
+  await page.route("**/api/playback/*/subtitles", route => {
+    selectedGrants.push(route.request().postDataJSON().subtitle_id);
+    return route.fulfill({ json: { subtitle_hash: captionHash,
+      canonical_vtt: "WEBVTT\n\n00:00:00.000 --> 00:00:01.000\nA remembered cue\n" } });
+  });
+  const openTiming = async (acknowledgedTiming: string) => {
+    await pauseAt(page, 0.15);
+    await focusPlayerTool(page, "tracks");
+    await press(page, "Enter");
+    await expect(state(page)).toHaveAttribute("data-tv-overlay", "tracks");
+    await text(page, "Select subtitles first");
+    await press(page, "ArrowDown", "Enter");
+    await text(page, "English");
+    await press(page, "Enter", "Enter");
+    await text(page, acknowledgedTiming);
+    await press(page, "ArrowDown", "Enter");
+    await expect(state(page)).toHaveAttribute("data-tv-overlay", "subtitle-timing");
+  };
+
+  await start(page);
+  await openTiming("Original timing · 0.0 s");
+  await expect.poll(() => cueText(page)).toBe("A remembered cue");
+  await press(page, "ArrowRight", "ArrowRight", "ArrowRight");
+  await text(page, "Manual +0.3 s");
+  await expect.poll(() => cueText(page)).toBe("");
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("viptv.subtitle-delay.v1")))
+    .toMatch(/^\[\["[a-f0-9]{64}",0\.3\]\]$/);
+
+  await page.reload();
+  await openPlayback(page);
+  await openTiming("Manual +0.3 s");
+  expect(selectedGrants).toEqual(["caption-grant-1", "caption-grant-2"]);
+  const grants = fixture.requests.filter(request => request.path === "/api/playback" && request.method === "POST")
+    .map(request => request.body.stream_id);
+  expect(grants).toEqual(["stream-1-0", "stream-2-0"]);
+  await text(page, "Manual +0.3 s");
+  await text(page, "Auto paused");
+  await expect.poll(() => cueText(page)).toBe("");
+  await moveClock(page, 0.45);
+  await expect.poll(() => cueText(page)).toBe("A remembered cue");
 });
 
 test("episode rows show release and progress facts and Back cancels a late replacement", async ({ page, baseURL }, info) => {

@@ -3,6 +3,7 @@ export interface Identity {
   kind: string;
   id: string;
   ids: { namespace: string; value: string }[];
+  edition?: string | null;
   episode?: { order: string; season?: number; episode: number } | null;
 }
 export interface Card {
@@ -212,7 +213,9 @@ export interface Source {
   subbed?: boolean;
   seeders?: number;
   source_name?: string;
+  source?: string;
   source_addon_id?: string;
+  source_fingerprint?: string;
   reuse_audio_language?: string;
   size_bytes?: number | null;
   presentation?: {
@@ -307,6 +310,7 @@ export interface ServerTrack {
 export interface Delivery {
   external_subtitles_supported?: boolean;
   provider_subtitles_version?: number;
+  timing_release?: string;
   subtitle_appearance?: {
     font_scale: number;
     text_color: string;

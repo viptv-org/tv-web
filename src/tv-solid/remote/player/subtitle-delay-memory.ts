@@ -14,49 +14,101 @@ async function opaqueKey(scope: string): Promise<string | undefined> {
   }
 }
 
-function storedDelays(): Map<string, number> {
-  try {
-    const rows: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]");
-    if (!Array.isArray(rows)) return new Map();
-    const safe = rows.slice(-LIMIT).filter((row): row is [string, number] =>
-      Array.isArray(row) && typeof row[0] === "string" && digestKey.test(row[0]) && valid(row[1]));
-    return new Map(safe);
-  } catch {
-    return new Map();
-  }
+function browserRows(): unknown {
+  try { return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]"); }
+  catch { return []; }
 }
 
-function cap(delays: Map<string, number | undefined>) {
-  if (delays.size > LIMIT) delays.delete(delays.keys().next().value!);
+function storedDelays(rows: unknown, limit: number): Map<string, number> {
+  if (!Array.isArray(rows)) return new Map();
+  return new Map(rows.slice(-limit).filter((row): row is [string, number] =>
+    Array.isArray(row) && typeof row[0] === "string" && digestKey.test(row[0]) && valid(row[1])));
+}
+
+function cap<T>(values: Map<string, T>, limit = LIMIT) {
+  if (values.size > limit) values.delete(values.keys().next().value!);
+}
+
+export interface SubtitleDelayPort {
+  limit: number;
+  digest(scope: string): Promise<string>;
+  load(): Promise<unknown>;
+  update(change: (rows: unknown) => [string, number][] | undefined): Promise<void>;
+  flush(): Promise<void>;
+}
+
+let devicePort: SubtitleDelayPort | undefined;
+
+export function configureSubtitleDelayPort(port: SubtitleDelayPort) {
+  devicePort = port;
+}
+
+export interface SubtitleDelayScope {
+  session: string;
+  durable?: string;
 }
 
 export class SubtitleDelayMemory {
   private readonly session = new Map<string, number | undefined>();
+  private readonly deviceKeys = new Map<string, Promise<string | undefined>>();
   private writes = Promise.resolve();
 
-  async get(scope: string, persist = true) {
-    if (this.session.has(scope)) return this.session.get(scope);
-    if (!persist) return undefined;
-    const key = await opaqueKey(scope);
-    return key ? storedDelays().get(key) : undefined;
+  constructor(private readonly port = devicePort) {}
+
+  private key(scope: string) {
+    if (!this.port) return opaqueKey(scope);
+    const cached = this.deviceKeys.get(scope);
+    if (cached) return cached;
+    const key = this.port.digest(scope).then(value => digestKey.test(value) ? value : undefined, () => undefined);
+    this.deviceKeys.set(scope, key);
+    cap(this.deviceKeys);
+    return key;
   }
 
-  set(scope: string, delay: number | undefined, persist = true): Promise<void> {
+  async get({ session, durable }: SubtitleDelayScope) {
+    if (this.session.has(session)) return this.session.get(session);
+    if (!durable) return undefined;
+    try {
+      await this.writes;
+      const key = await this.key(durable);
+      if (!key) return undefined;
+      const rows = this.port ? await this.port.load() : browserRows();
+      return storedDelays(rows, this.port?.limit ?? LIMIT).get(key);
+    } catch {
+      return undefined;
+    }
+  }
+
+  set({ session, durable }: SubtitleDelayScope, delay: number | undefined): Promise<void> {
     const value = valid(delay) ? delay : undefined;
-    this.session.delete(scope);
-    this.session.set(scope, value);
+    this.session.delete(session);
+    this.session.set(session, value);
     cap(this.session);
-    if (!persist) return Promise.resolve();
+    if (!durable) return Promise.resolve();
     this.writes = this.writes.then(async () => {
-      const key = await opaqueKey(scope);
+      const key = await this.key(durable);
       if (!key) return;
-      const delays = storedDelays();
-      if (delays.get(key) === value) return;
-      delays.delete(key);
-      if (value !== undefined) delays.set(key, value);
-      cap(delays);
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify([...delays])); } catch { /* playback does not require storage */ }
-    });
+      const limit = this.port?.limit ?? LIMIT;
+      const change = (rows: unknown) => {
+        const delays = storedDelays(rows, limit);
+        if (delays.get(key) === value) return undefined;
+        delays.delete(key);
+        if (value !== undefined) delays.set(key, value);
+        cap(delays, limit);
+        return [...delays];
+      };
+      if (this.port) await this.port.update(change);
+      else {
+        const rows = change(browserRows());
+        if (rows) localStorage.setItem(STORAGE_KEY, JSON.stringify(rows));
+      }
+    }).catch(() => {});
     return this.writes;
+  }
+
+  async flush() {
+    if (!this.port) return;
+    await this.writes;
+    await this.port.flush();
   }
 }

@@ -53,6 +53,8 @@ sub runWorker()
         end if
         body = transfer.GetToString()
         response = { ok: true, error: "", result: body }
+    else if op = "sha256" then
+        response = sha256Operation(request.text)
     else if op = "storage" then
         response = storageOperation(request)
     else if op = "http" then
@@ -110,6 +112,15 @@ sub runWorker()
 
     m.top.response = response
 end sub
+
+function sha256Operation(text as String) as Object
+    digest = CreateObject("roEVPDigest")
+    bytes = CreateObject("roByteArray")
+    if digest = invalid or bytes = invalid then return { ok: false, error: "Timing storage unavailable." }
+    if digest.Setup("sha256") <> 0 then return { ok: false, error: "Timing storage unavailable." }
+    bytes.FromAsciiString(text)
+    return { ok: true, result: LCase(digest.Process(bytes)) }
+end function
 
 ' Keep every mutation and its durability acknowledgement in the same Task.
 ' Never put registry values in errors or logs.
