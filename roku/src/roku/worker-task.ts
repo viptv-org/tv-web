@@ -15,6 +15,7 @@ export type WorkerRequest =
   | { op: "audio-output" }
   | { op: "sleep"; ms: number }
   | { op: "json"; text: string }
+  | { op: "sha256"; text: string }
   | { op: "fetch"; url: string; headers?: Record<string, string> }
   | { op: "storage"; action: "load"; section: string; key: string }
   | { op: "storage"; action: "save"; section: string; key: string; value: string }

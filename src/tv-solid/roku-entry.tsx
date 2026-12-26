@@ -30,12 +30,14 @@ import { nativePaintOrder } from "./platform/native-paint-order";
 import { rokuTextPlacement } from "./platform/roku-text-placement";
 import { wrapRokuText } from "./platform/roku-text-wrap";
 import { modalPaintStack } from "./platform/modal-paint-stack";
-import { jsonDeviceStorage, jsonStringPort } from "../../roku/src/roku/device-storage";
+import { createRokuSubtitleDelayPort, jsonDeviceStorage, jsonStringPort } from "../../roku/src/roku/device-storage";
+import { configureSubtitleDelayPort } from "./remote/player/subtitle-delay-memory";
 import { createRokuSessionStore } from "../../roku/src/roku/session-store";
 import { probeRokuCapabilities } from "../../roku/src/roku/capabilities";
 
 const API_ORIGIN = "https://beta-viptv.syek.tech";
 configureImageApiOrigin(API_ORIGIN);
+configureSubtitleDelayPort(createRokuSubtitleDelayPort());
 const sessionStorage = jsonDeviceStorage<Tokens>("viptv-session", "tokens");
 (globalThis as any).__viptvDevicePlaybackPort = jsonStringPort(
   jsonDeviceStorage<unknown>("viptv-playback", "settings-v1"),

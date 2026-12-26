@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 const fake = vi.hoisted(() => ({ post: vi.fn() }));
 vi.mock('../src/roku/worker-task', () => ({
@@ -11,6 +12,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 function memory(initial: Record<string, string> = {}) {
   const values = new Map(Object.entries(initial));
@@ -215,4 +217,64 @@ it('isolates throwing observers and emits only static storage metadata', async (
       ),
     ),
   ).toBe(true);
+});
+
+
+it('restores only the same subtitle scope after relaunch and saves a burst as one registry update', async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal('crypto', undefined);
+  const { createRokuSubtitleDelayPort } = await import('../src/roku/device-storage');
+  const { SubtitleDelayMemory } = await import('../../src/tv-solid/remote/player/subtitle-delay-memory');
+  const m = memory();
+  const storage = fake.post.getMockImplementation()!;
+  fake.post.mockImplementation((request, options) => request.op === 'sha256'
+    ? { result: Promise.resolve(createHash('sha256').update(request.text).digest('hex')) }
+    : storage(request, options));
+  const scope = { session: 'lease-1', durable: '["server","account","profile","release","audio","caption"]' };
+  const first = new SubtitleDelayMemory(createRokuSubtitleDelayPort());
+  await first.set(scope, 0.1);
+  await first.set(scope, 0.2);
+  await first.set(scope, 0.3);
+  expect(m.writes).toEqual([]);
+  expect(fake.post.mock.calls.filter(([request]) => request.op === 'sha256')).toHaveLength(1);
+  await vi.advanceTimersByTimeAsync(1500);
+  expect(m.writes.map(row => JSON.parse(row))).toEqual(Array(2).fill([[expect.stringMatching(/^[a-f0-9]{64}$/), 0.3]]));
+
+  const fresh = new SubtitleDelayMemory(createRokuSubtitleDelayPort());
+  const reopened = { ...scope, session: 'lease-2' };
+  expect(await fresh.get(reopened)).toBe(0.3);
+  for (const part of ['account', 'profile', 'release']) {
+    expect(await fresh.get({ ...reopened, durable: scope.durable.replace(part, `other-${part}`) })).toBeUndefined();
+  }
+  await fresh.set(reopened, undefined);
+  await vi.advanceTimersByTimeAsync(1500);
+  expect(await new SubtitleDelayMemory(createRokuSubtitleDelayPort()).get(reopened)).toBeUndefined();
+  for (let release = 1; release <= 15; release++) {
+    await fresh.set({ session: `lease-${release + 2}`, durable: `release-${release}` }, release * 0.1);
+  }
+  await vi.advanceTimersByTimeAsync(1500);
+  const rows = JSON.parse(m.writes[m.writes.length - 1]);
+  expect(rows).toHaveLength(12);
+  const capped = new SubtitleDelayMemory(createRokuSubtitleDelayPort());
+  expect(await capped.get({ session: 'reopened', durable: 'release-3' })).toBeUndefined();
+  expect(await capped.get({ session: 'reopened', durable: 'release-4' })).toBe(0.4);
+});
+
+it('retains the current subtitle delay when native registry writes are refused', async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal('crypto', undefined);
+  const { createRokuSubtitleDelayPort } = await import('../src/roku/device-storage');
+  const { SubtitleDelayMemory } = await import('../../src/tv-solid/remote/player/subtitle-delay-memory');
+  fake.post.mockImplementation(request => {
+    if (request.op === 'sha256') return { result: Promise.resolve('a'.repeat(64)) };
+    if (request.action === 'load') return { result: Promise.resolve(null) };
+    return { result: Promise.reject(new RokuTaskResponseError('Registry unavailable')) };
+  });
+  const first = new SubtitleDelayMemory(createRokuSubtitleDelayPort());
+  const scope = { session: 'current-lease', durable: 'verified-release' };
+  await first.set(scope, -0.4);
+  await vi.advanceTimersByTimeAsync(1500);
+  expect(await first.get(scope)).toBe(-0.4);
+  const fresh = new SubtitleDelayMemory(createRokuSubtitleDelayPort());
+  expect(await fresh.get({ ...scope, session: 'fresh-lease' })).toBeUndefined();
 });

@@ -49,8 +49,12 @@ The release-memory tests isolate server, account, profile, episode, edition,
 source, audio track, provider, language and verified caption content. They
 exercise mismatched native audio, unavailable storage, Reset and a renderer
 that refuses to restore a saved correction. Durable entries contain a digest
-and delay. Older HTTP sources without delivery release proof stay
-session-local. Torrent and vSources discovery can supply verified fingerprints.
+and delay. HTTP sources without delivery release proof and torrents without
+verified file identity stay session-local. Verified vSources discovery
+fingerprints can qualify non-torrent releases. Roku worker tests exercise
+SHA-256 through the native task boundary and a simulated registry across app
+relaunch, account and profile changes, Reset, the 12-entry cap and refused
+writes. Repeated nudges share one buffered registry update.
 Embedded browser timing uses accessible text cue data and preserves authored
 cue times and placement. Native embedded tracks without accessible cue data
 display their timing limitation. Device hosts without a secure digest retain

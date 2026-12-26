@@ -164,8 +164,10 @@ projected it. Browser provider cues use a reusable text track, and Roku
 provider cues use the playback overlay. Browser embedded text tracks can be
 adjusted when their cue data is available. The overlay offers Earlier and Later
 in 100 ms steps, accelerated holds, Auto, Reset and Undo. Manual changes freeze
-analysis. Exact scoped manual delay can be recalled, and unproven renderer
-identity keeps the adjustment session-local. Renderer and observation failures
+analysis. The browser and Roku can recall manual delay for the same verified
+account, profile, media release, selected audio and caption. Roku stores up to
+12 delay entries in its registry. Missing release, audio or storage evidence
+keeps the adjustment session-local. Renderer and observation failures
 keep the last acknowledged timing. Unsupported local audio timing is visible
 with an explanation.
 

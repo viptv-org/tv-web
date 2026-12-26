@@ -1,3 +1,4 @@
+import type { SubtitleDelayPort } from '../../../src/tv-solid/remote/player/subtitle-delay-memory';
 import { postRokuTask, RokuTaskResponseError, type WorkerRequest } from './worker-task';
 
 export interface JsonDeviceStorage<T> {
@@ -173,6 +174,37 @@ export function jsonStringPort(store: JsonDeviceStorage<unknown>) {
         throw new Error('Device settings could not be encoded.');
       }
       await store.save(parsed);
+    },
+  };
+}
+
+
+export function createRokuSubtitleDelayPort(): SubtitleDelayPort {
+  const storage = jsonDeviceStorage<[string, number][]>('viptv-playback', 'subtitle-delays-v1');
+  let stored: [string, number][] | null | undefined;
+  let pending: [string, number][] | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  const flush = () => {
+    const rows = pending;
+    if (!rows) return;
+    void storage.save(rows).then(() => { stored = rows; }).catch(() => {}).finally(() => {
+      if (pending === rows) pending = undefined;
+    });
+  };
+
+  return {
+    limit: 12,
+    digest: text => postRokuTask<string>({ op: 'sha256', text }, { timeoutMs: 1500 }).result,
+    async load() {
+      if (pending) return pending;
+      if (stored === undefined) stored = await storage.load();
+      return stored;
+    },
+    save(rows) {
+      pending = rows;
+      clearTimeout(timer);
+      timer = setTimeout(flush, 750);
     },
   };
 }
