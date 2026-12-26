@@ -26,20 +26,23 @@ export function SubtitleSample(props: { preferences?: Preferences["preferences"]
       edgeStyle: resolved.edge, lift: resolved.lift,
     });
   };
-  const center = () => 214 - SAMPLE.h * style().lift;
-  const backingWidth = () => Math.min(448, measureTvText({ content: caption, size: style().fontSize, font: "Onest600" }).w + 28);
+  const measurement = () => measureTvText({ content: caption, size: style().fontSize, font: "Onest600",
+    maxwidth: 428, maxlines: 2, lineheight: 1.2 });
+  const boxHeight = () => Math.min(SAMPLE.h - 24, measurement().h + 24);
+  const center = () => Math.max(boxHeight() / 2 + 12, Math.min(214 - SAMPLE.h * style().lift, SAMPLE.h - boxHeight() / 2 - 12));
+  const backingWidth = () => Math.min(456, measurement().w + 28);
   return <>
     <Label x={SAMPLE.x} y={DETAIL_TOP} size={21} font="Onest700" color={palette.muted} content="Preview" />
     <TvView {...SAMPLE} shape="row" color="#53525B">
       <TvView x={3} y={3} w={474} h={132} color="#63616D" />
       <TvView x={3} y={135} w={474} h={132} color="#44434D" />
       <Show when={style().boxColor}>
-        <TvView x={(SAMPLE.w - backingWidth()) / 2} y={center() - style().fontSize * 0.84}
-          w={backingWidth()} h={style().fontSize * 1.68} color={style().boxColor!} />
+        <TvView x={(SAMPLE.w - backingWidth()) / 2} y={center() - boxHeight() / 2}
+          w={backingWidth()} h={boxHeight()} color={style().boxColor!} />
       </Show>
       <For each={style().layers}>
         {layer => <Label x={16 + layer.x * style().fontSize} centerY={center() + layer.y * style().fontSize}
-          w={448} size={style().fontSize} maxwidth={448} maxlines={2} align="center" font="Onest600"
+          w={448} size={style().fontSize} maxwidth={428} maxlines={2} lineheight={1.2} align="center" font="Onest600"
           color={layer.kind === "text" ? style().textColor : "#000000"} content={caption} />}
       </For>
     </TvView>
@@ -102,14 +105,14 @@ function SettingsRow(props: { x: number; y: number; item: SettingsPresentation; 
       <TvView x={16} centerY={35} w={24} h={24} src={icon("check", props.focused)} />
     </Show>
     <Label x={selected() ? 54 : 20} centerY={top()} size={props.item.passive ? 20 : 24} font="Onest600"
-      maxwidth={props.item.value && !selected() ? 430 : 532} maxlines={1} content={props.item.label}
+      maxwidth={props.item.value && !selected() ? 346 : 532} maxlines={1} content={props.item.label}
       color={props.focused ? "#111113" : props.item.disabled || props.item.passive ? palette.muted : palette.text} />
     <Show when={detail()}>
       <Label x={selected() ? 54 : 20} centerY={50} size={17} maxlines={1} maxwidth={DETAIL_WIDTH - 42}
         content={detail()!} color={props.focused ? "#4A4945" : props.item.error ? "#FFB2A8" : palette.muted} />
     </Show>
     <Show when={props.item.pending || (props.item.value && !selected())}>
-      <Label x={449} centerY={top()} w={props.item.chevron ? 155 : 178} align="right" size={22} maxlines={1}
+      <Label x={382} centerY={top()} w={props.item.chevron ? 223 : 247} align="right" size={22} maxlines={1}
         content={props.item.pending ? "…" : props.item.value!} color={props.focused ? "#111113" : palette.muted} />
     </Show>
     <Show when={props.item.chevron}>

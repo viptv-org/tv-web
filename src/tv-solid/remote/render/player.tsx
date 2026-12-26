@@ -1,4 +1,5 @@
 /** @jsxImportSource @solidtv/solid */
+import { TIMING_PANEL } from "../player/timing-overlay";
 import { TRACK_PANEL } from "../player/track-panel-layout";
 import { For, Show, type Accessor } from "solid-js";
 import { TvView } from "../../runtime";
@@ -70,7 +71,7 @@ export function PlayerChrome(props: {
   const cueBoxBottom = () => {
     const rest = 68 + Math.round(FRAME.height * cueStyle().lift);
     const tracks = props.overlayKind === "tracks";
-    const clearance = tracks ? FRAME.height - TRACK_PANEL.y + 12 : props.overlayKind === "subtitle-timing" ? 410 : props.showControls ? 260 : 0;
+    const clearance = tracks ? FRAME.height - TRACK_PANEL.y + 12 : props.overlayKind === "subtitle-timing" ? FRAME.height - TIMING_PANEL.y + 18 : props.showControls ? 260 : 0;
     const bottom = FRAME.height - Math.max(rest, clearance);
     const floor = tracks ? TRACK_PANEL.y - 12 : FRAME.height / 2;
     return Math.max(bottom, floor);

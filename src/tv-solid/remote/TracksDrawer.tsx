@@ -7,7 +7,7 @@ import { TRACK_CLOSE, TRACK_COLUMN, TRACK_FOOTER, TRACK_PANEL, visibleTrackRows 
 
 export function TracksDrawer(props: { dialog: Extract<Overlay, { kind: "tracks" }>; column: number; selected: number }) {
   return (
-    <TvView {...TRACK_PANEL} shape="sheetBottom" color={palette.surface}>
+    <TvView {...TRACK_PANEL} shape="row" color={palette.surface}>
       <Label x={32} y={22} size={34} font="Onest700" content="Audio & subtitles" />
       <ClosePanel {...TRACK_CLOSE} focused={props.column === 4} />
       <TvView x={32} y={86} w={1664} h={1} color="#383638" />
@@ -15,26 +15,34 @@ export function TracksDrawer(props: { dialog: Extract<Overlay, { kind: "tracks" 
         {(column, index) => {
           const active = () => index() === props.column;
           const rows = () => visibleTrackRows(column.items, active() ? props.selected : 0);
+          const groupAbove = () => {
+            const first = rows()[0]?.index ?? 0;
+            if (!first || column.items[first]?.heading) return undefined;
+            return column.items.slice(0, first).reverse().find(item => item.heading)?.label;
+          };
           return <TvView x={TRACK_COLUMN.x + index() * (TRACK_COLUMN.w + TRACK_COLUMN.gap)}>
             <Label y={92} size={21} font="Onest700" color={palette.muted} content={column.title} />
+            <Show when={groupAbove()}>
+              <Label x={336} y={94} w={202} align="right" size={16} color={palette.muted} content={groupAbove()!} />
+            </Show>
             <Show when={index() > 0}>
-              <TvView x={-12} y={102} w={1} h={281} color="#383638" />
+              <TvView x={-12} y={102} w={1} h={TRACK_COLUMN.listHeight} color="#383638" />
             </Show>
             <For each={rows()}>
               {row => <TrackPanelRow item={row.item} x={0} y={TRACK_COLUMN.y + row.y} w={TRACK_COLUMN.w} h={row.h}
                 focused={active() && row.index === props.selected} />}
             </For>
             <Show when={(rows()[0]?.index ?? 0) > 0 || (rows().at(-1)?.index ?? -1) < column.items.length - 1}>
-              <TvView x={TRACK_COLUMN.w - 3} y={126} h={262} w={3} color="#383638" />
-              <TvView x={TRACK_COLUMN.w - 3} y={126 + (rows()[0]?.index ?? 0) * 262 / column.items.length}
-                h={Math.max(24, rows().length * 262 / column.items.length)}
+              <TvView x={TRACK_COLUMN.w - 3} y={TRACK_COLUMN.y} h={TRACK_COLUMN.listHeight} w={3} color="#383638" />
+              <TvView x={TRACK_COLUMN.w - 3} y={TRACK_COLUMN.y + (rows()[0]?.index ?? 0) * TRACK_COLUMN.listHeight / column.items.length}
+                h={Math.max(24, rows().length * TRACK_COLUMN.listHeight / column.items.length)}
                 w={3} color="#8A8789" />
             </Show>
           </TvView>;
         }}
       </For>
-      <TvView x={32} y={404} w={1664} h={1} color="#383638" />
-      <Label x={32} y={412} size={19} font="Onest700" color={palette.muted} content="Synchronization" />
+      <TvView x={32} y={363} w={1664} h={1} color="#383638" />
+      <Label x={32} y={371} size={19} font="Onest700" color={palette.muted} content="Synchronization" />
       <For each={props.dialog.footer}>
         {(item, index) => <TrackPanelRow item={item} x={TRACK_FOOTER.x + index() * (TRACK_FOOTER.w + TRACK_FOOTER.gap)}
           y={TRACK_FOOTER.y} w={TRACK_FOOTER.w} h={TRACK_FOOTER.h} focused={props.column === 3 && index() === props.selected} footer />}

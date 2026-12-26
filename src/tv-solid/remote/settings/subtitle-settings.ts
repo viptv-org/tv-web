@@ -2,18 +2,25 @@ import { createSignal, type Accessor } from "solid-js";
 import type { Item } from "../app-types";
 import type { DialogActions, ScopedRequest } from "../feature-ports";
 import type { Preferences } from "../types";
-import { captionPreferenceValue, subtitlePreferenceError } from "../player/tracks";
+import { captionPreferenceValue, subtitleAppearanceFields, subtitlePreferenceError } from "../player/subtitle-style-controls";
 import type { SubtitleSyncUiState } from "../player/subtitle-timing";
 
 export const SUBTITLE_SETTINGS_CHOICE = "subtitle-settings-choice";
 export const subtitleLanguageFields = ["preferred_audio_language", "preferred_subtitle_language", "subtitle_mode", "subtitles_enabled"];
-export const subtitleAppearanceFields = ["subtitle_font_scale", "subtitle_background_color", "subtitle_text_color", "subtitle_edge_style", "subtitle_lift"];
 export type SubtitleSettingsGroup = "Language" | "Appearance" | "Synchronization";
 export interface SubtitleSettingsPlayback {
   state: SubtitleSyncUiState | undefined;
   selected: boolean;
   disableAuto: () => void;
   adjust: () => void;
+}
+
+const automaticPolicyKey = (scope: string) => `viptv.subtitle-automatic:${scope}`;
+function automaticPreference(scope: string): boolean | undefined {
+  try {
+    const value = localStorage.getItem(automaticPolicyKey(scope));
+    return value === "off" ? false : value === "on" ? true : undefined;
+  } catch { return undefined; }
 }
 
 export function createSubtitleSettings(options: {
@@ -28,6 +35,7 @@ export function createSubtitleSettings(options: {
   styleChanged?: (value: Preferences) => void;
 }) {
   const [revision, changed] = createSignal(0);
+  const [failedControls, setFailedControls] = createSignal<Record<string, boolean>>({});
   function openControl(control: NonNullable<Preferences["controls"]>[number]) {
     const [pending, setPending] = createSignal<string>();
     const [failure, setFailure] = createSignal<string>();
@@ -40,7 +48,7 @@ export function createSubtitleSettings(options: {
           const id = String(choice.value);
           return {
             id, label: choice.label, description: choice.description,
-            value: captionPreferenceValue(current, control.id) === choice.value ? "✓" : "",
+            value: captionPreferenceValue(current, control.id, choices) === choice.value ? "✓" : "",
             pending: pending() === id,
             disabled: Boolean(pending()),
             error: failure() === id ? subtitlePreferenceError : undefined,
@@ -52,6 +60,7 @@ export function createSubtitleSettings(options: {
               if (control.id === "subtitle_mode") preferences.subtitles_enabled = choice.value !== "never";
               const optimistic = { ...previous, preferences };
               setFailure(undefined); setPending(id);
+              setFailedControls(current => ({ ...current, [control.id]: false }));
               options.adopt(optimistic);
               options.styleChanged?.(optimistic);
               try {
@@ -65,6 +74,7 @@ export function createSubtitleSettings(options: {
                   options.adopt(previous);
                   options.styleChanged?.(previous);
                   setFailure(id);
+                  setFailedControls(current => ({ ...current, [control.id]: true }));
                 }
               } finally {
                 setPending(undefined);
@@ -82,7 +92,11 @@ export function createSubtitleSettings(options: {
       id: "automatic-subtitle-timing",
       label: "Automatic subtitle timing",
       description: "Adjusts matching subtitles while you watch. Manual changes take priority.",
-      get value() { revision(); return options.playback?.()?.state?.automaticOptIn ? "On" : "Off"; },
+      get value() {
+        revision();
+        const state = options.playback?.()?.state;
+        return state?.automaticOptIn ? state.status === "manual" ? "Auto paused" : "Session only" : "Off";
+      },
       get disabled() { revision(); return !options.playback?.()?.state?.automaticOptIn; },
       chevron: true,
       run: () => {
@@ -94,7 +108,7 @@ export function createSubtitleSettings(options: {
           items: [{ id: "off", label: "Off", run: () => {
             if (options.scope() !== scope) return;
             visit.disableAuto();
-            try { localStorage.setItem(`viptv.subtitle-automatic:${scope}`, "off"); } catch { /* storage is optional */ }
+            try { localStorage.setItem(automaticPolicyKey(scope), "off"); } catch { /* storage is optional */ }
             changed(value => value + 1);
             options.dialogs.close();
           } }],
@@ -104,14 +118,17 @@ export function createSubtitleSettings(options: {
   }
 
   return (pref?: Preferences): Item[] => {
-    const descriptors = pref?.controls?.filter(control => control.group === "subtitles" && control.choices?.length) ?? [];
+    const descriptors = pref?.controls?.filter(control => (control.group === "subtitles" ||
+      control.id === "subtitle_mode" || control.id === "subtitles_enabled") && control.choices?.length) ?? [];
     const controlRows = (ids: string[], section: SubtitleSettingsGroup) => ids.flatMap(id => {
       const control = descriptors.find(descriptor => descriptor.id === id);
       if (!control) return [];
       return [{
-        id, section, label: control.label, description: control.description, chevron: true,
+        id, section, label: id === "subtitle_mode" || id === "subtitles_enabled" ? "Show subtitles" : control.label,
+        description: control.description, chevron: true,
+        get error() { return failedControls()[id] ? subtitlePreferenceError : undefined; },
         get value() {
-          const value = captionPreferenceValue(options.preferences()?.preferences ?? pref?.preferences ?? {}, id);
+          const value = captionPreferenceValue(options.preferences()?.preferences ?? pref?.preferences ?? {}, id, control.choices);
           return control.choices?.find(choice => choice.value === value)?.label ?? (value == null ? "Default" : "Custom");
         },
         run: () => openControl(control),
@@ -126,14 +143,18 @@ export function createSubtitleSettings(options: {
       id: "subtitle-timing-availability", passive: true, get label() {
         const playback = options.playback?.();
         const state = playback?.state;
-        return !playback ? "Open a video to adjust timing." : state?.autoAvailable
-          ? "Auto-sync is experimental." : state?.reason ?? "Automatic timing unavailable";
+        const policy = automaticPreference(options.scope());
+        if (!playback) return "Open a video to adjust timing.";
+        if (state?.status === "manual" && state.automaticOptIn) return "Auto paused for this playback.";
+        if (!state?.autoAvailable) return state?.reason ?? "Automatic timing unavailable";
+        return policy === false && !state.automaticOptIn ? "Preference Off · Auto-sync is experimental." : "Auto-sync is experimental.";
       }, run: () => {},
     };
     const playback = options.playback?.();
     const live: Item[] = !playback ? [] : [
       { id: "settings-subtitle-sync", label: "Subtitle sync", chevron: true, get disabled() { return !options.playback?.()?.state; },
-        get description() { const current = options.playback?.(); return current?.state?.label ??
+        get description() { const current = options.playback?.(); const state = current?.state;
+          return (state?.status === "manual" ? `${state.label} · Auto paused` : state?.label) ??
           (current?.selected ? "Subtitle timing unavailable for this track" : "Select subtitles first"); }, run: playback.adjust },
       { id: "settings-audio-sync", label: "Audio sync", disabled: true, description: "Audio timing unavailable here", run: () => {} },
     ];

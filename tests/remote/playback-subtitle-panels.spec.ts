@@ -19,6 +19,15 @@ const press = async (page: Page, ...keys: string[]) => {
   for (const key of keys) await page.keyboard.press(key);
 };
 const captionHash = "a".repeat(64);
+const cueText = (page: Page) => page.locator("video").evaluate(node => {
+  const video = node as HTMLVideoElement;
+  const track = Array.from(video.textTracks).find(value => value.label === "Provider subtitles");
+  return Array.from(track?.activeCues ?? [], cue => (cue as VTTCue).text).join("\n");
+});
+async function moveClock(page: Page, seconds: number) {
+  await page.locator("video").evaluate((video, time) => { (video as HTMLVideoElement).currentTime = time; }, seconds);
+  await expect.poll(() => page.locator("video").evaluate(video => (video as HTMLVideoElement).seeking)).toBe(false);
+}
 const accepted = {
   version: 1, playback_generation: "fixture-generation", subtitle_hash: captionHash, media_identity: "fixture-media",
   audio_identity: "fixture-audio", algorithm_version: "activity-offset-affine-v1", revision: 2, state: "accepted", manual: false,
@@ -64,10 +73,12 @@ test("provider release pending, experimental timing, and subtitle settings retai
   const choices: string[] = [];
   await page.route("**/api/playback/*/subtitles", async route => {
     choices.push(route.request().postDataJSON().subtitle_id);
-    if (choices.length === 1) await attachment;
+    if (choices.length === 2) await attachment;
     await route.fulfill({ json: {
       subtitle_hash: captionHash,
-      canonical_vtt: "WEBVTT\n\n00:00:00.000 --> 00:00:04.000\nFirst spoken line\n\n00:00:06.000 --> 00:00:07.000\nNext spoken line\n",
+      canonical_vtt: choices.at(-1) === "provider-web"
+        ? "WEBVTT\n\n00:00:00.000 --> 00:00:01.000\nFirst web release line\n\n00:00:02.000 --> 00:00:04.000\nSecond web release line\n"
+        : "WEBVTT\n\n00:00:00.000 --> 00:00:04.000\nFirst Blu-ray line\n\n00:00:06.000 --> 00:00:07.000\nNext Blu-ray line\n",
     } });
   });
   const sync: string[] = [];
@@ -86,10 +97,18 @@ test("provider release pending, experimental timing, and subtitle settings retai
   await text(page, "Audio timing unavailable here");
   await press(page, "ArrowDown", "Enter");
   await text(page, "English");
-  await press(page, "Enter", "ArrowDown", "Enter");
-  await expect.poll(() => choices).toEqual(["provider-bluray"]);
+  await press(page, "Enter", "Enter");
+  await expect.poll(() => choices).toEqual(["provider-web"]);
+  await expect.poll(() => cueText(page)).toBe("First web release line");
+  await press(page, "ArrowDown", "Enter");
+  await expect.poll(() => choices).toEqual(["provider-web", "provider-bluray"]);
+  await text(page, "…");
+  await moveClock(page, 2.5);
+  await expect.poll(() => cueText(page)).toBe("Second web release line");
   expect(sync).toEqual([]);
   releaseAttachment();
+  await expect.poll(() => cueText(page)).toBe("First Blu-ray line");
+  await moveClock(page, 0.5);
   await text(page, "Original timing · 0.0 s");
   await page.screenshot({ path: info.outputPath("subtitle-tracks.png") });
 
@@ -99,9 +118,13 @@ test("provider release pending, experimental timing, and subtitle settings retai
   await press(page, "ArrowDown", "Enter");
   await text(page, "Applying timing…");
   await text(page, "Applied: 0.0 s");
+  await page.screenshot({ path: info.outputPath("subtitle-timing-pending.png") });
+  await moveClock(page, 4.1);
+  await text(page, "Synced +2.0 s");
+  await expect.poll(() => cueText(page)).toBe("First Blu-ray line");
   await page.screenshot({ path: info.outputPath("subtitle-timing.png") });
   await press(page, "ArrowUp", "ArrowRight");
-  await text(page, "Manual +0.1 s");
+  await text(page, "Manual +2.1 s");
   await press(page, "Escape");
   await expect(state(page)).toHaveAttribute("data-tv-overlay", "tracks");
   await press(page, "ArrowRight", "ArrowRight", "Enter");

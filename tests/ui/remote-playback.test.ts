@@ -24,7 +24,7 @@ afterEach(async () => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
-function setup(presented = vi.fn(), platform = "web") {
+function setup(presented = vi.fn(), platform = "web", onSubtitleCue?: (text: string) => unknown) {
   let snapshotListener: ((snapshot: any) => void) | undefined;
   const failure = vi.fn();
   const player = {
@@ -50,7 +50,7 @@ function setup(presented = vi.fn(), platform = "web") {
   const publish = vi.fn();
   const video = document.createElement("video");
   const controller = new RemotePlayback(api as unknown as RemoteTvApi,
-    platform, video, publish, failure, presented);
+    platform, video, publish, failure, presented, undefined, undefined, onSubtitleCue);
   controllers.push(controller);
   return { controller, player, api, failure, presented, publish, video, emit: () => snapshotListener?.(player.snapshot) };
 }
@@ -580,6 +580,41 @@ describe('provider-only subtitle capability', () => {
     await controller.start(card, { id: 'other' }, false);
     expect(controller.providerSubtitleSupport).toBe(false);
   });
+});
+
+it("keeps the live Roku cue callback connected while a different release attaches and fails", async () => {
+  let currentText = "";
+  const f = setup(vi.fn(), "roku", value => { currentText = value; return true; });
+  const ready = lease("provider-native");
+  ready.delivery = { ...ready.delivery!, external_subtitles_supported: true, provider_subtitles_version: 1 };
+  f.api.admit.mockResolvedValueOnce(ready);
+  await f.controller.start(card, { id: "source" }, false);
+  let rejectIncoming!: (error: Error) => void;
+  const asset = { canonical_vtt: "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nFirst old cue\n\n00:00:03.000 --> 00:00:04.000\nSecond old cue\n\n00:00:05.000 --> 00:00:06.000\nThird old cue\n", subtitle_hash: "a".repeat(64) };
+  f.api.call.mockImplementation(async (path: string, _method?: string, body?: { subtitle_id?: string }) => {
+    if (!path.endsWith("/subtitles")) return {};
+    if (body?.subtitle_id === "incoming") return new Promise((_, reject) => { rejectIncoming = reject; });
+    return asset;
+  });
+  await f.controller.selectProviderSubtitle({ id: "outgoing", label: "English", language: "en" });
+  const tick = (positionSeconds: number) => {
+    f.player.snapshot = { ...f.player.snapshot, time: { positionSeconds, durationSeconds: 120 } };
+    f.emit();
+  };
+  tick(1.5);
+  expect(currentText).toBe("First old cue");
+  const replacing = f.controller.selectProviderSubtitle({ id: "incoming", label: "English dub", language: "en" });
+  const failed = expect(replacing).rejects.toThrow("release unavailable");
+  await vi.waitFor(() => expect(rejectIncoming).toBeDefined());
+  tick(3.5);
+  expect(currentText).toBe("Second old cue");
+  rejectIncoming(new Error("release unavailable"));
+  await failed;
+  tick(5.5);
+  expect(currentText).toBe("Third old cue");
+  expect(f.controller.providerSubtitleSelected).toBe("outgoing");
+  await f.controller.selectProviderSubtitle(null);
+  expect(currentText).toBe("");
 });
 
 function providerSeekFixture(changedHash = false, changedAudio = false) {

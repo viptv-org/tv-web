@@ -105,11 +105,9 @@ export function createPlayerPanelInput(options: {
     if (event.key !== "Tab") return false;
     const step = event.shiftKey ? -1 : 1;
     if (modal.kind === "episodes") {
-      const first = modal.hasSeasons ? EPISODE_HEADER_SEASON : 0;
-      const last = modal.loadStatus === "failed" ? 0 : modal.rows.length - 1;
-      const current = options.choice();
-      options.select(step > 0 ? current >= last ? EPISODE_HEADER_CLOSE : current === EPISODE_HEADER_CLOSE ? first : current + 1
-        : current === EPISODE_HEADER_CLOSE ? Math.max(first, last) : current === first ? EPISODE_HEADER_CLOSE : current - 1);
+      const order = [EPISODE_HEADER_CLOSE, ...(modal.hasSeasons ? [EPISODE_HEADER_SEASON] : []),
+        ...modal.rows.map((_, index) => index), ...(modal.loadStatus === "failed" && !modal.rows.length ? [0] : [])];
+      options.select(order[(order.indexOf(options.choice()) + step + order.length) % order.length]);
     } else if (modal.kind === "subtitle-timing") {
       modal.cancel();
       const order = TIMING_ACTIONS.map((_, index) => index).filter(index => timingActionEnabled(modal.state, index));

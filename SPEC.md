@@ -150,56 +150,46 @@ counters require non-dropped output before source learning or Next preparation;
 a decoded counter alone cannot override all-dropped output. Decoded-only evidence
 is labeled `decoded-counter` when usable quality counters are unavailable.
 
-## Provider subtitle timing prototype
+## Player tracks, caption timing and episodes
 
-On browser HTML video hosts with gateway external-caption support, Audio &
-subtitles includes Find provider subtitles. Discovery uses server-scoped title
-and metadata-origin selectors; selection sends only the opaque provider ID to
-this playback's authenticated subtitle attachment API. Roku and AVPlay hosts do
-not advertise this browser path.
+Audio & subtitles stays reachable throughout playback. It groups audio,
+embedded and provider subtitles, keeps the active selection visible while a
+specific release attaches, and offers recovery beside a failed discovery or
+selection. Discovery and attachment use the authenticated media and playback
+scopes. Provider captions require `provider_subtitles_version: 1` and a
+controllable caption renderer. Roku also offers Fix missing sound.
 
-Provider captions retain canonical VTT times and render through one reusable
-native TextTrack, with at most one bounded active text cue. Original timing is
-visible while optional gateway analysis runs. Accepted matching-generation
-corrections apply at an observed cue gap or after at most five content seconds
-through the shared bounded inverse projection. Pauses do not advance this wait;
-backward seeks reanchor an unapplied wait and forward content jumps may satisfy
-it. Coalesced revisions retain the initial deadline. Malformed accepted records
-cannot advance identity/revision state.
-The player adapter already reports title time, so caption lookup adds no second
-origin. Caption selection/correction never reloads or replaces media.
+Subtitle sync shows the signed title-time correction after the renderer has
+projected it. Browser provider cues use a reusable text track, and Roku
+provider cues use the playback overlay. Browser embedded text tracks can be
+adjusted when their cue data is available. The overlay offers Earlier and Later
+in 100 ms steps, accelerated holds, Auto, Reset and Undo. Manual changes freeze
+analysis. Exact scoped manual delay can be recalled, and unproven renderer
+identity keeps the adjustment session-local. Renderer and observation failures
+keep the last acknowledged timing. Unsupported local audio timing is visible
+with an explanation.
 
-Subtitle timing offers Earlier by 0.5 s, Later by 0.5 s, and Reset automatic
-timing. Manual delay is separately additive and freezes automatic changes,
-including late results. Reset removes manual delay and starts a fresh correction
-generation; unsupported analysis reports Automatic timing unavailable. Stopping,
-provider replacement and Off remove the cue, abort pending work and stop the
-matching server generation. Same-source managed seeks preserve only explicit
-provider/manual intent, reattach on the new lease after video opens, and validate
-the subtitle hash and selected audio identity before restoring it. Automatic
-mapping/confidence is never copied. Changed source/audio/content, Off, exit or a
-new selection reject stale reattachment. Stale responses cannot alter a
-replacement selection.
+Auto is an explicit experiment for eligible existing gateway HLS playback.
+Subtitles use canonical cue times and automatic corrections are limited to a
+fixed offset. Observation is bounded and fenced by the active lease, selected
+audio, subtitle content and generation. Analysis uses data from the existing
+producer. Entering, adjusting and dismissing subtitle sync preserve the video
+position and playing intent.
 
-Automatic timing is a disabled-by-default gateway prototype. Its speech/offset
-confidence, timestamp mapping, added resource cost and paired playback impact
-require qualification. Native HLS Safari and physical TV behavior are separate
-acceptance gates. The standalone browser mechanism script uses an owned silent
-WAV with mocked authenticated transport; it does not qualify gateway audio or
-full playback timing.
+Subtitles & audio settings groups Language, Appearance and Synchronization.
+The pinned sample shows the profile appearance during edits, with rollback
+when a save fails. Appearance choices follow the server descriptors. Returning
+from a player settings visit restores the track panel on its settings link.
 
-The canonical provider-caption flow is advertised by delivery field
-`provider_subtitles_version: 1`; older backends keep the new browser controls
-hidden. External SRT attachment responses remain compatible with existing clients.
+Episodes displays thumbnails, coordinates, episode titles, progress, watched
+and current-episode status. Choosing the playing episode closes the list. A
+switch follows the episode's source intent and retains the outgoing playback
+through admission. Presentation confirms the replacement, and Back cancels a
+pending switch.
 
-Subtitle interaction adoption follows the immutable
-[subtitle synchronization contract](https://github.com/viptv-org/design/blob/3eb55db3fd248621bbf56dc30e8718450280c767/specs/behavior/subtitle-synchronization.md).
-The authorized narrow behavior adoption retains the pinned visual baseline in
-DESIGN_REF; unrelated design assets and upstream behavior are outside this change.
-
-Missing or unavailable optional synchronization retains the revalidated canonical
-provider/manual view across a seek. Returned audio/hash mismatches and authority
-failures still reject restoration.
+See [PLAY-TRACKS-001](design-contract/specs/behavior/player-audio-subtitles-panel.md),
+[PLAY-SUBTITLE-SYNC-001](design-contract/specs/behavior/subtitle-synchronization.md),
+and [SUB-SETTINGS-001 and PLAY-EPISODES-001](design-contract/specs/behavior/player-playback-controls.md).
 
 Hidden player Select pauses and reveals Play controls unless an independently
 visible Skip intro/recap shortcut owns that press. Visible controls retain their

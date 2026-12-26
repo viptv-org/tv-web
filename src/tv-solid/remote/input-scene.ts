@@ -218,18 +218,35 @@ export function createRootInput(options: {
   manualSourceSelection: () => void;
   press: () => unknown;
 }) {
+  let directionalTimer: ReturnType<typeof setTimeout> | undefined;
+  let directionalGesture = 0;
+  const cancelDirection = () => { directionalGesture++; clearTimeout(directionalTimer); };
   const arrow = (dx: number, dy: number) => (event?: KeyboardEvent) => {
     if (options.handleIdleInput()) return;
     options.passOverlay();
-    return options.move(dx, dy, event);
+    const modal = options.overlay();
+    if (modal?.kind !== "tracks" && modal?.kind !== "episodes") return options.move(dx, dy, event);
+    if (event?.repeat) return;
+    cancelDirection();
+    const gesture = directionalGesture;
+    options.move(dx, dy, event);
+    const repeat = () => {
+      if (gesture !== directionalGesture || options.overlay() !== modal || document.visibilityState === "hidden") return;
+      options.move(dx, dy);
+      directionalTimer = setTimeout(repeat, 100);
+    };
+    directionalTimer = setTimeout(repeat, 400);
+    return () => { if (gesture === directionalGesture) cancelDirection(); };
   };
   return {
     left: arrow(-1, 0),
     right: arrow(1, 0),
+    cancelDirection,
     up: arrow(0, -1),
     down: arrow(0, 1),
     back(event?: KeyboardEvent) {
       if (event?.repeat) return;
+      cancelDirection();
       options.landing.drop();
       options.countdown.cancel();
       if (options.handleIdleInput()) return;
@@ -245,6 +262,7 @@ export function createRootInput(options: {
       void options.back().catch(options.fail);
     },
     menu() {
+      cancelDirection();
       options.landing.drop();
       options.playerNavigation.cancel();
       options.countdown.cancel();
@@ -253,6 +271,7 @@ export function createRootInput(options: {
       options.menu();
     },
     enter(event?: KeyboardEvent) {
+      cancelDirection();
       options.landing.drop();
       options.playerNavigation.cancel();
       if (options.revealEndedControls()) return undefined;

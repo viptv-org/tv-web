@@ -154,3 +154,66 @@ describe('provider subtitle playback adapter', () => {
   });
 
 });
+
+it('requires a native overlay acknowledgement when a mapping selects the same text', async () => {
+  let phase = 'presenting';
+  const onCue = vi.fn((_text: string) => phase === 'presenting');
+  const request = vi.fn(async (path: string) => path === attachment ? asset : accepted);
+  const provider = new ProviderSubtitles({} as HTMLVideoElement, request as any, '/api/playback/lease', candidate, undefined, onCue);
+  await provider.attach();
+  provider.tick(0.5);
+  await provider.auto();
+  phase = 'disconnected';
+  provider.tick(4.1);
+  expect(onCue).toHaveBeenLastCalledWith('First line');
+  expect(provider.uiState?.label).toBe("Couldn't apply timing. Try again.");
+  expect(provider.uiState?.effectiveDelaySeconds).toBe(0);
+  phase = 'presenting';
+  await provider.act('retry');
+  expect(provider.uiState?.label).toBe('Synced +2.0 s');
+  provider.dispose();
+});
+
+it('gives up on an observing server at the bounded deadline without moving the cue', async () => {
+  vi.useFakeTimers();
+  const { captions, request, tick, activeCues } = fixture();
+  request.mockImplementation(async path => path === attachment ? asset : { ...accepted, state: 'observing', correction: null } as any);
+  await captions.attach();
+  await captions.auto();
+  expect(captions.uiState?.status).toBe('observing');
+  await vi.advanceTimersByTimeAsync(60_000);
+  tick(1);
+  expect(captions.uiState?.label).toBe('Couldn’t find a reliable match');
+  expect(captions.uiState?.effectiveDelaySeconds).toBe(0);
+  expect([...activeCues][0]?.text).toBe('First line');
+  expect(request.mock.calls.some(([path, method]) => path === timing && method === 'DELETE')).toBe(true);
+  captions.dispose();
+});
+
+it('does not qualify automatic drift, unidentified audio, incompatible packages, or known language mismatches', async () => {
+  const { providerAutoUnavailable } = await import('../../src/tv-solid/remote/player/provider-subtitles');
+  const transport = {
+    kind: 'gateway' as const, url: 'https://media.example/video.m3u8', format: 'hls', duration: 120,
+    audio_tracks: [{ input_index: 0, selected: true, language: 'eng' }],
+  };
+  expect(providerAutoUnavailable(candidate, transport)).toBeUndefined();
+  expect(providerAutoUnavailable({ ...candidate, forced: true }, transport)).toBeTruthy();
+  expect(providerAutoUnavailable({ ...candidate, label: 'English Signs & Songs' }, transport)).toBeTruthy();
+  expect(providerAutoUnavailable({ ...candidate, language: 'ja' }, transport)).toBeTruthy();
+  for (const route of [
+    { ...transport, audio_tracks: [] },
+    { ...transport, audio_tracks: [...transport.audio_tracks, ...transport.audio_tracks] },
+    { ...transport, duration: 40 },
+    { ...transport, container: 'fmp4' },
+    { ...transport, timeline_offset_seconds: 4 },
+    { ...transport, live: true },
+  ]) expect(providerAutoUnavailable(candidate, route)).toBeTruthy();
+  const { captions, request, tick } = fixture();
+  await captions.attach();
+  request.mockImplementationOnce(async () => ({ ...accepted, correction: { ...accepted.correction, scale: 1.001 } }));
+  await captions.auto();
+  tick(4.1);
+  expect(captions.uiState?.effectiveDelaySeconds).toBe(0);
+  expect(captions.uiState?.status).toBe('unavailable');
+  captions.dispose();
+});

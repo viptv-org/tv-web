@@ -94,6 +94,8 @@ export function SettingsView(props: SettingsViewProps) {
     <Label
       x={640}
       y={96}
+      maxwidth={1184}
+      maxlines={1}
       size={40}
       font="Onest700"
       content={props.tabs[props.tab]}

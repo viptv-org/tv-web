@@ -16,7 +16,7 @@ export function SubtitleTimingOverlay(props: { dialog: Extract<Overlay, { kind: 
     return `Applied: ${formatSubtitleOffset(current.effectiveDelaySeconds)}`;
   };
   const detail = () => [applied(), state()?.reason].filter(Boolean).join("  ·  ");
-  return <TvView {...TIMING_PANEL} shape="sheetBottom" color={palette.surface}>
+  return <TvView {...TIMING_PANEL} shape="row" color={palette.surface}>
     <Label x={32} y={24} size={34} font="Onest700" content="Subtitle sync" />
     <ClosePanel {...TIMING_ACTIONS[5]} focused={props.selected === 5} />
     <Label x={32} y={75} maxwidth={576} maxlines={1} size={25} font="Onest600"

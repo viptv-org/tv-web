@@ -1,3 +1,27 @@
+# Player tracks, timing, subtitle settings and episodes
+
+Browser acceptance uses the real video element and pinned SolidTV renderer over
+disposable HTTPS, with fixture APIs and media. It covers exact provider release
+selection, the continued presentation of the prior cue while another release
+attaches, the transition from pending to an acknowledged timing offset, 100 ms
+nudging, settings return with paused playback, and cancellation during episode
+replacement. 1920 × 1080 captures cover the track panel, timing overlay, subtitle
+settings preview and in-player episode rows. Captures stay outside git.
+
+Unit cases cover caption projection refusal and retry on browser and simulated
+native overlay hosts, proven zero versus ambiguity, unsupported versions and
+drift, bounded observation, generation fencing, exact delay memory and rollback.
+Embedded browser timing uses accessible text cue data and preserves authored
+cue times and placement. Native embedded tracks without accessible cue data
+display their timing limitation. Device hosts without a secure digest retain
+manual timing for the session.
+
+Automatic timing remains experimental. The matching-release held-out corpus
+returned reliable results for 29 of 40 eligible fixtures, below the 90% route
+qualification requirement. Browser fixtures and the Roku SDK release build
+establish client behavior separately from physical decoder, remote and audio
+tests. Physical Roku, webOS, Samsung Tizen and Vizio qualification is pending.
+
 # Roku sound recovery
 
 Roku asks the gateway to inspect source rows before playback. The selected

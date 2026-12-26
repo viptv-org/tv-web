@@ -317,14 +317,18 @@ export function createRemoteTvApp(
       },
       fail: error => fail(error),
     });
+    const rootInput = createRootInput({
+      countdown, handleIdleInput: () => handleIdleInput(), move: (dx, dy, event) => move(dx, dy, event), landing: scenes.landing,
+      back: () => back(), menu: () => menu(), fail: error => fail(error),
+      revealEndedControls: () => revealEndedControls(), restartHeroCycling: () => restartHeroCycling(),
+      playerNavigation: { cancel: () => playerNavigation.cancel() }, overlay: overlays.front, passOverlay: overlays.pass, choice,
+      manualSourceSelection: () => picker.manual.set(true), press: () => heldSelect.press(),
+    });
+    createEffect(() => { overlay(); rootInput.cancelDirection(); });
+    window.addEventListener("blur", rootInput.cancelDirection);
+    onCleanup(() => window.removeEventListener("blur", rootInput.cancelDirection));
     const Root = defineScreen({
-      input: createRootInput({
-        countdown, handleIdleInput: () => handleIdleInput(), move: (dx, dy, event) => move(dx, dy, event), landing: scenes.landing,
-        back: () => back(), menu: () => menu(), fail: error => fail(error),
-        revealEndedControls: () => revealEndedControls(), restartHeroCycling: () => restartHeroCycling(),
-        playerNavigation: { cancel: () => playerNavigation.cancel() }, overlay: overlays.front, passOverlay: overlays.pass, choice,
-        manualSourceSelection: () => picker.manual.set(true), press: () => heldSelect.press(),
-      }),
+      input: rootInput,
       render: () => <RootScreen view={appView({
         tv, model, scenes,
         extras: {

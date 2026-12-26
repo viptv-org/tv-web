@@ -17,7 +17,7 @@ const answer: Detail = {
 function fixture() {
   let modal: Overlay | undefined;
   let choice = 0;
-  const detail = vi.fn(async () => answer);
+  const detail = vi.fn(async (_card: Card, _cursor: string, _signal: AbortSignal) => answer);
   const play = vi.fn(async (_card: Card, _signal: AbortSignal): Promise<boolean | undefined> => true);
   const picker = createEpisodePicker({
     card: () => playing, lease: () => "lease", selected: () => choice,
@@ -48,6 +48,19 @@ it("focuses the current episode after loading and closes it without opening a so
   await f.panel().activate();
   expect(f.play).not.toHaveBeenCalled();
   expect(f.modal()).toBeUndefined();
+});
+
+it("opens on the current episode when its season starts at zero and spans multiple pages", async () => {
+  const f = fixture();
+  const seasons = [{ season: 1, episode_count: 50, offset: 0 }];
+  f.detail
+    .mockResolvedValueOnce({ ...answer, seasons, episodes: [episode(1)], next_cursor: "24" })
+    .mockResolvedValueOnce({ ...answer, seasons, episodes: [episode(3)], next_cursor: "48" })
+    .mockResolvedValueOnce({ ...answer, seasons, episodes: [playing], next_cursor: null });
+  f.picker.open();
+  await vi.waitFor(() => expect(f.panel().loadStatus).toBe("ready"));
+  expect(f.detail.mock.calls.map(([, cursor]) => cursor)).toEqual(["0", "24", "48"]);
+  expect(f.panel().rows[f.focus()].playing).toBe(true);
 });
 
 it("keeps the current row during pending, fences late completion on Back, and offers retry", async () => {

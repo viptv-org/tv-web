@@ -6,6 +6,7 @@ import type { ScopedRequest } from "../feature-ports";
 import { audioTrackLines, languageName, subtitleTrackLines } from "../track-label";
 import type { ProviderSubtitle } from "./provider-subtitles";
 import { createTimingOverlay, itemCanFocus, timingActionEnabled } from "./timing-overlay";
+import { captionPreferenceValue, subtitleAppearanceFields, subtitlePreferenceError } from "./subtitle-style-controls";
 import { formatSubtitleOffset, type SubtitleSyncUiState } from "./subtitle-timing";
 
 interface CaptionOverride { leaseId: string; appearance: NonNullable<RemotePlayback["subtitleAppearance"]> }
@@ -14,20 +15,9 @@ type TrackPlayer = Pick<RemotePlayback, "tracks" | "selectTrack" | "leaseId" | "
   "selectProviderSubtitle" | "providerSubtitleSelected" | "providerSubtitle" | "subtitleTiming" | "runSubtitleTiming">;
 type Discovering = { status: "idle" | "loading" | "failed" | "ready"; releases: ProviderSubtitle[] };
 
-const appearanceFields = ["subtitle_font_scale", "subtitle_background_color", "subtitle_text_color", "subtitle_edge_style", "subtitle_lift"];
 const quiet = (id: string, label: string): Item => ({ id, label, passive: true, run: () => {} });
 const heading = (id: string, label: string): Item => ({ id, label, heading: true, run: () => {} });
 const trackError = "Couldn't select this track. Try again.";
-export const subtitlePreferenceError = "Couldn't save this setting. Try again.";
-
-export function captionPreferenceValue(pref: Preferences["preferences"], field: string) {
-  if (field === "subtitle_edge_style" && (pref[field] === "auto" || !pref[field])) {
-    return typeof pref.subtitle_background_color === "string" && !/^#00[0-9a-f]{6}$/i.test(pref.subtitle_background_color)
-      ? "none" : "outline";
-  }
-  return pref[field];
-}
-
 export function createTrackPicker(options: {
   player: TrackPlayer;
   roku: boolean;
@@ -225,11 +215,11 @@ export function createTrackPicker(options: {
     const pref = subtitle.current();
     if (!pref) return [quiet("style-unread", "Subtitle appearance unavailable")];
     if (!subtitle.enabled()) return [quiet("style-unavailable", "Style unavailable for these subtitles")];
-    const items = appearanceFields.flatMap(field => {
+    const items = subtitleAppearanceFields.flatMap(field => {
       const control = pref.controls?.find(item => item.id === field);
       if (!control?.choices?.length) return [];
       const expanded = expandedStyle() === field;
-      const value = captionPreferenceValue(pref.preferences, field);
+      const value = captionPreferenceValue(pref.preferences, field, control.choices);
       const current = control.choices.find(choice => choice.value === value);
       const parent: Item = {
         id: field, label: control.label, value: current?.label ?? "Custom", chevron: true,

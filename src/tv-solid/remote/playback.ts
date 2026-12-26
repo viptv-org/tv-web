@@ -158,7 +158,7 @@ export class RemotePlayback {
   private readonly videoAspect: VideoAspectController;
   private providerCaption?: ProviderSubtitles;
   private embeddedCaption?: EmbeddedSubtitleTiming;
-  private embeddedScope?: string;
+  private embeddedDelays = new WeakMap<TextTrack, number>();
   private pendingProviderCaption?: ProviderSubtitles;
   private readonly subtitleObservationQueue = { tail: Promise.resolve() as Promise<unknown> };
   private readonly subtitleTimingMemory = new SubtitleDelayMemory();
@@ -819,9 +819,12 @@ export class RemotePlayback {
     const delivery = lease.delivery;
     const currentText = this.player.snapshot.tracks.selectedTextId;
     const autoReason = providerAutoUnavailable(candidate, delivery);
-    const captions = new ProviderSubtitles(this.video, this.api.call.bind(this.api), `/api/playback/${segment(lease.id)}`, candidate,
+    const captions: ProviderSubtitles = new ProviderSubtitles(this.video, this.api.call.bind(this.api), `/api/playback/${segment(lease.id)}`, candidate,
       state => { if (this.providerCaption === captions) this.onSubtitleSync?.(state); },
-      text => current() && this.onSubtitleCue ? this.onSubtitleCue(text) : false, {
+      text => {
+        const active = this.providerCaption === captions && this.lease?.id === lease.id && this.api.scopeEpoch === this.leaseScopeEpoch;
+        return (active || current()) && this.onSubtitleCue ? this.onSubtitleCue(text) : false;
+      }, {
         overlay: this.nativeTrackSource(),
         autoAvailable: !autoReason,
         autoReason,
@@ -882,30 +885,24 @@ export class RemotePlayback {
     this.retireEmbeddedTiming(false);
     const source = controllableEmbeddedTrack(this.video);
     if (!source) return;
-    const selected = this.tracks.text.find(track => track.selected);
-    const proof = selected && this.providerContext();
-    const scope = proof ? `${proof}:embedded:${selected.input_index}` : undefined;
-    this.embeddedScope = scope;
     const controller = new EmbeddedSubtitleTiming(this.video, source, state => this.onSubtitleSync?.(state));
     this.embeddedCaption = controller;
-    if (scope) void this.subtitleTimingMemory.get(scope).then(seconds => {
-      if (controller === this.embeddedCaption && seconds !== undefined && !controller.manual && !controller.uiState.canUndo) controller.restore(seconds);
-    });
+    const seconds = this.embeddedDelays.get(source);
+    if (seconds !== undefined) controller.restore(seconds);
   }
   private retireEmbeddedTiming(restore = true) {
     const caption = this.embeddedCaption;
     if (!caption) return;
     caption.dispose(restore);
     this.embeddedCaption = undefined;
-    this.embeddedScope = undefined;
     if (!this.providerCaption) this.onSubtitleSync?.(undefined);
   }
   async runSubtitleTiming(action: SubtitleTimingAction, step?: number) {
     const captions = this.providerCaption;
     if (!captions && this.embeddedCaption) {
       this.embeddedCaption.act(action, step);
-      if (this.embeddedScope) void this.subtitleTimingMemory.set(this.embeddedScope,
-        this.embeddedCaption.manual ? this.embeddedCaption.delaySeconds : undefined);
+      if (this.embeddedCaption.manual) this.embeddedDelays.set(this.embeddedCaption.source, this.embeddedCaption.delaySeconds);
+      else this.embeddedDelays.delete(this.embeddedCaption.source);
       return;
     }
     await captions?.act(action, step);
@@ -2245,6 +2242,7 @@ export class RemotePlayback {
     this.pendingProviderCaption = undefined;
     this.rememberProviderTiming();
     this.retireEmbeddedTiming(false);
+    this.embeddedDelays = new WeakMap();
     this.providerCaption?.dispose();
     this.providerCaption = undefined;
     this.embeddedCaptionSuppressed = false;

@@ -92,10 +92,26 @@ export function createEpisodePicker(options: {
       if (!current()) return;
       const currentSeason = active.identity.episode?.season;
       const target = index ?? Math.max(0, answer.seasons.findIndex(item => item.season === currentSeason));
-      const start = answer.seasons[target]?.offset;
-      if (index === undefined && start && !answer.episodes.some(card => cardKey(card) === cardKey(active))) {
-        answer = await options.detail(active, String(start), controller.signal);
-        if (!current()) return;
+      const bounds = answer.seasons[target];
+      if (index === undefined && bounds && !answer.episodes.some(card => cardKey(card) === cardKey(active))) {
+        const seen = new Set([offset]);
+        const end = bounds.offset + bounds.episode_count;
+        if (String(bounds.offset) !== offset) {
+          answer = await options.detail(active, String(bounds.offset), controller.signal);
+          if (!current()) return;
+          seen.add(String(bounds.offset));
+        }
+        const loaded = [...answer.episodes];
+        const doNotPass = Math.min(64, Math.ceil(bounds.episode_count / 24) + 1);
+        while (!loaded.some(card => cardKey(card) === cardKey(active)) && seen.size < doNotPass) {
+          const after = answer.next_cursor ?? undefined;
+          if (!after || seen.has(after) || /^\d+$/.test(after) && Number(after) >= end) break;
+          seen.add(after);
+          const following = await options.detail(active, after, controller.signal);
+          if (!current()) return;
+          loaded.push(...following.episodes.filter(card => !loaded.some(existing => cardKey(existing) === cardKey(card))));
+          answer = { ...following, episodes: loaded };
+        }
       }
       const previousFocus = options.selected();
       batch(() => {

@@ -1,5 +1,6 @@
 /** @jsxImportSource @solidtv/solid */
 import { createEpisodePicker } from "../player/episode-picker";
+import { createPlayerPanelAnnouncements } from "../player/panel-announcements";
 import { createPlayerPanelInput } from "../player/panel-input";
 import { batch, createEffect, on, onCleanup, type Accessor, type Setter } from "solid-js";
 import { RemoteTvApi } from "../api";
@@ -134,6 +135,7 @@ export function createScreenLayer(options: {
   } = scenes;
   const overlay = overlays.current;
   const overlayClosing = overlays.closing;
+  createPlayerPanelAnnouncements({ overlay, choice, column: trackColumn });
   const openOverlay = overlays.open;
   const leavePage = () => {
     if (!loading()) return;
