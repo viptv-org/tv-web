@@ -20,7 +20,12 @@ export function createSettingsNavigation(options: {
       const item = options.items()[focus.column()];
       if (dx && item?.cycle) { void Promise.resolve(item.cycle(dx)).catch(options.fail); return; }
       if (dx < 0) focus.setZone("settings-nav");
-      focus.setColumn(index => Math.max(0, Math.min(options.items().length - 1, index + dy)));
+      if (dy) focus.setColumn(index => {
+        const items = options.items();
+        let next = index + dy;
+        while (items[next]?.passive) next += dy;
+        return next >= 0 && next < items.length ? next : index;
+      });
     }
   };
 }

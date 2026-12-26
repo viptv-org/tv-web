@@ -36,7 +36,7 @@ export function installWindowInputs(options: {
     }
     suppressWelcomeClick = false;
     const kind = overlay()?.kind;
-    if (kind !== "next" && kind !== "tracks" && kind !== "subtitle-timing") return;
+    if (kind !== "next" && kind !== "tracks" && kind !== "subtitle-timing" && kind !== "episodes") return;
     const bounds = document.getElementById("app")?.getBoundingClientRect();
     if (!bounds || !bounds.width || !bounds.height) return;
     const x = (event.clientX - bounds.left) * 1920 / bounds.width;

@@ -3,7 +3,7 @@ import type { RemoteTvApi } from "./api";
 import { calendarDetailCard } from "./calendar-model";
 import { STREMIO_ONLY, stremioHome } from "./stremio-home";
 import type { CalendarEntry, Card, Detail, Home, Management, Page } from "./types";
-import type { Overlay } from "./app-types";
+import type { Item, Overlay } from "./app-types";
 import type { LiveScene } from "./live-scene";
 import type { NavigationScene } from "./navigation-scene";
 import { ROW_END } from "./row-focus";
@@ -54,7 +54,7 @@ export function createActivateScene(options: {
   searchChannels: Accessor<{ card: Card; id: string }[]>;
   search: Accessor<string>;
   searchChannelFocus: () => number;
-  settingsItems: Accessor<{ run: () => unknown }[]>;
+  settingsItems: Accessor<Pick<Item, "run" | "disabled" | "passive">[]>;
   libraryType: Accessor<{ id: string } | undefined>;
   librarySort: Accessor<{ id: string } | undefined>;
   calendarDayEntries: Accessor<Pick<CalendarEntry, "card" | "episode_card">[]>;
@@ -110,7 +110,7 @@ export function createActivateScene(options: {
   /** What still answers while the page loads: everything the load leaves in place. */
   function outlivesLoad(): boolean {
     const dialog = options.overlay(), screen = options.screen();
-    if (dialog) return dialog.kind === "tracks" || dialog.kind === "subtitle-timing" || (dialog.kind === "choices" && dialog.id === "sound-recovery") ||
+    if (dialog) return dialog.kind === "episodes" || dialog.kind === "tracks" || dialog.kind === "subtitle-timing" || (dialog.kind === "choices" && dialog.id === "sound-recovery") ||
       (dialog.kind !== "sources" && screen !== "player");
     switch (options.zone()) {
       case "nav": return !["welcome", "pairing"].includes(screen);
@@ -141,10 +141,16 @@ export function createActivateScene(options: {
     }
     const modal = options.overlay();
     if (modal) {
+      if (modal.kind === "choices" && modal.id === "subtitle-settings-choice") {
+        const item = modal.items[options.choice()];
+        if (item && !item.disabled && !item.pending) await item.run();
+        return;
+      }
       if (modal.kind === "next") {
         if (options.choice() === 0) await options.advanceEpisode(); else options.dismissNext();
         return;
       }
+      if (modal.kind === "episodes") { await modal.activate(); return; }
       if (modal.kind === "subtitle-timing") {
         const release = modal.press(options.choice());
         release?.();
@@ -233,7 +239,8 @@ export function createActivateScene(options: {
         options.setZone("settings-content");
         options.setColumn(0);
       } else {
-        await options.run(async () => { await options.settingsItems()[options.column()]?.run(); });
+        const item = options.settingsItems()[options.column()];
+        if (item && !item.disabled && !item.passive) await options.run(async () => { await item.run(); });
       }
       return;
     }

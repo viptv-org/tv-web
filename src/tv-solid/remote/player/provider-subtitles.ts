@@ -1,6 +1,9 @@
 import { parseWebVtt } from '../../../../vendor/video/src/captions';
 import type { SubtitleSyncRecord } from '../../../../vendor/video/src/subtitle-sync';
-import { SubtitleTiming, unsupportedAudioAnalysis, type SubtitleSyncUiState, type SubtitleTimingAction } from './subtitle-timing';
+import { SubtitleTiming, unsupportedAudioAnalysis, unsupportedSubtitleTiming, type SubtitleSyncUiState, type SubtitleTimingAction } from './subtitle-timing';
+
+import type { Delivery } from "../types";
+import { languageName } from "../track-label";
 
 export { formatSubtitleOffset, type SubtitleSyncUiState } from './subtitle-timing';
 export interface ProviderSubtitle {
@@ -8,6 +11,8 @@ export interface ProviderSubtitle {
   label: string;
   language: string;
   provider?: string;
+  provider_id?: string;
+  release_identity?: string;
   sdh?: boolean;
   forced?: boolean;
 }
@@ -20,13 +25,25 @@ export interface ProviderSubtitleIntent {
   scope?: string;
 }
 
+export function providerAutoUnavailable(candidate: ProviderSubtitle, delivery: Delivery | undefined) {
+  if (candidate.forced || /\b(?:forced|signs\s*(?:and|&|\+)\s*songs|signs[- ]only)\b/i.test(candidate.label)) return unsupportedSubtitleTiming;
+  const audio = delivery?.audio_tracks?.filter(track => track.selected) ?? [];
+  if (delivery?.kind !== "gateway" || delivery.format?.toLowerCase() !== "hls" || delivery.live ||
+      (delivery.timeline_offset_seconds ?? 0) !== 0 || audio.length !== 1 || delivery.audio_mode === "none" ||
+      (typeof delivery.duration === "number" && delivery.duration > 0 && delivery.duration < 62) ||
+      ["fmp4", "mp4", "cmaf"].includes(delivery.container?.toLowerCase() ?? "")) return unsupportedAudioAnalysis;
+  const audioLanguage = languageName(audio[0].language), subtitleLanguage = languageName(candidate.language);
+  return audioLanguage && subtitleLanguage && audioLanguage !== subtitleLanguage ? unsupportedAudioAnalysis : undefined;
+}
+
 type Request = <T>(path: string, method?: string, body?: unknown, signal?: AbortSignal) => Promise<T>;
 type ObservationQueue = { tail: Promise<unknown> };
 interface ProviderOptions {
   autoAvailable?: boolean;
+  autoReason?: string;
   overlay?: boolean;
   observationQueue?: ObservationQueue;
-  memory?: (hash: string) => number | undefined;
+  memory?: (hash: string) => number | undefined | Promise<number | undefined>;
 }
 
 const providerTracks = new WeakMap<HTMLVideoElement, TextTrack>();
@@ -47,6 +64,7 @@ export class ProviderSubtitles {
   private retired = false;
   private visible = false;
   private generation = 0;
+  private observationDeadline = 0;
   private initialDelay?: number;
 
   constructor(
@@ -87,10 +105,10 @@ export class ProviderSubtitles {
       throw new Error('Subtitles are not supported on this device.');
     }
     this.hash = asset.subtitle_hash;
-    this.initialDelay = retained?.manual ? retained.delaySeconds : this.options.memory?.(this.hash);
+    this.initialDelay = retained?.manual ? retained.delaySeconds : await this.options.memory?.(this.hash);
     this.timing = new SubtitleTiming(canonical, this.hash, this.options.autoAvailable !== false,
-      window => this.project(window.texts.join('\n').slice(0, 8192)),
-      state => { if (this.ready) this.onChange?.(state); }, unsupportedAudioAnalysis);
+      window => this.project(window.texts.join('\n').slice(0, 8192), Boolean(this.timing?.snapshot.pending)),
+      state => { if (this.ready) this.onChange?.(state); }, this.options.autoReason ?? unsupportedAudioAnalysis);
   }
 
   activate(titleSeconds: number) {
@@ -165,9 +183,9 @@ export class ProviderSubtitles {
     return this.timing?.observing && !this.timing.snapshot.applicationFailed ? this.startObservation() : this.stopObservation();
   }
 
-  private project(text: string): boolean {
+  private project(text: string, confirm: boolean): boolean {
     if (this.usingOverlay) {
-      if ((!this.visible || text !== this.text) && this.onCue?.(text) === false) return false;
+      if ((confirm || !this.visible || text !== this.text) && this.onCue?.(text) === false) return false;
     } else {
       const track = this.track;
       const seconds = this.video.currentTime;
@@ -201,6 +219,7 @@ export class ProviderSubtitles {
   private startObservation() {
     const generation = ++this.generation;
     const observation = this.timing!.snapshot.observationGeneration;
+    this.observationDeadline = performance.now() + 60_000;
     clearTimeout(this.timer);
     return this.enqueue(async () => {
       if (!this.current(generation)) return;
@@ -228,6 +247,11 @@ export class ProviderSubtitles {
       void this.enqueue(async () => {
         if (!this.current(generation)) return;
         try {
+          if (performance.now() >= this.observationDeadline) {
+            this.timing?.inconclusive();
+            void this.stopObservation();
+            return;
+          }
           const record = await this.request<SubtitleSyncRecord>(`${this.path}/subtitle-sync`, 'GET');
           if (!this.current(generation)) return;
           if (this.adopt(record, observation, false) && record.state === 'observing') this.schedule(generation, observation);
@@ -241,7 +265,8 @@ export class ProviderSubtitles {
   private adopt(record: SubtitleSyncRecord, observation: number, bind: boolean) {
     if (!record || record.subtitle_hash !== this.hash || record.manual || !recordIdentity(record.playback_generation) ||
         !recordIdentity(record.media_identity) || !recordIdentity(record.audio_identity) || record.version !== 1 ||
-        record.algorithm_version !== 'activity-offset-affine-v1' || !Number.isSafeInteger(record.revision) || record.revision < 1) return false;
+        record.algorithm_version !== 'activity-offset-affine-v1' ||
+        (record.correction !== null && record.correction?.scale !== 1) || !Number.isSafeInteger(record.revision) || record.revision < 1) return false;
     if (this.record && (record.media_identity !== this.record.media_identity || record.audio_identity !== this.record.audio_identity)) return false;
     if (!bind && !this.matches(record)) return false;
     if (!bind && this.record?.revision === record.revision) return record.state === this.record.state;

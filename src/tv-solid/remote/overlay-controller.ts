@@ -15,7 +15,7 @@ interface OverlayErrors { clear: () => void; restore: () => void }
 
 /** The overlays that slide in from the side and report their own end. */
 function slidesIn(layer: Overlay | undefined): boolean {
-  if (!layer) return false;
+  if (!layer || (layer.kind === "choices" && layer.id === "subtitle-settings-choice")) return false;
   if (layer.kind === "sources") return true;
   return (
     (layer.kind === "choices" || layer.kind === "confirm") && !layer.profile
@@ -52,7 +52,9 @@ export function createOverlayController(options: { focus: OverlayUi; text: Overl
     if (child && current()) parents.push({value: current()!, choice: options.focus.selection()});
     else parents.length = 0;
     if (!preserveOrigin) captureOrigin();
-    options.focus.select(0); options.errors.clear();
+    options.focus.select(value.kind === "choices" && value.id === "subtitle-settings-choice"
+      ? Math.max(0, value.items.findIndex(item => item.value === "✓")) : 0);
+    options.errors.clear();
     const reduced = reducedMotion();
     batch(() => {
       if (value.kind === "text") options.text.begin(value.initial ?? "");

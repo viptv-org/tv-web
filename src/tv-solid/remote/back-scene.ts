@@ -77,6 +77,7 @@ export function createBackScene(options: {
   navIndex: (id: string) => number;
   hasProfile: () => boolean;
   setupBack: () => boolean;
+  closeSubtitleSettings?: () => boolean;
   live?: { channels: Accessor<number>; groupChip: () => number };
 }) {
   /** Leaving the player puts the viewer back on the page that asked for it. */
@@ -158,6 +159,10 @@ export function createBackScene(options: {
     }
     if (options.sourceActions()) { options.setSourceActions(false); return; }
     if (options.sourceMenu()) { options.setSourceMenu(undefined); return; }
+    if (options.overlay()?.kind === "sources" && options.sourcePlay.cancelEpisodeChoice?.()) {
+      if (!options.overlays.restoreParent()) options.closeOverlay();
+      return;
+    }
     if (options.screen() === "signed-in") { options.finishSignIn(); return; }
     // A stream the drawer is opening is cancelled the way it always was: Back
     // leaves the player and returns to the page that asked for it.
@@ -226,6 +231,7 @@ export function createBackScene(options: {
       return;
     }
     if (options.screen() === "settings") {
+      if (options.closeSubtitleSettings?.()) return;
       if (options.zone() !== "settings-nav") { options.setZone("settings-nav"); return; }
       if (!options.history.length) { await options.navigate("home"); return; }
     }

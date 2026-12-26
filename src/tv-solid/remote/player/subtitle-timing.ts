@@ -11,6 +11,7 @@ export interface SubtitleSyncUiState {
   effectiveDelaySeconds: number | null;
   autoAvailable: boolean;
   experimental: boolean;
+  automaticOptIn?: boolean;
   canUndo: boolean;
   reason?: string;
 }
@@ -30,6 +31,7 @@ export class SubtitleTiming {
   private readonly manualTimings = new WeakSet<SubtitleSyncTiming>();
   private autoRequested = false;
   private checking = false;
+  private ambiguous = false;
   private failure?: string;
   private lastUi?: string;
   private title = Number.NaN;
@@ -62,7 +64,7 @@ export class SubtitleTiming {
     const effectiveDelaySeconds = snapshot.rendererAcknowledged ? snapshot.effectiveDelaySeconds : null;
     const value = effectiveDelaySeconds === null ? '' : formatSubtitleOffset(effectiveDelaySeconds);
     const base = { effectiveDelaySeconds, autoAvailable: this.autoAvailable, experimental: this.autoAvailable,
-      canUndo: this.allowUndo && snapshot.canUndo };
+      canUndo: this.allowUndo && snapshot.canUndo, automaticOptIn: this.autoRequested };
     if (snapshot.applicationFailed) return { ...base, status: 'failed', label: "Couldn't apply timing. Try again." };
     if (snapshot.pending || effectiveDelaySeconds === null) return { ...base, status: 'pending', label: 'Applying timing…' };
     if (this.manual) return { ...base, status: 'manual', label: `Manual ${value}`, reason: 'Auto paused' };
@@ -70,7 +72,7 @@ export class SubtitleTiming {
     if (this.failure || !this.autoAvailable || snapshot.observationState === 'unavailable') {
       return { ...base, status: 'unavailable', label: 'Automatic timing unavailable', reason: this.failure ?? this.unsupportedReason };
     }
-    if (snapshot.observationState === 'ambiguous') return { ...base, status: 'ambiguous', label: 'Couldn’t find a reliable match' };
+    if (this.ambiguous || snapshot.observationState === 'ambiguous') return { ...base, status: 'ambiguous', label: 'Couldn’t find a reliable match' };
     if (snapshot.active.correction) {
       return { ...base, status: 'applied', label: effectiveDelaySeconds === 0 ? 'Already in sync' : `Synced ${value}` };
     }
@@ -127,6 +129,7 @@ export class SubtitleTiming {
     this.autoRequested = observe;
     this.checking = observe;
     this.failure = undefined;
+    this.ambiguous = false;
     if (this.tick(this.title)) {
       this.allowUndo = true;
       this.previousAuto = previousAuto;
@@ -145,12 +148,14 @@ export class SubtitleTiming {
     this.autoRequested = this.previousAuto;
     this.checking = this.wantsAuto;
     this.failure = undefined;
+    this.ambiguous = false;
     this.tick(this.title);
   }
   retry() {
     if (!this.view.retry()) return false;
     this.checking = this.wantsAuto && !this.snapshot.pending?.correction;
     this.failure = undefined;
+    this.ambiguous = false;
     this.tick(this.title);
     return true;
   }
@@ -171,6 +176,11 @@ export class SubtitleTiming {
       : undefined;
     this.tick(this.title);
     return true;
+  }
+  inconclusive() {
+    this.ambiguous = true;
+    this.checking = false;
+    this.emit();
   }
   unavailable(reason = failedSubtitleAnalysis) {
     this.failure = reason;

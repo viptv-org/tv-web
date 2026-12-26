@@ -1,10 +1,10 @@
 import type { Accessor } from "solid-js";
-import { createEffect, createMemo, createSignal, on, onMount } from "solid-js";
+import { batch, createEffect, createMemo, createSignal, on, onMount } from "solid-js";
 import { runtimeObserver } from "../../platform/runtime-observation";
 import { RemoteTvApi } from "../api";
 import { isCatalogScreen } from "../app-types";
 import { SOUND_RECOVERY_APPLIED, SOUND_RECOVERY_FAILED } from "../playback";
-import { cardKey, type Bootstrap, type Card, type LivePage, type Source } from "../types";
+import { cardKey, type Bootstrap, type Card, type LivePage, type Preferences, type Source } from "../types";
 import { AutoplayCountdown } from "../autoplay-countdown";
 import { createCalendarScene } from "../calendar-scene";
 import { CALENDAR_HEADER_CONTROLS, calendarDetailCard } from "../calendar-model";
@@ -188,7 +188,7 @@ export function createAppScenes(options: {
     const calendarDaysList = calendarScene.days;
     const calendarDayEntries = calendarScene.entries;
     const picker = createSourcePickerScene({
-      api, overlays: { open: value => openOverlay(value), hide: () => overlays.hide(), origin: () => overlays.origin() },
+      api, overlays: { open: (value, nested) => openOverlay(value, nested), hide: () => overlays.hide(), origin: () => overlays.origin() },
       choice, setChoice, screen, signal: () => scopeSignal(), fail: error => fail(error), notify: message => notify(message), setLoading,
       prewarm: () => player.prewarm(), sourceMemory: card => playerScene.sourceMemory(card),
       play: (source, direct, manual, forceGateway) => play(source, direct, manual, forceGateway), drawerOpen: () => overlay()?.kind === "sources",
@@ -259,6 +259,10 @@ export function createAppScenes(options: {
     const sourceHealth = new SourceHealth();
     const [subtitleCue, setSubtitleCue] = createSignal("");
     const [subtitleSync, setSubtitleSync] = createSignal<SubtitleSyncUiState>();
+    const [subtitleSettingsVisit, setSubtitleSettingsVisit] = createSignal<{ lease: string; profile: string; playing: boolean }>();
+    createEffect(() => {
+      if (screen() !== "settings" && screen() !== "player") setSubtitleSettingsVisit(undefined);
+    });
     const subtitleSyncStatus = createMemo(() => {
       const state = subtitleSync();
       return showControls() && (state?.status === "manual" || state?.status === "applied") ? state.label : "";
@@ -266,7 +270,11 @@ export function createAppScenes(options: {
     const playerScene = createPlayerScene({
       api, platform, video: () => document.getElementById("tv-video") as HTMLVideoElement,
       snapshot, setSnapshot, setPauseRequested, screen, home, preferences, deviceScope, devicePlayback,
-      sourceHealth, onSubtitleSync: setSubtitleSync, onSubtitleCue: setSubtitleCue, onAspectModeChange: setAspectMode,
+      sourceHealth, onSubtitleSync: setSubtitleSync, onSubtitleCue: text => {
+        if (text && screen() !== "player") return false;
+        setSubtitleCue(text);
+        return true;
+      }, retainingForSettings: () => Boolean(subtitleSettingsVisit()), onAspectModeChange: setAspectMode,
       notify: message => notify(message), fail: error => fail(error), retry: work => { retry = work; },
       openingSource: () => openingSource(), overlay: () => overlay(), setShowControls, showControls, setChoice,
       hideControls: () => hideControls(), activeAction, activeChannel, setPresentationRevision,
@@ -380,7 +388,59 @@ export function createAppScenes(options: {
       },
       dialogs: {current: overlay, open: openOverlay, replace: overlays.replace, close: closeOverlay, parent: overlays.restoreParent},
       subtitle: {enabled: () => playerActions().subtitle_style, current: preferences, adopt: setPreferences, request: call,
-        path: () => api.scoped("/preferences"), override: setCaptionOverride}});
+        path: () => api.scoped("/preferences"), override: setCaptionOverride, settings: openSubtitleSettings}});
+    function openSubtitleSettings() {
+      const lease = player.leaseId;
+      if (!lease) return;
+      const playing = player.playingIntent;
+      playerScene.transport.retire();
+      batch(() => {
+        setSubtitleSettingsVisit({ lease, profile: api.profile, playing });
+        overlays.hide();
+        setZone("settings-content");
+        setColumn(0);
+        setScreen("settings");
+      });
+      void player.setPlaying(false).catch(fail);
+      void loadSettings(settingsTabIndex("Subtitles & audio"), scopeSignal()).catch(fail);
+    }
+    function returnSubtitleSettings(adjust = false) {
+      const visit = subtitleSettingsVisit();
+      if (!visit) return false;
+      if (api.profile !== visit.profile || player.leaseId !== visit.lease) {
+        setSubtitleSettingsVisit(undefined);
+        return false;
+      }
+      batch(() => {
+        setScreen("player");
+        setSubtitleSettingsVisit(undefined);
+        setZone("hero");
+        setShowControls(true);
+        setLoading(false);
+        setChoice(Math.max(0, playerButtons().findIndex(button => button.id === "tracks")));
+        openTracks();
+        if (adjust) openTracks.openTiming();
+      });
+      if (visit.playing) void player.setPlaying(true).catch(fail);
+      return true;
+    }
+    const subtitleSettingsPlayback = () => subtitleSettingsVisit() ? {
+      state: subtitleSync(),
+      selected: Boolean(player.providerSubtitleSelected || player.tracks.text.some(track => track.selected)),
+      disableAuto: () => player.disableSubtitleAutomaticTiming(),
+      adjust: () => { returnSubtitleSettings(true); },
+    } : undefined;
+    function subtitleStyleChanged(pref: Preferences) {
+      const leaseId = subtitleSettingsVisit()?.lease;
+      if (!leaseId || player.leaseId !== leaseId) return;
+      const p = pref.preferences;
+      if (typeof p.subtitle_font_scale !== "number" || typeof p.subtitle_text_color !== "string" || typeof p.subtitle_background_color !== "string") return;
+      setCaptionOverride({ leaseId, appearance: {
+        font_scale: p.subtitle_font_scale, text_color: p.subtitle_text_color, background_color: p.subtitle_background_color,
+        edge_style: typeof p.subtitle_edge_style === "string" ? p.subtitle_edge_style : undefined,
+        lift: typeof p.subtitle_lift === "number" ? p.subtitle_lift : undefined,
+      } });
+    }
     createEffect(on(soundRecovery, (state, previous) => {
       if (screen() !== "player" || state === previous) return;
       const current = overlay();
@@ -638,6 +698,7 @@ export function createAppScenes(options: {
       const current = overlay();
       if (current?.kind === "subtitle-timing") { current.close(); return; }
       if (current?.kind === "tracks" && current.back()) return;
+      if (current?.kind === "episodes") { if (!current.back()) current.close(); return; }
       if (!overlays.restoreParent()) closeOverlay();
     }
     const pageRequestOwner = {generation: paging.generation, busy: paging.busy, setBusy: paging.setBusy,
@@ -699,7 +760,7 @@ export function createAppScenes(options: {
     setFontsReady, setHeroVisible, setPresentationRevision, setPreviewCard, setSearchChannelPages, setSearchChannels, setSeasonIndex, setSourceActionChoice, setSourceActions, setSourceFacet, setSourceFilterFocus, setSourceLoading, setSourceMenu, setSourceMenuChoice,
     setTimelineFocused, settlePendingFocus, shelfTitleY, shell, skipEnabled, skipStage, sourceActionChoice, sourceActions, sourceAddonCount, sourceChannel, sourceFacet, sourceFilterFocus, sourceLoading, sourceMenu,
     sourceMenuChoice, sourceMenuOptions, sourcePage, sourceProviderFilter, sourceProviderValue, sourceProviders, sourceQualityValue, sourceSpread, sources, timelineFocused, updateSearch, visibleSources,
-    startupProgress, livePlayback, askedSeason, setAskedSeason, chosenSeason, chosenGroup,
+    startupProgress, livePlayback, subtitleSettingsPlayback, returnSubtitleSettings, subtitleStyleChanged, askedSeason, setAskedSeason, chosenSeason, chosenGroup,
   };
 }
 

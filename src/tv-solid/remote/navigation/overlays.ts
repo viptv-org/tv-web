@@ -8,6 +8,7 @@ export function createOverlayNavigation(options: {
   calibration: {value: Accessor<number>; set: Setter<number>; preview: (value: number) => void};
   keyboard: Setter<number>;
   sources: (dx: number, dy: number) => void;
+  closeChoice?: () => void;
   avatar: (value: Extract<Overlay, { kind: "avatar" }>, dx: number, dy: number) => void;
 }) {
   const {index: choice, set: setChoice} = options.selection;
@@ -36,10 +37,15 @@ export function createOverlayNavigation(options: {
       }
       return;
     }
+    if (value.kind === "choices" && value.id === "subtitle-settings-choice" && dx < 0) {
+      options.closeChoice?.();
+      return;
+    }
     if (value.kind === "next") {
       if (dx) setChoice(i => Math.max(0, Math.min(1, i + dx)));
       return;
     }
+    if (value.kind === "episodes") { value.move(dx, dy); return; }
     if (value.kind === "subtitle-timing") {
       const at = choice();
       if (dx && at < 2) return value.press(at, dx);

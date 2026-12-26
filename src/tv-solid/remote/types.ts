@@ -35,6 +35,10 @@ export interface Card {
   landscape?: string | null;
   logo?: string | null;
   progress?: number | null;
+  watched?: boolean;
+  upcoming?: boolean;
+  released_at_millis?: number | null;
+  released_at_date?: string | null;
   badges: string[];
   metadata?: {
     year?: number;

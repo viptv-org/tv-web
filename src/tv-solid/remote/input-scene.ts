@@ -235,7 +235,7 @@ export function createRootInput(options: {
       if (options.handleIdleInput()) return;
       options.passOverlay();
       const modal = options.overlay();
-      if (modal?.kind === "tracks" || modal?.kind === "subtitle-timing") {
+      if (modal?.kind === "tracks" || modal?.kind === "subtitle-timing" || modal?.kind === "episodes") {
         return () => {
           if (options.overlay() !== modal) return;
           if (event?.key === "Escape") modal.close();

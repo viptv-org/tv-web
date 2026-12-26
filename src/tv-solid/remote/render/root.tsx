@@ -147,6 +147,7 @@ export function appView(input: {
     subtitleCue: scenes.subtitleCue,
     subtitleAppearance: scenes.subtitleAppearance,
     subtitleSyncStatus: scenes.subtitleSyncStatus,
+    profilePreferences: model.preferences,
     deliveryBadge: scenes.deliveryBadge,
     activeAction: tv.activeAction,
     playerLive: scenes.livePlayback,
@@ -206,7 +207,7 @@ export interface AppView {
   liveGroup: any; programs: any; guideRowStart: any; guideStart: any; guideWindow: any;
   settingsTabs: any; settingsTab: any; settingsItems: any;
   advancing: any; openingSource: any; hasPresentedFrame: any; startupProgress: any; preparationParent: any; initialBuffering: any; soundRecovery: any; showControls: any; seeking: any; snapshot: any;
-  skipStage: any; activeSegment: any; playbackSegments: any; subtitleCue: any; subtitleAppearance: any; subtitleSyncStatus: any; deliveryBadge: any; activeAction: any; playerActions: any; playerTools: any;
+  skipStage: any; activeSegment: any; playbackSegments: any; subtitleCue: any; subtitleAppearance: any; subtitleSyncStatus: any; profilePreferences: any; deliveryBadge: any; activeAction: any; playerActions: any; playerTools: any;
   choice: any; timelineFocused: any; seek: any; playerLive: () => boolean;
   overlayEntered: any; overlayClosing: any; reportOverlaySettled: any;
   sourceLoading: any; pickerCard: any; sources: any; visibleSources: any; sourcePage: any;
@@ -234,7 +235,7 @@ export function RootScreen(props: { view: AppView }) {
     channels, liveChannelIndex, currentProgram, groups, liveGroup, programs, guideRowStart, guideStart,
     guideWindow, settingsTabs, settingsTab, settingsItems, advancing, openingSource, hasPresentedFrame,
     startupProgress, preparationParent, initialBuffering, soundRecovery, showControls,
-    seeking, snapshot, skipStage, activeSegment, playbackSegments, subtitleCue, subtitleAppearance, subtitleSyncStatus, deliveryBadge, activeAction, playerActions, playerTools, choice,
+    seeking, snapshot, skipStage, activeSegment, playbackSegments, subtitleCue, subtitleAppearance, subtitleSyncStatus, profilePreferences, deliveryBadge, activeAction, playerActions, playerTools, choice,
     timelineFocused, seek, playerLive, overlayEntered, overlayClosing, reportOverlaySettled, sourceLoading, notReady,
     pickerCard, sources, visibleSources, sourcePage, sourceAddonCount, sourceMenu, sourceMenuOptions,
     sourceMenuChoice, picker, sourceProviderFilter, sourceActions, sourceActionChoice, focusedSource,
@@ -320,7 +321,7 @@ export function RootScreen(props: { view: AppView }) {
               </Show>
               <Show when={screen() === "settings"}>
                 <SettingsView tabs={settingsTabs} tab={settingsTab()} items={settingsItems()}
-                  zone={zone()} column={column()} waiting={waiting()} />
+                  zone={zone()} column={column()} waiting={waiting()} preferences={profilePreferences()?.preferences} />
               </Show>
             </TvView>
             <PlayerChrome screen={screen()} overlay={!!overlay()} overlayKind={overlay()?.kind} advancing={advancing()}

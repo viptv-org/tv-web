@@ -11,7 +11,10 @@ import { SlidingDrawer } from "../SlidingDrawer";
 import { SourcePicker } from "../source-picker/SourcePicker";
 import { ChoiceDrawer } from "../ChoiceDrawer";
 import { ProfileEditorView } from "../ProfileEditorView";
+import { EpisodesDrawer } from "../EpisodesDrawer";
 import { TracksDrawer } from "../TracksDrawer";
+import { SubtitleSettingsChoices } from "../SubtitleSettingsView";
+import { SUBTITLE_SETTINGS_CHOICE } from "../settings/subtitle-settings";
 import { SubtitleTimingOverlay } from "../SubtitleTimingOverlay";
 import { TextEntryPanel } from "../TextEntryPanel";
 import { AvatarPicker } from "../setup/AvatarPicker";
@@ -81,6 +84,7 @@ export function AppOverlays(props: {
   paletteBg: string;
 }) {
   const editor = () => props.profileEditor;
+  const subtitleChoice = () => props.overlay?.kind === "choices" && props.overlay.id === SUBTITLE_SETTINGS_CHOICE;
   const noticeMessage = () => props.pending ? (props.screen === "settings" || editor() ? "Saving…" : "Loading…") : props.notice;
   const textPrompt = () => props.overlay?.kind === "text" ? props.overlay as Extract<Overlay, { kind: "text" }> : undefined;
   const avatarPrompt = createMemo<Extract<Overlay, { kind: "avatar" }> | undefined>((last) =>
@@ -88,7 +92,7 @@ export function AppOverlays(props: {
   return <>
     <Show when={!props.openingSource ? props.overlay : undefined}>
       {(modal) => (
-        <OverlayViewport order={10} shade={modal().kind === "subtitle-timing" ? "rgba(0,0,0,.06)" : modal().kind !== "next" ? "rgba(0,0,0,.6)" : undefined} shadeWidth={1920}>
+        <OverlayViewport order={10} shade={subtitleChoice() ? undefined : modal().kind === "subtitle-timing" || modal().kind === "episodes" ? "rgba(0,0,0,.06)" : modal().kind !== "next" ? "rgba(0,0,0,.6)" : undefined} shadeWidth={1920}>
           <Show when={modal().kind === "next"}>
             <NextEpisodePanel episode={props.episode}
               countdown={props.countdown} selected={props.choice} entered={props.entered} />
@@ -124,7 +128,10 @@ export function AppOverlays(props: {
               />
             </SlidingDrawer>
           </Show>
-          <Show when={(modal().kind === "choices" || modal().kind === "confirm") && !editor()}>
+          <Show when={subtitleChoice()}>
+            <SubtitleSettingsChoices dialog={modal() as Extract<Overlay, { kind: "choices" | "confirm" }>} selected={props.choice} />
+          </Show>
+          <Show when={(modal().kind === "choices" || modal().kind === "confirm") && !editor() && !subtitleChoice()}>
             <ChoiceDrawer dialog={modal() as Extract<Overlay, { kind: "choices" | "confirm" }>} selected={props.choice}
               entered={props.entered} closing={props.closing} onSettled={props.settled} />
           </Show>
@@ -136,6 +143,9 @@ export function AppOverlays(props: {
           </Show>
           <Show when={modal().kind === "avatar"}>
             <AvatarPicker state={avatarPrompt()!.state} title={avatarPrompt()!.title} />
+          </Show>
+          <Show when={modal().kind === "episodes"}>
+            <EpisodesDrawer dialog={modal() as Extract<Overlay, { kind: "episodes" }>} selected={props.choice} />
           </Show>
           <Show when={modal().kind === "tracks"}>
             <TracksDrawer dialog={modal() as Extract<Overlay, { kind: "tracks" }>}

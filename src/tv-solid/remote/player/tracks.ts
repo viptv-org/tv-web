@@ -193,8 +193,9 @@ export function createTrackPicker(options: {
     if (leaseId && player.leaseId === leaseId && typeof p.subtitle_font_scale === "number" &&
         typeof p.subtitle_text_color === "string" && typeof p.subtitle_background_color === "string") {
       subtitle.override({ leaseId, appearance: { font_scale: p.subtitle_font_scale, text_color: p.subtitle_text_color,
-        background_color: p.subtitle_background_color, edge_style: typeof p.subtitle_edge_style === "string" ? p.subtitle_edge_style : undefined,
-        lift: typeof p.subtitle_lift === "number" ? p.subtitle_lift : undefined } });
+        background_color: p.subtitle_background_color,
+        ...(typeof p.subtitle_edge_style === "string" ? { edge_style: p.subtitle_edge_style } : {}),
+        ...(typeof p.subtitle_lift === "number" ? { lift: p.subtitle_lift } : {}) } });
     }
   }
   async function saveAppearance(field: string, value: string | number | boolean | null) {
@@ -323,5 +324,5 @@ export function createTrackPicker(options: {
       focus(1, selected ?? "off");
     }
   }
-  return openTracks;
+  return Object.assign(openTracks, { openTiming });
 }

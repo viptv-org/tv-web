@@ -7,21 +7,16 @@ import { LAYOUT } from "./layout";
 import { SETTINGS_RAIL, settingsRailLayout } from "./settings/groups";
 import { tokens } from "../../theme/viptv-tokens.generated";
 import { Loading } from "./Skeleton";
+import { SubtitleSettingsContent } from "./SubtitleSettingsView";
+import type { Item } from "./app-types";
+import type { Preferences } from "./types";
 import { settingsSkeleton } from "./skeleton-shapes";
-
-interface SettingsRowPresentation {
-  label: string;
-  description?: string;
-  value?: string;
-  toggle?: boolean;
-  swatches?: string[];
-  chevron?: boolean;
-}
 
 type SettingsViewProps = {
   tabs: readonly string[];
   tab: number;
-  items: readonly SettingsRowPresentation[];
+  items: readonly Omit<Item, "run" | "id">[];
+  preferences?: Preferences["preferences"];
   zone: string;
   column: number;
   waiting: boolean;
@@ -103,6 +98,7 @@ export function SettingsView(props: SettingsViewProps) {
       font="Onest700"
       content={props.tabs[props.tab]}
     />
+    <Show when={props.tabs[props.tab] === "Subtitles & audio"} fallback={
     <Loading when={props.waiting} blocks={settingsSkeleton()}>
       <For
         each={props.items.slice(windowStart(), windowStart() + 7)}
@@ -220,6 +216,9 @@ export function SettingsView(props: SettingsViewProps) {
           );
         }}
       </For>
-    </Loading>
+    </Loading>}>
+      <SubtitleSettingsContent items={props.items} selected={props.column} focused={props.zone === "settings-content"}
+        preferences={props.preferences} />
+    </Show>
   </>;
 }

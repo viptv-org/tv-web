@@ -20,7 +20,7 @@ import type { Overlay } from "./app-types";
 export function createSourcePickerScene(options: {
   api: RemoteTvApi;
   overlays: {
-    open: (value: Overlay) => void;
+    open: (value: Overlay, child?: boolean) => void;
     hide: () => void;
     origin: () => { zone: string; column: number; row: number };
   };
@@ -139,9 +139,9 @@ export function createSourcePickerScene(options: {
     operation: { get: () => operation, set: (value: AbortController | undefined) => { operation = value; } },
     /** Opening the drawer prewarms the engine: browsing is the first moment the
      * viewer could plausibly press Play. */
-    open() {
+    open(child = false) {
       options.prewarm();
-      options.overlays.open({ kind: "sources", title: "Choose a source" });
+      options.overlays.open({ kind: "sources", title: "Choose a source" }, child);
     },
   };
 }

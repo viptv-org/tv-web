@@ -1,4 +1,5 @@
 import type { Profile } from "./types";
+import type { EpisodePickerStatus, PlayerEpisodeRow } from "./player/episode-picker";
 import type { SubtitleSyncUiState } from "./player/subtitle-timing";
 import type { PickerState } from "./setup/avatar-picker";
 
@@ -77,6 +78,7 @@ export type Item = {
   disabled?: boolean;
   error?: string;
   indent?: boolean;
+  section?: "Language" | "Appearance" | "Synchronization";
 };
 export type Overlay =
   | {
@@ -111,6 +113,19 @@ export type Overlay =
       title: string;
       columns: { title: string; items: Item[] }[];
       footer: Item[];
+      close: () => void;
+      back: () => boolean;
+    }
+  | {
+      kind: "episodes";
+      title: string;
+      series: string;
+      loadStatus: EpisodePickerStatus;
+      rows: PlayerEpisodeRow[];
+      season?: number;
+      hasSeasons: boolean;
+      move: (dx: number, dy: number) => void;
+      activate: () => Promise<void>;
       close: () => void;
       back: () => boolean;
     }

@@ -42,7 +42,8 @@ export function createPlayerScene(options: {
   devicePlayback: DevicePlayback;
   sourceHealth?: SourceHealth;
   onSubtitleSync?: (state: SubtitleSyncUiState | undefined) => void;
-  onSubtitleCue?: (text: string) => void;
+  onSubtitleCue?: (text: string) => unknown;
+  retainingForSettings?: Accessor<boolean>;
   onAspectModeChange?: (mode: VideoAspectMode) => void;
   notify: (message: string) => void;
   fail: (error: unknown) => void;
@@ -106,7 +107,7 @@ export function createPlayerScene(options: {
       }
       // A failed source start belongs to the picker, which stays open and marks
       // the row. Only a player failure outside that window owns the page card.
-      if (options.openingSource() || options.overlay()?.kind === "sources") return;
+      if (options.openingSource() || options.overlay()?.kind === "sources" || options.overlay()?.kind === "episodes") return;
       options.fail(error);
       const current = options.activeAction();
       if (current)
@@ -158,7 +159,7 @@ export function createPlayerScene(options: {
   // Back (navigation, profile switch, session failure) must not leave audio
   // playing behind another page.
   createEffect(() => {
-    if (options.screen() === "player" || options.openingSource()) return;
+    if (options.screen() === "player" || options.openingSource() || options.retainingForSettings?.()) return;
     const video = options.video();
     if (!video || (!player.leaseId && video.paused)) return;
     if (!video.paused) {

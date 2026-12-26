@@ -1,8 +1,7 @@
 import type { Accessor, Setter } from "solid-js";
 import type { PlayerSnapshot } from "../../../../vendor/video/src/types";
 import type { RemotePlayback } from "../playback";
-import type { Card, Detail, PlaybackSegment, TitleAction } from "../types";
-import type { DialogActions } from "../feature-ports";
+import type { PlaybackSegment, TitleAction } from "../types";
 import type { PlayIntent } from "../source-picker/intent-types";
 import { skipSegment } from "../player/skip-intro";
 
@@ -16,14 +15,13 @@ export function createPlayerActivation(options: {
   setPlaying: (playing: boolean) => Promise<void>;
   skipEnabled: Accessor<boolean>; next: () => Promise<void>; tracks: () => void; play: PlayIntent;
   toggleAspect?: () => void;
-  details: (card: Card) => Promise<Detail>; dialogs: Pick<DialogActions, "open">;
+  episodes: () => void;
 }) {
   const {player, snapshot, actions: playerActions, action: activeAction, channel: activeChannel, choice, buttons: playerButtons,
     next: advanceEpisode, tracks: openTracks, play: playIntent} = options;
   const {value: seek, set: setSeek, seeking: setSeeking} = options.timeline;
   const {visible: showControls, set: setShowControls, hide: hideControls} = options.chrome;
   const {active: activeSegment, clear: clearSegments, refresh: refreshPlaybackSegments} = options.segments;
-  const openOverlay = options.dialogs.open;
   return async () => {
     if (!showControls()) {
       setSeek(undefined);
@@ -86,16 +84,7 @@ export function createPlayerActivation(options: {
         true,
       );
     } else if (control === "episodes") {
-      const result = await options.details(activeAction()!.card);
-      openOverlay({
-        kind: "choices",
-        title: "Episodes",
-        items: result.episodes.map((card) => ({
-          id: card.identity.id,
-          label: card.subtitle ?? card.title,
-          run: () => playIntent(card),
-        })),
-      });
+      options.episodes();
     } else if (control === "timeline" && playerActions().pause) {
       await options.setPlaying(snapshot()?.state !== "playing");
     }

@@ -532,8 +532,7 @@ describe("player controls Fit/Fill button, layout, navigation, and activation", 
         tracks: vi.fn(),
         play: vi.fn() as never,
         toggleAspect: () => setAspectMode((mode) => (mode === "fit" ? "fill" : "fit")),
-        details: vi.fn() as never,
-        dialogs: { open: vi.fn() },
+        episodes: vi.fn(),
       });
     });
     cleanups.push(dispose);

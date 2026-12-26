@@ -81,9 +81,10 @@ describe("subtitle preference saves", () => {
       subtitle: { enabled: () => true, current: () => current, adopt: value => { current = value!; }, request: request as any, path: () => "/preferences", override },
     });
     open();
-    const size = modal.columns.find((column: any) => column.title === "Subtitle size");
-    expect(size).toBeDefined();
-    await size.items.find((item: any) => item.id === "1.25").run();
+    const style = () => modal.columns.find((column: any) => column.title === "Subtitle style");
+    expect(style()).toBeDefined();
+    await style().items.find((item: any) => item.id === "subtitle_font_scale").run();
+    await style().items.find((item: any) => item.id === "subtitle_font_scale:1.25").run();
     expect(request.mock.calls[0][2].preferences).toEqual({
       subtitle_font_scale: 1.25, subtitle_text_color: "#FFFFFF", subtitle_background_color: "#CC000000",
       subtitle_edge_style: "shadow", subtitle_lift: 20,
@@ -117,8 +118,9 @@ describe("subtitle preference saves", () => {
       subtitle: { enabled: () => true, current: () => current, adopt: value => { current = value!; }, request: request as any, path: () => "/preferences", override },
     });
     open();
-    const size = modal.columns.find((column: any) => column.title === "Subtitle size");
-    await size.items.find((item: any) => item.id === "1.25").run();
+    const style = () => modal.columns.find((column: any) => column.title === "Subtitle style");
+    await style().items.find((item: any) => item.id === "subtitle_font_scale").run();
+    await style().items.find((item: any) => item.id === "subtitle_font_scale:1.25").run();
     expect(request.mock.calls[0][2].preferences).toEqual({
       subtitle_font_scale: 1.25, subtitle_text_color: "#FFFFFF", subtitle_background_color: "#00000000",
     });

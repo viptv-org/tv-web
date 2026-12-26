@@ -216,6 +216,7 @@ export async function installRemoteBackend(page:Page,origin:string,options:{
     pairingApproved?: boolean;
     pairingProfile?: boolean;
     playbackActions?: Record<string, unknown>;
+    providerCaptions?: boolean;
     refuseRenewal?: boolean;
     rejectActivationOnce?: boolean;
     rejectLibraryFilterOnce?: boolean;
@@ -486,7 +487,7 @@ export async function installRemoteBackend(page:Page,origin:string,options:{
       const lease = {
         id: leaseId,
         status: "ready",
-        actions: {pause:!leaseLive,seek:!leaseLive,restart:!leaseLive,change_source:true,episodes:leaseEpisode,next_episode:leaseEpisode,tracks:options.captionTracks ?? false,subtitle_style:options.captionTracks ?? false,report_progress:!leaseLive,...options.playbackActions},
+        actions: {pause:!leaseLive,seek:!leaseLive,restart:!leaseLive,change_source:true,episodes:leaseEpisode,next_episode:leaseEpisode,tracks:options.captionTracks || options.providerCaptions || false,subtitle_style:options.captionTracks || options.providerCaptions || false,report_progress:!leaseLive,...options.playbackActions},
         // A stalled-renewal lease expires quickly so the test watches the
         // expiry timer fire without waiting; a healthy lease stays valid.
         expires_at: options.stallRenewal ? Math.ceil(Date.now()/1000) + 3 : Math.floor(Date.now()/1000) + 3600,
@@ -499,6 +500,7 @@ export async function installRemoteBackend(page:Page,origin:string,options:{
           timeline_offset_seconds: 0,
           ...(options.mediaDurationSeconds === null ? {} : { duration: options.mediaDurationSeconds ?? 5 }),
           live: leaseLive,
+          ...(options.providerCaptions ? { external_subtitles_supported: true, provider_subtitles_version: 1 } : {}),
           ...(options.selectedAudioLanguage ? {audio_tracks:[{input_index:0,language:options.selectedAudioLanguage,selected:true,supported:true,selectable:true}]} : {}),
           ...(options.captionTracks ? {subtitles_supported:true,subtitle_tracks:[{input_index:2,title:"English",language:"en",selected:!options.captionMedia || body.subtitles_off !== true,selectable:true,supported:true}],subtitle_appearance:{
             font_scale: typeof preferences.preferences.subtitle_font_scale === "number" ? preferences.preferences.subtitle_font_scale : 1,

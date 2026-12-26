@@ -1,4 +1,5 @@
 /** @jsxImportSource @solidtv/solid */
+import { createEpisodePicker } from "../player/episode-picker";
 import { createPlayerPanelInput } from "../player/panel-input";
 import { batch, createEffect, on, onCleanup, type Accessor, type Setter } from "solid-js";
 import { RemoteTvApi } from "../api";
@@ -235,7 +236,7 @@ export function createScreenLayer(options: {
       serverConfigurable: Boolean(options.onChangeServer),
       applyScreenInset: value => applyScreenInset(value),
       resetScope: () => resetScope(), navIndex, hasProfile: () => !!api.profile,
-      setupBack: () => setup.back(),
+      setupBack: () => setup.back(), closeSubtitleSettings: () => scenes.returnSubtitleSettings(),
       live: { channels: () => channels().length, groupChip: liveGroupChip },
     });
     const back = backScene.back, leavePlayer = backScene.leavePlayer;
@@ -291,6 +292,7 @@ export function createScreenLayer(options: {
       stopPlayer: () => player.stop(), resetScope, landing: scenes.landing, clearProfileView, calibrate: setCalibrationValue,
       navigation: { zone, column, setZone, setColumn },
       manageProfile: index => settings.manageProfile(index),
+      subtitlePlayback: scenes.subtitleSettingsPlayback, subtitleStyleChanged: scenes.subtitleStyleChanged,
       onChangeServer: options.onChangeServer,
     });
     const setup = createSetupScene({
@@ -415,6 +417,7 @@ export function createScreenLayer(options: {
       filters: {focused: sourceFilterFocus, focus: setSourceFilterFocus, facet: setSourceFacet},
       rows: {index: choice, set: setChoice, count: () => visibleSources().length}});
     const navigateOverlay = createOverlayNavigation({selection: {index: choice, set: setChoice}, tracks: {index: trackColumn, set: setTrackColumn},
+      closeChoice: () => closeOverlay(),
       avatar: (value, dx, dy) => { overlays.update({ ...value, state: movePicker(value.state, dx, dy) }); },
       calibration: {value: calibrationValue, set: setCalibrationValue, preview: applyScreenInset}, keyboard: setKey, sources: navigateSources});
     const navigateSearch = createSearchNavigation({focus: navigationFocus, keyboard: {index: key, set: setKey}, navIndex: () => navIndex("search"),
@@ -467,13 +470,19 @@ export function createScreenLayer(options: {
     });
     const move = inputScene.move, completeTextInput = keyboardScene.completeTextInput,
       keyboardActivate = keyboardScene.keyboardActivate;
+    const episodes = createEpisodePicker({
+      card: () => activeAction()?.card, lease: () => player.leaseId, selected: choice, select: setChoice,
+      current: overlay, open: openOverlay, close: () => closeOverlay(),
+      detail: (card, cursor, signal) => api.detail(card, cursor, signal),
+      play: sourcePlay.playPickedEpisode, now: () => api.serverNow,
+    });
     const activatePlayer = createPlayerActivation({player, snapshot, setPlaying: playerTransport.setPlaying, actions: playerActions, action: activeAction, channel: activeChannel, choice, buttons: playerButtons,
       live: livePlayback,
       timeline: {value: seek, set: setSeek, seeking: setSeeking}, chrome: {visible: showControls, set: setShowControls, hide: hideControls},
       segments: {active: activeSegment, clear: segments.clear, refresh: refreshPlaybackSegments},
       skipEnabled: () => preferences()?.preferences.skip_intros !== false, next: advanceEpisode, tracks: openTracks, play: playIntent,
       toggleAspect: () => { player.toggleAspectMode(); },
-      details: card => api.detail(card, "0", scopeSignal()), dialogs: {open: openOverlay}});
+      episodes: episodes.open});
     const chooseSeason = createSeasonPicker({current: detail, adopt: setDetail, season: {current: seasonIndex, set: setSeasonIndex, asked: {current: askedSeason, set: setAskedSeason}},
       focus: navigationFocus, choice: setChoice, loading: setLoading, rememberedEpisode: () => detailFocus.resolve(detailRow("episodes")), restart: restartPaging, landing: scenes.landing,
       request: (card, cursor, signal) => api.detail(card, cursor, signal), open: openOverlay, close: closeOverlay});
