@@ -74,7 +74,8 @@ export function createMoveScene(options: {
     }
     if (options.error()) return;
     // The picker is terminal while the chosen stream opens.
-    if (options.openingSource()) return;
+    const dialog = options.overlay();
+    if (options.openingSource() && !(dialog?.kind === "choices" && dialog.id === "sound-recovery")) return;
     if (options.revealEndedControls()) return;
     options.paging.cancelFocus();
     options.restartHeroCycling();

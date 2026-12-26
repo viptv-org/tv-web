@@ -156,3 +156,27 @@ it("a direct-to-gateway retry preserves viewer intent while the replacement open
   expect(calls[0][11]).toBe(false);
   expect(calls[1][11]).toBe(true);
 });
+
+it("keeps an automatically selected source while paused Roku recovery awaits native audio", async () => {
+  vi.useFakeTimers();
+  try {
+    const player = {
+      start: vi.fn(async () => {}), stop: vi.fn(), replaceSource: vi.fn(),
+      hasPlaybackProgress: false, awaitingSoundConfirmation: true, leaseId: "paused",
+    };
+    const result = startSourceCandidate({
+      player, source: { id: "same-source" }, action: {
+        card: { identity: { kind: "movie", id: "fixture", ids: [] }, provider_id: "fixture", title: "Fixture", badges: [] },
+        label: "Play", resume: false, source_selection: "ask",
+      },
+      direct: false, manual: false, replacing: false, position: () => 70, current: () => true, notify: vi.fn(),
+    }).catch(error => error);
+    await vi.advanceTimersByTimeAsync(20_100);
+    expect(await result).toBeUndefined();
+    expect(player.start).toHaveBeenCalledOnce();
+    expect(player.stop).not.toHaveBeenCalled();
+    expect(player.hasPlaybackProgress).toBe(false);
+  } finally {
+    vi.useRealTimers();
+  }
+});

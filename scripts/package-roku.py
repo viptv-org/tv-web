@@ -29,6 +29,7 @@ def main():
     assert len(files) <= 4096 and sum(map(len, files.values())) < 64 * 1024 * 1024
     required = ['manifest', 'source/Main.brs', 'source/compiled/index.js',
                 'components/BaseAppScene.xml', 'components/WorkerTask.xml',
+                'components/ViptvVideoEvidence.xml', 'components/ViptvVideoEvidence.brs',
                 'fonts/remote_onest_400.ttf', 'assets/fallback.png',
                 'assets/avatar-catalog/critters-1.png']
     assert all(name in files for name in required), 'required_roku_runtime_file_missing'

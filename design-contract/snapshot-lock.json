@@ -1,7 +1,7 @@
 {
   "version": 1,
   "repository": "viptv-org/design",
-  "commit": "b2a11ab26f5e120e1c3722a17d106a0f19b0338b",
+  "commit": "877ad97b08692162154669bd1666e276af47b451",
   "files": {
     "design-contract/.github/pull_request_template.md": {
       "source": ".github/pull_request_template.md",
@@ -13,7 +13,7 @@
     },
     "design-contract/CHANGELOG.md": {
       "source": "CHANGELOG.md",
-      "sha256": "67e1ac387d39f5badd532cc15b8981b95a5ac245c539be524502f535682779f7"
+      "sha256": "30ea96903fb6c5b2f1e74129a796cb926233a58f86ef66633f66dd914cd2b13f"
     },
     "design-contract/CONTEXT.md": {
       "source": "CONTEXT.md",
@@ -105,7 +105,7 @@
     },
     "design-contract/docs/playback/PLAYBACK_CAPABILITIES.md": {
       "source": "docs/playback/PLAYBACK_CAPABILITIES.md",
-      "sha256": "43b39d6a81b039118545c7aa726f289041fc86199087103e551a2f2a1bf6ab4a"
+      "sha256": "e2ab688872463690f2d912354483599d110f31aec7741adcf3b3244627cc33f4"
     },
     "design-contract/docs/playback/PLAYBACK_ERROR_COPY.md": {
       "source": "docs/playback/PLAYBACK_ERROR_COPY.md",
@@ -161,7 +161,7 @@
     },
     "design-contract/specs/behavior/account-and-profile-settings.md": {
       "source": "specs/behavior/account-and-profile-settings.md",
-      "sha256": "8914b12aadcc9a68cc067844f328c6be00a13de4d8d6d340ba4c6466bcdae54e"
+      "sha256": "c73b99b8b19fd18c4e4ee8e48d213db626c3b6da434292536ac4c9354c155038"
     },
     "design-contract/specs/behavior/account-setup.md": {
       "source": "specs/behavior/account-setup.md",
@@ -189,7 +189,7 @@
     },
     "design-contract/specs/behavior/downloads.md": {
       "source": "specs/behavior/downloads.md",
-      "sha256": "89cf5dc65f04e0449d0eb1c3fb638f6560d308a76b2307e069945d5d281e7848"
+      "sha256": "465e71ae72c62930f1e14024a77ca4104d4bddfba5ddafa672a848e6940471b9"
     },
     "design-contract/specs/behavior/episode-filler-labels.md": {
       "source": "specs/behavior/episode-filler-labels.md",
@@ -211,6 +211,10 @@
       "source": "specs/behavior/idle-player-close.md",
       "sha256": "51cbdf364f4908cf5d60537e82d88d9ae2331641b0dfc8c5338bd979b039bb18"
     },
+    "design-contract/specs/behavior/incomplete-download.md": {
+      "source": "specs/behavior/incomplete-download.md",
+      "sha256": "0ec518f91750f03a4e73ddfbe563ba1f5bb4d5063d9f73f0a2514f802da3f2b5"
+    },
     "design-contract/specs/behavior/integration-permissions.md": {
       "source": "specs/behavior/integration-permissions.md",
       "sha256": "0d0778f7b74bbf961cae0f58eabb199763fb4584220fb53cfbd68e7ad7b5e287"
@@ -227,6 +231,14 @@
       "source": "specs/behavior/live-native-tv.md",
       "sha256": "cd3596078a0c95bec557f2ac8f330bedf8acfefd008a342d3154c75a610988ff"
     },
+    "design-contract/specs/behavior/long-wait.md": {
+      "source": "specs/behavior/long-wait.md",
+      "sha256": "29020f11d45d29612c7b1881c46eb5d048dd330201d9a92f0c5e9dee43b6a7e6"
+    },
+    "design-contract/specs/behavior/missed-start.md": {
+      "source": "specs/behavior/missed-start.md",
+      "sha256": "bc3a97f953f8375ec7dce34ad4321862c4bb22a4ffc9cc4b484bc2d6ed4d0b20"
+    },
     "design-contract/specs/behavior/motion.md": {
       "source": "specs/behavior/motion.md",
       "sha256": "7a4cad74e1ced50f30839cb624e639846263500b2603e4ff1d1f01c624108b1d"
@@ -241,7 +253,11 @@
     },
     "design-contract/specs/behavior/player-audio-subtitles-panel.md": {
       "source": "specs/behavior/player-audio-subtitles-panel.md",
-      "sha256": "22c2c825183a486d5646db83f2c605cfa580a29b1e7bc8b5fbc9d6ad07b7eded"
+      "sha256": "5fffb364a5dd1cddee16df75d706e1d036316d1698c1aab03f30f78fee67e173"
+    },
+    "design-contract/specs/behavior/player-playback-controls.md": {
+      "source": "specs/behavior/player-playback-controls.md",
+      "sha256": "bf2e7ffc63de51857be9a6e9f31ba98dca1de0add695e7714f81033d39d5c521"
     },
     "design-contract/specs/behavior/provider-first-discovery.md": {
       "source": "specs/behavior/provider-first-discovery.md",
@@ -269,7 +285,7 @@
     },
     "design-contract/specs/behavior/source-drawer.md": {
       "source": "specs/behavior/source-drawer.md",
-      "sha256": "4c4eccda4bd624e73254f66563f0cf501a5912f4a750218ee597055d9ac2e223"
+      "sha256": "4c66884e8df437e685a5449f6a52968f11165175a1b00aee48f028b6d3ac69a5"
     },
     "design-contract/specs/behavior/stand-in-clip.md": {
       "source": "specs/behavior/stand-in-clip.md",
@@ -289,7 +305,7 @@
     },
     "design-contract/specs/behavior/subtitle-synchronization.md": {
       "source": "specs/behavior/subtitle-synchronization.md",
-      "sha256": "427118256bb8da48c414fe37b9e26e63e4aec4fc2ca5800dfabeb01eb6cc6a1b"
+      "sha256": "2039c09f8e5ec73a946b5a215f7fb60a5e1f741c7682c7d40da0c46a0035864d"
     },
     "design-contract/specs/behavior/torrent-gateway-sources.md": {
       "source": "specs/behavior/torrent-gateway-sources.md",
@@ -305,7 +321,7 @@
     },
     "design-contract/specs/behavior/tracking-addon-consent.md": {
       "source": "specs/behavior/tracking-addon-consent.md",
-      "sha256": "53de9f9a01cc122dc6a8acaa8ebe92e180c7967311c2c3db2df6468071433d39"
+      "sha256": "3cf8ace70bfeedb09e67fb392dd6f46e43f48cfddc086002001467743e9ece16"
     },
     "design-contract/specs/behavior/tv-browser-renderer.md": {
       "source": "specs/behavior/tv-browser-renderer.md",
@@ -337,15 +353,15 @@
     },
     "design-contract/viptv-design-system/components.md": {
       "source": "viptv-design-system/components.md",
-      "sha256": "d8d3dc2463c29d6e6bb432e7944228eb03dcc4b2c4f2c8d3c4cd887700f08c84"
+      "sha256": "b52c244402b9486dced11b36c54ae928135f963d6629390ee37725cb3059a4f1"
     },
     "design-contract/viptv-design-system/copy.md": {
       "source": "viptv-design-system/copy.md",
-      "sha256": "e217b411aaafdf774cac1bbe2aab0165a1e9cda6429591c6b3ff4e7147b971be"
+      "sha256": "a05d4e9053fec5536c4d8a80adcbbca8077e476bb43e780c4dda5ad598d2a360"
     },
     "design-contract/viptv-design-system/decisions.md": {
       "source": "viptv-design-system/decisions.md",
-      "sha256": "a6005b7b161d14524571d65d2859f77eb7249688d9750e2f81a74e60c3257ed0"
+      "sha256": "68422ce028d73ed8221b7790a6cf99837e4d1f59c987f4d3ee279851ba0ebe1b"
     },
     "design-contract/viptv-design-system/notes/Desktop app (Tauri) - research and decisions.md": {
       "source": "viptv-design-system/notes/Desktop app (Tauri) - research and decisions.md",

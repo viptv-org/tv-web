@@ -26,6 +26,11 @@ sub runWorker()
         response = { ok: true, error: "", result: info.GetCaptionsMode() }
     else if op = "device-capabilities" then
         response = deviceCapabilitiesOperation()
+    else if op = "audio-output" then
+        response = { ok: true, result: audioOutputCapabilities(CreateObject("roDeviceInfo")) }
+    else if op = "watch-audio-output" then
+        watchAudioOutput()
+        return
     else if op = "sleep" then
         ms = 0
         if request.ms <> invalid then ms = Int(request.ms)
@@ -320,13 +325,6 @@ function deviceCapabilitiesOperation() as Object
         readDecodeDims(res, av1)
     end if
 
-    aacOk = canDecodeOk(di.CanDecodeAudio({ Codec: "aac", ChCnt: 2 }))
-    ac3Ok = canDecodeOk(di.CanDecodeAudio({ Codec: "ac3", ChCnt: 6 }))
-    eac3Ok = canDecodeOk(di.CanDecodeAudio({ Codec: "eac3", ChCnt: 8 }))
-    if not eac3Ok then
-        eac3Ok = canDecodeOk(di.CanDecodeAudio({ Codec: "eac3", ChCnt: 6 }))
-    end if
-
     return {
         ok: true,
         error: "",
@@ -343,11 +341,47 @@ function deviceCapabilitiesOperation() as Object
                 vp9: vp9,
                 av1: av1
             },
-            audio: {
-                aac: aacOk,
-                ac3: ac3Ok,
-                eac3: eac3Ok
-            }
+            audio: audioOutputCapabilities(di)
         }
     }
 end function
+
+function eac3Channels(di as Object, passthru as Integer) as Integer
+    if canDecodeOk(di.CanDecodeAudio({ Codec: "eac3", ChCnt: 8, passthru: passthru })) then return 8
+    if canDecodeOk(di.CanDecodeAudio({ Codec: "eac3", ChCnt: 6, passthru: passthru })) then return 6
+    return 0
+end function
+
+function audioOutputCapabilities(di as Object) as Object
+    return {
+        aac: canDecodeOk(di.CanDecodeAudio({ Codec: "aac", ChCnt: 2, passthru: 0 })),
+        ac3: {
+            decode: canDecodeOk(di.CanDecodeAudio({ Codec: "ac3", ChCnt: 6, passthru: 0 })),
+            passthrough: canDecodeOk(di.CanDecodeAudio({ Codec: "ac3", ChCnt: 6, passthru: 1 }))
+        },
+        eac3: {
+            decode_channels: eac3Channels(di, 0),
+            passthrough_channels: eac3Channels(di, 1)
+        },
+        passthrough_active: di.IsPassthruCodecActive()
+    }
+end function
+
+sub watchAudioOutput()
+    di = CreateObject("roDeviceInfo")
+    port = CreateObject("roMessagePort")
+    di.SetMessagePort(port)
+    di.EnableCodecCapChangedEvent(true)
+    m.top.response = { ok: true, result: audioOutputCapabilities(di) }
+    while true
+        msg = wait(0, port)
+        if type(msg) = "roDeviceInfoEvent"
+            info = msg.GetInfo()
+            if info <> invalid
+                if info.audioCodecCapabilityChanged = true
+                    m.top.response = { ok: true, result: audioOutputCapabilities(di) }
+                end if
+            end if
+        end if
+    end while
+end sub

@@ -1,11 +1,8 @@
 # PLAY-TRACKS-001 — Player Audio & subtitles panel and inline subtitle settings
 
-Status: **proposed**, owner request 2026-11-04
-([app#647](https://github.com/viptv-org/app/issues/647)). Source revision is the
-app branch `feat/647-subtitle-panel-redesign` targeting `edge`
-(`features/player/PlaybackTrackPicker.kt`,
-`features/player/PlaybackTrackChoice.kt`); it becomes baseline once the PR
-merges and device evidence is recorded.
+Status: **proposed**. Source: [playback design request](https://github.com/viptv-org/design/issues/440).
+The panel also covers [app#647](https://github.com/viptv-org/app/issues/647).
+Implementation and device evidence remain separate per adopting design pin.
 
 ## Intent
 
@@ -23,7 +20,9 @@ One panel serves desktop and web (the same component), with a phone sheet and a
 TV panel for the focus model ([playback parity](#platforms)). It opens from the
 transport **Audio & subtitles** button and closes with the same rules as before:
 the ×, Escape/Back (key up), or the scrim. Desktop keeps its pointer behaviour;
-the popover is focusable and keyboard focus stays inside on web.
+the popover is focusable and keyboard focus stays inside on web. The transport
+entry never disappears when no tracks are reported. Opening focuses the selected
+subtitle, otherwise Off; a release list restores its selected release.
 
 - **Header:** the panel title **Audio & subtitles** and the × (accessible
   **Close track selection**). The panel's pane is titled **Audio and
@@ -36,43 +35,54 @@ the popover is focusable and keyboard focus stays inside on web.
   the language when a name is shown, then the channel layout — **Mono**,
   **Stereo**, **5.1**, **7.1**, otherwise **[n] channels** — joined with
   ** · ** (**Commentary** / **English · Stereo**). The language never appears
-  twice and never as a raw code. TV's single-line rows join both lines with
-  ** · **.
-- **Subtitles:** **Off** as the first row, followed by one row per language.
-  Provider sources that offer the same language are grouped into that single
-  row: the primary line is the language in full words, the secondary line names
-  the source or sources. Every embedded track is its own row: a track the file
+  twice and never as a raw code. TV uses the same two-line hierarchy.
+- **Subtitles:** **Off** first, then distinct **Embedded tracks** and **Provider
+  subtitles** groups. Provider languages expand in place into provider/release
+  rows; show the server's safe release label and source, language and SDH/forced
+  facts where known. Several releases in one language stay individually
+  selectable; never silently choose the first. A group with one release may
+  apply it directly. Every embedded track is its own row: a track the file
   names shows that name as the primary line and its language in full words as
   the secondary line (**Signs & Songs** / **English**, **Full Subtitles** /
   **English**); an unnamed track shows its language alone, and a track with
   neither shows **Subtitle [n]**.
-- The column shows **No subtitle tracks available** only when the player
-  reports no subtitle track at all; a file whose text tracks are all off still
-  lists them under **Off**.
+- With no embedded tracks show **No embedded subtitle tracks** inside that
+  group. Keep **Off**, provider discovery, timing entries and settings reachable.
+  Provider discovery shows **Finding subtitles…**, **No provider subtitles found**,
+  or **Couldn't find subtitles. Try again.** with **Try again** in that group.
+  No results/error never remove the entry or block playback.
 - **Inline settings:** the compact settings below the two columns edit the
   profile's subtitle preferences and apply immediately (see
   [apply](#apply)). They are **Show subtitles** (mode), **Language**,
   **Size**, **Background**, **Text colour**, **Edge style** and **Position**:
-  on D the first four in one row under both columns and the last three in a
-  second row, stacked on P. On D a divider separates the Audio and Subtitles columns, and a
+  on D they wrap by each control's complete label/target width under both
+  columns, stacked on P. On D a divider separates the Audio and Subtitles columns, and a
   horizontal divider separates the columns from the inline settings row.
 - **Footer:** the **Subtitles & audio settings** link stays and opens the full
-  page, unchanged.
+  page. A separate **Synchronization** group above it contains **Subtitle sync**
+  with acknowledged applied value/status and **Audio sync**, governed by
+  [PLAY-SUBTITLE-SYNC-001](subtitle-synchronization.md). Unsupported entries stay
+  visible with a reason. The panel never grows a fourth column for timing.
 
 ## Track rows
 
-Every subtitle row is a fixed height, never wraps, and never clips:
+Subtitle rows share one height at the chosen text scale, never wrap, and never
+clip. The geometry gives minimum heights; enlarged text increases every row
+enough for both text lines and padding:
 
-- The primary line is the language name in full words (**English**,
-  **Croatian**); the secondary line is the source, quieter and smaller
-  (**OpenSubtitles v3**). A single source shows it alone; several sources of
-  one language join with ** · **.
+- Provider group headings use language names in full words (**English**,
+  **Croatian**). Expanded release rows show the server's safe release label
+  first and language/source/known SDH or forced facts below, quieter and smaller.
+  Embedded rows retain their individual name/language hierarchy above.
 - Both lines ellipsize at the end (`TextOverflow.Ellipsis`, one line each). A
   long name that would clip is cut with an ellipsis, never wrapped.
 - The selection mark sits in a fixed-width slot at the start of the row, so the
   checks in the Subtitles and Settings columns share one vertical line.
-- Selecting a grouped language selects the first source of that language;
-  **Off** selects no subtitle. The existing selection note
+- Selecting a grouped language expands its releases; choosing one shows a
+  pending mark on that exact row until the renderer confirms selection, then
+  its check. Failure restores the previous check and reads **Couldn't select
+  this track. Try again.** on that row; repeated activation while pending is
+  de-duplicated. **Off** selects no subtitle. The existing selection note
   (PLAY-SUBTITLE-MODE-001 #3) still holds: a manual choice stops automatic
   choices for that playback.
 - While the picture is on a TV through AirPlay, provider rows are disabled and
@@ -124,10 +134,9 @@ the page the full one:
 - **Extra large** (1.5) stays on the full page only, so the panel's Size stays
   three segments.
 - What each choice draws is in [Caption look](#caption-look).
-- Baseline paths without live cue correction do not offer subtitle timing.
-  The capability-gated provider-caption prototype is specified separately in
-  [PLAY-SUBTITLE-SYNC-001](subtitle-synchronization.md); it does not imply support
-  in every renderer or delivery.
+- Timing entries are always discoverable; manual retiming and qualified
+  automatic analysis have separate availability in
+  [PLAY-SUBTITLE-SYNC-001](subtitle-synchronization.md).
 
 ### Caption look
 
@@ -212,12 +221,12 @@ and 1280 × 800.
 
 | Layout | Panel |
 |---|---|
-| D (desktop app, web) | Bottom-right popover above the transport bar: end inset 150, bottom inset 76, width up to 680, height up to 600. It stays inside the player at 1280 and 1440 wide, and every inline setting is visible without scrolling. In a player too short for that, the panel's content scrolls as one. |
-| P | Full-height end sheet, 0.82 × window wide, single-column stack (Audio, Subtitles, inline settings) |
-| T | Bottom focus panel, 1920 × 1080, 540 × scale tall: Audio, Subtitles and Subtitle style columns, 520 × scale wide each |
+| D (desktop app, web) | Bottom-end popover above transport: width min(680, player − 32), maximum height min(600, player − 112), end inset 24. Two equal track columns, 20 padding, 16 gap; 64-high rows, 24 check slot and 12 text gap. Header/footer stay visible; body scrolls. Below 600 player width use the phone stack. |
+| P | Bottom sheet, width viewport − 32 with 16 insets, maximum 80% player height; Audio, Subtitles, Appearance and Synchronization stack in one scroll body, header/footer pinned. 60-high track rows, 24 check slot, 12 gap, 44 minimum actions; landscape uses available height and the same scrolling. |
+| T | Bottom focus panel within 96 × 54 safe insets at 1920 × 1080, maximum 600 × scale tall; Audio, Subtitles and Subtitle style columns share available width with 24 × scale gaps and 32 × scale padding. Rows 80 × scale high, 32 × scale check slot, 16 × scale text gap. Synchronization/footer form a separate pinned row; columns scroll independently. |
 
 On D the two track columns sit side by side, divided by a vertical rule, above
-the inline settings, which take two rows under a horizontal rule; on P they
+the inline settings, which wrap under a horizontal rule; on P they
 stack vertically so the grouped two-line rows have room on a 390-wide screen.
 
 The transport bar the popover sits above skips **−10** and **+10** seconds on
@@ -225,11 +234,14 @@ every platform (`components.md` §10).
 
 ## Platforms
 
-- **P (phone):** the end sheet keeps the pointer model (tap to choose, swipe/×
+- **P (phone):** the bottom sheet keeps the pointer model (tap to choose, swipe/×
   to dismiss). Inline settings stack at the bottom of the sheet.
 - **D (desktop app, web):** one component; tab focus and Escape behave as on the
   web Details dialog (focus stays inside, Escape closes only the panel).
 - **T (TV):** Up/Down walk the Audio, Subtitles and **Subtitle style** columns.
+  Left/Right moves between columns retaining the nearest row; Down at a column's
+  end reaches Synchronization and then the footer. Up restores the last column
+  row. Focus scrolling reveals the whole target, including the final row.
   Subtitle style lists **Size**, **Background**, **Text colour**, **Edge style**
   and **Position**, each with its value. OK on one opens its values in the same
   column, under its name, with focus on the current one and with every value the
@@ -238,6 +250,13 @@ every platform (`components.md` §10).
   five rows, on the one that was opened; Back there closes the panel. Mode and
   language stay on the full page, behind the **Subtitles & audio settings** link.
   At larger text sizes a column scrolls and no label is cut.
+
+Tap/click and Enter/Space/OK choose once; track/style actions have no hold action.
+D-pad row navigation repeats after 400 ms at 100 ms intervals. Back on key-up
+first collapses a release/value sublist to its parent row, then closes the panel
+and restores Audio & subtitles. ×/Escape/scrim close directly to that transport
+trigger. A settings return restores the footer link with track intent and
+position retained; loading and errors never steal focus.
 
 ## Copy
 
@@ -256,10 +275,10 @@ All strings live in [copy.md](../../viptv-design-system/copy.md#player-audio--su
 1. **PLAY-TRACKS-01:** at 1440 × 900 and 1280 × 800 the panel is fully inside
    the player; no subtitle label wraps or clips (long names ellipsize), every
    subtitle row has the same height with the check in the same column, and all
-   seven inline settings are fully drawn below the two columns.
-2. **PLAY-TRACKS-02:** two provider sources of English show as one **English**
-   row whose secondary line names both sources; an **English (SDH)** embedded
-   track stays its own row.
+   seven inline settings and timing entries are reachable by contained scroll.
+2. **PLAY-TRACKS-02:** two English provider releases expand under **English**
+   with their own source/release labels; selecting either confirms that exact
+   identity. An **English (SDH)** embedded track stays in Embedded tracks.
 3. **PLAY-TRACKS-03:** one or no audio track shows **Default audio**; two audio
    tracks list their names.
 4. **PLAY-TRACKS-04:** changing Size re-scales the live captions and persists
@@ -268,7 +287,7 @@ All strings live in [copy.md](../../viptv-design-system/copy.md#player-audio--su
 5. **PLAY-TRACKS-05:** changing **Show subtitles** or **Language** persists
    the preference and the panel reflects it at once; the value survives an app
    restart and a profile switch back.
-6. **PLAY-TRACKS-06 (phone):** the end sheet lays Audio, Subtitles and the
+6. **PLAY-TRACKS-06 (phone):** the bottom sheet lays Audio, Subtitles and the
    inline settings out vertically; choosing Size or Background updates captions
    live; the sheet closes with the ×, swipe, Back or a scrim tap.
 7. **PLAY-TRACKS-07 (TV):** the remote reaches Audio, Subtitles and Subtitle
@@ -310,6 +329,14 @@ All strings live in [copy.md](../../viptv-design-system/copy.md#player-audio--su
    looks the same with every edge style and position. On desktop another text
    colour or a box replaces the script's own, edge included. A PGS track looks the
    same with every setting.
+
+17. **PLAY-TRACKS-17:** zero tracks, provider-only captions, discovery pending,
+    no results and discovery/selection failure keep the transport entry, Off,
+    timing reasons and settings reachable. Retry stays in its group; a selection
+    failure restores the confirmed track without a restart.
+18. **PLAY-TRACKS-18:** at 390 × 844, 844 × 390, 1280 × 800, 1440 × 900 and
+    1920 × 1080, long release labels and enlarged text do not clip targets or
+    the final row. Keyboard/D-pad reaches sync and restores every nested focus.
 
 ## Unknowns
 

@@ -1300,7 +1300,7 @@ describe("playback admission capabilities payload", () => {
       },
     });
 
-  it("includes containers, video facts, codecs and dimensions and enables auto-direct on compatible Roku sources", async () => {
+  it("sends Roku device facts for inspection even when source labels look compatible", async () => {
     const fetcher = vi.fn(async () => readyLease());
     const api = new RemoteTvApi("https://example.test", store(), fetcher, "roku");
     const caps = {
@@ -1325,13 +1325,13 @@ describe("playback admission capabilities payload", () => {
       false,
       { capabilities: caps },
     );
-    const autoBody = JSON.parse((fetcher.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);
-    expect(autoBody.force_gateway).toBe(false);
-    expect(autoBody.client).toEqual({
+    const inspectedBody = JSON.parse((fetcher.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);
+    expect(inspectedBody.force_gateway).toBe(true);
+    expect(inspectedBody.client).toEqual({
       platform: "roku",
       max_width: 3840,
       max_height: 2160,
-      can_play_direct: true,
+      can_play_direct: false,
       containers: ["hls_fmp4", "hls_ts"],
       video: [
         { codec: "h264", max_width: 1920, max_height: 1080, max_level: 42, ten_bit: false, hdr: [] },
@@ -1402,7 +1402,7 @@ describe("playback admission capabilities payload", () => {
         { codec: "dts", support: "unsupported" },
       ],
       containers: ["hls_fmp4", "hls_ts"],
-      can_play_direct: true,
+      can_play_direct: false,
       max_bitrate_mbps: 65,
     });
   });
@@ -1512,7 +1512,7 @@ describe("playback admission capabilities payload", () => {
     });
   });
 
-  it("omits containers and video facts for safeBaseline and keeps direct payloads exact", async () => {
+  it("uses inspection for explicit Roku direct requests and omits unavailable facts", async () => {
     const fetcher = vi.fn(async () => readyLease());
     const api = new RemoteTvApi("https://example.test", store(), fetcher, "roku");
     await api.admit(
@@ -1547,15 +1547,44 @@ describe("playback admission capabilities payload", () => {
     expect(safeBody.client.video).toBeUndefined();
 
     const directBody = JSON.parse((fetcher.mock.calls[1] as unknown as [string, RequestInit])[1].body as string);
-    expect(directBody.force_gateway).toBe(false);
+    expect(directBody.force_gateway).toBe(true);
     expect(directBody.client).toEqual({
       platform: "roku",
       max_width: 1920,
       max_height: 1080,
-      can_play_direct: true,
+      can_play_direct: false,
       video_codecs: ["h264"],
       audio_codecs: ["aac"],
     });
+  });
+
+  it("refreshes the Roku sink before every playback admission", async () => {
+    vi.stubGlobal("__viptvProbeRokuCapabilities", vi.fn()
+      .mockResolvedValueOnce({ audio: { aac: true, eac3: { supported: true, max_channels: 8 } } })
+      .mockResolvedValueOnce({ audio: { aac: true, eac3: false } }));
+    try {
+      const fetcher = vi.fn(async () => readyLease());
+      const api = new RemoteTvApi("https://example.test", store(), fetcher, "roku");
+      for (const source of [
+        { id: "on-hdmi", delivery: "direct" },
+        { id: "on-speakers", delivery: "direct", live: true },
+      ]) {
+        await api.admit(source, false, new AbortController().signal);
+      }
+      const [hdmi, speakers] = (fetcher.mock.calls as unknown as [string, RequestInit][])
+        .map(([, request]) => JSON.parse(request.body as string));
+      expect(hdmi).toMatchObject({
+        force_gateway: true,
+        client: { can_play_direct: false, audio_codecs: ["aac", "eac3"], eac3_channels: 8 },
+      });
+      expect(speakers).toMatchObject({
+        force_gateway: true,
+        client: { can_play_direct: false, audio_codecs: ["aac"] },
+      });
+      expect(speakers.client.eac3_channels).toBeUndefined();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("sends platform web for Vizio direct-play sessions at every capability level", async () => {
@@ -1610,6 +1639,29 @@ describe("polled playback lease failures", () => {
     expect(playbackFailureStatus("source_unavailable")).toBe(404);
     expect(playbackFailureStatus("gateway_timeout")).toBe(504);
     expect(playbackFailureStatus("something_else")).toBe(502);
+  });
+
+  it("preserves the gateway's incompatible output code across Roku admission polling", async () => {
+    const fetcher = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+      const path = new URL(String(url)).pathname;
+      if (path === "/api/playback" && init?.method === "POST") {
+        expect(JSON.parse(String(init.body))).toMatchObject({
+          stream_id: "source", conversion: "audio", force_gateway: true, audio_track: 2, position: 70,
+        });
+        return response({ id: "pending", status: "starting" });
+      }
+      if (path === "/api/playback/pending" && init?.method === "GET") {
+        return response({ id: "pending", status: "failed", error_code: "delivery_unsupported", error: "Cannot copy this video." });
+      }
+      if (path === "/api/playback/pending" && init?.method === "DELETE") return response({ status: "released" });
+      throw new Error(`Unexpected request: ${path}`);
+    });
+    const api = new RemoteTvApi("https://example.test", store(), fetcher, "roku");
+    await expect(api.admit(
+      { id: "source" }, false, new AbortController().signal, 70, { audio_track: 2 }, undefined, false,
+      { conversion: "audio", forceGateway: true, safeBaseline: true },
+    )).rejects.toMatchObject({ status: 422, code: "delivery_unsupported" });
+    expect(fetcher.mock.calls.map(([, request]) => request?.method)).toEqual(["POST", "GET", "DELETE"]);
   });
 
   it("keeps the generic 502 classification when a failed lease has no code", async () => {

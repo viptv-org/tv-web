@@ -110,7 +110,8 @@ export function createActivateScene(options: {
   /** What still answers while the page loads: everything the load leaves in place. */
   function outlivesLoad(): boolean {
     const dialog = options.overlay(), screen = options.screen();
-    if (dialog) return dialog.kind !== "sources" && screen !== "player";
+    if (dialog) return (dialog.kind === "choices" && dialog.id === "sound-recovery") ||
+      (dialog.kind !== "sources" && screen !== "player");
     switch (options.zone()) {
       case "nav": return !["welcome", "pairing"].includes(screen);
       case "keyboard": return screen === "search";

@@ -11,7 +11,8 @@ import { DownloadedSegments, type BufferedRange } from "./buffered-segments";
 
 import { nativeCaptionStyle, type CaptionAppearance } from "./caption-style";
 import { chooseRokuTrack, normalizeRokuTracks, type RokuTrack } from "./tracks";
-import { postRokuTask } from "./worker-task";
+import { probeRokuAudioOutput, watchRokuAudioOutput, type RokuAudioOutput } from "./capabilities";
+import { postRokuTask, type RokuTaskHandle } from "./worker-task";
 
 let captionAppearance: CaptionAppearance = {};
 let appliedCaptionStyle = "";
@@ -36,6 +37,7 @@ const WIDTH = 1920;
 const HEIGHT = 1080;
 /** How long load() waits for the node to acknowledge a new content URL. */
 const ACCEPT_TIMEOUT_MS = 3000;
+const ERROR_INFO_GRACE_MS = 80;
 const CAPTION_MODES = ["off", "on", "instant replay", "when mute", "text"];
 
 export const state = {
@@ -53,6 +55,14 @@ export type VideoEvent = {
   position: number;
   duration: number;
   audioFormat?: string;
+  audioObservationPending?: boolean;
+  videoFormat?: string;
+  videoPresented?: boolean;
+  presentationSampling?: boolean;
+  audioOutput?: RokuAudioOutput;
+  audioOutputChecking?: boolean;
+  muted?: boolean;
+  decoderStarted?: boolean;
   bufferedRanges?: BufferedRange[];
   tracks?: VideoTracks;
   error?: string;
@@ -75,28 +85,35 @@ function currentTracks(): VideoTracks {
 export function availableTracks(): VideoTracks {
   return currentTracks();
 }
-export function subscribe(listener: (event: VideoEvent) => void): () => void {
-  listeners.add(listener);
-  listener({
+function observation(error?: string): VideoEvent {
+  return {
     state: lastState,
     position: currentPosition,
     duration: currentDuration,
     audioFormat: currentAudioFormat,
-    bufferedRanges: downloads.ranges().map(range => ({ ...range, start: Math.max(currentPosition, range.start) })).filter(range => range.end > range.start),
-    tracks: currentTracks(),
-  });
-  return () => listeners.delete(listener);
-}
-function notify(error?: string) {
-  const event = {
-    state: lastState,
-    position: currentPosition,
-    duration: currentDuration,
-    audioFormat: currentAudioFormat,
+    audioObservationPending: audioObservation !== undefined,
+    videoFormat: currentVideoFormat,
+    videoPresented: videoSampleObserved,
+    presentationSampling,
+    audioOutput,
+    audioOutputChecking: !!audioProbe,
+    muted: userMuted,
+    decoderStarted,
     bufferedRanges: downloads.ranges().map(range => ({ ...range, start: Math.max(currentPosition, range.start) })).filter(range => range.end > range.start),
     tracks: currentTracks(),
     error,
   };
+}
+
+export function subscribe(listener: (event: VideoEvent) => void): () => void {
+  listeners.add(listener);
+  listener(observation());
+  return () => listeners.delete(listener);
+}
+
+function notify(error?: string) {
+  if (lastState === "error" && error === undefined) return;
+  const event = observation(error);
   listeners.forEach((listener) => {
     try { listener(event); } catch (failure) { console.error(LOG + " subscriber failure " + String(failure)); }
   });
@@ -115,10 +132,29 @@ let rootOverride: any = null;
 let currentPosition = 0;
 let currentDuration = 0;
 let currentAudioFormat = "";
+let audioOutput: RokuAudioOutput | undefined;
+let audioProbe: RokuTaskHandle<RokuAudioOutput> | undefined;
+let unwatchAudioOutput: (() => void) | undefined;
+let decoderStarted = false;
+let currentVideoFormat = "";
+let videoSampleObserved = false;
+let presentationSampling: boolean | undefined;
+let evidenceNode: ReturnType<typeof createElement> | undefined;
+let evidenceSequence = 0;
+let audioObservation: {
+  sequence?: number; seek?: number; track?: string; buffering?: boolean;
+  resume?: boolean; previousPosition?: number;
+  previousAudioSample?: number; previousClockSample?: number;
+} | undefined;
+let userMuted = false;
+let playbackExpectsAudio: boolean | undefined;
 let lastState = "none";
 let activeSession = false;
 let backdrop: any = null;
 let pendingAccept: (() => void) | null = null;
+let failureTimer: ReturnType<typeof setTimeout> | undefined;
+let failureMessage: string | undefined;
+let failed = false;
 let availableTextTracks: RokuTrack[] = [];
 let availableAudioTracks: RokuTrack[] = [];
 let selectedTextTrackName = "";
@@ -160,6 +196,29 @@ function accept(): void {
   if (resolve) resolve();
 }
 
+function clearFailure() {
+  clearTimeout(failureTimer);
+  failureTimer = undefined;
+  failureMessage = undefined;
+  failed = false;
+}
+
+function reportFailure(message?: string, complete = false) {
+  if (failed) return;
+  state.playingState = false;
+  lastState = "error";
+  if (message) failureMessage = message;
+  const emit = () => {
+    clearTimeout(failureTimer);
+    failureTimer = undefined;
+    failed = true;
+    notify(failureMessage ?? "Playback error");
+    accept();
+  };
+  if (complete) emit();
+  else if (failureTimer === undefined) failureTimer = setTimeout(emit, ERROR_INFO_GRACE_MS);
+}
+
 function attach(target: any): void {
   parent = target || null;
   if (!video || !parent) return;
@@ -168,6 +227,7 @@ function attach(target: any): void {
   // otherwise hides the video). The Player unmounts destroy()s them.
   if (backdrop) insertNode(parent, backdrop);
   insertNode(parent, video);
+  if (evidenceNode) insertNode(parent, evidenceNode);
 }
 
 function appRoot(): any {
@@ -215,10 +275,7 @@ function applySubtitleTracks(value: unknown): void {
 function applyAudioTracks(value: unknown): void {
   availableAudioTracks = normalizeRokuTracks(value, "audio");
   const chosen = chooseRokuTrack(availableAudioTracks, requestedAudioTrackId, requestedAudioLanguage);
-  if (chosen) {
-    selectedAudioTrackName = chosen.name;
-    setProp(video, "audioTrack", chosen.name);
-  }
+  if (chosen && chosen.name !== selectedAudioTrackName) setProp(video, "audioTrack", chosen.name);
   notify();
 }
 
@@ -270,7 +327,16 @@ export async function init(element?: any): Promise<void> {
   }));
   setProp(video, "seamlessAudioTrackSelection", true);
   setProp(video, "onAudioFormat", safe((value: any) => {
+    if (audioObservation) {
+      sampleAudio();
+      return;
+    }
     currentAudioFormat = String(value ?? "").trim().toLowerCase();
+    refreshAudioOutput();
+    notify();
+  }));
+  setProp(video, "onVideoFormat", safe((value: any) => {
+    currentVideoFormat = String(value ?? "").trim().toLowerCase();
     notify();
   }));
 
@@ -278,7 +344,18 @@ export async function init(element?: any): Promise<void> {
     video,
     "onState",
     safe((value: any) => {
+      if (String(value) === "error") {
+        reportFailure();
+        return;
+      }
+      const previous = lastState;
       lastState = String(value);
+      if (lastState === "buffering" && audioObservation) audioObservation.buffering = true;
+      if (lastState === "playing") {
+        if (!decoderStarted) audioObservation ??= {};
+        decoderStarted = true;
+        if (previous !== "playing" && !audioObservation) refreshAudioOutput();
+      }
       if (lastState === "playing" && pauseOnStart) {
         pauseOnStart = false;
         lastState = "buffering";
@@ -289,10 +366,10 @@ export async function init(element?: any): Promise<void> {
       state.playingState = lastState === "playing";
       if (lastState === "paused" && warmingPaused) {
         warmingPaused = false;
-        setProp(video, "mute", false);
+        setProp(video, "mute", userMuted);
       }
+      if ((lastState === "playing" || lastState === "paused") && audioObservation?.seek === undefined) sampleAudio();
       if ((!warmingPaused && (lastState === "buffering" || lastState === "playing")) || lastState === "paused") accept();
-      if (lastState === "error") console.error(LOG + " state=error");
       notify();
     })
   );
@@ -301,6 +378,7 @@ export async function init(element?: any): Promise<void> {
     "onPosition",
     safe((value: any) => {
       currentPosition = toSeconds(value);
+      sampleAudio();
       notify();
     })
   );
@@ -312,53 +390,105 @@ export async function init(element?: any): Promise<void> {
       notify();
     })
   );
-  setProp(
-    video,
-    "onErrorCode",
-    safe((value: any) => {
-      state.playingState = false;
-      lastState = "error";
-      console.error(LOG + " errorCode=" + String(value));
-      notify("Playback error " + String(value));
-      accept();
-    })
-  );
-  setProp(
-    video,
-    "onErrorInfo",
-    safe((value: any) => {
-      if (!value || typeof value !== "object") return;
-      if (value.ignored === true) return;
-      const status = value.httpstatus ?? value.httpStatus ?? value.status ?? value.statusCode;
-      const detail = value.dbgmsg ?? value.errorMsg ?? value.message ?? "";
-      if (status !== undefined || detail) {
-        state.playingState = false;
-        lastState = "error";
-        const msg = [status !== undefined ? "HTTP " + String(status) : "", String(detail || "")].filter(Boolean).join(" ");
-        console.error(LOG + " errorInfo=" + msg);
-        notify(msg || "Playback error");
-        accept();
-      }
-    })
-  );
-  setProp(
-    video,
-    "onErrorMsg",
-    safe((value: any) => {
-      state.playingState = false;
-      lastState = "error";
-      console.error(LOG + " errorMsg=" + String(value));
-      notify(String(value));
-      accept();
-    })
-  );
+  setProp(video, "onErrorCode", safe((value: any) => {
+    const code = Number(value);
+    if (Number.isInteger(code) && code !== 0) reportFailure("Playback error " + String(code));
+  }));
+  setProp(video, "onErrorInfo", safe((value: any) => {
+    if (!value || typeof value !== "object" || value.ignored === true) return;
+    const status = Number(value.httpstatus ?? value.httpStatus ?? value.status ?? value.statusCode);
+    const detail = String(value.dbgmsg ?? value.errorMsg ?? value.message ?? "");
+    if (status >= 400 && status <= 599) reportFailure(`HTTP ${status} ${detail}`.trim(), true);
+    else if (detail) reportFailure(detail, true);
+  }));
+  setProp(video, "onErrorMsg", safe((value: any) => {
+    if (value) reportFailure(String(value));
+  }));
 
   const target = rootOverride || asScenegraphNode(element) || appRoot();
   if (!target) {
     console.error(LOG + " init: no SceneGraph root available");
     return;
   }
+  evidenceNode = createElement("ViptvVideoEvidence");
+  setProp(evidenceNode, "target", video);
+  setProp(evidenceNode, "onEvidence", safe(receiveAudioObservation));
   attach(target);
+  unwatchAudioOutput = watchRokuAudioOutput(target, safe((output: RokuAudioOutput) => {
+    audioProbe?.cancel();
+    audioProbe = undefined;
+    audioOutput = output;
+    notify();
+  }));
+}
+
+function landedAfterSeek(check: NonNullable<typeof audioObservation>, position: number) {
+  return check.seek === undefined || Math.abs(position - check.seek) <= 2.5 ||
+    (check.buffering === true && Math.abs(position - (check.previousPosition ?? position)) > 0.25);
+}
+
+function sampleAudio() {
+  if (!evidenceNode || !audioObservation || !landedAfterSeek(audioObservation, currentPosition)) return;
+  audioObservation.sequence = ++evidenceSequence;
+  setProp(evidenceNode, "sample", evidenceSequence);
+}
+
+function receiveAudioObservation(evidence: {
+  sequence: number; state: string; positionseconds: number;
+  audioformat?: string; currentaudiotrack?: string; videoformat?: string;
+  positioninfosupported?: boolean; audioposition?: number; videoposition?: number;
+}) {
+  const check = audioObservation;
+  if (!check || check.sequence !== evidence?.sequence ||
+      (evidence.state !== "playing" && evidence.state !== "paused") ||
+      !landedAfterSeek(check, Number(evidence.positionseconds))) return;
+  presentationSampling = evidence.positioninfosupported === true;
+  const videoPosition = evidence.videoposition;
+  if (typeof videoPosition === "number" && Number.isFinite(videoPosition) && videoPosition >= 0) {
+    videoSampleObserved = true;
+  }
+  currentVideoFormat = String(evidence.videoformat ?? "").trim().toLowerCase();
+  const audioPosition = evidence.audioposition;
+  const audio = String(evidence.audioformat ?? "").trim().toLowerCase();
+  const selected = evidence.currentaudiotrack ?? "";
+  const hasAudioSample = typeof audioPosition === "number" && Number.isFinite(audioPosition) && audioPosition >= 0;
+  const mustAdvance = check.resume || check.track !== undefined || check.seek !== undefined;
+  const clock = Number(evidence.positionseconds);
+  const clockAdvanced = check.previousClockSample !== undefined && Math.abs(clock - check.previousClockSample) > 0.25;
+  const observedNoAudio = playbackExpectsAudio === false ||
+    (playbackExpectsAudio === undefined && !selected && availableAudioTracks.length === 0 && audio === "none");
+  const canConfirm = observedNoAudio || (presentationSampling ? hasAudioSample &&
+    (videoPosition === undefined || Math.abs(audioPosition - videoPosition) <= 2.5) &&
+    (!mustAdvance || (check.previousAudioSample !== undefined && audioPosition !== check.previousAudioSample))
+    : !mustAdvance || clockAdvanced);
+  if (mustAdvance && check.previousAudioSample === undefined && hasAudioSample) check.previousAudioSample = audioPosition;
+  if (mustAdvance && check.previousClockSample === undefined && Number.isFinite(clock)) check.previousClockSample = clock;
+  if (!audio || audio === "none" || audio === "unknown") currentAudioFormat = audio;
+  if ((!check.track || check.track === selected) && canConfirm) {
+    audioObservation = undefined;
+    currentAudioFormat = audio;
+    selectedAudioTrackName = selected;
+    refreshAudioOutput();
+  }
+  notify();
+}
+
+function refreshAudioOutput() {
+  if (currentAudioFormat !== "ac3" && currentAudioFormat !== "eac3") return;
+  const target = appRoot();
+  if (!target) return;
+  audioProbe?.cancel();
+  const probe = probeRokuAudioOutput(target);
+  audioProbe = probe;
+  void probe.result.then(output => {
+    if (audioProbe === probe) audioOutput = output;
+  }).catch(() => {
+    if (audioProbe === probe) audioOutput = undefined;
+  }).finally(() => {
+    if (audioProbe !== probe) return;
+    audioProbe = undefined;
+    notify();
+  });
 }
 
 async function captureOriginalCaptionMode(owner: any): Promise<string | undefined> {
@@ -390,6 +520,7 @@ export async function load(config: {
   startAtSeconds?: number;
   captionsEnabled?: boolean;
   paused?: boolean;
+  expectedAudio?: boolean;
   live?: boolean;
   preferredSubtitleLanguage?: string;
   textTrackId?: string | null;
@@ -415,12 +546,21 @@ export async function load(config: {
   // Stop the previous stream first, otherwise the node keeps the old manifest.
   setProp(video, "control", "stop");
 
+  clearFailure();
   downloads.clear();
   segmentEvents = 0;
   lastSegment = null;
   currentPosition = 0;
   currentDuration = 0;
   currentAudioFormat = "";
+  playbackExpectsAudio = config.expectedAudio;
+  decoderStarted = false;
+  currentVideoFormat = "";
+  videoSampleObserved = false;
+  presentationSampling = undefined;
+  audioObservation = undefined;
+  audioProbe?.cancel();
+  audioProbe = undefined;
   availableTextTracks = [];
   availableAudioTracks = [];
   selectedTextTrackName = "";
@@ -450,7 +590,7 @@ export async function load(config: {
   pauseOnStart = config.paused === true;
   warmingPaused = pauseOnStart;
   setProp(video, "autoplayAfterSeek", !pauseOnStart);
-  setProp(video, "mute", pauseOnStart);
+  setProp(video, "mute", pauseOnStart || userMuted);
   setProp(content, "url", streamUrl);
   setProp(content, "streamFormat", config.streamFormat || "");
   setProp(content, "live", config.live === true);
@@ -479,8 +619,22 @@ export function play(): void {
   }
   ensureAttached();
   // Roku restarts from PlayStart on "play"; paused nodes need "resume".
-  setProp(video, "control", lastState === "paused" ? "resume" : "play");
+  const resume = lastState === "paused";
+  if (resume) {
+    audioObservation = {
+      ...audioObservation, resume: true,
+      sequence: undefined, previousAudioSample: undefined, previousClockSample: undefined,
+    };
+    notify();
+  }
+  setProp(video, "control", resume ? "resume" : "play");
   state.playingState = true;
+}
+
+export function setMuted(muted: boolean): void {
+  userMuted = muted;
+  if (video) setProp(video, "mute", warmingPaused || muted);
+  notify();
 }
 
 export function pause(): void {
@@ -496,7 +650,9 @@ export function seek(seconds: number): void {
   downloads.clear();
   if (!video) return;
   const target = typeof seconds === "number" && isFinite(seconds) && seconds > 0 ? seconds : 0;
+  audioObservation = { seek: target, previousPosition: currentPosition };
   setProp(video, "seek", target);
+  notify();
 }
 
 export async function selectTextTrack(name: string | null): Promise<void> {
@@ -545,12 +701,24 @@ export async function selectAudioTrack(id: string): Promise<void> {
   if (!target) return;
   requestedAudioTrackId = track?.id ?? id;
   requestedAudioLanguage = track?.language;
-  selectedAudioTrackName = target;
+  audioObservation = { track: target };
   setProp(video, "audioTrack", target);
   notify();
 }
 
 export async function destroy(): Promise<void> {
+  activeSession = false;
+  clearFailure();
+  unwatchAudioOutput?.();
+  unwatchAudioOutput = undefined;
+  audioProbe?.cancel();
+  audioProbe = undefined;
+  audioOutput = undefined;
+  decoderStarted = false;
+  currentVideoFormat = "";
+  videoSampleObserved = false;
+  presentationSampling = undefined;
+  audioObservation = undefined;
   downloads.clear();
   currentAudioFormat = "";
   pauseOnStart = false;
@@ -574,6 +742,8 @@ export async function destroy(): Promise<void> {
     if (parent) tmTransaction.removeNode(parent, video);
   }
   if (backdrop && parent) tmTransaction.removeNode(parent, backdrop);
+  if (evidenceNode && parent) tmTransaction.removeNode(parent, evidenceNode);
+  evidenceNode = undefined;
   backdrop = null;
   activeSession = false;
   lastState = "stopped";

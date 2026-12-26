@@ -4,6 +4,7 @@ import { TvView, measureTvText } from "../../runtime";
 import { Label } from "../visuals";
 import { OverlayViewport } from "../OverlayViewport";
 import { PlaybackPreparation } from "../PlaybackPreparation";
+import { SOUND_RECOVERY_APPLIED } from "../playback";
 import { StatusDialog } from "../StatusDialog";
 import { IdleScreenSaver } from "../IdleScreenSaver";
 import { SlidingDrawer } from "../SlidingDrawer";
@@ -163,13 +164,19 @@ export function AppOverlays(props: {
           action={props.errorCode === "metadata_not_found" ? props.screen === "search" ? "Back to search" : "Back" : props.screen === "player" ? "Choose a source" : "Try again"} />
       </OverlayViewport>
     </Show>
-    <Show when={props.notice || props.pending}>
+    <Show when={props.notice === SOUND_RECOVERY_APPLIED && props.screen === "player"}>
+      <OverlayViewport order={25}>
+        <NoticePill message={props.notice} screen={props.screen} editing={false}
+          bottom={props.overlay?.kind === "tracks" ? 516 : undefined} />
+      </OverlayViewport>
+    </Show>
+    <Show when={props.notice !== SOUND_RECOVERY_APPLIED && (props.notice || props.pending)}>
       <NoticePill message={noticeMessage()} screen={props.screen} editing={!!editor()} />
     </Show>
   </>;
 }
 
-function NoticePill(props: { message: string; screen: string; editing: boolean }) {
+function NoticePill(props: { message: string; screen: string; editing: boolean; bottom?: number }) {
   const settings = () => props.screen === "settings" && !props.editing;
   const layout = createMemo(() => {
     const measure = (value: string) =>
@@ -185,7 +192,7 @@ function NoticePill(props: { message: string; screen: string; editing: boolean }
   });
   return <TvView shape="pill"
     x={noticePillX(settings(), layout().width)}
-    y={NOTICE_BOTTOM - layout().height}
+    y={(props.bottom ?? NOTICE_BOTTOM) - layout().height}
     w={layout().width}
     h={layout().height}
     color="#26262B"

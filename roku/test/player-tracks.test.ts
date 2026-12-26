@@ -77,8 +77,17 @@ describe("RokuPlayer native track contract", () => {
     await player.selectTextTrack("English.vtt");
     expect(host.selectedText.at(-1)).toBe("English.vtt");
     expect(player.snapshot.tracks.selectedTextId).toBe("English.vtt");
-    await player.selectAudioTrack("eng-1");
+    const selecting = player.selectAudioTrack("eng-1");
     expect(host.selectedAudio.at(-1)).toBe("eng-1");
+    expect(player.snapshot.tracks.selectedAudioId).toBe("jpn-1");
+    host.listener?.({
+      state: "playing",
+      audioFormat: "aac",
+      position: 1,
+      duration: 120,
+      tracks: { audio: player.snapshot.tracks.audio, selectedAudioId: "eng-1" },
+    });
+    await selecting;
     expect(player.snapshot.tracks.selectedAudioId).toBe("eng-1");
     await player.selectTextTrack(null);
     expect(host.selectedText.at(-1)).toBe(null);

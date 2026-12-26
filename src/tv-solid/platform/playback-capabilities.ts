@@ -64,9 +64,16 @@ interface RokuProbeResult {
   };
   audio?: {
     aac?: boolean | { supported?: boolean };
-    ac3?: boolean | { supported?: boolean };
-    eac3?: boolean | { supported?: boolean; max_channels?: number; maxChannels?: number };
+    ac3?: boolean | { decode?: boolean; passthrough?: boolean };
+    eac3?: boolean | {
+      supported?: boolean;
+      max_channels?: number;
+      maxChannels?: number;
+      decode_channels?: number;
+      passthrough_channels?: number;
+    };
     eac3_channels?: number;
+    passthrough_active?: boolean;
   };
 }
 
@@ -304,17 +311,15 @@ async function boundedDecodingInfo(
   }
 }
 
-function rokuAudioSupport(
-  value: unknown,
-): { supported: boolean; maxChannels?: 6 | 8 } {
-  if (value === true) return { supported: true };
-  if (!value || typeof value !== "object") return { supported: false };
-  const entry = value as { supported?: unknown; max_channels?: unknown; maxChannels?: unknown };
-  const channels = Number(entry.max_channels ?? entry.maxChannels);
-  return {
-    supported: entry.supported !== false,
-    ...(channels === 6 || channels === 8 ? { maxChannels: channels } : {}),
-  };
+function rokuEac3Channels(audio: RokuProbeResult["audio"]): 6 | 8 | undefined {
+  const eac3 = audio?.eac3;
+  const channels = typeof eac3 === "object"
+    ? Math.max(
+        eac3.decode_channels ?? ((eac3.supported === true) ? eac3.max_channels ?? eac3.maxChannels ?? 0 : 0),
+        audio?.passthrough_active === true ? eac3.passthrough_channels ?? 0 : 0,
+      )
+    : eac3 === true ? audio?.eac3_channels : undefined;
+  return channels === 6 || channels === 8 ? channels : undefined;
 }
 
 async function probeRoku(): Promise<PlaybackClientCapabilities> {
@@ -427,15 +432,14 @@ async function probeRoku(): Promise<PlaybackClientCapabilities> {
   }
 
   const audio: string[] = ["aac"];
-  if (rokuAudioSupport(raw.audio?.ac3).supported) audio.push("ac3");
-  const eac3 = rokuAudioSupport(raw.audio?.eac3);
-  if (eac3.supported) audio.push("eac3");
-  const rawEac3Channels = Number(raw.audio?.eac3_channels);
-  const eac3MaxChannels: 6 | 8 | undefined =
-    eac3.maxChannels ??
-    (eac3.supported && (rawEac3Channels === 6 || rawEac3Channels === 8)
-      ? rawEac3Channels
-      : undefined);
+  const aac = raw.audio?.aac;
+  const probeHasAac = aac === true || (typeof aac === "object" && aac.supported === true);
+  const ac3 = raw.audio?.ac3;
+  const ac3Supported = ac3 === true || (typeof ac3 === "object" &&
+    (ac3.decode === true || (raw.audio?.passthrough_active === true && ac3.passthrough === true)));
+  if (probeHasAac && ac3Supported) audio.push("ac3");
+  const eac3MaxChannels = probeHasAac ? rokuEac3Channels(raw.audio) : undefined;
+  if (eac3MaxChannels) audio.push("eac3");
 
   return finalizeCapabilities(["hls_fmp4", "hls_ts", "mp4", "mkv"], video, audio, modeDims, {
     preserveFacts: true,
@@ -927,10 +931,11 @@ function runPlatformProbe(platform: CapabilityPlatform): Promise<PlaybackClientC
 export async function probePlaybackCapabilities(
   platform: CapabilityPlatform,
   hdrMode: HdrPassthroughMode = "auto",
+  fresh = false,
 ): Promise<PlaybackClientCapabilities> {
   const cached = rawProbeCache.get(platform);
   let raw: PlaybackClientCapabilities;
-  if (cached && Date.now() - cached.at < PROBE_CACHE_TTL_MS) {
+  if (!fresh && cached && Date.now() - cached.at < PROBE_CACHE_TTL_MS) {
     raw = cached.raw;
   } else {
     rawProbeCache.delete(platform);
@@ -975,7 +980,8 @@ export function canPlatformAutoDirectPlay(
   caps: PlaybackClientCapabilities,
 ): boolean {
   if (!caps.enhanced) return false;
-  return platform === "roku" || platform === "tizen" || platform === "webos" || platform === "web";
+  // Source rows do not carry inspected track, profile or container facts on Roku.
+  return platform === "tizen" || platform === "webos" || platform === "web";
 }
 
 export function toRankingDeviceCapability(

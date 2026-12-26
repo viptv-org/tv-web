@@ -74,6 +74,7 @@ export type Item = {
 export type Overlay =
   | {
       kind: "choices" | "confirm";
+      id?: string;
       title: string;
       description?: string;
       items: Item[];

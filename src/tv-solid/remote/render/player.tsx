@@ -34,6 +34,7 @@ export function PlayerChrome(props: {
   loading: boolean;
   seeking: boolean;
   buffering: boolean;
+  fixingSound?: boolean;
   skipStage: SkipOffer;
   segment: PlaybackSegment | undefined;
   segments?: Accessor<readonly PlaybackSegment[]>;
@@ -123,10 +124,14 @@ export function PlayerChrome(props: {
         <SkipIntroButton label={skipLabel(props.segment)} focused={props.skipStage === "button"} />
       </TvView>
     </Show>
-    <Show when={player() && !preparing() && (props.seeking || ((props.loading || props.buffering) && !presentedLive()))}>
+    <Show when={props.screen === "player" && props.fixingSound && props.hasPresentedFrame &&
+      ["opening", "ready", "buffering", "stopped"].includes(props.snapshot()?.state ?? "")}>
+      <BusySpinner x={936} y={516} size={48} />
+    </Show>
+    <Show when={player() && !props.fixingSound && !preparing() && (props.seeking || ((props.loading || props.buffering) && !presentedLive()))}>
       <BusySurface label={props.seeking ? "Seeking…" : "Buffering…"} />
     </Show>
-    <Show when={player() && !preparing() && presentedLive() && (props.buffering || props.loading) && !props.seeking}>
+    <Show when={player() && !props.fixingSound && !preparing() && presentedLive() && (props.buffering || props.loading) && !props.seeking}>
       <BusySpinner x={936} y={516} size={48} />
     </Show>
     <Show when={player() && props.showControls && !preparing()}>

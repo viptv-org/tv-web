@@ -1,5 +1,5 @@
 import type { Accessor, Setter } from "solid-js";
-import type { RemotePlayback } from "../playback";
+import type { RemotePlayback, SoundRecoveryState } from "../playback";
 import type { Overlay } from "../app-types";
 import type { Preferences } from "../types";
 import type { ScopedRequest } from "../feature-ports";
@@ -10,6 +10,8 @@ interface CaptionOverride {leaseId: string; appearance: {font_scale: number; tex
 export function createTrackPicker(options: {
   player: Pick<RemotePlayback, "tracks" | "selectTrack" | "leaseId" | "providerSubtitleSupport" | "providerSubtitles" | "selectProviderSubtitle" | "providerSubtitleSelected" | "providerSubtitleTiming" | "providerSubtitleDelay" | "adjustProviderSubtitle" | "resetProviderSubtitle"> & { providerSubtitleAutoOffset?: number | null }; roku: boolean;
   selection: {column: Setter<number>; row: Setter<number>};
+  tracksEnabled?: Accessor<boolean>;
+  sound?: { available: Accessor<boolean>; state: Accessor<SoundRecoveryState>; fix: () => void; cancel: () => void };
   dialogs: {current: Accessor<Overlay | undefined>; open: (value: Overlay) => void; replace: (value: Overlay) => void; close: () => void};
   subtitle: {enabled: Accessor<boolean>; current: Accessor<Preferences | undefined>; adopt: (value: Preferences | undefined) => void;
     request: ScopedRequest; path: Accessor<string>; override: (value: CaptionOverride) => void};
@@ -23,15 +25,25 @@ export function createTrackPicker(options: {
     await work();
     if (overlay() === current && player.leaseId === lease) closeOverlay();
   }
-  function openTracks() {
+  function openTracks(focusSound = false) {
+    const sound = options.sound?.available() ? options.sound : undefined;
+    const fixing = sound?.state() === "fixing";
+    const tracksEnabled = options.tracksEnabled?.() !== false;
+    const soundItems = !sound ? [] : fixing
+      ? [{ id: "fix-sound", label: "Fixing sound…", run: () => {} },
+         { id: "cancel-sound", label: "Cancel", run: sound.cancel }]
+      : [{ id: "fix-sound", label: "Fix missing sound", run: sound.fix }];
+    const replace = focusSound && overlay()?.kind === "tracks";
     setTrackColumn(0);
-    openOverlay({
+    const show = replace ? replaceOverlay : openOverlay;
+    show({
       kind: "tracks",
       title: "Audio & subtitles",
       columns: [
         {
           title: "Audio",
-          items: player.tracks.audio
+          items: [
+            ...(!fixing && tracksEnabled ? player.tracks.audio
             .filter(
               (track) =>
                 track.selectable === true && track.supported !== false,
@@ -44,7 +56,9 @@ export function createTrackPicker(options: {
                 await player.selectTrack("audio", track.input_index);
                 closeOverlay();
               },
-            })),
+            })) : []),
+            ...soundItems,
+          ],
         },
         {
           title: "Subtitles",
@@ -185,15 +199,16 @@ export function createTrackPicker(options: {
               },
             ]
           : []),
-      ].filter((column) => column.items.length),
+      ].filter((column) => column.items.length && ((!fixing && tracksEnabled) || column.title === "Audio")),
     });
     const modal = overlay();
     if (modal?.kind === "tracks")
       setChoice(
         Math.max(
           0,
-          modal.columns[0]?.items.findIndex((item) => item.value === "✓") ??
-            0,
+          modal.columns[0]?.items.findIndex((item) => focusSound
+            ? item.id === (fixing ? "cancel-sound" : "fix-sound")
+            : item.value === "✓") ?? 0,
         ),
       );
   }

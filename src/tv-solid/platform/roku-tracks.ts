@@ -8,11 +8,13 @@ export interface RokuTrackSnapshot {
   readonly selectedTextId?: string | null;
 }
 
-function pickerTrack(track: RokuTrack): PlayerTrack {
+function pickerTrack(track: RokuTrack): PlayerTrack & { channels?: number } {
   return {
     id: track.id,
     label: track.label,
     ...(track.language ? { language: track.language } : {}),
+    ...(track.codec ? { codec: track.codec } : {}),
+    ...(track.channels ? { channels: track.channels } : {}),
     available: true,
   };
 }

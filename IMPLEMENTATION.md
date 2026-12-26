@@ -1,10 +1,10 @@
 # Shared TV implementation checkpoint
 
-The source candidate implements one React UI for Tizen and Vizio with separate playback adapters. The authoritative design revision is in DESIGN_REF. Roku is unchanged. This checkpoint is ready for joint validation; it is not a device-qualified release.
+The shared SolidTV application uses browser-based hosts for web, webOS, Tizen and Vizio, and a native SceneGraph host for Roku. Each host supplies its playback adapter. DESIGN_REF pins the shared contract and TESTING.md records hardware qualification.
 
 Implemented flows include pairing with QR/manual code and retry; profile selection/paging/editing/avatars/PIN; Home hero/shelves; Discover/catalog paging; source-labelled Search including live scope; movie/series/season/episode details; source filters and explicit selection; exact provider-plus-fingerprint Resume; My List/queue watched correction/hide/undo; guide time window/channel paging/current/future actions; preferences, add-ons and sign-out; playback controls, accelerated seek preview, native/managed tracks, progress and heartbeat; controlled next-episode preparation with cancellation and bounded provider-scoped retry.
 
-The player controller owns candidate sessions and rollback. Direct seek stays native. Managed seek and tracks prepare the same selected source at an absolute position and retire the old session only after candidate playback succeeds. Stop/newer work invalidates older completions. Transcoding is never forced by the frontend; backend inspection chooses compatible delivery.
+The player controller owns candidate sessions, rollback and lease release. Direct seek stays native. Managed seek and track changes request the selected source at the absolute position. Roku sends raw sources for gateway inspection. Roku sound recovery can request audio-only conversion with video copied, then request full conversion after a diagnosed compatibility failure. Stopping or replacing playback cancels older admissions.
 
 Current validation and remaining hardware limitations are recorded in TESTING.md.
 

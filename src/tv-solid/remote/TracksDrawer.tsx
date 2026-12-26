@@ -6,6 +6,10 @@ import { NameLabel } from "./NameLabel";
 import type { Overlay } from "./app-types";
 
 export function TracksDrawer(props: { columns: Extract<Overlay, { kind: "tracks" }>["columns"]; column: number; selected: number }) {
+  const recovery = () => props.columns.some(column => column.items.some(item => item.id === "fix-sound"));
+  const visibleRows = () => recovery() ? 6 : 7;
+  const rowHeight = () => recovery() ? 72 : 56;
+  const firstRow = () => Math.max(0, props.selected - visibleRows() + 1);
   return <>
     <TvView shape="sheetBottom"
       y={540}
@@ -30,32 +34,32 @@ export function TracksDrawer(props: { columns: Extract<Overlay, { kind: "tracks"
             <For
               each={column.items.slice(
                 c() === props.column
-                  ? Math.max(0, props.selected - 6)
+                  ? firstRow()
                   : 0,
                 (c() === props.column
-                  ? Math.max(0, props.selected - 6)
-                  : 0) + 7,
+                  ? firstRow()
+                  : 0) + visibleRows(),
               )}
             >
               {(item, i) => {
                 const focused = () =>
                   c() === props.column &&
-                  i() + Math.max(0, props.selected - 6) === props.selected;
+                  i() + firstRow() === props.selected;
                 const badgeText = () => (item.value && item.value !== "✓" ? item.value : "");
                 return (
                   <TvView shape="row"
                     x={-20}
-                    y={88 + i() * 62}
+                    y={88 + i() * (rowHeight() + (recovery() ? 2 : 6))}
                     w={540}
-                    h={56}
+                    h={rowHeight()}
                     color={focused() ? palette.text : "rgba(0,0,0,0)"}
                   >
                     <Show when={item.value === "✓"}>
-                      <TvView x={20} y={16} w={24} h={24} src={icon("check", focused())} />
+                      <TvView x={20} y={rowHeight() / 2 - 12} w={24} h={24} src={icon("check", focused())} />
                     </Show>
                     <NameLabel
                       x={item.value === "✓" ? 60 : 24}
-                      centerY={28}
+                      centerY={rowHeight() / 2}
                       size={24}
                       font={focused() ? "Onest600" : "Onest500"}
                       maxwidth={badgeText() ? 310 : item.value === "✓" ? 456 : 492}
@@ -66,7 +70,7 @@ export function TracksDrawer(props: { columns: Extract<Overlay, { kind: "tracks"
                     <Show when={badgeText()}>
                       <Label
                         x={344}
-                        centerY={28}
+                        centerY={rowHeight() / 2}
                         w={172}
                         align="right"
                         size={21}
