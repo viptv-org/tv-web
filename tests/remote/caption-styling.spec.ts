@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { createRequire } from 'node:module';
 import { installRemoteBackend } from '../preview/remote-backend';
+import { expectTvReady } from './startup-ready';
 
 const { PNG } = createRequire(import.meta.url)('pngjs');
 function solidPng(rgb: number[]) {
@@ -32,10 +33,9 @@ for (const platform of ['web', 'webos', 'tizen']) {
       preferred_subtitle_language: 'en',
     });
     await page.goto(`/tv/?platform=${platform}&focusdebug=1`);
-    await expect(state(page)).toHaveAttribute('data-tv-ready', 'true');
+    await expectTvReady(page);
     await page.keyboard.press('Enter');
     await expect(state(page)).toHaveAttribute('data-tv-sources', '8');
-    await expect(state(page)).toHaveAttribute('data-tv-ready', 'true');
     await page.keyboard.press('Enter');
     await expect(state(page)).toHaveAttribute('data-tv-player-state', 'playing');
     await expect.poll(() => page.locator('video').evaluate(video => {
