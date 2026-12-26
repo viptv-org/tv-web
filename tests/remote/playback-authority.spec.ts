@@ -130,11 +130,51 @@ test("Live track selection sends an observation for server replacement without r
   expect(request.replace_source.observed_position).toBeGreaterThan(0);
   await expect(screen(page)).toHaveAttribute("data-tv-overlay", "");
 });
+async function chooseLargerSubtitles(page: Page) {
+  for (const key of ["ArrowRight", "ArrowUp", "Enter", "ArrowDown", "Enter"])
+    await page.keyboard.press(key);
+}
+
+test("a refused inline subtitle size save restores the active style and can be retried", async ({ page, baseURL }) => {
+  const fixture = await installRemoteBackend(page, baseURL!, { media: true, captionTracks: true });
+  const captionStyle = page.locator("#tv-caption-style");
+  let resolveRefusal!: () => void;
+  const refusal = new Promise<void>(resolve => { resolveRefusal = resolve; });
+  let refused = false;
+  await page.route("**/api/profiles/*/preferences", async route => {
+    if (route.request().method() !== "PUT" || refused) return route.fallback();
+    refused = true;
+    await refusal;
+    await route.fulfill({ status: 409, json: { error: "Preferences changed. Try again." } });
+  });
+  await play(page);
+  await focusPlayerTool(page, "tracks");
+  await page.keyboard.press("Enter");
+  await expect(screen(page)).toHaveAttribute("data-tv-overlay", "tracks");
+  await chooseLargerSubtitles(page);
+  await expect.poll(() => captionStyle.textContent()).toContain("font-size: 2.75vw");
+  resolveRefusal();
+  await expect.poll(() => captionStyle.textContent()).toContain("font-size: 2.2vw");
+  await expect.poll(() => page.evaluate(() => {
+    const visit = (node: any): boolean => (node.isRenderable && node.viptvText === "Couldn't save this setting. Try again.") ||
+      node.children?.some(visit) === true;
+    return visit((window as any).__viptvRenderer.stage.root);
+  })).toBe(true);
+  await expect(screen(page)).toHaveAttribute("data-tv-screen", "player");
+  await expect(screen(page)).toHaveAttribute("data-tv-overlay", "tracks");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => fixture.requests.some(request =>
+    request.method === "PUT" && request.path.endsWith("/preferences") &&
+      request.body.preferences.subtitle_font_scale === 1.25,
+  )).toBe(true);
+  await expect.poll(() => captionStyle.textContent()).toContain("font-size: 2.75vw");
+});
+
 test("definitive authentication loss during a player mutation stops media and clears the profile view", async ({
   page,
   baseURL,
 }) => {
-  await installRemoteBackend(page, baseURL!, {
+  const fixture = await installRemoteBackend(page, baseURL!, {
     media: true,
     captionTracks: true,
     expireOnPreference: true,
@@ -143,8 +183,14 @@ test("definitive authentication loss during a player mutation stops media and cl
   await focusPlayerTool(page, "tracks");
   await page.keyboard.press("Enter");
   await expect(screen(page)).toHaveAttribute("data-tv-overlay", "tracks");
-  await page.keyboard.press("ArrowRight");
-  await page.keyboard.press("Enter");
+  await chooseLargerSubtitles(page);
+  await expect.poll(() => fixture.requests.some(request =>
+    request.method === "PUT" && request.path.endsWith("/preferences") &&
+      request.body.preferences.subtitle_font_scale === 1.25,
+  )).toBe(true);
+  await expect.poll(() => fixture.requests.some(request =>
+    request.method === "POST" && request.path === "/api/auth/device/refresh",
+  )).toBe(true);
   await expect(screen(page)).toHaveAttribute("data-tv-screen", "welcome");
   await expect(screen(page)).toHaveAttribute("data-tv-sources", "0");
   expect(
@@ -164,7 +210,7 @@ test("queued playback observations cannot run under a newly paired session", asy
   page,
   baseURL,
 }) => {
-  await installRemoteBackend(page, baseURL!, {
+  const fixture = await installRemoteBackend(page, baseURL!, {
     media: true,
     captionTracks: true,
     expireOnPreference: true,
@@ -193,8 +239,16 @@ test("queued playback observations cannot run under a newly paired session", asy
     )
     .toBe(true);
   await focusPlayerTool(page, "tracks");
-  for (const key of ["Enter", "ArrowRight", "Enter"])
-    await page.keyboard.press(key);
+  await page.keyboard.press("Enter");
+  await expect(screen(page)).toHaveAttribute("data-tv-overlay", "tracks");
+  await chooseLargerSubtitles(page);
+  await expect.poll(() => fixture.requests.some(request =>
+    request.method === "PUT" && request.path.endsWith("/preferences") &&
+      request.body.preferences.subtitle_font_scale === 1.25,
+  )).toBe(true);
+  await expect.poll(() => fixture.requests.some(request =>
+    request.method === "POST" && request.path === "/api/auth/device/refresh",
+  )).toBe(true);
   await expect(screen(page)).toHaveAttribute("data-tv-screen", "welcome");
   await expect(screen(page)).toHaveAttribute("data-tv-ready", "true");
   await page.keyboard.press("Enter");

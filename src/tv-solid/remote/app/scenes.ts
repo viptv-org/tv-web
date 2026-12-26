@@ -380,7 +380,7 @@ export function createAppScenes(options: {
     const fixMissingSound = () => { void player.fixMissingSound(); };
     const trackRevision = createMemo(() => snapshot()?.tracks);
     const openTracks = createTrackPicker({player, roku: isRokuUi, selection: {column: setTrackColumn, row: setChoice, currentColumn: trackColumn, currentRow: choice},
-      revision: trackRevision, timing: subtitleSync,
+      revision: trackRevision, timing: subtitleSync, withSessionAuthority: shell.withSessionAuthority,
       tracksEnabled: () => playerActions().tracks,
       sound: {
         available: soundCanFix, state: soundRecovery,
