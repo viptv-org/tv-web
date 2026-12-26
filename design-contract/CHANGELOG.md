@@ -1,5 +1,37 @@
 # Design changes
 
+## 2026-12-26 — Subtitle timing and compact playback controls
+
+Proposed [track panel](specs/behavior/player-audio-subtitles-panel.md),
+[timing](specs/behavior/subtitle-synchronization.md) and
+[playback controls](specs/behavior/player-playback-controls.md): persistent track
+access, exact provider-release selection, acknowledged signed timing, 100 ms
+steps with accelerating hold, Auto/Reset/Undo, qualified automatic defaults,
+separate audio sync, grouped subtitle settings/sample, compact episode rows,
+local desktop routing and same-source Roku sound recovery. Components, copy and
+acceptance scenarios describe each entry, failure and return flow; adoption and
+physical qualification remain pending.
+
+## 2026-12-26 — A download that is cut off says so
+
+[incomplete-download.md](specs/behavior/incomplete-download.md) (new, proposed), [downloads.md § Downloads page](specs/behavior/downloads.md#downloads-page), [components.md § Player controls](viptv-design-system/components.md#10-player-controls) and [copy.md](viptv-design-system/copy.md): a downloaded file plays up to the point where it is cut off, and goes on behind a damaged part. At the cut a stream takes over; without a connection the player says "This download is incomplete" and where the file ends. The place stays and the title isn't marked as watched. The Downloads page reads "Incomplete · ends at [1:48:00]" and offers **Download again**. Refs [app#2195](https://github.com/viptv-org/app/issues/2195).
+
+## 2026-12-26 — A film that can't be opened at its place says so
+
+[missed-start.md](specs/behavior/missed-start.md) (new, proposed), [components.md § Feedback](viptv-design-system/components.md#9-feedback) and [copy.md](viptv-design-system/copy.md): when a film can't be opened at its saved place, it plays from the beginning with the notice "Couldn't continue from [14:02]. Playing from the beginning." The saved place stays until the viewer skips, chooses to start over, or gets within 30 s of it. A skip that can't be reached leaves playback where it was. Refs [app#2194](https://github.com/viptv-org/app/issues/2194).
+
+## 2026-12-26 — A slow device is not a broken source
+
+[long-wait.md](specs/behavior/long-wait.md) (new, proposed), [components.md § Feedback](viptv-design-system/components.md#9-feedback), [§ Player controls](viptv-design-system/components.md#10-player-controls) and [copy.md](viptv-design-system/copy.md): the player keeps waiting while media arrives or frames are decoded, for 2 minutes at most, and says after 10 s what it is doing. When the video arrived but no picture came, the failure page names the device and offers **Try again** first. A download's failure no longer names a source. Refs [app#2206](https://github.com/viptv-org/app/issues/2206).
+
+## 2026-12-26 — A switched-off button says so, and says why
+
+[components.md §1 Buttons](viptv-design-system/components.md#1-buttons), [§2 Segmented control](viptv-design-system/components.md#2-chips-and-segmented-controls), [Settings § VOD matches](specs/behavior/account-and-profile-settings.md) and [copy.md](viptv-design-system/copy.md) (proposed): a switched-off destructive button drops its danger colour and keeps it only while its own action runs. **Refresh status** in the Live organizer reads **Refreshing…** from the press, and "Could not refresh stream health." under the last numbers when that fails. **VOD matches** says once why **Match title** is off for a read-only viewer. On TV a read-only row still takes focus, so the remote reaches the end of every Settings list, and **Load more titles** hands focus to the first new title. **Source integrations** tells a locked kids profile how to unlock, as specified, instead of naming the account owner. Segment labels read in full on a 360 dp phone and with large text: less side padding, then wrapping between words, then stacked. Refs [app#2183](https://github.com/viptv-org/app/issues/2183), [app#2184](https://github.com/viptv-org/app/issues/2184), [app#2185](https://github.com/viptv-org/app/issues/2185), [app#2186](https://github.com/viptv-org/app/issues/2186), [app#2191](https://github.com/viptv-org/app/issues/2191), [app#2193](https://github.com/viptv-org/app/issues/2193).
+
+## 2026-12-26 — Source rows: the name gets its room before the badges
+
+[components.md § Cards and tiles, SRC-ROW-BADGES-001](viptv-design-system/components.md#6-cards-and-tiles), [downloads.md](specs/behavior/downloads.md) and [source-drawer.md](specs/behavior/source-drawer.md) (proposed): on a source row the add-on's name is never shortened for a badge, and no badge is cut. A badge that does not fit whole beside the name moves to the front of the tag line, **Best match** and **Downloaded** first. The focused or hovered row scrolls a tag line or name that does not fit. No new copy. Refs [app#2182](https://github.com/viptv-org/app/issues/2182).
+
 ## 2026-12-26 — Unknown stream health and unknown rights say so
 
 [components.md § Feedback, PART-RETRY-001](viptv-design-system/components.md#9-feedback), [Settings § States](specs/behavior/account-and-profile-settings.md#states), [integration-permissions.md § Authority](specs/behavior/integration-permissions.md#authority), [live-empty-state.md](specs/behavior/live-empty-state.md) and [copy.md](viptv-design-system/copy.md) (proposed): when it could not be read what a session or profile may change, **Add-ons**, **Source integrations**, **VOD matches** and Live say "Could not load what you can change here." with **Try again** instead of turning read-only. The Live organizer's health card says "Could not load stream health." with **Try again** instead of **Idle**. An answer read before stays in use when a later read fails, and an unknown one still grants nothing. Refs [app#2160](https://github.com/viptv-org/app/issues/2160).

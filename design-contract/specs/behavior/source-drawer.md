@@ -115,7 +115,7 @@ playing until the viewer picks a different source.
 |---|---|
 | D (desktop app, web), window 640 wide or more | The source drawer above (`min(720, 0.55 × window)`, never under 460), full height of the player |
 | D under 640, P portrait | The phone bottom sheet |
-| P landscape | The full-height end sheet of the track popups, 0.82 × the window width |
+| P landscape | Full-height source end sheet, 0.82 × the window width |
 | Tablet | Right drawer, 460 |
 | T | Right panel, 820, over the 0.6 scrim |
 
@@ -241,7 +241,8 @@ geometry, focus and dismissal are unchanged.
   the title (or replaces its source) and closes the picker.
 - In both play and download mode a completed download is pinned first under the
   **DOWNLOADED** header, keeping **Best match** when it had it, with the
-  **Downloaded** badge beside the provider and `On this device · [size]`
+  **Downloaded** badge ([SRC-ROW-BADGES-001](../../viptv-design-system/components.md#6-cards-and-tiles))
+  and `On this device · [size]`
   (`On this device` without a known size). The rest of the list keeps **Best
   matches** and **All sources**. In play mode the downloaded row stays selectable
   and plays the local copy. A row downloading that title shows a progress ring and

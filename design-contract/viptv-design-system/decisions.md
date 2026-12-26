@@ -1,5 +1,25 @@
 # Decisions
 
+## Playback controls and timing (PLAY-CONTROLS-001)
+
+Proposed [playback contract](../specs/behavior/player-playback-controls.md):
+Audio & subtitles stays reachable without tracks, provider languages expose
+exact release choices, and timing uses one compact overlay. Show acknowledged
+effective correction, never manual-only or requested timing as applied. Manual
+100 ms steps/accelerated hold win over analysis; Auto, Reset and Undo have
+explicit generation and scope semantics. Automatic subtitle timing defaults On
+only on routes passing the held-out accuracy, resource and continuity gates in
+[PLAY-SUBTITLE-SYNC-001](../specs/behavior/subtitle-synchronization.md). Working but
+quality-unqualified routes retain explicit labelled experimental Auto, off until
+session opt-in; missing acquisition/renderer makes Auto unavailable.
+No speech recognition. Separate audio sync has no estimator.
+Subtitles & audio separates Language, Appearance with a live sample, and
+Synchronization. In-player episode rows omit Details synopsis/content density.
+Native desktop playback/analysis stays local, casting is explicit, and Roku
+sound recovery preserves the source and tries audio before video conversion.
+These scoped proposals take precedence over conflicting reference-board layout
+until re-export; platform implementation/physical qualification remain pending.
+
 ## TV-web coherent branding and preview composition (TV-PRESENTATION-133)
 
 The 2026-11-12 owner correction in
@@ -93,7 +113,7 @@ their pinned episode presentation until they explicitly adopt this addition.
 ## Settled with the product owner
 
 1. **Up Next:** at the end of a series episode, a panel over the last frame whose primary action counts down 3 s ("Next episode in [N]", with a ring that empties) and then plays the next episode. Any viewer action cancels it, and Settings › Playback › **Autoplay next episode** (on by default, per device) turns it off. It does not take over the whole screen. Owner decision 2026-10-27, replacing the earlier "Starts in [8]" card with Play now / Cancel; see [PLAY-NEXT-AUTOPLAY-001](../specs/behavior/next-episode-autoplay.md).
-2. **TV subtitles and audio:** one scrolling list in the right panel. The list opens focused on the current track.
+2. **TV subtitles and audio:** the proposed [PLAY-TRACKS-001](../specs/behavior/player-audio-subtitles-panel.md) bottom focus panel opens on the current track; its geometry governs adoption over the older right-panel board.
 3. **TV pairing code expiry:** a persistent expired state (the code struck through, "This code expired.", Try again focused, QR dimmed), plus a web page where the code is typed ("Link your TV").
 4. **Protected profiles:** a lock badge only. The PIN is asked for when the profile is opened.
 5. **Hiding from Continue Watching:** one menu item, "Remove from Continue Watching", followed by the removal toast with **Undo** (§9).

@@ -1,12 +1,12 @@
 {
   "repository": "viptv-org/video",
-  "revision": "e5faa63d936f115b1b491d09e0bc9836bd031cb1",
+  "revision": "1c7929a87a71e9c7fefa4ccb539dd305937934c6",
   "files": {
     "vendor/video/src/browser-capabilities.ts": "1ee5a80e09c5a72d891877f270c9846ac97629974d94da93cfb1082b1e7587a7",
     "vendor/video/src/browser-policy.ts": "463891c85e85cf6b9b09083f99f671e882976171f07307a4d5d9569939ac311a",
     "vendor/video/src/captions.ts": "2ac7d350531f101ba8577ebe66c640db1dae047e378addb647cd701977270df5",
     "vendor/video/src/html5-fallback.ts": "38433522faec31345552f57e2b902d57d400cb9ebf619755280933cbfe13b2bf",
-    "vendor/video/src/index.ts": "1666d8a156625b5a1690fa05332a5891ceb78f577a94c41cb4b6b927bdeebcbd",
+    "vendor/video/src/index.ts": "390b12617d8b16fe0c921316ff61e947469e42d552f952ce0cd1e12e4f1066e0",
     "vendor/video/src/media-tracks.ts": "eb825e0810d89dbb30497d7a8454c1a9be3a7d030990269a876cad376ce86f74",
     "vendor/video/src/mediabunny-mse.ts": "9910839d92fe5ff9ce41d95cd8284f7f6b15d98d7b00c685fc832d26edeb3396",
     "vendor/video/src/mediabunny.ts": "655fa8ab4694fd75ea86bb54c9f24ebf88a70134084da5eafb7870251899f039",
@@ -18,7 +18,7 @@
     "vendor/video/src/session.ts": "e0f6efeda124690e6d944ac901d2cfce77637bc65fef5ab683af9302ecfd8a17",
     "vendor/video/src/source-authorization.ts": "5bf2e33a9eedbf9ce253153dcefd44d0a1dcbcafa73e6fd8e459592b6c4c30f9",
     "vendor/video/src/subtitle-intent.ts": "f5e47b483e44d3c2aaa50da1e41efacd4ca8e36a8e980ebf41e811e778c3aa2a",
-    "vendor/video/src/subtitle-sync.ts": "354a304369361f2034e5d95a14ae0bff76d373e91e9c13606e39c8c75d2730f8",
+    "vendor/video/src/subtitle-sync.ts": "1f57d254e359f32086d8f7cda259cfd8223522666a7b66c67f21d452b41cf5a3",
     "vendor/video/src/tauri-native.ts": "5a0d0c58e900aa7304a962de16d5f68b6b3a60f105bad5673f5956a9be83840d",
     "vendor/video/src/tauri-native/aperture.ts": "860a4c36aaaf16a47ff0c97e0dc8d6326beefd86178a257664145136e6ad07d1",
     "vendor/video/src/tauri-native/capabilities.ts": "40a8b6a8070bdc51f095842818fac69c8694f02beec72b22af3d86c5ea9f9702",
@@ -32,7 +32,7 @@
     "vendor/video/src/tauri-native/types.ts": "b65847a6e2931ac8fb81db420961333a6897d63735a0c995fc220feb1d7fbebc",
     "vendor/video/src/tauri-native/wire.ts": "5e1ec3d9a19b01c5a2bc8ad1065151254fdbf82c61223943729976e3e8566f3b",
     "vendor/video/src/tizen-avplay.ts": "96f5f4198ac0a622e894f68ac32383275c84491eca29dba398ad38d5afd0239d",
-    "vendor/video/src/types.ts": "c14c9ef4083adbdbdccb3d35921fe1f550b355c8f9f33c40da9ccf9bcfe97a3e",
+    "vendor/video/src/types.ts": "52f415af2afa29774dbc12a65dcd4b0862b820c6fa0dabcbf12c03f46d2b0d5e",
     "vendor/video/src/vizio-evidence.ts": "3f6135c3a6b99677d84fce70d393a6cb43ced88397cb2098ed3e0f1bcbea42e0",
     "vendor/video/src/vizio-html5.ts": "66660308dcbb7d0c759b9f05fbb45fb75eed0fce2fc0e27499c8e601c55e3390"
   }

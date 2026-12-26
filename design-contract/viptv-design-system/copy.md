@@ -2,7 +2,7 @@
 
 These are the exact strings used on the screens. Text in `[brackets]` is a placeholder or proposed value, not final copy. Sentence case everywhere except eyebrows (uppercase) and product names.
 
-## TV presentation and experimental subtitle timing
+## TV presentation and subtitle timing
 
 Proposed scope and availability are defined by
 [TV-PRESENTATION-114](../docs/platforms/TV_PRESENTATION_REFINEMENT.md) and
@@ -17,12 +17,23 @@ Proposed scope and availability are defined by
   A title already shown stays until a logo that arrives later is drawn (proposed).
   [TV-PRESENTATION-133](../docs/platforms/TV_PRESENTATION_REFINEMENT.md#tv-presentation-133--coherent-branding-and-preview-composition)
   changes no visible strings or skeleton/shimmer copy.
-- **Find provider subtitles**, **Off**, **Subtitle timing ([signed delay] s)**.
-- Timing states: **Original timing**, **Checking automatic timing**, **Automatic
-  timing (prototype)**, **Automatic timing unavailable**, **Manual timing**.
-- Actions: **Earlier by 0.5 s**, **Later by 0.5 s**, **Reset automatic timing**.
-- Qualified native experimental paths: **Automatic timing (experimental)** with
-  **Off** and **On**. The feature is not advertised as available on unsupported paths.
+- Entries/titles: **Find provider subtitles**, **Off**, **Subtitle sync**, **Audio
+  sync**. Value: one decimal, positive = later. States: **Original timing**,
+  **Checking sync…**, **Applying timing…**, **Synced [signed value] s**
+  (**Synced +1.4 s**), **Already in sync** (confirmed zero only), **Couldn’t find
+  a reliable match**, **Automatic timing unavailable**, **Manual [signed value]
+  s** (**Manual −0.3 s**). Manual subtitle helper: **Auto paused**. A state
+  without a signed value retains **Applied: [signed value] s** below it.
+- Actions: **Earlier**, **Later**, **Auto**, **Reset**, **Undo**, **Close**;
+  hint **100 ms per press · Hold to adjust faster**. Accessible Earlier/Later
+  names: **Subtitles earlier by 100 ms** / **Subtitles later by 100 ms** (use
+  **Audio** in Audio sync).
+- Availability/errors: **Select subtitles first**, **Subtitle timing unavailable
+  for this track**, **Audio timing unavailable here**, **Couldn't apply timing.
+  Try again.** Experimental opt-in helper: **Experimental sync · not yet
+  qualified**. Route reasons: **This audio path can’t be analysed locally.**, **Automatic sync is
+  unavailable for this subtitle track.**, **Sync worker unavailable. Try again.**
+  Auto defaults on only for a qualified route.
 
 ## Names
 
@@ -60,11 +71,36 @@ Player Audio & subtitles panel ([PLAY-TRACKS-001](../specs/behavior/player-audio
 
 - Panel title **Audio & subtitles**; accessible pane name **Audio and subtitles**; the × is **Close track selection**.
 - Audio column heading **Audio**, collapsed to **Default audio** with zero or one track. An audio row's primary line is the track's name or language (**Japanese**), else **Audio track [n]**; its secondary line is the language when a name is shown and the channel layout (**Mono** · **Stereo** · **5.1** · **7.1** · **[n] channels**), e.g. **Commentary** / **English · Stereo**.
-- Subtitles column heading **Subtitles**; the first row is **Off**; the empty note is **No subtitle tracks available**. A subtitle row's primary line is the language name (**English**, **Croatian**) and its secondary line the source (**OpenSubtitles v3**); several sources of one language join with ** · **. An embedded track the file names shows that name as its primary line and the language as its secondary line (**Signs & Songs** / **English**); one with no name or language reads **Subtitle [n]**.
+- Subtitles column heading **Subtitles**; **Off** first, then **Embedded tracks**
+  and **Provider subtitles**. Empty embedded group: **No embedded subtitle tracks**.
+  Provider language headings (**English**, **Croatian**) expand individually
+  selectable server-labelled releases and their source (**OpenSubtitles v3**).
+  Embedded names/languages remain distinct (**Signs & Songs** / **English**);
+  neither known reads **Subtitle [n]**.
+- Discovery: **Finding subtitles…**, **No provider subtitles found**, **Couldn't
+  find subtitles. Try again.**, **Try again**. Selection failure: **Couldn't
+  select this track. Try again.**
 - Inline settings rows share the Settings page copy: **Show subtitles** (**Always** · **When audio isn’t [language]** with the note **Signs & songs on dubs** under it in the choice dialog · **Never**), **Language** (**Default** when none), **Size** (**Small** · **Medium** · **Large**), **Background** (**None** · **Box**), **Text colour** (**White** · **Yellow** · **Blue** · **Green**), **Edge style** (**Outline** · **Shadow** · **None**), **Position** (**Bottom** · **Raised** · **High**).
 - The **Subtitles & audio** page and TV add **Extra large** to **Size** and give **Background** as **None** · **25%** · **50%** · **75%** · **100%**. A text colour outside the four reads **Custom**. Where a shadow can't be drawn with a box, the line under **Edge style** is **No shadow with a background here.**
 - TV column heading **Subtitle style**; its rows read **[setting]  [value]**, and an opened row's heading is the setting's name.
 - The footer link stays **Subtitles & audio settings**.
+
+Playback settings/episodes/recovery ([PLAY-CONTROLS-001](../specs/behavior/player-playback-controls.md)):
+
+- Settings groups: **Language**, **Appearance**, **Synchronization**. Language
+  rows: **Preferred audio**, **Subtitle language**, **Show subtitles**. Sample:
+  **This is how your subtitles look.** Preference: **Automatic subtitle timing**,
+  **Adjusts matching subtitles while you watch. Manual changes take priority.**,
+  **On** / **Off**. Without playback: **Open a video to adjust timing.**
+  Save failure: **Couldn't save this setting. Try again.**
+- Episode panel: **Episodes**, **S[s] E[e]** / **E[e]**, **Playing**, **Watched**,
+  **Upcoming**, **No episodes available**, **Couldn't load episodes. Try again.**,
+  **Couldn't play this episode. Try again.**, **Try again**. Close accessible name:
+  **Close episodes**. Upcoming: **This episode isn't out yet.**
+- Desktop local failure: **Can't play this source on this device.**, **Try again**,
+  **Choose source**. Roku: **Fix missing sound**, **Fixing sound…**, **Cancel**,
+  **Sound recovery applied**, **Couldn't restore sound. Try again or choose a
+  source.** with **Try again** / **Choose source**.
 
 Next-episode end panel (PLAY-NEXT-AUTOPLAY-001):
 - TV: eyebrow **"Next episode"**; primary **"Next episode in [N]"** while counting, otherwise **"Play next episode"**; secondary **"Keep watching credits"**; caption **"[Series] · Credits"**.
@@ -134,6 +170,7 @@ Filter bar and chip lists (FILTER-CHIP-001, `components.md` §2): a chip reads *
 | Live, no source, member on a server without `manage_integrations` (LIVE-EMPTY-001) | **Only the household owner can set up live TV.** |
 | Live, what this viewer may change could not be read (LIVE-EMPTY-001, PART-RETRY-001, proposed) | **Could not load what you can change here.** · **Try again** (pending **Loading…**) |
 | Live organizer, stream health could not be read (PART-RETRY-001, proposed) | **Could not load stream health.** · **Try again** (pending **Loading…**), never **Idle** |
+| Live organizer, known stream health could not be refreshed (proposed) | the last numbers stay · **Could not refresh stream health.** · **Refresh status** (pending **Refreshing…**) |
 | Live, no channels (LIVE-EMPTY-001) | **No channels came back.** · the server's own human reason when it sent one, otherwise **This source is set up, but it isn't sending channels.** · **Try again** · **Source integrations** |
 | Live, first request failed (LIVE-EMPTY-001) | **Could not load Live TV.** · the message the request read, otherwise **Something went wrong. Try again.** · **Try again** · **Source integrations** |
 | Live, first request timed out on a reachable server (LIVE-EMPTY-001, OFFLINE-001) | **Could not load Live TV.** · **Your server is taking longer than usual to load Live TV. Try again.** · **Try again** · **Source integrations** |
@@ -286,7 +323,9 @@ A title's page (`components.md` §6). Phone and tablet switch sections with the 
 - Removed from Continue Watching (**Undo**, §9 toast)
 - Could not save your profile. Please try again. (error, Dismiss)
 - [VIPTV could not start.] (startup error, Try again)
-- The stream could not seek there. (player notice)
+- The stream could not seek there. (in the player for 5 s when a skip can't be reached; playback goes on from before the skip, [PLAY-START-MISSED-001](../specs/behavior/missed-start.md))
+- Couldn't continue from [14:02]. Playing from the beginning. (player notice when a start misses its saved place, proposed, [PLAY-START-MISSED-001](../specs/behavior/missed-start.md))
+- Still loading, slower than usual. / This device needs a little longer. (player notice after 10 s of waiting, proposed, [PLAY-LONG-WAIT-001](../specs/behavior/long-wait.md))
 - Closed after 30 minutes paused / Closed after 30 minutes without activity (Home notice after an idle player closes: the first when it was paused, the second when it was buffering, before its first frame or on a failure; [PLAY-IDLE-CLOSE-001](../specs/behavior/idle-player-close.md))
 - Error-slate notice ([SRC-ERROR-SLATE-001](../specs/behavior/error-slate-detect.md)): **This source might not be working.** Then **[Add-on] handed back this video. Its settings may need a new key.** (no provider name: **This source's settings may need a new key.**) with **Configure source** and **Choose another source**.
 - Preparing playback…
@@ -310,6 +349,9 @@ A title's page (`components.md` §6). Phone and tablet switch sections with the 
 - This addon is already installed.
 - This source could not be played / The selected source did not become ready in time.
 - Playback failure page: **This source stopped working**; `[Source] didn’t respond. Choose another source.` (`to continue from [time]` when playback had a position above 0); **Try [next source]**, **Choose another source**, **Back**.
+- Slow device (proposed, [PLAY-LONG-WAIT-001](../specs/behavior/long-wait.md)): **This device couldn't show the video** · `The picture took too long on this device. Try again, or choose a source in lower quality.` (`to continue from [time]` when playback had a position above 0) · **Try again**, **Choose another source**, **Back**.
+- Download that can't be played (proposed, same spec): **This download stopped working** · `The file on this device didn't play. Try again, or choose another source.` (`to continue from [time]` when playback had a position above 0) · **Try again**, **Choose another source**, **Back**. Before a stream takes over: **This download could not play. Trying the next best source…**
+- Download that ends too early (proposed, [DL-INCOMPLETE-001](../specs/behavior/incomplete-download.md)), without a connection: **This download is incomplete** · `The file on this device ends at [1:48:00]. Download it again when you're connected.` · **Choose another source**, **Back**. With one, a stream takes over: **This download is incomplete. Continuing from a stream…**
 - Stand-in clip (proposed, [SRC-STAND-IN-001](../specs/behavior/stand-in-clip.md)): **This source isn't ready yet** · `[Source] is still preparing this video. Try again in a few minutes, or choose another source.` (`to continue from [time]` when the viewer had a position above 0) · **Try again**, **Choose another source**, **Back**. After an automatic start: **This source isn't ready yet. Trying the next best source…**
 - Playback could not be restored
 - The TV could not complete this request.
@@ -366,7 +408,9 @@ Controls and states on every platform (`components.md` §10). Phone, tablet and 
 - Timeline: the position and duration labels read `[12:48]` / `[52:10]`, TV adds **Ends at 8:42**, the slider's accessible label is **Playback position**, TV's timeline description begins **Position.**, and TV's frame preview is **Seek preview**.
 - Skip prompts: **Skip intro**, **Skip recap**, **Skip credits**. After an automatic skip: **Skipped intro**, **Skipped recap**, **Skipped credits** with **Undo** ([auto-skip-segments.md](../specs/behavior/auto-skip-segments.md)). At the end of an episode the panel is **Up next** with **Watch credits** or **Keep watching credits** and **Play next episode**, and with autoplay on the action counts down **Next episode in [N]** from 3 (its own contract and timing are in [next-episode-autoplay.md](../specs/behavior/next-episode-autoplay.md)). Neither panel has a footnote.
 - Loading and failure: **Starting playback** while an output opens; **This source stopped working** with the failure line and **Try [next source]** / **Choose another source** / **Back** are in the [Errors](#errors) list above; **This source might not be working.** with **Next source** or **Choose another source** on the fallback notice; **This device can’t decode this stream.** when the device cannot decode the stream, and TV's **This TV can’t decode this stream. Choose another source — the 4K Dolby Vision releases are not supported by this device’s decoder.** The player's title line reads the playable's title, or **Playback** when it has none.
-- Tracks: a subtitle failure reads **Couldn't load subtitles.** and an audio failure **Couldn't switch audio.**, each on the row that failed. The track panel's own strings — **Audio & subtitles**, **Audio**, **Default audio**, **Subtitles**, **Off**, **No subtitle tracks available**, **Show subtitles**, **Language**, **Size**, **Background**, **Text colour**, **Edge style**, **Position** and their values — are recorded in the [Audio & subtitles](#names) entry above.
+- Tracks: discovery and selection failures appear on the affected group/row.
+  Exact panel, empty, pending and error strings are recorded in the
+  [Audio & subtitles](#names) entry above.
 
 ## Dialogs
 
@@ -502,6 +546,7 @@ The TV pairs by QR code or by a browser, both halves on one screen:
 - Row menus: **Pause** / **Resume** · **Cancel download** · **Play** · **Delete download** · **Keep** / **Don't keep** · **Download details** (Downloads page rows) · **Change source** · failed rows **Try again** and **Remove**. Offline, network actions are disabled with **Needs a connection**.
 - State lines: **Queued** · **Finding a source** · `[42]% · [1.1] of [2.6] GB` · `Paused · [42]%` · **Waiting for Wi‑Fi** · **Waiting for a connection** · **Storage limit reached** · `[1080p] · [2.4] GB` · `[1080p] · [2.4] GB · Kept` · `Watched · deletes in [23 h]` · `Watched · kept` · **Couldn't download**.
 - Completed-row source line: `[provider] · [quality] · [size]` (`Torrentio · 1080p · 2.4 GB`), with **Kept** above it when kept; a failed source switch reads "Couldn't switch source: [reason]".
+- Completed row whose file ends too early (proposed, [DL-INCOMPLETE-001](../specs/behavior/incomplete-download.md)): `Incomplete · ends at [1:48:00]` · **Download again**, also first in its menus; when that fails "Couldn't download again: [reason]".
 - Missing languages on a saved file (row and Download details): **No [English] subtitles**, and while another source downloads **No [English] subtitles. Trying another source.**
 - Failure texts: "No downloadable source found." · "The source stopped working." · "Not enough space on this device." · "This source isn't ready yet." · "Something went wrong."
 - Profile menu: **Watching as** · [profile name] · **Downloads** (where the platform has downloads) · **Switch profile** · **Settings**; the trigger's accessible name is **Profile menu**; the TV top bar shows the profile name beside the avatar (**Profile** without a profile) and labels **Search** in text.
@@ -557,7 +602,7 @@ The TV pairs by QR code or by a browser, both halves on one screen:
 - The TV does not implement household PIN or account deletion, so those rows are absent there; **Account & security** opens read-only; **Devices & sessions** renames devices and signs out other devices, without **Sign out of all devices**.
 - Own-account writes ([ACCT-SPLIT-001 Roles](../specs/behavior/account-and-profile-settings.md#roles), proposed): members and the server owner change their own Household PIN, devices, add-ons, source integrations, matches and gateways alike. On a kids profile the household PIN has not unlocked, those pages read "Unlock parental controls or switch to an adult profile to change this." `owner_required` means server administration and reads "Only the server owner can do this." The owner lines below stay only for a member on a server that omits `manage_own_account` / `manage_integrations`.
 - Settings › Account › Source integrations: unifies IPTV/Xtream accounts (multi-account status/expiry/streams, adult/XXX filtering, sync/check, Live TV categories & lineup), M3U playlists and VIPTV Sources on one page (no standalone **Xtream connections** row). The legacy read-only line is "Only the account owner can change connections."; a failed request shows its own error instead, never both. While it is unknown what the viewer may change, this page, **Add-ons** and **VOD matches** read "Could not load what you can change here." with **Try again** (pending "Loading…") in place of any read-only line.
-- VOD matches: a profile restriction reads "VOD matches aren’t available for this profile. Unlock parental controls or switch to an adult profile."; the legacy rejected save reads "Only the account owner can change matches."
+- VOD matches: a profile restriction reads "VOD matches aren’t available for this profile. Unlock parental controls or switch to an adult profile."; the legacy read-only line and the legacy rejected save both read "Only the account owner can change matches."
 - Playback gateways: access lines **Yours** · **Yours · Shared with all server accounts** · **Shared with all server accounts** · **Shared with your account**. Server owner only (proposed): the switch **Share with all server accounts** ("Every account on this server can play through this gateway. They can't see its key or change it.") · **Stop sharing [gateway name]?** ("Accounts without their own access lose this gateway at their next playback.") · **Stop sharing** / **Cancel** · "Could not change sharing. Try again." · "Only the server owner can share a gateway with all accounts." · Access, while shared: "Every account on this server can already use this gateway. Accounts granted here keep access if you stop sharing."
 
 ## Watch-activity tracking add-ons (TRACK-CONSENT-001)
