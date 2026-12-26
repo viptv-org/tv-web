@@ -7,9 +7,19 @@ vi.mock("../src/roku/video", () => ({
 }));
 import { RokuPlayer } from "../../src/tv-solid/platform/roku-player";
 const emit = (event: any) => native.listeners.forEach(listener => listener(event));
-afterEach(() => { vi.clearAllMocks(); native.listeners.clear(); });
+const players: RokuPlayer[] = [];
+function createPlayer() {
+  const player = new RokuPlayer();
+  players.push(player);
+  return player;
+}
+afterEach(async () => {
+  await Promise.all(players.splice(0).map(player => player.dispose()));
+  vi.clearAllMocks();
+  native.listeners.clear();
+});
 it("rejects decoder startup failure so the caller can execute its gateway recovery", async () => {
-  const player = new RokuPlayer(), seen: any[] = [];
+  const player = createPlayer(), seen: any[] = [];
   player.subscribe(snapshot => seen.push(snapshot));
   native.load.mockImplementationOnce(async () => {
     emit({ state: "error", position: 0, duration: 0, error: "no valid bitrates" });
@@ -18,7 +28,7 @@ it("rejects decoder startup failure so the caller can execute its gateway recove
   expect(seen.some(snapshot => snapshot.error)).toBe(false);
 });
 it("continues reporting failures after a stream has opened", async () => {
-  const player = new RokuPlayer(), seen: any[] = [];
+  const player = createPlayer(), seen: any[] = [];
   player.subscribe(snapshot => seen.push(snapshot));
   native.load.mockResolvedValueOnce(undefined);
   await player.open({ url: "https://media.example/index.m3u8", kind: "vod" });
@@ -27,7 +37,7 @@ it("continues reporting failures after a stream has opened", async () => {
 });
 
 it("rejects decode errors after prebuffer without emitting a second fatal error", async () => {
-  const player = new RokuPlayer(), seen: any[] = [];
+  const player = createPlayer(), seen: any[] = [];
   player.subscribe(snapshot => seen.push(snapshot));
   native.load.mockResolvedValueOnce(undefined);
   await player.open({ url: "https://media.example/index.m3u8", kind: "vod" });
@@ -36,16 +46,16 @@ it("rejects decode errors after prebuffer without emitting a second fatal error"
   expect(seen.some(snapshot => snapshot.error)).toBe(false);
 });
 it("waits for actual playing before completing startup", async () => {
-  const player = new RokuPlayer();native.load.mockResolvedValueOnce(undefined);
+  const player = createPlayer();native.load.mockResolvedValueOnce(undefined);
   await player.open({ url: "https://media.example/index.m3u8", kind: "vod" });
   native.play.mockImplementationOnce(() => emit({ state: "playing", position: 0, duration: 60, audioFormat: "aac" }));
   await player.play();
   expect(player.snapshot.state).toBe("playing");
-  expect(player.snapshot.diagnostics.firstFrameMs).toBe(0);
+  expect(player.snapshot.diagnostics?.firstFrameMs).toEqual(expect.any(Number));
 });
 
 it("reports the known VOD end even when firmware finishes before its final clock tick",async()=>{
- const player=new RokuPlayer();native.load.mockResolvedValueOnce(undefined);
+ const player=createPlayer();native.load.mockResolvedValueOnce(undefined);
  await player.open({url:"https://media.example/index.m3u8",kind:"vod",timelineOffsetSeconds:100,timelineDurationSeconds:120});
  await player.seek(115);
  emit({state:"finished",position:19.1,duration:20});
@@ -53,7 +63,7 @@ it("reports the known VOD end even when firmware finishes before its final clock
 });
 
 it("passes streamFormat='mp4' and startAtSeconds directly on load for gateway range-proxied MP4s without redundant post-open seek", async () => {
-  const player = new RokuPlayer();
+  const player = createPlayer();
   native.load.mockResolvedValueOnce(undefined);
   await player.open({
     url: "https://gateway.example/media/1/stream.mp4",
@@ -70,7 +80,7 @@ it("passes streamFormat='mp4' and startAtSeconds directly on load for gateway ra
 });
 
 it("passes streamFormat='mkv' when deliveryFormat='mkv' even for opaque direct CDN URLs", async () => {
-  const player = new RokuPlayer();
+  const player = createPlayer();
   native.load.mockResolvedValueOnce(undefined);
   await player.open({
     url: "https://cdn.example/d/OPAQUE123/stream",
@@ -87,7 +97,7 @@ it("passes streamFormat='mkv' when deliveryFormat='mkv' even for opaque direct C
 it("rejects silent direct play (audioFormat='none') so caller falls back to gateway while allowing decodable audio", async () => {
   vi.useFakeTimers();
   try {
-    const player = new RokuPlayer();
+    const player = createPlayer();
     native.load.mockResolvedValueOnce(undefined);
     await player.open({
       url: "https://cdn.example/movie.mkv",
@@ -119,10 +129,10 @@ it("rejects silent direct play (audioFormat='none') so caller falls back to gate
   }
 });
 
-it("does not emit a first frame for silent direct play before it rejects", async () => {
+it("reports a first frame separately from audio confirmation", async () => {
   vi.useFakeTimers();
   try {
-    const player = new RokuPlayer();
+    const player = createPlayer();
     const seen: any[] = [];
     player.subscribe((snapshot) => seen.push(snapshot));
     native.load.mockResolvedValueOnce(undefined);
@@ -138,7 +148,7 @@ it("does not emit a first frame for silent direct play before it rejects", async
     const attempt = player.play().catch((error) => error);
     await vi.advanceTimersByTimeAsync(1499);
     expect(seen.some((snapshot) => snapshot.state === "playing")).toBe(false);
-    expect(seen.some((snapshot) => snapshot.diagnostics?.firstFrameMs === 0)).toBe(false);
+    expect(seen.some((snapshot) => snapshot.diagnostics?.firstFrameMs === 0)).toBe(true);
     await vi.advanceTimersByTimeAsync(1);
     expect((await attempt).message).toContain("audio");
     expect(seen.some((snapshot) => snapshot.state === "playing")).toBe(false);
@@ -150,7 +160,7 @@ it("does not emit a first frame for silent direct play before it rejects", async
 it("holds silent playback until a real audio codec arrives", async () => {
   vi.useFakeTimers();
   try {
-    const rejecting = new RokuPlayer();
+    const rejecting = createPlayer();
     native.load.mockResolvedValueOnce(undefined);
     await rejecting.open({
       url: "https://cdn.example/empty-then-none.mkv",
@@ -163,10 +173,10 @@ it("holds silent playback until a real audio codec arrives", async () => {
       emit({ state: "playing", position: 0.4, duration: 600, audioFormat: "none" });
     });
     const failure = rejecting.play().catch((error) => error);
-    await vi.advanceTimersByTimeAsync(1500);
+    await vi.advanceTimersByTimeAsync(2500);
     expect((await failure).message).toContain("audio");
 
-    const resolving = new RokuPlayer();
+    const resolving = createPlayer();
     native.load.mockResolvedValueOnce(undefined);
     await resolving.open({
       url: "https://cdn.example/empty-then-aac.mkv",
@@ -189,7 +199,7 @@ it("holds silent playback until a real audio codec arrives", async () => {
 it("plays managed streams reporting none or no audioFormat without a startup delay", async () => {
   vi.useFakeTimers();
   try {
-    const explicitNone = new RokuPlayer();
+    const explicitNone = createPlayer();
     native.load.mockResolvedValueOnce(undefined);
     await explicitNone.open({
       url: "https://gateway.example/media/1/index.m3u8",
@@ -204,7 +214,7 @@ it("plays managed streams reporting none or no audioFormat without a startup del
     expect(explicitNone.snapshot.diagnostics.firstFrameMs).toBe(0);
     expect(vi.getTimerCount()).toBe(0);
 
-    const omitted = new RokuPlayer();
+    const omitted = createPlayer();
     native.load.mockResolvedValueOnce(undefined);
     await omitted.open({
       url: "https://gateway.example/media/2/index.m3u8",
@@ -224,7 +234,7 @@ it("plays managed streams reporting none or no audioFormat without a startup del
 });
 
 it("does not issue a second play command during initial open and play", async () => {
-  const player = new RokuPlayer();
+  const player = createPlayer();
   native.load.mockResolvedValueOnce(undefined);
   await player.open({ url: "https://media.example/index.m3u8", kind: "vod" });
   expect(native.play).not.toHaveBeenCalled();
@@ -239,7 +249,7 @@ it("releases a seek latch after the deadline and when time advances monotonicall
   vi.useFakeTimers();
   try {
     vi.setSystemTime(1_000_000);
-    const expiredPlayer = new RokuPlayer();
+    const expiredPlayer = createPlayer();
     native.load.mockResolvedValueOnce(undefined);
     await expiredPlayer.open({
       url: "https://media.example/index.m3u8",
@@ -255,7 +265,7 @@ it("releases a seek latch after the deadline and when time advances monotonicall
     emit({ state: "playing", position: 96.5, duration: 600, audioFormat: "aac" });
     expect(expiredPlayer.snapshot.time.positionSeconds).toBe(96.5);
 
-    const advancingPlayer = new RokuPlayer();
+    const advancingPlayer = createPlayer();
     native.load.mockResolvedValueOnce(undefined);
     await advancingPlayer.open({ url: "https://media.example/live.m3u8", kind: "vod" });
     await advancingPlayer.seek(100);
@@ -269,7 +279,7 @@ it("releases a seek latch after the deadline and when time advances monotonicall
 });
 
 it("resolves an extensionless live URL to hls while keeping direct VOD mp4", async () => {
-  const live = new RokuPlayer();
+  const live = createPlayer();
   native.load.mockResolvedValueOnce(undefined);
   await live.open({
     url: "https://cdn.example/live/stream",
@@ -280,7 +290,7 @@ it("resolves an extensionless live URL to hls while keeping direct VOD mp4", asy
     expect.objectContaining({ streamFormat: "hls", live: true }),
   );
 
-  const vod = new RokuPlayer();
+  const vod = createPlayer();
   native.load.mockResolvedValueOnce(undefined);
   await vod.open({
     url: "https://cdn.example/vod/stream",
@@ -290,4 +300,94 @@ it("resolves an extensionless live URL to hls while keeping direct VOD mp4", asy
   expect(native.load).toHaveBeenLastCalledWith(
     expect.objectContaining({ streamFormat: "mp4", live: false }),
   );
+});
+
+it.each(["direct", "managed"] as const)("rejects %s playback with a picture and no expected audio", async (deliveryMode) => {
+  vi.useFakeTimers();
+  try {
+    const player = createPlayer();
+    const progress: string[] = [];
+    player.subscribe(snapshot => progress.push(snapshot.state));
+    await player.open({ url: "https://media.example/video", kind: "vod", deliveryMode, expectedAudio: true });
+    native.play.mockImplementationOnce(() => emit({ state: "playing", position: 1, duration: 100, audioFormat: "none" }));
+    const result = player.play().catch(error => error);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(await result).toMatchObject({ code: "unsupported-format", reason: "audio-codec" });
+    expect(progress).not.toContain("playing");
+    expect(player.snapshot.diagnostics?.firstFrameMs).toEqual(expect.any(Number));
+    await player.dispose();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("does not need audio confirmation when the inspected stream is video-only", async () => {
+  const player = createPlayer();
+  await player.open({ url: "https://media.example/video.mp4", kind: "vod", deliveryMode: "direct", expectedAudio: false });
+  native.play.mockImplementationOnce(() => emit({ state: "playing", position: 1, duration: 100, audioFormat: "none" }));
+  await expect(player.play()).resolves.toBeUndefined();
+  expect(player.snapshot.state).toBe("playing");
+  await player.dispose();
+});
+
+it("rechecks audio after a seek and remembers a real playback failure", async () => {
+  vi.useFakeTimers();
+  try {
+    const player = createPlayer();
+    await player.open({ url: "https://media.example/video.mp4", kind: "vod", expectedAudio: true });
+    native.play.mockImplementationOnce(() => emit({ state: "playing", position: 1, duration: 100, audioFormat: "aac" }));
+    await player.play();
+    await player.seek(60);
+    emit({ state: "playing", position: 60, duration: 100, audioFormat: "unknown" });
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(player.snapshot.error).toBeNull();
+    emit({ state: "playing", position: 60.5, duration: 100, audioFormat: "none" });
+    await vi.advanceTimersByTimeAsync(2600);
+    expect(player.snapshot.error).toMatchObject({ reason: "audio-codec" });
+    await player.dispose();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("allows a brief live format change, and checks an expected format again after resume", async () => {
+  vi.useFakeTimers();
+  try {
+    const player = createPlayer();
+    await player.open({ url: "https://media.example/live.m3u8", kind: "live", expectedAudio: true });
+    native.play.mockImplementationOnce(() => emit({ state: "playing", position: 1, duration: 0, audioFormat: "aac" }));
+    await player.play();
+    emit({ state: "playing", position: 2, duration: 0, audioFormat: "unknown" });
+    await vi.advanceTimersByTimeAsync(1000);
+    emit({ state: "playing", position: 3, duration: 0, audioFormat: "eac3" });
+    await vi.advanceTimersByTimeAsync(2600);
+    expect(player.snapshot).toMatchObject({ state: "playing", error: null });
+    await player.pause();
+    emit({ state: "paused", position: 3, duration: 0, audioFormat: "none" });
+    await vi.advanceTimersByTimeAsync(2600);
+    expect(player.snapshot).toMatchObject({ state: "paused", error: null });
+    native.play.mockImplementationOnce(() => emit({ state: "playing", position: 3, duration: 0, audioFormat: "none" }));
+    const result = player.play().catch(error => error);
+    await vi.advanceTimersByTimeAsync(2600);
+    expect(await result).toMatchObject({ reason: "audio-codec" });
+    await player.dispose();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("cancels an audio confirmation immediately when the decoder is stopped", async () => {
+  vi.useFakeTimers();
+  try {
+    const player = createPlayer();
+    await player.open({ url: "https://media.example/live.m3u8", kind: "live", expectedAudio: true });
+    native.play.mockImplementationOnce(() => emit({ state: "playing", position: 1, duration: 0, audioFormat: "none" }));
+    const result = player.play().catch(error => error);
+    await player.stop();
+    expect(await result).toMatchObject({ name: "AbortError" });
+    expect(vi.getTimerCount()).toBe(0);
+    await player.dispose();
+  } finally {
+    vi.useRealTimers();
+  }
 });
