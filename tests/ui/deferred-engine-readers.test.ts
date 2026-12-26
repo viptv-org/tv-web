@@ -125,6 +125,7 @@ describe.each([["live", true], ["VOD", false]])("a %s start whose engine is stil
   });
 
   it("offers advertised provider subtitles, before and after the engine arrives", async () => {
+    vi.stubGlobal("VTTCue", class {});
     const { controller, starting } = await startBeforeEngine({ live });
     expect(controller.providerSubtitleSupport).toBe(true);
     arrive(htmlEngine());

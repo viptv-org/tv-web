@@ -1,4 +1,7 @@
 /** @jsxImportSource @solidtv/solid */
+import { createEpisodePicker } from "../player/episode-picker";
+import { createPlayerPanelAnnouncements } from "../player/panel-announcements";
+import { createPlayerPanelInput } from "../player/panel-input";
 import { batch, createEffect, on, onCleanup, type Accessor, type Setter } from "solid-js";
 import { RemoteTvApi } from "../api";
 import { KeyboardView } from "../KeyboardView";
@@ -132,6 +135,7 @@ export function createScreenLayer(options: {
   } = scenes;
   const overlay = overlays.current;
   const overlayClosing = overlays.closing;
+  createPlayerPanelAnnouncements({ overlay, choice, column: trackColumn });
   const openOverlay = overlays.open;
   const leavePage = () => {
     if (!loading()) return;
@@ -234,7 +238,7 @@ export function createScreenLayer(options: {
       serverConfigurable: Boolean(options.onChangeServer),
       applyScreenInset: value => applyScreenInset(value),
       resetScope: () => resetScope(), navIndex, hasProfile: () => !!api.profile,
-      setupBack: () => setup.back(),
+      setupBack: () => setup.back(), closeSubtitleSettings: () => scenes.returnSubtitleSettings(),
       live: { channels: () => channels().length, groupChip: liveGroupChip },
     });
     const back = backScene.back, leavePlayer = backScene.leavePlayer;
@@ -290,6 +294,7 @@ export function createScreenLayer(options: {
       stopPlayer: () => player.stop(), resetScope, landing: scenes.landing, clearProfileView, calibrate: setCalibrationValue,
       navigation: { zone, column, setZone, setColumn },
       manageProfile: index => settings.manageProfile(index),
+      subtitlePlayback: scenes.subtitleSettingsPlayback, subtitleStyleChanged: scenes.subtitleStyleChanged,
       onChangeServer: options.onChangeServer,
     });
     const setup = createSetupScene({
@@ -414,6 +419,7 @@ export function createScreenLayer(options: {
       filters: {focused: sourceFilterFocus, focus: setSourceFilterFocus, facet: setSourceFacet},
       rows: {index: choice, set: setChoice, count: () => visibleSources().length}});
     const navigateOverlay = createOverlayNavigation({selection: {index: choice, set: setChoice}, tracks: {index: trackColumn, set: setTrackColumn},
+      closeChoice: () => closeOverlay(),
       avatar: (value, dx, dy) => { overlays.update({ ...value, state: movePicker(value.state, dx, dy) }); },
       calibration: {value: calibrationValue, set: setCalibrationValue, preview: applyScreenInset}, keyboard: setKey, sources: navigateSources});
     const navigateSearch = createSearchNavigation({focus: navigationFocus, keyboard: {index: key, set: setKey}, navIndex: () => navIndex("search"),
@@ -466,13 +472,19 @@ export function createScreenLayer(options: {
     });
     const move = inputScene.move, completeTextInput = keyboardScene.completeTextInput,
       keyboardActivate = keyboardScene.keyboardActivate;
+    const episodes = createEpisodePicker({
+      card: () => activeAction()?.card, lease: () => player.leaseId, selected: choice, select: setChoice,
+      current: overlay, open: openOverlay, close: () => closeOverlay(),
+      detail: (card, cursor, signal) => api.detail(card, cursor, signal),
+      play: sourcePlay.playPickedEpisode, now: () => api.serverNow,
+    });
     const activatePlayer = createPlayerActivation({player, snapshot, setPlaying: playerTransport.setPlaying, actions: playerActions, action: activeAction, channel: activeChannel, choice, buttons: playerButtons,
       live: livePlayback,
       timeline: {value: seek, set: setSeek, seeking: setSeeking}, chrome: {visible: showControls, set: setShowControls, hide: hideControls},
       segments: {active: activeSegment, clear: segments.clear, refresh: refreshPlaybackSegments},
       skipEnabled: () => preferences()?.preferences.skip_intros !== false, next: advanceEpisode, tracks: openTracks, play: playIntent,
       toggleAspect: () => { player.toggleAspectMode(); },
-      details: card => api.detail(card, "0", scopeSignal()), dialogs: {open: openOverlay}});
+      episodes: episodes.open});
     const chooseSeason = createSeasonPicker({current: detail, adopt: setDetail, season: {current: seasonIndex, set: setSeasonIndex, asked: {current: askedSeason, set: setAskedSeason}},
       focus: navigationFocus, choice: setChoice, loading: setLoading, rememberedEpisode: () => detailFocus.resolve(detailRow("episodes")), restart: restartPaging, landing: scenes.landing,
       request: (card, cursor, signal) => api.detail(card, cursor, signal), open: openOverlay, close: closeOverlay});
@@ -589,7 +601,10 @@ export function createScreenLayer(options: {
         revealEnded: revealEndedControls, play: playIntent, chrome: {show: setShowControls, hide: hideControls},
         segments: {clear: segments.clear, refresh: refreshPlaybackSegments,
           active: activeSegment, skipEnabled: skipEnabled}, fail});
-      const input = createKeyboardInput({screen, overlay, zone, cancelCountdown: () => countdown.cancel(), hideControls,
+      const panelInput = createPlayerPanelInput({ overlay, choice, select: setChoice, trackColumn, selectTrackColumn: setTrackColumn, fail });
+      window.addEventListener("keyup", panelInput.release, true);
+      onCleanup(() => window.removeEventListener("keyup", panelInput.release, true));
+      const input = createKeyboardInput({screen, overlay, zone, playerPanel: panelInput.key, cancelCountdown: () => countdown.cancel(), hideControls,
         handleIdleInput: () => handleIdleInput(),
         pair: async () => { activateWelcome(); }, stop: leavePlayer, text: setText, query: search, search: updateSearch, fail,
         media: mediaKeys});
@@ -598,8 +613,8 @@ export function createScreenLayer(options: {
         hasCreate: () => setup.registration(),
         changeServer: options.onChangeServer ? () => { void requestChangeServer().catch(fail); } : undefined,
         handleIdleInput: () => handleIdleInput(),
-        textInput,
-        next: {advance: advanceEpisode, dismiss: dismissNext}, cancelHold: () => {heldSelect.cancel(); playerNavigation.cancel();}, cancelCountdown: () => countdown.cancel(),
+        textInput, playerPanel: panelInput.pointer,
+        next: {advance: advanceEpisode, dismiss: dismissNext}, cancelHold: () => {heldSelect.cancel(); playerNavigation.cancel(); panelInput.cancel();}, cancelCountdown: () => countdown.cancel(),
         visible: setHeroVisible, wake: reloadIdleImages, fail}));
       const lifecycle = { suspend: suspendPlayback, resume: resumePlayback };
       onCleanup(platform === "webos"

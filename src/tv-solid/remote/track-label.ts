@@ -57,7 +57,7 @@ function trackName(title: string | undefined): string | undefined {
   return name && !/^(audio|subtitle|text) track \d+$/i.test(name) && !codecTitle.test(name) ? name : undefined;
 }
 
-export function audioTrackLabel(track: ServerTrack, ordinal: number): string {
+export function audioTrackLines(track: ServerTrack, ordinal: number) {
   const name = trackName(track.title);
   const language = languageName(track.language);
   const layout = channelLayout(track.channels)
@@ -67,12 +67,21 @@ export function audioTrackLabel(track: ServerTrack, ordinal: number): string {
     name && language && !name.toLowerCase().includes(language.toLowerCase()) ? language : undefined,
     layout,
   ];
-  return [primary, ...secondary].filter(Boolean).join(" · ");
+  return { label: primary, description: secondary.filter(Boolean).join(" · ") };
 }
 
-export function subtitleTrackLabel(track: ServerTrack, ordinal: number): string {
+export function subtitleTrackLines(track: ServerTrack, ordinal: number) {
   const name = trackName(track.title);
   const language = languageName(track.language);
-  if (!name) return language ?? `Subtitle ${ordinal}`;
-  return language && !name.toLowerCase().includes(language.toLowerCase()) ? `${name} · ${language}` : name;
+  if (!name) return { label: language ?? `Subtitle ${ordinal}` };
+  return { label: name, description: language && !name.toLowerCase().includes(language.toLowerCase()) ? language : undefined };
+}
+
+export function audioTrackLabel(track: ServerTrack, ordinal: number): string {
+  const { label, description } = audioTrackLines(track, ordinal);
+  return description ? `${label} · ${description}` : label;
+}
+export function subtitleTrackLabel(track: ServerTrack, ordinal: number): string {
+  const { label, description } = subtitleTrackLines(track, ordinal);
+  return description ? `${label} · ${description}` : label;
 }

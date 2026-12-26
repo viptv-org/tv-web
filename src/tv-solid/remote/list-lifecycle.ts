@@ -58,9 +58,6 @@ export function createListLifecycle(options: {
       options.contentFocus.remember(options.contentRow() as never, index);
       if (options.zone() === "content") options.setColumn(index);
     });
-    const modal = options.overlay();
-    if (modal?.kind === "tracks")
-      options.setChoice(Math.max(0, modal.columns[0]?.items.findIndex(item => item.value === "✓") ?? 0));
   }
 
   async function loadLibrary(
@@ -94,9 +91,6 @@ export function createListLifecycle(options: {
         options.setColumn(nextColumn);
       }
     });
-    const modal = options.overlay();
-    if (modal?.kind === "tracks")
-      options.setChoice(Math.max(0, modal.columns[0]?.items.findIndex(item => item.value === "✓") ?? 0));
   }
 
   return { focusIndex, replacePage, loadLibrary, replaceHome };

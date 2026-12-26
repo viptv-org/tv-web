@@ -3,6 +3,8 @@ import { RemoteError, type RemoteTvApi } from "./api";
 import { stremioHome } from "./stremio-home";
 import { applyCaptionAppearance } from "./player/caption-appearance";
 import { setRendererPaused } from "../renderer-loop";
+import { TRACK_PANEL } from "./player/track-panel-layout";
+import { TIMING_PANEL } from "./player/timing-overlay";
 import { FRAME, LAYOUT } from "./layout";
 import type { Card, Home, Preferences } from "./types";
 import type { PlayerSnapshot } from "../../../vendor/video/src/types";
@@ -98,7 +100,10 @@ export function createAppEffects(options: {
     options.snapshot();
     const override = options.captionOverride();
     const appearance = override?.leaseId === options.player.leaseId ? override?.appearance : options.player.subtitleAppearance;
-    const covered = options.overlay()?.kind === "tracks" ? 0.5 : options.showControls() ? (FRAME.height - LAYOUT.controlRow) / FRAME.height : 0;
+    const overlay = options.overlay()?.kind;
+    const top = overlay === "tracks" ? TRACK_PANEL.y : overlay === "subtitle-timing" ? TIMING_PANEL.y : undefined;
+    const covered = top === undefined ? options.showControls() ? (FRAME.height - LAYOUT.controlRow) / FRAME.height : 0
+      : (FRAME.height - top + 18) / FRAME.height;
     applyCaptionAppearance(appearance as never, options.preferences()?.preferences as never, covered);
   });
 

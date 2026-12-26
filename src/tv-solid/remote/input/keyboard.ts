@@ -12,6 +12,7 @@ export function createKeyboardInput(options: {
   screen: Accessor<Screen>; overlay: Accessor<Overlay | undefined>; zone: Accessor<string>;
   cancelCountdown: () => void; hideControls: () => void; pair: () => Promise<void>; stop: () => Promise<void>;
   handleIdleInput: () => boolean;
+  playerPanel?: (event: KeyboardEvent) => boolean;
   media: (event: KeyboardEvent) => boolean; text: Setter<string>; query: Accessor<string>; search: (value: string) => void;
   fail: (error: unknown) => void;
 }) {
@@ -43,6 +44,11 @@ export function createKeyboardInput(options: {
     ) {
       event.preventDefault();
       if (!event.repeat) void leavePlayer().catch(fail);
+      return;
+    }
+    if (screen() === "player" && options.playerPanel?.(event)) {
+      event.preventDefault();
+      event.stopPropagation();
       return;
     }
     if (screen() === "player" && !overlay() && options.media(event)) return;

@@ -370,18 +370,7 @@ const surfaces: {
         focused: true,
       }),
   },
-  {
-    name: "track row",
-    content: SPACED_NAME,
-    size: 24,
-    box: 492,
-    mount: content =>
-      mount(TracksDrawer, {
-        columns: [{ title: "Audio", items: [{ id: "a", label: content, run: () => {} }] }],
-        column: 0,
-        selected: 0,
-      }),
-  },
+
 ];
 
 describe("focusable names read in full", () => {
@@ -450,6 +439,24 @@ describe("focusable names read in full", () => {
       await Promise.resolve();
       expect(frame!.inner.animated!.calls).toHaveLength(1);
     });
+  }
+});
+
+it("keeps focused track labels and metadata within two fixed single lines", () => {
+  mount(TracksDrawer, {
+    dialog: {
+      kind: "tracks", title: "Audio & subtitles",
+      columns: [{ title: "Audio", items: [{ id: "a", label: UNBROKEN_NAME, description: "English · Stereo", value: "✓", run: () => {} }] }],
+      footer: [], close: () => {}, back: () => false,
+    },
+    column: 0, selected: 0,
+  });
+  const rows = labelNodes();
+  for (const caption of [UNBROKEN_NAME, "English · Stereo"]) {
+    const label = rows.find(node => node.props.content === caption)!;
+    expect(label.props.maxlines).toBe(1);
+    expect(Number(label.props.maxwidth)).toBeLessThan(538);
+    expect(scrollFrame(label)).toBeUndefined();
   }
 });
 

@@ -10,6 +10,7 @@ import { createIntegrationSettings } from "./settings/integrations";
 import { createParentSettings } from "./settings/parental";
 import { createProfileManagement } from "./profile-management";
 import { createSettingsNavigation } from "./navigation/settings";
+import { createSubtitleSettings, type SubtitleSettingsPlayback } from "./settings/subtitle-settings";
 import { SETTINGS_TABS } from "./settings/groups";
 import { offersHouseholdWrite } from "./refusals";
 import type { Item } from "./app-types";
@@ -55,6 +56,8 @@ export function createSettingsScene(options: {
   navigation: { zone: Accessor<string>; column: Accessor<number>; setZone: Setter<string>; setColumn: Setter<number> };
   manageProfile: (index: number) => void;
   onChangeServer?: () => Promise<void> | void;
+  subtitlePlayback?: Accessor<SubtitleSettingsPlayback | undefined>;
+  subtitleStyleChanged?: (value: Preferences) => void;
 }) {
   const tabs = SETTINGS_TABS;
   /** The existing Settings section by name, so a copy change moves no code. */
@@ -87,6 +90,12 @@ export function createSettingsScene(options: {
   const profilePreferenceRows = createProfilePreferenceRows({
     current: options.preferences, adopt: options.adoptPreferences, request: options.call,
     path: () => options.api.scoped("/preferences"), reload: () => reloadTab(tab()), choose: preferenceChoice,
+  });
+  const subtitleSettings = createSubtitleSettings({
+    preferences: options.preferences, adopt: options.adoptPreferences, dialogs: options.dialogs,
+    request: options.call, path: () => options.api.scoped("/preferences"), scope: options.deviceScope,
+    retry: () => reloadTab(tabIndex("Subtitles & audio")), playback: options.subtitlePlayback,
+    styleChanged: options.subtitleStyleChanged,
   });
   const devicePreferenceRows = createDevicePreferenceRows({
     device: options.devicePlayback, scope: options.deviceScope,
@@ -162,6 +171,16 @@ export function createSettingsScene(options: {
     if (target === tabIndex("Source integrations")) return await integrationSettings(signal);
     if (target === tabIndex("Parental controls")) return await parentSettings(signal);
 
+    if (target === tabIndex("Subtitles & audio")) {
+      try {
+        const pref = cachedPrefs ?? await options.api.preferences(signal);
+        if (!cachedPrefs && !signal.aborted) options.adoptPreferences(pref);
+        return subtitleSettings(pref);
+      } catch (error) {
+        if (signal.aborted) throw error;
+        return subtitleSettings();
+      }
+    }
     const preferences = cachedPrefs ?? await options.api.preferences(signal);
     if (!cachedPrefs) options.adoptPreferences(preferences);
     if (target === tabIndex("Playback")) {
@@ -169,8 +188,6 @@ export function createSettingsScene(options: {
       const mergeDevice = await devicePreferenceRows();
       return mergeDevice(base);
     }
-    if (target === tabIndex("Subtitles & audio"))
-      return profilePreferenceRows(preferences, target);
     if (target === tabIndex("Display"))
       return (preferences.controls ?? [])
         .filter(control => control.group === "display")

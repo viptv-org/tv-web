@@ -23,6 +23,8 @@ export function createSourceIntent(options: {
   preferDirect?: () => boolean;
   retryNotice?: () => string | undefined;
   restoreReturnScreen?: () => void;
+  episodePending?: () => boolean;
+  episodeFailed?: () => void;
 }) {
   const {api, page: setSourcePage, ids: setAllSourceIds, loading: setLoading, discovering: setSourceLoading, rows: sources,
     reconcile: reconcileSources, publish: publishSources, play: playSource, notify, fail} = options;
@@ -44,11 +46,16 @@ export function createSourceIntent(options: {
     const initialMemory = channel || forcePicker || direct ? {} : await options.memory(card);
     const remembered = !!(initialMemory.title || initialMemory.across);
     if (intent !== options.owner.intent() || operation.signal.aborted || epoch !== options.owner.epoch()) return;
-    let hidden = automaticResume !== undefined || (!forcePicker && (Boolean(channel) || automaticNext || remembered || direct));
+    const episode = options.episodePending?.() === true;
+    let hidden = episode || automaticResume !== undefined || (!forcePicker && (Boolean(channel) || automaticNext || remembered || direct));
     let presentationOpened = false;
     const applyPresentation = () => {
       if (presentationOpened) return;
       presentationOpened = true;
+      if (episode) {
+        setSourceLoading(true);
+        return;
+      }
       if (hidden && !options.playerScreen()) options.presentation.capture();
       if (hidden) { options.presentation.hide(); setLoading(true); }
       else options.presentation.show();
@@ -168,7 +175,7 @@ export function createSourceIntent(options: {
           onFallbackSuccess: source => options.onFallbackSuccess?.(resolved?.card ?? currentCard, source),
           active: () => intent === options.owner.intent() && epoch === options.owner.epoch() && !options.owner.aborted(),
           intent: () => intent === options.owner.intent() && epoch === options.owner.epoch(), owns: operation => options.owner.operation() === operation,
-          fallback: operation => {options.owner.replace(operation);ownedOperation = operation;setSourceLoading(true);setLoading(true);},
+          fallback: operation => {options.owner.replace(operation);ownedOperation = operation;setSourceLoading(true);if (!episode) setLoading(true);},
           publish: (value, page, ids) => {setSourcePage(page);setAllSourceIds(ids);reconcileSources(value);}, ready: () => {setLoading(false);},
           maxAttempts: channel ? 1 : 3,
           resume: automaticResume,
@@ -179,6 +186,13 @@ export function createSourceIntent(options: {
       }
 
       setSourceLoading(false);
+      if (episode) {
+        if (intent === options.owner.intent() && !options.owner.aborted()) {
+          if (!automatic && ranked.length) options.presentation.show();
+          else options.episodeFailed?.();
+        }
+        return;
+      }
       if (intent === options.owner.intent() && !options.owner.aborted() && (hidden || automatic)) {
         if (automatic) options.restoreReturnScreen?.();
         if (!sourceFailure()) setSourceFailure("No matching source could start. Choose a source.");
@@ -187,6 +201,13 @@ export function createSourceIntent(options: {
     } catch (e) {
       if (options.owner.operation() !== ownedOperation) return;
       setSourceLoading(false);setLoading(false);
+      if (episode) {
+        if (!ownedOperation.signal.aborted) {
+          if (sources().length) options.presentation.show();
+          else options.episodeFailed?.();
+        }
+        return;
+      }
       if (hidden && intent === options.owner.intent() && !ownedOperation.signal.aborted) options.presentation.show();
       if (sources().length && !(e instanceof DOMException))
         notify(

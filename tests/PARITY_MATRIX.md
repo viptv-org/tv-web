@@ -771,7 +771,7 @@ Private screenshot and hardware results are recorded separately from source cove
 | Signed-in and pairing expiry | Profile avatar silhouette, branded entry mark, renewal button and QR surround; pairing acknowledgement browser path |
 | Profile add, selection, edit, locked and PIN | Avatar ground, photo, rings, editor, numeric keys and masked slots; profile/entry browser cases; child-form Back regression verified |
 | Settings Account / Profiles | Account actions, profile switch and management routes use the same settings row, editor and confirmation surfaces |
-| Settings Playback / Subtitles & audio | Action rows, booleans and selectable lists; playback settings and track-focus browser cases |
+| Settings Playback / Subtitles & audio | Separate subtitle Language, Appearance and Synchronization groups with a pinned sample. HTTPS browser test covers the in-player visit and Back. Unit tests cover optimistic save, refusal and older descriptors. |
 | Settings Add-ons / Source integrations | Ready, failed and retry actions, provider fields, hidden secrets and connection choices use settings, field and drawer components |
 | Settings Display / Parental controls / About | Swatches, calibration bounds, PIN entry, disabled permissions and informational rows; Display and calibration browser cases |
 | Choices | Source filters, sort, season and settings pickers; shared right drawer and focused option |
@@ -779,7 +779,9 @@ Private screenshot and hardware results are recorded separately from source cove
 | Text / numeric | Field, caret, focus frame and keys; text-entry browser case. System keyboards inherit device styling |
 | Calibration | Rounded adjustment panel; screen measurement box retains square edges |
 | Sources | Discovery pending, partial, empty, failed, ready, best match, options and source actions; source-preparation browser cases |
-| Tracks | Bottom-attached sheet and selected track; playback-authority browser case |
+| Tracks | Grouped Audio, Embedded tracks, Provider subtitles and Subtitle style; one active release mark and row-local pending/failure. HTTPS browser tests cover provider attach and retained cues. Roku sound recovery has its separate simulated acceptance. |
+| Subtitle sync | Compact correction overlay with signed renderer-acknowledged timing, experimental gateway Auto, reset, undo and held nudges. Browser caption and simulated native overlay tests cover projection. Physical timing is pending. |
+| Episodes | Dedicated thumbnail rows with coordinates, progress, Playing status and scoped replacement. HTTPS browser test covers current-row close and cancellation; decoder-seam tests cover presentation and rollback. Physical TV verification is pending. |
 | Next | Countdown, cancellation, keep watching and focused actions; episode-autoplay browser cases |
 | Transient layers | Loading, saving, busy spinner, playback buffering, notice, idle and wake use existing bounds and paint order; layout-audit and display browser cases |
 
