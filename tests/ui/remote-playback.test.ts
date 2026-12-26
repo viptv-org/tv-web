@@ -2,7 +2,7 @@ import { webcrypto } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { formatDeliveryBadge, RemotePlayback } from "../../src/tv-solid/remote/playback";
 import { RemoteError, type RemoteTvApi } from "../../src/tv-solid/remote/api";
-import type { Card, Lease, Source } from "../../src/tv-solid/remote/types";
+import type { Card, Delivery, Lease, Source } from "../../src/tv-solid/remote/types";
 import { IDLE_SNAPSHOT, PlayerOperationError, type Player } from "../../vendor/video/src/types";
 
 const card: Card = {
@@ -618,8 +618,8 @@ it("keeps the live Roku cue callback connected while a different release attache
   expect(currentText).toBe("");
 });
 
-function providerSeekFixture(changedHash = false, changedAudio = false) {
-  const f=setup();
+function providerSeekFixture(changedHash = false, changedAudio = false, platform = "web", onCue = () => true) {
+  const f = setup(vi.fn(), platform, platform === "roku" ? onCue : undefined);
   Object.assign(f.api, { origin: "https://fixture.example", profile: "qa" });
   let number=0;
   f.api.admit.mockImplementation(async()=> {
@@ -641,23 +641,57 @@ function providerSeekFixture(changedHash = false, changedAudio = false) {
   return {...f,asset,record,track};
 }
 const selectedProvider={id:'scoped-provider',label:'English',language:'en'};
-function releaseMemoryFixture() {
-  const f = providerSeekFixture();
-  Object.assign(f.api, { accountId: "test-account" });
-  const open = async (sourceId: string, candidateId: string) => {
-    const source = { id: sourceId, source_fingerprint: "b".repeat(64), filename: "Private source name" };
-    await f.controller.start(card, source, false);
+function releaseMemoryFixture(options: {
+  accountId?: string;
+  profile?: string;
+  origin?: string;
+  episode?: number;
+  edition?: string;
+  fingerprint?: string;
+  timingRelease?: string;
+  audioTracks?: Delivery["audio_tracks"];
+  selectedAudio?: Delivery["selected_audio"];
+  providerId?: string;
+  language?: string;
+  releaseIdentity?: string;
+  subtitleHash?: string;
+  native?: boolean;
+  sourceAddonId?: string;
+  onCue?: () => boolean;
+} = {}) {
+  const f = providerSeekFixture(false, false, options.native ? "roku" : "web", options.onCue);
+  Object.assign(f.api, { accountId: options.accountId ?? "test-account", profile: options.profile ?? "test-profile",
+    origin: options.origin ?? "https://test-server.example" });
+  const playable = { ...card, identity: { ...card.identity, kind: "series",
+    episode: { order: "aired", season: 1, episode: options.episode ?? 1 }, edition: options.edition } };
+  const audioTracks = options.audioTracks ?? [{ input_index: 1, language: "en", selected: true }];
+  const release = lease("release-lease");
+  release.delivery = { ...release.delivery!, mode: "remux", audio_tracks: audioTracks, selected_audio: options.selectedAudio,
+    timing_release: options.timingRelease,
+    external_subtitles_supported: true, provider_subtitles_version: 1 };
+  const request = f.api.call.getMockImplementation()!;
+  f.api.call.mockImplementation(async (path, method) => path.endsWith("/subtitles")
+    ? { ...f.asset, subtitle_hash: options.subtitleHash ?? f.asset.subtitle_hash }
+    : request(path, method));
+  const open = async (sourceId: string, candidateId: string, beforeSelect?: () => void) => {
+    const source = { id: sourceId, source_fingerprint: options.fingerprint ?? "b".repeat(64),
+      source_addon_id: options.sourceAddonId ?? "vsources:7", filename: "Private source name" };
+    f.api.admit.mockResolvedValueOnce(release);
+    await f.controller.start(playable, source, false);
     vi.stubGlobal("__viptvCreatePlayer", undefined);
-    f.api.call.mockResolvedValueOnce({ candidates: [{ id: candidateId, label: "English", language: "en", provider_id: "addon:5" }] });
+    f.api.call.mockResolvedValueOnce({ candidates: [{ id: candidateId, label: "English", language: options.language ?? "en",
+      provider_id: options.providerId ?? "addon:5", release_identity: options.releaseIdentity }] });
     const [candidate] = await f.controller.providerSubtitles();
+    beforeSelect?.();
     await f.controller.selectProviderSubtitle(candidate);
+    return candidate;
   };
   const tick = (positionSeconds: number) => {
     f.video.currentTime = positionSeconds;
     f.player.snapshot = { ...f.player.snapshot, time: { positionSeconds, durationSeconds: 120 } };
     f.emit();
   };
-  return { ...f, open, tick };
+  return { ...f, open, tick, release };
 }
 
 describe("provider subtitle release memory", () => {
@@ -684,6 +718,153 @@ describe("provider subtitle release memory", () => {
     expect(fresh.track.addCue).not.toHaveBeenCalled();
     fresh.tick(10.4);
     expect(fresh.track.addCue).toHaveBeenCalledWith(expect.objectContaining({ text: "Dialogue" }));
+  });
+
+  it.each<{
+    name: string;
+    scope: NonNullable<Parameters<typeof releaseMemoryFixture>[0]>;
+  }>([
+    { name: "account", scope: { accountId: "other-account" } },
+    { name: "profile", scope: { profile: "other-profile" } },
+    { name: "server", scope: { origin: "https://other-server.example" } },
+    { name: "episode", scope: { episode: 2 } },
+    { name: "edition", scope: { edition: "extended" } },
+    { name: "source", scope: { fingerprint: "c".repeat(64) } },
+    { name: "audio", scope: { audioTracks: [{ input_index: 2, language: "ja", selected: true }] } },
+    { name: "provider", scope: { providerId: "addon:6" } },
+    { name: "language", scope: { language: "es" } },
+    { name: "caption hash", scope: { subtitleHash: "d".repeat(64) } },
+    { name: "explicit release identity", scope: { releaseIdentity: "other-release" } },
+  ])("does not restore a manual delay with a different $name", async ({ scope }) => {
+    const first = releaseMemoryFixture({ releaseIdentity: "original-release" });
+    await first.open("source-first", "caption-first");
+    await first.controller.adjustProviderSubtitle(0.3);
+    await vi.waitFor(() => expect(localStorage.getItem(storageKey)).toContain("0.3"));
+    await first.controller.dispose();
+
+    const fresh = releaseMemoryFixture({ releaseIdentity: "original-release", ...scope });
+    await fresh.open("source-fresh", "caption-fresh");
+    expect(fresh.controller.subtitleTiming?.effectiveDelaySeconds).toBe(0);
+  });
+
+  it("uses authoritative delivery proof for otherwise identical HTTP source labels", async () => {
+    const scope = { sourceAddonId: "addon:7", timingRelease: "c".repeat(64) };
+    const first = releaseMemoryFixture(scope);
+    await first.open("source-first", "caption-first");
+    await first.controller.adjustProviderSubtitle(0.3);
+    await vi.waitFor(() => expect(localStorage.getItem(storageKey)).toContain("0.3"));
+    await first.controller.dispose();
+
+    const fresh = releaseMemoryFixture({ ...scope, fingerprint: "d".repeat(64) });
+    await fresh.open("source-fresh", "caption-fresh");
+    expect(fresh.controller.providerSubtitleDelay).toBe(0.3);
+
+    const different = releaseMemoryFixture({ ...scope, timingRelease: "e".repeat(64) });
+    await different.open("source-different", "caption-different");
+    expect(different.controller.providerSubtitleDelay).toBe(0);
+  });
+
+  it.each([
+    { name: "missing account", scope: { accountId: "" } },
+    { name: "missing source fingerprint", scope: { fingerprint: "" } },
+    { name: "an HTTP add-on fingerprint based on labels", scope: { sourceAddonId: "addon:7" } },
+    { name: "missing provider ID", scope: { providerId: "" } },
+    { name: "ambiguous audio", scope: { audioTracks: [{ input_index: 1, selected: true }, { input_index: 2, selected: true }] } },
+    { name: "conflicting audio identity", scope: { selectedAudio: { input_index: 2 } } },
+  ])("keeps a delay in the active session with $name", async ({ scope }) => {
+    const f = releaseMemoryFixture(scope);
+    const candidate = await f.open("source-first", "caption-first");
+    await f.controller.adjustProviderSubtitle(0.3);
+    await f.controller.selectProviderSubtitle(null);
+    await f.controller.selectProviderSubtitle(candidate);
+    expect(f.controller.providerSubtitleDelay).toBe(0.3);
+
+    await f.open("source-fresh", "caption-fresh");
+    expect(f.controller.providerSubtitleDelay).toBe(0);
+    expect(localStorage.getItem(storageKey)).toBeNull();
+  });
+
+  it("keeps a delay in the active session when the host rejects storage writes", async () => {
+    const storage = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("Storage disabled", "SecurityError"); });
+    try {
+      const f = releaseMemoryFixture();
+      const candidate = await f.open("source-first", "caption-first");
+      await f.controller.adjustProviderSubtitle(0.3);
+      await f.controller.selectProviderSubtitle(null);
+      await f.controller.selectProviderSubtitle(candidate);
+      expect(f.controller.providerSubtitleDelay).toBe(0.3);
+
+      await f.open("source-fresh", "caption-fresh");
+      expect(f.controller.providerSubtitleDelay).toBe(0);
+      expect(localStorage.getItem(storageKey)).toBeNull();
+    } finally {
+      storage.mockRestore();
+    }
+  });
+
+  it("does not read or overwrite another dub's delay when the native selection differs from delivery", async () => {
+    const selectedAudio = { input_index: 1, output_audio_ordinal: 0, language: "eng", selected: true };
+    const options = { native: true, selectedAudio,
+      audioTracks: [selectedAudio, { input_index: 2, language: "jpn", selected: false }] };
+    const setNativeAudio = (f: ReturnType<typeof releaseMemoryFixture>, language: string) => {
+      f.player.snapshot = { ...f.player.snapshot, tracks: { ...f.player.snapshot.tracks,
+        selectedAudioId: `audio-${language}`, audio: [{ id: `audio-${language}`, label: language, language, available: true }] } };
+    };
+    const first = releaseMemoryFixture(options);
+    setNativeAudio(first, "eng");
+    await first.open("source-first", "caption-first");
+    await first.controller.adjustProviderSubtitle(0.3);
+    await vi.waitFor(() => expect(localStorage.getItem(storageKey)).toContain("0.3"));
+    first.api.admit.mockResolvedValueOnce({ ...first.release, id: "native-dub-lease" });
+    first.player.open.mockImplementationOnce(async () => { setNativeAudio(first, "jpn"); });
+
+    await first.controller.selectTrack("audio", 2);
+    await vi.waitFor(() => expect(first.controller.providerSubtitleSelected).toBe("caption-first"));
+    expect(first.controller.providerSubtitleDelay).toBe(0);
+    await first.controller.adjustProviderSubtitle(0.6);
+    expect(first.controller.providerSubtitleDelay).toBe(0.6);
+    await first.controller.dispose();
+
+    const reopened = releaseMemoryFixture(options);
+    setNativeAudio(reopened, "eng");
+    await reopened.open("source-fresh", "caption-fresh");
+    expect(reopened.controller.providerSubtitleDelay).toBe(0.3);
+  });
+
+  it("keeps an acknowledged override when a later renderer refuses to restore it", async () => {
+    const audio = { input_index: 1, output_audio_ordinal: 0, language: "en", selected: true };
+    const scope = { native: true, audioTracks: [audio], selectedAudio: audio };
+    const first = releaseMemoryFixture(scope);
+    await first.open("source-first", "caption-first");
+    await first.controller.adjustProviderSubtitle(0.3);
+    await vi.waitFor(() => expect(localStorage.getItem(storageKey)).toContain("0.3"));
+    await first.controller.dispose();
+
+    const onCue = vi.fn(() => true);
+    const fresh = releaseMemoryFixture({ ...scope, onCue });
+    const candidate = await fresh.open("source-fresh", "caption-fresh", () => {
+      onCue.mockReturnValue(false).mockReturnValueOnce(true);
+    });
+    expect(fresh.controller.subtitleTiming?.status).toBe("failed");
+    expect(fresh.controller.providerSubtitleDelay).toBe(0);
+    await fresh.controller.selectProviderSubtitle(null);
+    onCue.mockReturnValue(true);
+    await fresh.controller.selectProviderSubtitle(candidate);
+    expect(fresh.controller.providerSubtitleDelay).toBe(0.3);
+  });
+
+  it("forgets a saved override on Reset", async () => {
+    const first = releaseMemoryFixture();
+    await first.open("source-first", "caption-first");
+    await first.controller.adjustProviderSubtitle(0.3);
+    await vi.waitFor(() => expect(localStorage.getItem(storageKey)).toContain("0.3"));
+    await first.controller.resetProviderSubtitle();
+    await vi.waitFor(() => expect(localStorage.getItem(storageKey)).toBe("[]"));
+    await first.controller.dispose();
+
+    const fresh = releaseMemoryFixture();
+    await fresh.open("source-fresh", "caption-fresh");
+    expect(fresh.controller.providerSubtitleDelay).toBe(0);
   });
 });
 

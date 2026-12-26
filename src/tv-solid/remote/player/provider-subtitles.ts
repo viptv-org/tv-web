@@ -110,9 +110,13 @@ export class ProviderSubtitles {
       delaySeconds: this.manualSeconds } : undefined;
   }
 
-  rememberTiming() {
-    const intent = this.intent;
-    if (intent) void this.options.memory?.set(intent.subtitleHash, intent.manual ? intent.delaySeconds : undefined);
+  rememberTiming(clear = false) {
+    const intent = this.intent, timing = this.timing;
+    if (!intent || !timing) return;
+    const snapshot = timing.snapshot;
+    if (intent.manual || (clear && snapshot.rendererAcknowledged && !snapshot.applicationFailed)) {
+      void this.options.memory?.set(intent.subtitleHash, intent.manual ? intent.delaySeconds : undefined);
+    }
   }
 
   async prepare(retained?: ProviderSubtitleIntent) {
