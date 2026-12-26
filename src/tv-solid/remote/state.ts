@@ -9,7 +9,7 @@ import type { NotReadyPlayback } from "./stand-in-clip";
 
 type CaptionOverride = {
   leaseId: string;
-  appearance: { font_scale: number; text_color: string; background_color: string };
+  appearance: { font_scale: number; text_color: string; background_color: string; edge_style?: string; lift?: number };
 };
 
 /** The state the shell owns.

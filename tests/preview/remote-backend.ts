@@ -264,7 +264,7 @@ export async function installRemoteBackend(page:Page,origin:string,options:{
   {id:"preferred_audio_language",group:"subtitles",label:"Audio language",choices:[{label:"Original / system default",value:null},{label:"English",value:"en"}]},
   {id:"preferred_subtitle_language",group:"subtitles",label:"Subtitle language",choices:[{label:"Original / system default",value:null},{label:"English",value:"en"}]},
   {id:"subtitle_font_scale",group:"subtitles",label:"Subtitle size",choices:[{label:"Small",value:0.8},{label:"Medium",value:1},{label:"Large",value:1.25}]},
-  {id:"subtitle_background_color",group:"subtitles",label:"Subtitle background",choices:[{label:"None",value:"#00000000"},{label:"Dark",value:"#000000CC"},{label:"Black",value:"#000000"}]},
+  {id:"subtitle_background_color",group:"subtitles",label:"Subtitle background",choices:[{label:"None",value:"#00000000"},{label:"Dark",value:"#CC000000"},{label:"Black",value:"#000000"}]},
   {id:"subtitle_text_color",group:"subtitles",label:"Subtitle colour",choices:[{label:"White",value:"#FFFFFF"},{label:"Yellow",value:"#F5C542"}]},
   {id:"accent_color",group:"display",label:"Accent colour",description:"Progress bars, marks and toggles",kind:"swatches",choices:[{label:"Amber",value:"#F5C542"},{label:"Coral",value:"#FF8B5C"},{label:"Mint",value:"#62D9BC"},{label:"Sky",value:"#A3BCFF"}]},
   {id:"show_ratings",group:"display",label:"Show ratings on cards",description:"★ 7.8 under focused titles",choices:[{label:"On",value:true},{label:"Off",value:false}]},
@@ -272,7 +272,7 @@ export async function installRemoteBackend(page:Page,origin:string,options:{
   {id:"reduce_motion",group:"display",label:"Reduce motion",description:"Slides become cuts. Follows the TV’s setting unless you change it",choices:[{label:"Follow TV",value:"follow"},{label:"On",value:"on"},{label:"Off",value:"off"}]},
   {id:"screen_saver_minutes",group:"display",label:"Screen saver",description:"Dims to slow-moving art when nothing is playing",choices:[{label:"Off",value:0},{label:"After 2 minutes",value:2},{label:"After 5 minutes",value:5},{label:"After 10 minutes",value:10}]},
   {id:"screen_inset",group:"display",label:"Fit to screen",description:"Use if the edges of the picture are cut off",kind:"calibration",min:0,max:20,step:1}
- ],preferences:{source_selection:'ask',max_quality_height:null,preferred_audio_language:null,preferred_subtitle_language:null,subtitle_mode:'never',subtitles_enabled:false,subtitle_font_scale:1,subtitle_text_color:'#ffffff',subtitle_background_color:'#000000',hdr_preference:'any',next_episode_button:true,skip_intros:false,match_frame_rate:true},display:{accent_color:'#F5C542',show_ratings:true,text_size:'default',reduce_motion:'follow',screen_saver_minutes:5,screen_inset:0}};
+ ],preferences:{source_selection:'ask',max_quality_height:null,preferred_audio_language:null,preferred_subtitle_language:null,subtitle_mode:'never',subtitles_enabled:false,subtitle_font_scale:1,subtitle_text_color:'#ffffff',subtitle_background_color:'#00000000',hdr_preference:'any',next_episode_button:true,skip_intros:false,match_frame_rate:true},display:{accent_color:'#F5C542',show_ratings:true,text_size:'default',reduce_motion:'follow',screen_saver_minutes:5,screen_inset:0}};
  if (options.episodeFlow) { preferences.preferences.skip_intros = true; preferences.preferences.remembered_source_reuse = true; }
  const home={hero:options.episodeFlow ? {...seriesCard,progress:0,subtitle:"S1 E1",view:{...seriesCard.view!,preview:{...seriesCard.view!.preview!,action:"play" as const}}} : card,featured:[options.episodeFlow ? {...seriesCard,progress:0} : card,...cards.slice(0,4)],rows:[{id:'continue',title:'Continue Watching',state:'Ready' as const,cards:options.empty?[]:cards},{id:'popular',title:'Popular movies',state:'Ready' as const,cards}],complete:true,revision:0};
   let navigationIds = options.navigation ?? ["search", "home", "movie", "series", "anime", "live", "library", "profiles"];
@@ -500,7 +500,13 @@ export async function installRemoteBackend(page:Page,origin:string,options:{
           ...(options.mediaDurationSeconds === null ? {} : { duration: options.mediaDurationSeconds ?? 5 }),
           live: leaseLive,
           ...(options.selectedAudioLanguage ? {audio_tracks:[{input_index:0,language:options.selectedAudioLanguage,selected:true,supported:true,selectable:true}]} : {}),
-          ...(options.captionTracks ? {subtitles_supported:true,subtitle_tracks:[{input_index:2,title:"English",language:"en",selected:!options.captionMedia || body.subtitles_off !== true,selectable:true,supported:true}],subtitle_appearance:{font_scale:1,text_color:"#FFFFFF",background_color:"#00000000"}} : {}),
+          ...(options.captionTracks ? {subtitles_supported:true,subtitle_tracks:[{input_index:2,title:"English",language:"en",selected:!options.captionMedia || body.subtitles_off !== true,selectable:true,supported:true}],subtitle_appearance:{
+            font_scale: typeof preferences.preferences.subtitle_font_scale === "number" ? preferences.preferences.subtitle_font_scale : 1,
+            text_color: typeof preferences.preferences.subtitle_text_color === "string" ? preferences.preferences.subtitle_text_color : "#FFFFFF",
+            background_color: typeof preferences.preferences.subtitle_background_color === "string" ? preferences.preferences.subtitle_background_color : "#00000000",
+            edge_style: typeof preferences.preferences.subtitle_edge_style === "string" ? preferences.preferences.subtitle_edge_style : "auto",
+            lift: typeof preferences.preferences.subtitle_lift === "number" ? preferences.preferences.subtitle_lift : 0,
+          }} : {}),
         },
       };
       leases.set(leaseId, lease);

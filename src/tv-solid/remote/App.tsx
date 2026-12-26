@@ -267,7 +267,7 @@ export function createRemoteTvApp(
 
     createAppEffects({
       api, signal: () => scopeSignal(), screen, home, busy, overlay: () => overlay(), selected, seasonIndex,
-      preferences, snapshot, captionOverride, replaceHome: value => replaceHome(value, { partial: false }), fail: error => fail(error),
+      preferences, snapshot, showControls: tv.showControls, captionOverride, replaceHome: value => replaceHome(value, { partial: false }), fail: error => fail(error),
       progressFreshness: shell.progressFreshness, progressRefresh: shell.progressRefresh, refreshDetail, player, cardKey,
       start: () => start(), autoStart: options.autoStart !== false,
       // Sleep the render loop only when the viewer cannot see any UI at all:

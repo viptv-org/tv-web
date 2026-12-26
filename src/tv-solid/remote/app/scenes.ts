@@ -317,6 +317,8 @@ export function createAppScenes(options: {
         fontScale: resolved.fontScale,
         textColor: captionCssColor(resolved.textColor),
         backgroundColor: resolved.backing.kind === "box" ? captionCssColor(resolved.backing.color) : "transparent",
+        edgeStyle: resolved.edge,
+        lift: resolved.lift,
       };
     });
     // The engine's own presentation fact is not a Solid signal. Snapshot

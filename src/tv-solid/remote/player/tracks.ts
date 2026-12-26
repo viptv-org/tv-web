@@ -6,7 +6,7 @@ import type { ScopedRequest } from "../feature-ports";
 import { audioTrackLabel, subtitleTrackLabel } from "../track-label";
 import { formatSubtitleOffset } from "./provider-subtitles";
 
-interface CaptionOverride {leaseId: string; appearance: {font_scale: number; text_color: string; background_color: string}}
+interface CaptionOverride {leaseId: string; appearance: {font_scale: number; text_color: string; background_color: string; edge_style?: string; lift?: number}}
 export function createTrackPicker(options: {
   player: Pick<RemotePlayback, "tracks" | "selectTrack" | "leaseId" | "providerSubtitleSupport" | "providerSubtitles" | "selectProviderSubtitle" | "providerSubtitleSelected" | "providerSubtitleTiming" | "providerSubtitleDelay" | "adjustProviderSubtitle" | "resetProviderSubtitle"> & { providerSubtitleAutoOffset?: number | null }; roku: boolean;
   selection: {column: Setter<number>; row: Setter<number>};
@@ -174,6 +174,8 @@ export function createTrackPicker(options: {
                           font_scale: p.subtitle_font_scale,
                           text_color: p.subtitle_text_color,
                           background_color: p.subtitle_background_color,
+                          ...(typeof p.subtitle_edge_style === "string" ? { edge_style: p.subtitle_edge_style } : {}),
+                          ...(typeof p.subtitle_lift === "number" ? { lift: p.subtitle_lift } : {}),
                         },
                       });
                     }
