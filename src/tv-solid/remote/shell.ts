@@ -62,6 +62,20 @@ export function createShell(options: {
     options.tv.setLoading(false);
   };
 
+  async function withSessionAuthority<T>(work: () => Promise<T>): Promise<T> {
+    const epoch = options.api.scopeEpoch;
+    try {
+      return await work();
+    } catch (error) {
+      if (!alive || epoch !== options.api.scopeEpoch) throw new DOMException("Session changed", "AbortError");
+      if (error instanceof RemoteError && error.status === 401) {
+        fail(error);
+        throw new DOMException("Session expired", "AbortError");
+      }
+      throw error;
+    }
+  }
+
   const run = async (work: () => Promise<void>) => {
     if (options.tv.pending() || options.overlayClosing()) return;
     options.tv.setPending(true);
@@ -145,7 +159,7 @@ export function createShell(options: {
   function dispose() { alive = false; clearTimeout(noticeTimer); }
 
   return {
-    signal: () => scope.signal, controller: () => scope, abort, restart, call, notify, fail, run, load, checkPlaybackRevision,
+    signal: () => scope.signal, controller: () => scope, abort, restart, call, withSessionAuthority, notify, fail, run, load, checkPlaybackRevision,
     devicePlayback, deviceScope, progressRefresh, progressFreshness, revisions,
     scheduleRevisions: revisions.schedule, dispose,
   };

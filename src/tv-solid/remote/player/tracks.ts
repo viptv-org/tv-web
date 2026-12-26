@@ -2,7 +2,7 @@ import { batch, createEffect, createSignal, type Accessor, type Setter } from "s
 import type { RemotePlayback, SoundRecoveryState } from "../playback";
 import type { Item, Overlay } from "../app-types";
 import type { Preferences } from "../types";
-import type { ScopedRequest } from "../feature-ports";
+import type { ScopedRequest, WithSessionAuthority } from "../feature-ports";
 import { audioTrackLines, languageName, subtitleTrackLines } from "../track-label";
 import type { ProviderSubtitle } from "./provider-subtitles";
 import { createTimingOverlay, itemCanFocus, timingActionEnabled } from "./timing-overlay";
@@ -23,6 +23,7 @@ export function createTrackPicker(options: {
   roku: boolean;
   selection: { column: Setter<number>; row: Setter<number>; currentColumn?: Accessor<number>; currentRow?: Accessor<number> };
   tracksEnabled?: Accessor<boolean>;
+  withSessionAuthority?: WithSessionAuthority;
   revision?: Accessor<unknown>;
   timing?: Accessor<SubtitleSyncUiState | undefined>;
   sound?: { available: Accessor<boolean>; state: Accessor<SoundRecoveryState>; fix: () => void; cancel: () => void };
@@ -95,8 +96,11 @@ export function createTrackPicker(options: {
     if (pending()) return;
     const target = panel;
     batch(() => { setPending(id); setFailed(undefined); });
-    try { await work(); }
-    catch { if (panel === target && dialogs.current() === target) setFailed(id); }
+    try { await (options.withSessionAuthority ? options.withSessionAuthority(work) : work()); }
+    catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      if (panel === target && dialogs.current() === target) setFailed(id);
+    }
     finally { if (panel === target) setPending(undefined); }
   }
 
@@ -218,12 +222,12 @@ export function createTrackPicker(options: {
     setAppearance(optimistic, lease);
     try {
       const receipt = await subtitle.request<Preferences>(path, "PUT", { revision: previous.revision, preferences: optimistic.preferences });
-      if (subtitle.path() === path && subtitle.current() === optimistic) {
+      if (subtitle.current() === optimistic) {
         subtitle.adopt(receipt);
         setAppearance(receipt, lease);
       }
     } catch (error) {
-      if (subtitle.path() === path && subtitle.current() === optimistic) {
+      if (subtitle.current() === optimistic) {
         subtitle.adopt(previous);
         setAppearance(previous, lease);
       }

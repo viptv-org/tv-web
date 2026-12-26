@@ -1,3 +1,4 @@
+import type { WithSessionAuthority } from "./feature-ports";
 import { TizenAvplayAdapter } from "../../../vendor/video/src/tizen-avplay";
 import { PlayerOperationError, type Player, type PlayerSnapshot } from "../../../vendor/video/src/types";
 import { RemoteTvApi, RemoteError, segment, query, originFields, type AdmitOptions } from "./api";
@@ -252,6 +253,7 @@ export class RemotePlayback {
     private onSubtitleCue?: (text: string) => unknown,
     private expectedTitle: (card: Card, source: Source, positionMillis: number) => ExpectedTitle =
       (card, source, positionMillis) => expectedTitleFor(card, undefined, source, positionMillis),
+    private readonly withSessionAuthority?: WithSessionAuthority,
   ) {
     // AVPlay is a small SDK shim the platform needs from the first session, so
     // it stays in the boot graph. The HTML/HLS engine drags in hls.js (1450 KiB
@@ -783,11 +785,16 @@ export class RemotePlayback {
   get providerSubtitleAutoOffset() { return this.providerCaption?.autoOffsetSeconds ?? null; }
   get subtitleTiming() { return this.providerCaption?.uiState ?? this.embeddedCaption?.uiState; }
   get providerSubtitle() { return this.providerCaption?.selected; }
+  private subtitleRequest<T>(epoch: number | undefined, ...request: [path: string, method?: string, body?: unknown, signal?: AbortSignal]) {
+    const work = () => this.api.call<T>(...request);
+    if (this.api.scopeEpoch !== epoch) return Promise.reject(new DOMException("Session changed", "AbortError"));
+    return this.withSessionAuthority ? this.withSessionAuthority(work) : work();
+  }
   async providerSubtitles(): Promise<ProviderSubtitle[]> {
     const lease = this.lease, card = this.card;
     if (!lease || !card || !this.providerSubtitleSupport) return [];
-    const result = await this.api.call<{ candidates: ProviderSubtitle[]; providers?: { state?: string }[] }>(
-      `/api/subtitles/${segment(card.identity.kind)}/${segment(card.identity.id)}?${query(originFields(card))}`);
+    const result = await this.subtitleRequest<{ candidates: ProviderSubtitle[]; providers?: { state?: string }[] }>(
+      this.leaseScopeEpoch, `/api/subtitles/${segment(card.identity.kind)}/${segment(card.identity.id)}?${query(originFields(card))}`);
     if (this.lease?.id !== lease.id) return [];
     if (!result.candidates.length && result.providers?.some(provider => provider.state === "failed")) {
       throw new Error("Couldn't find subtitles. Try again.");
@@ -821,7 +828,8 @@ export class RemotePlayback {
     const memoryScope = this.providerTimingScope(candidate, delivery);
     const currentText = this.player.snapshot.tracks.selectedTextId;
     const autoReason = providerAutoUnavailable(candidate, delivery);
-    const captions: ProviderSubtitles = new ProviderSubtitles(this.video, this.api.call.bind(this.api), `/api/playback/${segment(lease.id)}`, candidate,
+    const captions: ProviderSubtitles = new ProviderSubtitles(this.video,
+      (...request) => this.subtitleRequest(epoch, ...request), `/api/playback/${segment(lease.id)}`, candidate,
       state => { if (this.providerCaption === captions) this.onSubtitleSync?.(state); },
       text => {
         const active = this.providerCaption === captions && this.lease?.id === lease.id && this.api.scopeEpoch === epoch;

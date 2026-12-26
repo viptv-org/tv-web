@@ -1,3 +1,13 @@
+# Authorization during subtitle actions
+
+The HTTPS playback-authority and subtitle panel tests prove that inline
+appearance saves, full subtitle settings saves and background timing polls
+retire the profile after a denied token refresh. They assert the request and
+refresh occurred, the player stops and welcome opens, and old playback
+observations stay fenced after pairing. An ordinary revision conflict rolls
+back the active appearance and can be retried from the same row. A pending
+provider response cannot send subtitle cleanup with the newly paired grant.
+
 # Inspected TV playback
 
 Automatic starts on Tizen, webOS and browser TV request gateway inspection,

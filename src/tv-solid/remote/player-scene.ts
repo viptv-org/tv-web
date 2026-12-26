@@ -5,6 +5,7 @@ import { createPlayerTransport } from "./player-transport";
 import { EpisodePreparation, type EpisodePreparationState } from "./episode-preparation";
 import { createEpisodeDiscovery } from "./source-picker/prepare-episode";
 import { whenIdle } from "./idle";
+import type { WithSessionAuthority } from "./feature-ports";
 import type { RemoteTvApi } from "./api";
 import type { DevicePlayback } from "./device-playback";
 import type { SourceHealth } from "./source-health";
@@ -41,6 +42,7 @@ export function createPlayerScene(options: {
   deviceScope: () => string;
   devicePlayback: DevicePlayback;
   sourceHealth?: SourceHealth;
+  withSessionAuthority?: WithSessionAuthority;
   onSubtitleSync?: (state: SubtitleSyncUiState | undefined) => void;
   onSubtitleCue?: (text: string) => unknown;
   retainingForSettings?: Accessor<boolean>;
@@ -138,6 +140,7 @@ export function createPlayerScene(options: {
     options.onAspectModeChange,
     options.onSubtitleCue,
     (card, source, positionMillis) => expectedTitleFor(card, options.detail(), source, positionMillis),
+    options.withSessionAuthority,
   );
   const transport = createPlayerTransport({
     play: () => player.setPlaying(true), pause: () => player.setPlaying(false), pending: options.setPauseRequested,

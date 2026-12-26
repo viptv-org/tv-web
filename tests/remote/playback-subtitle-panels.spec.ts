@@ -253,3 +253,61 @@ test("subtitle settings keeps its preview and a retry when controls are unavaila
   await text(page, "Open a video to adjust timing.");
   await page.screenshot({ path: info.outputPath("subtitle-settings-unavailable.png") });
 });
+
+test("an expired subtitle settings save retires the profile session", async ({ page, baseURL }) => {
+  const fixture = await installRemoteBackend(page, baseURL!, { expireOnPreference: true });
+  await page.goto("/tv/?focusdebug=1");
+  await expectTvReady(page);
+  await openNavigation(page, "profiles");
+  await press(page, "ArrowDown", "Enter");
+  await expect(state(page)).toHaveAttribute("data-tv-screen", "settings");
+  await expectTvReady(page);
+  await press(page, "ArrowDown");
+  await text(page, "Subtitle language");
+  await press(page, "ArrowRight", "Enter");
+  await expect(state(page)).toHaveAttribute("data-tv-overlay", "choices");
+  await press(page, "ArrowDown", "Enter");
+  await expect.poll(() => fixture.requests.some(request => request.method === "PUT" &&
+    request.path.endsWith("/preferences") && request.body.preferences.preferred_audio_language === "en")).toBe(true);
+  await expect.poll(() => fixture.requests.some(request => request.method === "POST" && request.path === "/api/auth/device/refresh")).toBe(true);
+  await expect(state(page)).toHaveAttribute("data-tv-screen", "welcome");
+  await expect(state(page)).toHaveAttribute("data-tv-overlay", "");
+});
+
+test("authorization loss while polling provider timing stops playback", async ({ page, baseURL }) => {
+  const fixture = await installRemoteBackend(page, baseURL!, {
+    media: true, selectedAudioLanguage: "en", mediaDurationSeconds: 120,
+    providerCaptions: true, expireOnPreference: true,
+  });
+  await page.route("**/api/subtitles/**", route => route.fulfill({
+    json: { candidates: [{ id: "provider-web", label: "WEB-DL release", language: "en" }] },
+  }));
+  await page.route("**/api/playback/*/subtitles", route => route.fulfill({ json: {
+    subtitle_hash: captionHash,
+    canonical_vtt: "WEBVTT\n\n00:00:00.000 --> 00:00:04.000\nFirst spoken line\n",
+  } }));
+  const requests: string[] = [];
+  await page.route("**/api/playback/*/subtitle-sync", route => {
+    const method = route.request().method();
+    requests.push(method);
+    return method === "GET" ? route.fulfill({ status: 401, json: { error: "unauthorized" } }) :
+      route.fulfill({ json: { ...accepted, state: "observing", correction: null } });
+  });
+
+  await start(page);
+  await pauseAt(page, 0.5);
+  await focusPlayerTool(page, "tracks");
+  await press(page, "Enter", "ArrowDown", "Enter");
+  await text(page, "English");
+  await press(page, "Enter", "Enter");
+  await text(page, "Original timing · 0.0 s");
+  await press(page, "ArrowDown", "Enter");
+  await expect(state(page)).toHaveAttribute("data-tv-overlay", "subtitle-timing");
+  await press(page, "ArrowDown", "Enter");
+  await expect.poll(() => requests.slice(0, 2)).toEqual(["POST", "GET"]);
+  await expect.poll(() => fixture.requests.some(request => request.method === "POST" && request.path === "/api/auth/device/refresh")).toBe(true);
+  await expect(state(page)).toHaveAttribute("data-tv-screen", "welcome");
+  await expect(state(page)).toHaveAttribute("data-tv-overlay", "");
+  await expect.poll(() => cueText(page)).toBe("");
+  expect(await page.locator("video").evaluate(video => (video as HTMLVideoElement).paused)).toBe(true);
+});

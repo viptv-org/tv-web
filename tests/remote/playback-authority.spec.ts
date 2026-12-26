@@ -2,6 +2,7 @@ import { remoteTvEntry } from "../preview/platform-entry";
 import { test, expect, type Page } from "@playwright/test";
 import { installRemoteBackend } from "../preview/remote-backend";
 import { focusPlayerTool } from "./navigation-helpers";
+import { expectTvReady } from "./startup-ready";
 const screen = (page: Page) => page.locator("html");
 async function navigateToLive(page: Page) {
   await page.keyboard.press("ArrowUp");
@@ -13,7 +14,7 @@ async function navigateToLive(page: Page) {
   for (let i = target; i < current; i++) await page.keyboard.press("ArrowLeft");
   await page.keyboard.press("Enter");
   await expect(screen(page)).toHaveAttribute("data-tv-screen", "live");
-  await expect(screen(page)).toHaveAttribute("data-tv-ready", "true");
+  await expectTvReady(page);
 }
 test("Live consumes the named best source and an explicit source change still requires selection", async ({
   page,
@@ -24,7 +25,7 @@ test("Live consumes the named best source and an explicit source change still re
     best: true,
   });
   await page.goto(remoteTvEntry("vizio"));
-  await expect(screen(page)).toHaveAttribute("data-tv-ready", "true");
+  await expectTvReady(page);
   await navigateToLive(page);
   expect(fixture.requests.some((r) => r.path === "/api/playback")).toBe(false);
   await page.keyboard.press("Enter");
@@ -33,7 +34,7 @@ test("Live consumes the named best source and an explicit source change still re
       () => fixture.requests.filter((r) => r.path === "/api/playback").length,
     )
     .toBe(1);
-  await expect(screen(page)).toHaveAttribute("data-tv-ready", "true");
+  await expectTvReady(page);
   expect(
     fixture.requests.find((r) => r.path === "/api/playback")?.body.stream_id,
   ).toBe("live-stream-1");
@@ -74,7 +75,7 @@ async function play(page: Page, live = false) {
     "data-tv-sources",
     live ? "2" : "8",
   );
-  await expect(screen(page)).toHaveAttribute("data-tv-ready", "true");
+  await expectTvReady(page);
   // A live channel starts its best source immediately; a VOD title opens the
   // picker first, so its second Enter is what picks the source.
   if (!live) await page.keyboard.press("Enter");
@@ -132,12 +133,53 @@ test("Live track selection sends an observation for server replacement without r
   await page.keyboard.press("Escape");
   await expect(screen(page)).toHaveAttribute("data-tv-overlay", "");
 });
+async function chooseLargerSubtitles(page: Page) {
+  for (const key of ["ArrowRight", "ArrowUp", "Enter", "ArrowDown", "Enter"])
+    await page.keyboard.press(key);
+}
+
+test("a refused inline subtitle size save restores the active style and can be retried", async ({ page, baseURL }) => {
+  const fixture = await installRemoteBackend(page, baseURL!, { media: true, captionTracks: true });
+  const captionStyle = page.locator("#tv-caption-style");
+  let resolveRefusal!: () => void;
+  const refusal = new Promise<void>(resolve => { resolveRefusal = resolve; });
+  let refused = false;
+  await page.route("**/api/profiles/*/preferences", async route => {
+    if (route.request().method() !== "PUT" || refused) return route.fallback();
+    refused = true;
+    await refusal;
+    await route.fulfill({ status: 409, json: { error: "Preferences changed. Try again." } });
+  });
+  await play(page);
+  await focusPlayerTool(page, "tracks");
+  await page.keyboard.press("Enter");
+  await expect(screen(page)).toHaveAttribute("data-tv-overlay", "tracks");
+  await chooseLargerSubtitles(page);
+  await expect.poll(() => captionStyle.textContent()).toContain("font-size: 2.75vw");
+  resolveRefusal();
+  await expect.poll(() => captionStyle.textContent()).toContain("font-size: 2.2vw");
+  await expect.poll(() => page.evaluate(() => {
+    const visit = (node: any): boolean => (node.isRenderable && node.viptvText === "Couldn't save this setting. Try again.") ||
+      node.children?.some(visit) === true;
+    return visit((window as any).__viptvRenderer.stage.root);
+  })).toBe(true);
+  await expect(screen(page)).toHaveAttribute("data-tv-screen", "player");
+  await expect(screen(page)).toHaveAttribute("data-tv-overlay", "tracks");
+  const receipt = page.waitForResponse(response =>
+    response.request().method() === "PUT" && new URL(response.url()).pathname.endsWith("/preferences") && response.ok(),
+  );
+  await page.keyboard.press("Enter");
+  expect((await (await receipt).json()).preferences.subtitle_font_scale).toBe(1.25);
+  expect(fixture.bootstrap().preferences?.preferences.subtitle_font_scale).toBe(1.25);
+  await expect(page.getByRole("status")).toHaveText("Large. Selected");
+  await expect.poll(() => captionStyle.textContent()).toContain("font-size: 2.75vw");
+});
 
 test("definitive authentication loss during a player mutation stops media and clears the profile view", async ({
   page,
   baseURL,
 }) => {
-  await installRemoteBackend(page, baseURL!, {
+  const fixture = await installRemoteBackend(page, baseURL!, {
     media: true,
     captionTracks: true,
     expireOnPreference: true,
@@ -146,8 +188,14 @@ test("definitive authentication loss during a player mutation stops media and cl
   await focusPlayerTool(page, "tracks");
   await page.keyboard.press("Enter");
   await expect(screen(page)).toHaveAttribute("data-tv-overlay", "tracks");
-  await page.keyboard.press("ArrowRight");
-  await page.keyboard.press("Enter");
+  await chooseLargerSubtitles(page);
+  await expect.poll(() => fixture.requests.some(request =>
+    request.method === "PUT" && request.path.endsWith("/preferences") &&
+      request.body.preferences.subtitle_font_scale === 1.25,
+  )).toBe(true);
+  await expect.poll(() => fixture.requests.some(request =>
+    request.method === "POST" && request.path === "/api/auth/device/refresh",
+  )).toBe(true);
   await expect(screen(page)).toHaveAttribute("data-tv-screen", "welcome");
   await expect(screen(page)).toHaveAttribute("data-tv-sources", "0");
   expect(
@@ -167,7 +215,7 @@ test("queued playback observations cannot run under a newly paired session", asy
   page,
   baseURL,
 }) => {
-  await installRemoteBackend(page, baseURL!, {
+  const fixture = await installRemoteBackend(page, baseURL!, {
     media: true,
     captionTracks: true,
     expireOnPreference: true,
@@ -196,12 +244,20 @@ test("queued playback observations cannot run under a newly paired session", asy
     )
     .toBe(true);
   await focusPlayerTool(page, "tracks");
-  for (const key of ["Enter", "ArrowRight", "Enter"])
-    await page.keyboard.press(key);
-  await expect(screen(page)).toHaveAttribute("data-tv-screen", "welcome");
-  await expect(screen(page)).toHaveAttribute("data-tv-ready", "true");
   await page.keyboard.press("Enter");
-  await expect(screen(page)).toHaveAttribute("data-tv-ready", "true");
+  await expect(screen(page)).toHaveAttribute("data-tv-overlay", "tracks");
+  await chooseLargerSubtitles(page);
+  await expect.poll(() => fixture.requests.some(request =>
+    request.method === "PUT" && request.path.endsWith("/preferences") &&
+      request.body.preferences.subtitle_font_scale === 1.25,
+  )).toBe(true);
+  await expect.poll(() => fixture.requests.some(request =>
+    request.method === "POST" && request.path === "/api/auth/device/refresh",
+  )).toBe(true);
+  await expect(screen(page)).toHaveAttribute("data-tv-screen", "welcome");
+  await expectTvReady(page);
+  await page.keyboard.press("Enter");
+  await expectTvReady(page);
   await page.keyboard.press("Enter");
   await expect(screen(page)).toHaveAttribute("data-tv-screen", "signed-in", {
     timeout: 5000,
@@ -224,9 +280,8 @@ test("track focus follows server selection and confirmed subtitle size changes t
   await focusPlayerTool(page, "tracks");
   await page.keyboard.press("Enter");
   await expect(screen(page)).toHaveAttribute("data-tv-overlay", "tracks");
-  await expect(screen(page)).toHaveAttribute("data-tv-focus", /:2$/);
-  for (const key of ["ArrowRight", "ArrowUp", "Enter", "ArrowDown", "Enter"])
-    await page.keyboard.press(key);
+  await expect(page.getByRole("status")).toHaveText(/English.*Selected/);
+  await chooseLargerSubtitles(page);
   await expect
     .poll(() =>
       fixture.requests.some(
@@ -253,7 +308,7 @@ test("a failed source replacement retains its server-bound intent for a later ex
   await focusPlayerTool(page, "sources");
   await page.keyboard.press("Enter");
   await expect(screen(page)).toHaveAttribute("data-tv-sources", "8");
-  await expect(screen(page)).toHaveAttribute("data-tv-ready", "true");
+  await expectTvReady(page);
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await expect
@@ -261,7 +316,7 @@ test("a failed source replacement retains its server-bound intent for a later ex
       () => fixture.requests.filter((r) => r.path === "/api/playback").length,
     )
     .toBe(2);
-  await expect(screen(page)).toHaveAttribute("data-tv-ready", "true");
+  await expectTvReady(page);
   expect(
     await page.locator("video").evaluate((v) => (v as HTMLVideoElement).paused),
   ).toBe(false);
@@ -320,7 +375,7 @@ test("Live uses advertised actions, never writes VOD progress, and changes sourc
   await page.keyboard.press("Enter");
   await expect(screen(page)).toHaveAttribute("data-tv-overlay", "sources");
   await expect(screen(page)).toHaveAttribute("data-tv-sources", "2");
-  await expect(screen(page)).toHaveAttribute("data-tv-ready", "true");
+  await expectTvReady(page);
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await expect
@@ -377,7 +432,7 @@ test("manual replacement reports the admitted clock and executes the server-retu
   await focusPlayerTool(page, "sources");
   await page.keyboard.press("Enter");
   await expect(screen(page)).toHaveAttribute("data-tv-sources", "8");
-  await expect(screen(page)).toHaveAttribute("data-tv-ready", "true");
+  await expectTvReady(page);
   const observedBeforeSelection = await page
     .locator("video")
     .evaluate((video) => (video as HTMLVideoElement).currentTime);
@@ -419,7 +474,7 @@ for (const paused of [false, true]) test(`media seek preserves paused=${paused} 
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "MediaFastForward", repeat: true, bubbles: true }));
   });
   await expect.poll(() => fixture.requests.filter((r) => r.path === "/api/playback").length, { timeout: 20000 }).toBe(2);
-  await expect(screen(page)).toHaveAttribute("data-tv-ready", "true", { timeout: 20000 });
+  await expect(() => expectTvReady(page)).toPass({ timeout: 20000 });
   await expect.poll(() => page.locator("video").evaluate((v) => (v as HTMLVideoElement).paused), { timeout: 20000 }).toBe(paused);
   expect(fixture.requests.filter((r) => r.path === "/api/playback")[1].body.position).toBeGreaterThan(0);
   expect(fixture.requests.filter((r) => r.path === "/api/playback")[1].body.position).toBeLessThan(105);
