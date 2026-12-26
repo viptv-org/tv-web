@@ -617,6 +617,42 @@ it("keeps the live Roku cue callback connected while a different release attache
   expect(currentText).toBe("");
 });
 
+it("does not send retired subtitle cleanup through a newly paired session", async () => {
+  const f = setup(vi.fn(), "roku", () => true);
+  const api = Object.assign(f.api, { scopeEpoch: 7 });
+  const ready = lease("provider-native");
+  ready.delivery = {
+    ...ready.delivery!, external_subtitles_supported: true, provider_subtitles_version: 1,
+    mode: "remux", audio_mode: "copy", duration: 120,
+    audio_tracks: [{ input_index: 0, output_audio_ordinal: 0, selected: true, language: "en" }],
+  };
+  const hash = "a".repeat(64);
+  let acceptObservation!: (result: Record<string, unknown>) => void;
+  api.admit.mockResolvedValueOnce(ready);
+  api.call.mockImplementation(async (path: string, method?: string) => {
+    if (path.endsWith("/subtitles")) return {
+      canonical_vtt: "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nFirst cue\n",
+      subtitle_hash: hash,
+    };
+    if (path.endsWith("/subtitle-sync") && method === "POST") return new Promise(resolve => { acceptObservation = resolve; });
+    return {};
+  });
+  await f.controller.start(card, { id: "source" }, false);
+  await f.controller.selectProviderSubtitle({ id: "caption", label: "English", language: "en" });
+  const timing = f.controller.runSubtitleTiming("auto");
+  await vi.waitFor(() => expect(acceptObservation).toBeDefined());
+  api.scopeEpoch++;
+  await f.controller.stop();
+  acceptObservation({
+    version: 1, playback_generation: "old-generation", subtitle_hash: hash, media_identity: "old-media",
+    audio_identity: "old-audio", algorithm_version: "activity-offset-affine-v1", revision: 1,
+    state: "observing", manual: false, correction: null,
+  });
+  await timing;
+  expect(api.call.mock.calls.filter(([path]) => path.endsWith("/subtitle-sync")).map(([, method]) => method)).toEqual(["POST"]);
+  expect(f.controller.providerSubtitleSelected).toBeUndefined();
+});
+
 function providerSeekFixture(changedHash = false, changedAudio = false) {
   const f=setup();
   Object.assign(f.api, { origin: "https://fixture.example", profile: "qa" });

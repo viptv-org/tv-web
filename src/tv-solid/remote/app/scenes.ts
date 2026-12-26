@@ -270,7 +270,7 @@ export function createAppScenes(options: {
     const playerScene = createPlayerScene({
       api, platform, video: () => document.getElementById("tv-video") as HTMLVideoElement,
       snapshot, setSnapshot, setPauseRequested, screen, home, preferences, deviceScope, devicePlayback,
-      sourceHealth, onSubtitleSync: setSubtitleSync, onSubtitleCue: text => {
+      sourceHealth, withSessionAuthority: shell.withSessionAuthority, onSubtitleSync: setSubtitleSync, onSubtitleCue: text => {
         if (text && screen() !== "player") return false;
         setSubtitleCue(text);
         return true;
@@ -380,7 +380,7 @@ export function createAppScenes(options: {
     const fixMissingSound = () => { void player.fixMissingSound(); };
     const trackRevision = createMemo(() => snapshot()?.tracks);
     const openTracks = createTrackPicker({player, roku: isRokuUi, selection: {column: setTrackColumn, row: setChoice, currentColumn: trackColumn, currentRow: choice},
-      revision: trackRevision, timing: subtitleSync,
+      revision: trackRevision, timing: subtitleSync, withSessionAuthority: shell.withSessionAuthority,
       tracksEnabled: () => playerActions().tracks,
       sound: {
         available: soundCanFix, state: soundRecovery,

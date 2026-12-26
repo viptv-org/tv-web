@@ -1,3 +1,4 @@
+import type { WithSessionAuthority } from "./feature-ports";
 import { batch, createSignal, type Accessor, type Setter } from "solid-js";
 import type { RemoteTvApi } from "./api";
 import { createPreferenceControls } from "./preference-controls";
@@ -57,6 +58,7 @@ export function createSettingsScene(options: {
   manageProfile: (index: number) => void;
   onChangeServer?: () => Promise<void> | void;
   subtitlePlayback?: Accessor<SubtitleSettingsPlayback | undefined>;
+  withSessionAuthority?: WithSessionAuthority;
   subtitleStyleChanged?: (value: Preferences) => void;
 }) {
   const tabs = SETTINGS_TABS;
@@ -91,9 +93,11 @@ export function createSettingsScene(options: {
     current: options.preferences, adopt: options.adoptPreferences, request: options.call,
     path: () => options.api.scoped("/preferences"), reload: () => reloadTab(tab()), choose: preferenceChoice,
   });
+  const authorizeSubtitleRequest: WithSessionAuthority = options.withSessionAuthority ?? (work => work());
   const subtitleSettings = createSubtitleSettings({
     preferences: options.preferences, adopt: options.adoptPreferences, dialogs: options.dialogs,
-    request: options.call, path: () => options.api.scoped("/preferences"), scope: options.deviceScope,
+    request: (path, method, body) => authorizeSubtitleRequest(() => options.call(path, method, body)),
+    path: () => options.api.scoped("/preferences"), scope: options.deviceScope,
     retry: () => reloadTab(tabIndex("Subtitles & audio")), playback: options.subtitlePlayback,
     styleChanged: options.subtitleStyleChanged,
   });
@@ -173,11 +177,11 @@ export function createSettingsScene(options: {
 
     if (target === tabIndex("Subtitles & audio")) {
       try {
-        const pref = cachedPrefs ?? await options.api.preferences(signal);
+        const pref = cachedPrefs ?? await authorizeSubtitleRequest(() => options.api.preferences(signal));
         if (!cachedPrefs && !signal.aborted) options.adoptPreferences(pref);
         return subtitleSettings(pref);
       } catch (error) {
-        if (signal.aborted) throw error;
+        if (signal.aborted || (error instanceof DOMException && error.name === "AbortError")) throw error;
         return subtitleSettings();
       }
     }
