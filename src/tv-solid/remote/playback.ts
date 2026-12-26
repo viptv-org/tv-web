@@ -734,6 +734,9 @@ export class RemotePlayback {
   }
 
   get soundRecoveryState(): SoundRecoveryState { return this.soundOutcome; }
+  get awaitingSoundConfirmation(): boolean {
+    return !!this.lease && this.soundPendingConfirmation?.leaseId === this.lease.id;
+  }
   get requiresInspectedDelivery(): boolean { return this.nativeTrackSource(); }
   get canFixMissingSound(): boolean {
     return this.nativeTrackSource() && (!!this.soundOrigin || (!!this.card && !!this.source && !!this.lease));
@@ -830,7 +833,9 @@ export class RemotePlayback {
       return;
     }
     const control = new AbortController();
-    const absoluteTimeout = setTimeout(() => control.abort(), origin.live ? 30_000 : 120_000);
+    const recoveryLimit = origin.live ? 30_000 : 120_000;
+    const recoveryDeadline = Date.now() + recoveryLimit;
+    const absoluteTimeout = setTimeout(() => control.abort(), recoveryLimit);
     let idleTimeout: ReturnType<typeof setTimeout>;
     const progress = () => {
       clearTimeout(idleTimeout);
@@ -861,10 +866,11 @@ export class RemotePlayback {
     } catch {
       if (this.soundRun !== run) return;
       const cancelled = this.soundOutcome === "idle";
-      if (origin.playable && this.lease?.id !== origin.leaseId) {
+      const rollbackBudget = Math.min(30_000, recoveryDeadline - Date.now());
+      if (origin.playable && this.lease?.id !== origin.leaseId && rollbackBudget > 0) {
         const rollback = new AbortController();
         run.control = rollback;
-        const timeout = setTimeout(() => rollback.abort(), 30_000);
+        const timeout = setTimeout(() => rollback.abort(), rollbackBudget);
         try { await this.openSoundRoute(origin, rollback.signal, origin.conversion, true); }
         catch { /* Keep the saved place for an explicit retry. */ }
         finally { clearTimeout(timeout); }

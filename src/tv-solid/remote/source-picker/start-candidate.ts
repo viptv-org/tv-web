@@ -2,7 +2,7 @@ import { SoundRecoveryError, type RemotePlayback } from "../playback";
 import type { Source, TitleAction } from "../types";
 
 export async function startSourceCandidate(options: {
-  player: Pick<RemotePlayback, "replaceSource" | "start" | "stop" | "hasPlaybackProgress" | "leaseId"> & { isRetrying?: boolean; requiresInspectedDelivery?: boolean };
+  player: Pick<RemotePlayback, "replaceSource" | "start" | "stop" | "hasPlaybackProgress" | "leaseId"> & { isRetrying?: boolean; requiresInspectedDelivery?: boolean; awaitingSoundConfirmation?: boolean };
   source: Source; action: TitleAction; direct: boolean; manual: boolean; replacing: boolean; preserveIntent?: boolean; position: () => number;
   positionIsAuthoritative?: () => boolean;
   forceGateway?: boolean;
@@ -107,8 +107,9 @@ export async function startSourceCandidate(options: {
       options.preserveIntent === true,
     );
   const progressDeadline = Date.now() + 20000;
-  while (!manual && !player.hasPlaybackProgress && (player.leaseId || player.isRetrying) && options.current() && Date.now() < progressDeadline)
+  const accepted = () => player.hasPlaybackProgress || player.awaitingSoundConfirmation === true;
+  while (!manual && !accepted() && (player.leaseId || player.isRetrying) && options.current() && Date.now() < progressDeadline)
     await new Promise(resolve => setTimeout(resolve, 25));
   if (!options.current()) throw new DOMException("Playback cancelled", "AbortError");
-  if (!manual && !player.hasPlaybackProgress) throw new Error("This source didn’t start playback.");
+  if (!manual && !accepted()) throw new Error("This source didn’t start playback.");
 }
