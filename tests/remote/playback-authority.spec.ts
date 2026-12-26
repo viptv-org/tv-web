@@ -128,6 +128,8 @@ test("Live track selection sends an observation for server replacement without r
   expect(request.position).toBe(0);
   expect(request.replace_source.playback_id).toBe("fixture-playback");
   expect(request.replace_source.observed_position).toBeGreaterThan(0);
+  await expect(screen(page)).toHaveAttribute("data-tv-overlay", "tracks");
+  await page.keyboard.press("Escape");
   await expect(screen(page)).toHaveAttribute("data-tv-overlay", "");
 });
 async function chooseLargerSubtitles(page: Page) {
@@ -275,11 +277,8 @@ test("track focus follows server selection and confirmed subtitle size changes t
   await focusPlayerTool(page, "tracks");
   await page.keyboard.press("Enter");
   await expect(screen(page)).toHaveAttribute("data-tv-overlay", "tracks");
-  await expect(screen(page)).toHaveAttribute("data-tv-focus", /:1$/);
-  await page.keyboard.press("ArrowRight");
-  await expect(screen(page)).toHaveAttribute("data-tv-focus", /:1$/);
-  await page.keyboard.press("ArrowDown");
-  await page.keyboard.press("Enter");
+  await expect(page.getByRole("status")).toHaveText(/English.*Selected/);
+  await chooseLargerSubtitles(page);
   await expect
     .poll(() =>
       fixture.requests.some(

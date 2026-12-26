@@ -294,7 +294,7 @@ export function createScreenLayer(options: {
       stopPlayer: () => player.stop(), resetScope, landing: scenes.landing, clearProfileView, calibrate: setCalibrationValue,
       navigation: { zone, column, setZone, setColumn },
       manageProfile: index => settings.manageProfile(index),
-      subtitlePlayback: scenes.subtitleSettingsPlayback, subtitleStyleChanged: scenes.subtitleStyleChanged,
+      subtitlePlayback: scenes.subtitleSettingsPlayback, withSessionAuthority: shell.withSessionAuthority, subtitleStyleChanged: scenes.subtitleStyleChanged,
       onChangeServer: options.onChangeServer,
     });
     const setup = createSetupScene({

@@ -69,12 +69,14 @@ export function createSubtitleSettings(options: {
                   options.adopt(receipt);
                   options.styleChanged?.(receipt);
                 }
-              } catch {
+              } catch (error) {
                 if (options.scope() === key && options.preferences() === optimistic) {
                   options.adopt(previous);
                   options.styleChanged?.(previous);
-                  setFailure(id);
-                  setFailedControls(current => ({ ...current, [control.id]: true }));
+                  if (!(error instanceof DOMException && error.name === "AbortError")) {
+                    setFailure(id);
+                    setFailedControls(current => ({ ...current, [control.id]: true }));
+                  }
                 }
               } finally {
                 setPending(undefined);

@@ -2,7 +2,7 @@ import { batch, createEffect, createSignal, type Accessor, type Setter } from "s
 import type { RemotePlayback, SoundRecoveryState } from "../playback";
 import type { Item, Overlay } from "../app-types";
 import type { Preferences } from "../types";
-import type { ScopedRequest } from "../feature-ports";
+import type { ScopedRequest, WithSessionAuthority } from "../feature-ports";
 import { audioTrackLines, languageName, subtitleTrackLines } from "../track-label";
 import type { ProviderSubtitle } from "./provider-subtitles";
 import { createTimingOverlay, itemCanFocus, timingActionEnabled } from "./timing-overlay";
@@ -23,7 +23,7 @@ export function createTrackPicker(options: {
   roku: boolean;
   selection: { column: Setter<number>; row: Setter<number>; currentColumn?: Accessor<number>; currentRow?: Accessor<number> };
   tracksEnabled?: Accessor<boolean>;
-  withSessionAuthority?: <T>(work: () => Promise<T>) => Promise<T>;
+  withSessionAuthority?: WithSessionAuthority;
   revision?: Accessor<unknown>;
   timing?: Accessor<SubtitleSyncUiState | undefined>;
   sound?: { available: Accessor<boolean>; state: Accessor<SoundRecoveryState>; fix: () => void; cancel: () => void };

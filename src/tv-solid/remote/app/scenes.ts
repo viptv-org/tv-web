@@ -270,7 +270,7 @@ export function createAppScenes(options: {
     const playerScene = createPlayerScene({
       api, platform, video: () => document.getElementById("tv-video") as HTMLVideoElement,
       snapshot, setSnapshot, setPauseRequested, screen, home, preferences, deviceScope, devicePlayback,
-      sourceHealth, onSubtitleSync: setSubtitleSync, onSubtitleCue: text => {
+      sourceHealth, withSessionAuthority: shell.withSessionAuthority, onSubtitleSync: setSubtitleSync, onSubtitleCue: text => {
         if (text && screen() !== "player") return false;
         setSubtitleCue(text);
         return true;
