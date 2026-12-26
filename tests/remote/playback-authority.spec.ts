@@ -164,11 +164,13 @@ test("a refused inline subtitle size save restores the active style and can be r
   })).toBe(true);
   await expect(screen(page)).toHaveAttribute("data-tv-screen", "player");
   await expect(screen(page)).toHaveAttribute("data-tv-overlay", "tracks");
+  const receipt = page.waitForResponse(response =>
+    response.request().method() === "PUT" && new URL(response.url()).pathname.endsWith("/preferences") && response.ok(),
+  );
   await page.keyboard.press("Enter");
-  await expect.poll(() => fixture.requests.some(request =>
-    request.method === "PUT" && request.path.endsWith("/preferences") &&
-      request.body.preferences.subtitle_font_scale === 1.25,
-  )).toBe(true);
+  expect((await (await receipt).json()).preferences.subtitle_font_scale).toBe(1.25);
+  expect(fixture.bootstrap().preferences?.preferences.subtitle_font_scale).toBe(1.25);
+  await expect(page.getByRole("status")).toHaveText("Large. Selected");
   await expect.poll(() => captionStyle.textContent()).toContain("font-size: 2.75vw");
 });
 
