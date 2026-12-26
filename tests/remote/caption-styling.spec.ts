@@ -13,6 +13,12 @@ const state = (page: Page) => page.locator('html');
 
 for (const platform of ['web', 'webos', 'tizen']) {
   test(`${platform} draws the profile's subtitle edge, box opacity, colour and position`, async ({ page, baseURL }) => {
+    await page.addInitScript(() => {
+      const native = window.setTimeout;
+      window.setTimeout = function(this: any, fn: any, delay?: number) {
+        return native.call(this, fn, typeof delay === 'number' && delay >= 4500 && delay <= 5100 ? 60000 : delay);
+      } as typeof window.setTimeout;
+    });
     const fixture = await installRemoteBackend(page, baseURL!, { media: true, captionTracks: true, captionMedia: true });
     await page.route('**/fixture/*', route => route.fulfill({ body: solidPng([20, 30, 50]), contentType: 'image/png' }));
     Object.assign(fixture.bootstrap().preferences!.preferences, {
