@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   applyHdrPassthroughMode,
-  canAttemptAutoDirectPlay,
   probePlaybackCapabilities,
   resetPlaybackCapabilitiesCache,
   SAFE_BASELINE_CAPABILITIES,
@@ -171,13 +170,6 @@ describe("Roku hardware & live EDID probe", () => {
     const hevc = caps.video.find((v) => v.codec === "hevc");
     expect(hevc?.hdr).toEqual(["hdr10", "hlg"]);
     expect(toRankingDeviceCapability(caps, "roku").dolby_vision).toBe("unsupported");
-    expect(
-      canAttemptAutoDirectPlay(
-        "roku",
-        { delivery: "direct", video_codec: "hevc", dynamic_range: ["DV"] },
-        caps,
-      ),
-    ).toBe(false);
 
     resetPlaybackCapabilitiesCache();
     vi.stubGlobal(
@@ -357,13 +349,6 @@ describe("LG webOS capability probe", () => {
     const caps = await probePlaybackCapabilities("webos", "auto");
     expect(caps.video.find((v) => v.codec === "hevc")?.hdr).toEqual(["hdr10"]);
     expect(toRankingDeviceCapability(caps, "webos").dolby_vision).toBe("unsupported");
-    expect(
-      canAttemptAutoDirectPlay(
-        "webos",
-        { delivery: "direct", video_codec: "hevc", dynamic_range: ["DV"] },
-        caps,
-      ),
-    ).toBe(false);
   });
 
   it("advertises webOS Dolby Vision when the DV profile decoding query answers for the panel", async () => {
@@ -612,7 +597,7 @@ describe("Generic Web browser capability probe", () => {
   });
 });
 
-describe("toRankingDeviceCapability and canAttemptAutoDirectPlay", () => {
+describe("toRankingDeviceCapability", () => {
   const roku4kHdr = {
     containers: ["hls_fmp4", "hls_ts", "mp4"] as ("hls_fmp4" | "hls_ts" | "mp4")[],
     video: [
@@ -658,39 +643,6 @@ describe("toRankingDeviceCapability and canAttemptAutoDirectPlay", () => {
     });
     expect(toRankingDeviceCapability(roku4kHdr, "web").max_bitrate_mbps).toBeUndefined();
     expect(toRankingDeviceCapability(roku4kHdr, "web").can_play_direct).toBe(true);
-  });
-
-  it("keeps automatic direct playback for qualified webOS, Tizen and Web sources", () => {
-    expect(
-      canAttemptAutoDirectPlay(
-        "roku",
-        { delivery: "direct", video_codec: "HEVC", audio_codecs: ["DD+"], dynamic_range: ["HDR10"] },
-        roku4kHdr,
-      ),
-    ).toBe(false);
-    expect(canAttemptAutoDirectPlay("webos", { delivery: "direct" }, roku4kHdr)).toBe(true);
-    expect(canAttemptAutoDirectPlay("tizen", { delivery: "direct" }, roku4kHdr)).toBe(true);
-    expect(canAttemptAutoDirectPlay("web", { delivery: "direct" }, roku4kHdr)).toBe(true);
-
-    // Even hybrid HDR labels cannot establish an inspected Roku rendition.
-    expect(
-      canAttemptAutoDirectPlay(
-        "roku",
-        { delivery: "direct", video_codec: "hevc", audio_codecs: ["eac3"], dynamic_range: ["DV", "HDR10"] },
-        roku4kHdr,
-      ),
-    ).toBe(false);
-
-    // Vizio, baseline, torrent, explicit track selection, DV-only without DV display, HDR when off, unsupported video/audio.
-    expect(canAttemptAutoDirectPlay("vizio", { delivery: "direct" }, roku4kHdr)).toBe(false);
-    expect(canAttemptAutoDirectPlay("web", { delivery: "direct" }, SAFE_BASELINE_CAPABILITIES)).toBe(false);
-    expect(canAttemptAutoDirectPlay("roku", { delivery: "torrent" }, roku4kHdr)).toBe(false);
-    expect(canAttemptAutoDirectPlay("roku", { delivery: "direct" }, roku4kHdr, { audio_track: 1 })).toBe(false);
-    expect(canAttemptAutoDirectPlay("roku", { delivery: "direct", dynamic_range: ["DV"] }, roku4kHdr)).toBe(false);
-    expect(canAttemptAutoDirectPlay("roku", { delivery: "direct", dynamic_range: ["HDR10"] }, roku4kHdr, {}, "off")).toBe(false);
-    expect(canAttemptAutoDirectPlay("roku", { delivery: "direct", video_codec: "av1" }, roku4kHdr)).toBe(false);
-    expect(canAttemptAutoDirectPlay("roku", { delivery: "direct", audio_codecs: ["dts"] }, roku4kHdr)).toBe(false);
-    expect(canAttemptAutoDirectPlay("roku", { delivery: "direct", live: true }, roku4kHdr)).toBe(false);
   });
 });
 
@@ -903,48 +855,7 @@ describe("Vizio model evidence", () => {
   });
 });
 
-describe("client Direct Play guardrails", () => {
-  const caps1080 = {
-    containers: ["hls_fmp4", "hls_ts", "mp4"] as ("hls_fmp4" | "hls_ts" | "mp4")[],
-    video: [
-      { codec: "h264" as const, max_width: 1920, max_height: 1080, max_level: 42, ten_bit: false, hdr: [] },
-      { codec: "hevc" as const, max_width: 1920, max_height: 1080, max_level: 150, ten_bit: false, hdr: [] },
-    ],
-    video_codecs: ["h264", "hevc"],
-    audio_codecs: ["aac", "ac3"],
-    max_width: 1920,
-    max_height: 1080,
-    enhanced: true,
-  };
-
-  it("requires every source audio codec to be supported regardless of order", () => {
-    expect(canAttemptAutoDirectPlay(
-      "webos",
-      { delivery: "direct", video_codec: "h264", audio_codecs: ["truehd", "ac3"] },
-      caps1080,
-    )).toBe(false);
-    expect(canAttemptAutoDirectPlay(
-      "webos",
-      { delivery: "direct", video_codec: "h264", audio_codecs: ["ac3", "truehd"] },
-      caps1080,
-    )).toBe(false);
-    expect(canAttemptAutoDirectPlay(
-      "webos",
-      { delivery: "direct", video_codec: "h264", audio_codecs: ["ac3", "aac"] },
-      caps1080,
-    )).toBe(true);
-  });
-
-  it("rejects a source that exceeds the known panel height", () => {
-    expect(canAttemptAutoDirectPlay("webos", { delivery: "direct", quality_height: 2160 }, caps1080)).toBe(false);
-    expect(canAttemptAutoDirectPlay(
-      "webos",
-      { delivery: "direct", presentation: { quality: "4K" } },
-      caps1080,
-    )).toBe(false);
-    expect(canAttemptAutoDirectPlay("webos", { delivery: "direct", quality_height: 1080 }, caps1080)).toBe(true);
-  });
-
+describe("Roku sink channel limit", () => {
   it("reads sibling audio.eac3_channels emitted by WorkerTask.brs", async () => {
     const g = globalThis as { __viptvProbeRokuCapabilities?: () => Promise<unknown> };
     const previous = g.__viptvProbeRokuCapabilities;
