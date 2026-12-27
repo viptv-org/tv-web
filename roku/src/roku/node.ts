@@ -55,6 +55,7 @@ const CORNER_GRADIENT_PNGS: Record<string, string> = {
 export class RokuNode extends Events {
   uid = nextUid++;
   private _isText: boolean;
+  private _virtual: boolean;
   readonly stage: any;
   readonly renderer: any;
   dom: any;
@@ -173,8 +174,9 @@ export class RokuNode extends Events {
     this.renderer = renderer;
     this.stage = renderer;
     this._isText = text;
-    this.dom = existingRoot || createElement(props.compositorHolder ? 'SolidMotionGroup' : 'group');
     const p = props || {};
+    this._virtual = p.__viptvVirtual === true;
+    this.dom = existingRoot || (this._virtual ? null : createElement(p.compositorHolder ? 'SolidMotionGroup' : 'group'));
     this._color = p.color !== undefined ? p.color : 0xffffffff;
     // A missing corner on a gradient view is transparent on the web. Keep
     // `_color` white for the Poster blend tint, but use transparent black as
@@ -204,7 +206,7 @@ export class RokuNode extends Events {
     if (p.parent) this.parent = p.parent;
     this._initializing = false;
     if (text) this.reflow();
-    this.renderer.markDirty(this);
+    if (!this._virtual) this.renderer.markDirty(this);
   }
 
   private applyProps(props: any) {
@@ -303,20 +305,20 @@ export class RokuNode extends Events {
       this._parent = null;
       const i = old._children.indexOf(this);
       if (i >= 0) old._children.splice(i, 1);
-      tmTransaction.removeNode(old.dom, this.dom);
+      if (old.dom && this.dom) tmTransaction.removeNode(old.dom, this.dom);
       old.markTransform();
     }
     if (value) {
       this._parent = value;
       value._children.push(this);
-      insertNode(value.dom, this.dom);
+      if (value.dom && this.dom) insertNode(value.dom, this.dom);
       // zIndex is normally set before the node is parented. Sorting here (not
       // only when zIndex changes later) is what puts nav/FPS/page/background
       // in the order the shared UI expects. All-zero-zIndex grids/lists keep
       // insertion order, so skip the reorder for the common case.
       if (this._zIndex !== 0 || value._children.some((child) => child._zIndex !== 0)) {
         value._orderDirty = true;
-        value.renderer.markDirty(value);
+        if (!value._virtual) value.renderer.markDirty(value);
       }
       value.markTransform();
     }
@@ -327,17 +329,17 @@ export class RokuNode extends Events {
     if (child.parent) {
       const i = child.parent._children.indexOf(child);
       if (i >= 0) child.parent._children.splice(i, 1);
-      tmTransaction.removeNode(child.parent.dom, child.dom);
+      if (child.parent.dom && child.dom) tmTransaction.removeNode(child.parent.dom, child.dom);
     }
     child._parent = this;
     geometryEpoch++;
     const at = before ? this._children.indexOf(before) : -1;
     if (at < 0) this._children.push(child);
     else this._children.splice(at, 0, child);
-    insertNode(this.dom, child.dom, before ? before.dom : undefined);
+    if (this.dom && child.dom) insertNode(this.dom, child.dom, before && before.dom ? before.dom : undefined);
     if (child._zIndex !== 0 || this._children.some((c) => c._zIndex !== 0)) {
       this._orderDirty = true;
-      this.renderer.markDirty(this);
+      if (!this._virtual) this.renderer.markDirty(this);
     }
   }
 
@@ -347,6 +349,7 @@ export class RokuNode extends Events {
   }
 
   private markOrder() {
+    if (this._virtual) return;
     if (this._parent) this._parent._orderDirty = true;
     if (this._parent) this.renderer.markDirty(this._parent);
     else this.renderer.markDirty(this);
@@ -561,7 +564,7 @@ export class RokuNode extends Events {
 
   effectDirty() {
     this._effectDirty = true;
-    this.renderer.markDirty(this);
+    if (!this._virtual) this.renderer.markDirty(this);
   }
   markTransform(kind: "position" | "alpha" | "geometry" = "geometry") {
     this._transformDirty = true;
@@ -571,11 +574,11 @@ export class RokuNode extends Events {
       if (!this.detachedVisualHolder || this._parent || this._children.length) geometryEpoch++;
     }
     (globalThis as any).__viptvMarkNativeSync?.(this, kind);
-    if (!this.detachedVisualHolder) this.renderer.markDirty(this);
+    if (!this.detachedVisualHolder && !this._virtual) this.renderer.markDirty(this);
   }
-  markVisual() { this._visualDirty = true; this.renderer.markDirty(this); }
-  markClip() { this._clipDirty = true; this.renderer.markDirty(this); }
-  requestRender() { this.renderer.markDirty(this); }
+  markVisual() { this._visualDirty = true; if (!this._virtual) this.renderer.markDirty(this); }
+  markClip() { this._clipDirty = true; if (!this._virtual) this.renderer.markDirty(this); }
+  requestRender() { if (!this._virtual) this.renderer.markDirty(this); }
 
   private _anims: Map<string, any> | null = null;
   private _fontFace: any = null;
@@ -693,7 +696,7 @@ export class RokuNode extends Events {
   // ---- visuals ----------------------------------------------------------
 
   private ensureVisual() {
-    if (this._externalVisual) return;
+    if (this._virtual || this._externalVisual) return;
     const emptyColor = ((this._colorTL | this._colorTR | this._colorBL | this._colorBR) & 255) === 0;
     if (!this._isText && !this.src && !this._shader && (!this._hasColor || emptyColor)) {
       if (this.visual) {
@@ -725,6 +728,13 @@ export class RokuNode extends Events {
   }
 
   claimVisual(type: 'poster' | 'rectangle' | 'group' | 'label') {
+    if (this._virtual) {
+      const claimed = createElement(type);
+      const kind = type === 'rectangle' ? 'rect' : type;
+      (claimed as any).__type = kind;
+      this._claimedVisual = claimed;
+      return claimed;
+    }
     this.ensureVisual();
     const visual = this.visual;
     this._externalVisual = true;
@@ -1251,21 +1261,22 @@ export class RokuNode extends Events {
   }
 
   private reorder() {
-    const sorted = this._children.slice().sort((a, b) => a.zIndex - b.zIndex);
-    if (this.visual) {
+    const sorted = this._children.slice().sort((a, b) => a.zIndex - b.zIndex).filter((child) => !!child.dom);
+    if (this.visual && this.dom) {
       // The node's own visual paints below its children. Insert it before the
       // first child; a plain append here put focused button/card backgrounds
       // over their text.
       if (sorted.length > 0) insertNode(this.dom, this.visual, sorted[0].dom);
       else insertNode(this.dom, this.visual);
     }
+    if (!this.dom) return;
     for (let i = 0; i < sorted.length; i++) insertNode(this.dom, sorted[i].dom);
     this.reorderGradientOverlay();
     this.reorderBands();
   }
 
   flush() {
-    if (this._destroyed) return;
+    if (this._destroyed || this._virtual) return;
     if (this._isText && this._lastFontVersion !== getFontVersion()) this.reflow();
     this.ensureVisual();
     if (this._orderDirty) {
@@ -1341,7 +1352,7 @@ export class RokuNode extends Events {
     if (this._destroyed) return;
     this._destroyed = true;
     // Raw removals alone do not open the SDK transaction that commits them.
-    setProp(this.dom, "visible", false);
+    if (this.dom) setProp(this.dom, "visible", false);
     this._claimedVisual = null;
     if (this.renderer.animator) this.renderer.animator.removeFor(this);
     const kids = this._children.slice();
@@ -1349,16 +1360,18 @@ export class RokuNode extends Events {
     this._children.length = 0;
     if (this._shader) this._shader.nodes.delete(this);
     this._imageRequest?.invalidate();
-    this.clearGradientBands();
-    this.clearGradientOverlay();
-    this.clearShadow();
-    if (this._effect) {
-      try { tmTransaction.removeNode(this.visual || this.dom, this._effect.node); } catch (e) { /* already detached */ }
-      this._effect = null;
-    }
-    if (this.visual) {
-      try { tmTransaction.removeNode(this.dom, this.visual); } catch (e) { /* already detached */ }
-      this.visual = null;
+    if (!this._virtual) {
+      this.clearGradientBands();
+      this.clearGradientOverlay();
+      this.clearShadow();
+      if (this._effect) {
+        try { tmTransaction.removeNode(this.visual || this.dom, this._effect.node); } catch (e) { /* already detached */ }
+        this._effect = null;
+      }
+      if (this.visual) {
+        try { tmTransaction.removeNode(this.dom, this.visual); } catch (e) { /* already detached */ }
+        this.visual = null;
+      }
     }
     const parentDom = this.dom && this.dom.parent;
     if (parentDom) {

@@ -153,7 +153,37 @@ type NativeRecord = {
   onLoad?: () => void;
   motion?: MotionGroup;
   sync: () => void;
+  props?: { [name: string]: any };
+  holderW?: number;
+  holderH?: number;
 };
+
+function sameNativeValue(a: any, b: any): boolean {
+  if (a === b) return true;
+  if (Array.isArray(a) && Array.isArray(b) && a.length === b.length) {
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+    return true;
+  }
+  return false;
+}
+
+function writeNative(record: NativeRecord, visual: any, name: string, value: any) {
+  const cache = record.props ?? (record.props = {});
+  if (name in cache && sameNativeValue(cache[name], value)) return;
+  cache[name] = Array.isArray(value) ? value.slice() : value;
+  setProp(visual, name, value);
+}
+
+function sizeHolder(record: NativeRecord, width: number, height: number) {
+  const holder = record.holder;
+  if (!holder || (record.holderW === width && record.holderH === height)) return;
+  record.holderW = width;
+  record.holderH = height;
+  holder.w = width;
+  holder.h = height;
+  holder.markTransform();
+  holder.flush();
+}
 
 type MotionGroup = { root: any; layer: any; holder: any; clipper: any; references: number; members: { node: any; holder: any }[]; parent?: MotionGroup; key: any; paint?: (kind: string, child: any) => void };
 
@@ -563,7 +593,7 @@ function markModal(node: any, modal: boolean) {
     record.ownAlpha = Number(p.alpha ?? 1);
     const label = record.visual;
     const size = Math.max(1, Math.round(Number(p.size) || 32));
-    setProp(label, "font", fontFace(p.font, size));
+    writeNative(record, label, "font", fontFace(p.font, size));
     const placement = rokuTextPlacement({
       width: p.width,
       textWidth: p.textWidth,
@@ -593,23 +623,18 @@ function markModal(node: any, modal: boolean) {
       });
       text = wrapped.text;
       labelHeight = Math.max(labelHeight, Math.ceil(wrapped.lines.length * Number(p.lineHeight || size)) + 10);
-      setProp(label, "wrap", true);
-      setProp(label, "maxLines", wrapped.lines.length);
+      writeNative(record, label, "wrap", true);
+      writeNative(record, label, "maxLines", wrapped.lines.length);
     }
-    setProp(label, "text", text);
-    setProp(label, "width", labelWidth);
-    setProp(label, "height", labelHeight);
-    setProp(label, "horizAlign", placement.align);
-    setProp(label, "translation", [placement.offsetX, 0]);
-    setProp(label, "vertAlign", "center");
-    if (Number(p.maxlines) === 1) setProp(label, "maxLines", 1);
-    setProp(label, "color", rokuColor(p.color ?? "#ffffff"));
-    if (record.holder) {
-      record.holder.w = labelWidth;
-      record.holder.h = labelHeight;
-      record.holder.markTransform();
-      record.holder.flush();
-    }
+    writeNative(record, label, "text", text);
+    writeNative(record, label, "width", labelWidth);
+    writeNative(record, label, "height", labelHeight);
+    writeNative(record, label, "horizAlign", placement.align);
+    writeNative(record, label, "translation", [placement.offsetX, 0]);
+    writeNative(record, label, "vertAlign", "center");
+    if (Number(p.maxlines) === 1) writeNative(record, label, "maxLines", 1);
+    writeNative(record, label, "color", rokuColor(p.color ?? "#ffffff"));
+    sizeHolder(record, labelWidth, labelHeight);
     syncHolder(record);
   } catch (error: any) {
     console.error("ROKU_NATIVE_TEXT_ERROR " + String(error?.stack || error));
@@ -619,6 +644,8 @@ function markModal(node: any, modal: boolean) {
 (globalThis as any).__viptvNativeTextRemove = (node: any) => {
   if (node) removeRecord(node);
 };
+
+
 
 function sameRadius(a: number | number[] | undefined, b: number | number[] | undefined): boolean {
   if (a === b) return true;
@@ -792,7 +819,7 @@ function iconSource(svg: string, width: number, height: number): { uri: string; 
       record = { kind, node, holder, visual, layer, sync: () => syncHolder(record!) };
       nativeRecords.set(node, record);
       registerSync(node);
-      if (kind === "poster") setProp(visual, "loadDisplayMode", p.fit === "contain" ? "scaleToFit" : p.fit === "cover" ? "scaleToZoom" : "scaleToFill");
+      if (kind === "poster") writeNative(record, visual, "loadDisplayMode", p.fit === "contain" ? "scaleToFit" : p.fit === "cover" ? "scaleToZoom" : "scaleToFill");
       syncHolder(record);
     }
     moveLayer(record, layer);
@@ -826,9 +853,9 @@ function iconSource(svg: string, width: number, height: number): { uri: string; 
               record!.fitHeight = fitHeight;
               record!.fitY = fitY;
               record!.fitX = fitX;
-              setProp(visual, "width", fitWidth);
-              setProp(visual, "height", fitHeight);
-              setProp(visual, "translation", [fitX, fitY]);
+              writeNative(record!, visual, "width", fitWidth);
+              writeNative(record!, visual, "height", fitHeight);
+              writeNative(record!, visual, "translation", [fitX, fitY]);
             }
           }
         }
@@ -838,11 +865,11 @@ function iconSource(svg: string, width: number, height: number): { uri: string; 
           record!.onLoad?.();
         }
       });
-      setProp(visual, "width", record.fitWidth ?? width);
-      setProp(visual, "height", record.fitHeight ?? height);
+      writeNative(record, visual, "width", record.fitWidth ?? width);
+      writeNative(record, visual, "height", record.fitHeight ?? height);
       if (p.logo)
-        setProp(visual, "translation", [record.fitX ?? 0, record.fitY ?? 0]);
-      setProp(visual, "blendColor", rokuColor(icon?.color ?? p.tint ?? "#FFFFFF"));
+        writeNative(record, visual, "translation", [record.fitX ?? 0, record.fitY ?? 0]);
+      writeNative(record, visual, "blendColor", rokuColor(icon?.color ?? p.tint ?? "#FFFFFF"));
     } else if (kind === "rect") {
       let borderWidth = 0;
       let borderColor = "0xFFFFFFFF";
@@ -856,28 +883,23 @@ function iconSource(svg: string, width: number, height: number): { uri: string; 
         }
         borderWidth = Math.max(1, Number(/stroke-width=["']([^"']+)["']/.exec(svg)?.[1] ?? 1));
       }
-      setProp(visual, "color", rokuColor(p.color ?? "rgba(0,0,0,0)"));
-      setProp(visual, "width", record.fitWidth ?? width);
-      setProp(visual, "height", record.fitHeight ?? height);
+      writeNative(record, visual, "color", rokuColor(p.color ?? "rgba(0,0,0,0)"));
+      writeNative(record, visual, "width", record.fitWidth ?? width);
+      writeNative(record, visual, "height", record.fitHeight ?? height);
       if (p.logo)
-        setProp(visual, "translation", [record.fitX ?? 0, record.fitY ?? 0]);
+        writeNative(record, visual, "translation", [record.fitX ?? 0, record.fitY ?? 0]);
       const svgRadius = Number(/data-radius="([\d.]+)"/.exec(svg)?.[1] ?? 0);
       // SceneGraph draws the stroke outside the rectangle. Inset its path so
       // clipped shelves and fields retain their complete outer edge.
       if (borderWidth || record.effectWidth) {
-        setProp(visual, "width", Math.max(1, width - 2 * borderWidth));
-        setProp(visual, "height", Math.max(1, height - 2 * borderWidth));
-        setProp(visual, "translation", [borderWidth, borderWidth]);
+        writeNative(record, visual, "width", Math.max(1, width - 2 * borderWidth));
+        writeNative(record, visual, "height", Math.max(1, height - 2 * borderWidth));
+        writeNative(record, visual, "translation", [borderWidth, borderWidth]);
       }
       applyShape(record, borderWidth ? Math.max(0, svgRadius - borderWidth) : p.radius, borderWidth, borderColor);
     }
     if (kind === "poster") applyShape(record, p.radius, 0, "0x00000000");
-    if (record.holder) {
-      record.holder.w = width;
-      record.holder.h = height;
-      record.holder.markTransform();
-      record.holder.flush();
-    }
+    sizeHolder(record, width, height);
     syncHolder(record);
   } catch (error: any) {
     console.error("ROKU_NATIVE_VISUAL_ERROR " + String(error?.stack || error));
@@ -897,13 +919,6 @@ function iconSource(svg: string, width: number, height: number): { uri: string; 
 
 try {
   render(() => createComponent(createRemoteTvApp(api, "roku"), {}));
-
-
-// Font faces publish asynchronously after the shared entry mounts. Bump the
-// layout epoch once the native faces are measurable so TvText reflows.
-for (const delay of [800, 1800, 3200]) {
-  setTimeout(() => (globalThis as any).__solidtvNotifyFont?.(), delay);
-}
 } catch (error: any) {
   console.error("ROKU_RENDER_ERROR " + String(error?.stack || error));
 }

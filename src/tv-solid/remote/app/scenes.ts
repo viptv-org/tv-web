@@ -29,6 +29,7 @@ import { createPlaybackSegments } from "../player/segments";
 import { type SubtitleSyncUiState } from "../player/provider-subtitles";
 import { captionCssColor, resolveCaptionAppearance } from "../player/caption-backing";
 import { createTrackPicker } from "../player/tracks";
+import { tracksRevisionKey } from "../player/track-revision";
 import { SourceHealth } from "../source-health";
 import { createPlayerScene } from "../player-scene";
 import { createSearchScene } from "../search-scene";
@@ -382,7 +383,7 @@ export function createAppScenes(options: {
     });
     const { buttons: playerButtons, tools: playerTools, buttonBounds: playerButtonBounds, timelineFocused, setTimelineFocused, hideControls: hidePlayerControls } = chrome;
     const fixMissingSound = () => { void player.fixMissingSound(); };
-    const trackRevision = createMemo(() => snapshot()?.tracks);
+    const trackRevision = createMemo(() => tracksRevisionKey(snapshot()?.tracks, player.providerSubtitleSelected));
     const openTracks = createTrackPicker({player, roku: isRokuUi, selection: {column: setTrackColumn, row: setChoice, currentColumn: trackColumn, currentRow: choice},
       revision: trackRevision, timing: subtitleSync, withSessionAuthority: shell.withSessionAuthority,
       tracksEnabled: () => playerActions().tracks,
@@ -393,6 +394,9 @@ export function createAppScenes(options: {
       dialogs: {current: overlay, open: openOverlay, replace: overlays.replace, close: closeOverlay, parent: overlays.restoreParent},
       subtitle: {enabled: () => playerActions().subtitle_style, current: preferences, adopt: setPreferences, request: call,
         path: () => api.scoped("/preferences"), override: setCaptionOverride, settings: openSubtitleSettings}});
+    createEffect(() => {
+      if (screen() === "player" && snapshot()?.state === "playing") openTracks.prewarmTrackItems();
+    });
     function openSubtitleSettings() {
       const lease = player.leaseId;
       if (!lease) return;

@@ -359,6 +359,7 @@ function visualNode(
 ): JSX.Element {
   const modalLayer = useContext(ModalLayerContext);
   const node = createElement(kind) as ElementNode;
+  if (ROKU) (node as any).lng.__viptvVirtual = true;
   const transitions = props.transition;
   if (ROKU && 'children' in props && transitions &&
     ['x','y','alpha'].some(key => key in props && (transitions === true || transitions[key]))) {
@@ -535,10 +536,6 @@ function visualNode(
   if (props.onError || props.onLoad)
     mapped.onEvent = ROKU ? { failed: () => props.onError?.() }
       : { failed: (_node: unknown, event?: { error?: unknown }) => props.onError?.(event?.error), loaded: () => props.onLoad?.() };
-  // The shared runtime uses `nodeRef` as a post-render callback, not the
-  // Solid `ref` field. The core ignores it, so call it once the ElementNode
-  // exists; text/native bridges and the screen focus scope depend on this.
-  if (props.nodeRef) onMount(() => props.nodeRef(node));
   spread(node, mapped, true);
   // The native host's RokuNode reads x/y/w/h from the plain props object.
   // Ensure the tv-web getters are materialised there as well; the generic
@@ -582,13 +579,15 @@ function visualNode(
         decodeHeight: props.decodeHeight,
         onLoad: props.onLoad,
       });
+      let applied = false;
       const update = () => {
         const current = node as any;
-        if (current?.lng?.dom)
-          (globalThis as any).__viptvNativeVisual(current.lng, spec());
+        if (typeof current?.lng?.claimVisual !== "function") return;
+        applied = true;
+        (globalThis as any).__viptvNativeVisual(current.lng, spec());
       };
       createEffect(update);
-      onMount(update);
+      onMount(() => { if (!applied) update(); });
       onCleanup(() => {
         const current = node as any;
         (globalThis as any).__viptvNativeVisualRemove?.(current?.lng);
@@ -679,8 +678,10 @@ function rokuText(props: Record<string, any>): JSX.Element {
     props.centerY !== undefined
       ? props.centerY - (size().h ?? 0) / 2
       : (props.y ?? 0);
+  let applied = false;
   const update = (current: any) => {
-    if (!current?.lng?.dom) return;
+    if (typeof current?.lng?.claimVisual !== "function") return;
+    applied = true;
     (globalThis as any).__viptvNativeText(current.lng, {
       text: spec().text,
       width: boxW(),
@@ -698,7 +699,7 @@ function rokuText(props: Record<string, any>): JSX.Element {
     });
   };
   createEffect(() => update(node()));
-  onMount(() => update(node()));
+  onMount(() => { if (!applied) update(node()); });
   onCleanup(() => (globalThis as any).__viptvNativeTextRemove?.(node()?.lng));
   return visualNode(
     {

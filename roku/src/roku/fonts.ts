@@ -48,6 +48,7 @@ const faces = new Map<string, FontFace>();
 let measureApi: any = null;
 let measureApiError: string | null = null;
 let fontVersion = 0;
+let notifyTimer: any = null;
 
 /** Increments whenever a face becomes measurable. */
 export function getFontVersion(): number {
@@ -61,14 +62,18 @@ export function getFontVersion(): number {
  * leave auto-width text at its stale zero width.
  */
 export function notifyFontChanged(): void {
-  fontVersion++;
-  const g = globalThis as any;
-  g.__solidtvFontVersion = fontVersion;
-  g.__solidtvNotifyFont?.();
-  const renderer = g.__rokuRenderer;
-  if (renderer && typeof renderer.onFontVersionChanged === 'function') {
-    renderer.onFontVersionChanged();
-  }
+  if (notifyTimer !== null) return;
+  notifyTimer = setTimeout(() => {
+    notifyTimer = null;
+    fontVersion++;
+    const g = globalThis as any;
+    g.__solidtvFontVersion = fontVersion;
+    g.__solidtvNotifyFont?.();
+    const renderer = g.__rokuRenderer;
+    if (renderer && typeof renderer.onFontVersionChanged === 'function') {
+      renderer.onFontVersionChanged();
+    }
+  }, 60);
 }
 
 function api(): any {
@@ -118,7 +123,7 @@ function cacheWidth(face: FontFace, text: string): number {
     // The first measurement can race font publication. Retry on a timer and
     // ask the renderer to reflow; permanently marking the face unready here
     // left auto-width labels (the keyboard action keys) at 8 px.
-    if (face.retries < 6) {
+    if (face.retries < 2) {
       face.retries++;
       if (face.retryTimer === null || face.retryTimer === undefined) {
         face.retryTimer = setTimeout(() => {
@@ -145,14 +150,13 @@ function cacheWidth(face: FontFace, text: string): number {
 /** Width of `text` at `fontSize` pixels. Returns 0 until the face is ready. */
 export function measureText(fontFamily: string | undefined, fontWeight: number | string | undefined, fontSize: number, text: string): number {
   const uri = resolveFontUri(fontFamily, fontWeight);
+  const metrics = FONT_METRICS[uri];
+  if (metrics !== undefined) return (measureMsdf(metrics, text) * fontSize) / metrics.size;
   const size = Math.max(1, Math.round(fontSize));
-  // Prefer the exact face the Label uses. Roku unloads a Font node that no
-  // visible Label references, so the 32 pt measurement face can report
-  // "Font is not yet loaded" after boot even though its object is still in
-  // our map. The per-size face is kept loaded by the Label that uses it.
   const exact = faces.get(uri + '@' + size);
-  const face = exact !== undefined && exact.ready ? exact : faces.get(uri);
-  if (face === undefined || !face.ready) return 0;
+  const base = faces.get(uri);
+  const face = exact?.ready ? exact : base?.ready ? base : undefined;
+  if (face === undefined) return 0;
   return (cacheWidth(face, text) * fontSize) / face.size;
 }
 
@@ -185,13 +189,17 @@ export function measureWrapText(fontFamily: string | undefined, fontWeight: numb
 
 export function fontMetrics(fontFamily: string | undefined, fontWeight: number | string | undefined, fontSize: number) {
   const uri = resolveFontUri(fontFamily, fontWeight);
+  if (FONT_METRICS[uri] !== undefined) {
+    const lineHeight = webLineHeight(fontFamily, fontWeight, fontSize);
+    return { lineHeight, ascent: lineHeight * 0.8, descent: lineHeight * 0.2 };
+  }
   const size = Math.max(1, Math.round(fontSize));
   const exact = faces.get(uri + '@' + size);
   if (exact !== undefined && exact.ready) {
     return { lineHeight: exact.lineHeight, ascent: exact.ascent, descent: exact.descent };
   }
   const face = faces.get(uri);
-  const scale = fontSize / BASE_FONT_SIZE;
+  const scale = fontSize / (face?.size ?? BASE_FONT_SIZE);
   if (face === undefined || !face.ready) {
     return { lineHeight: fontSize * 1.2, ascent: fontSize * 0.8, descent: fontSize * 0.2 };
   }
@@ -259,16 +267,19 @@ export function loadFace(uri: string, root: any, size: number = BASE_FONT_SIZE):
   const m = api();
   const ready = (ref: TmNodeRef) => {
     if (face.ready) return;
-    face.ready = true;
     try {
-      face.lineHeight = m.getOneLineHeight(ref);
-      face.ascent = m.getAscent(ref);
-      face.descent = m.getDescent(ref);
+      const lineHeight = Number(m.getOneLineHeight(ref));
+      const ascent = Number(m.getAscent(ref));
+      const descent = Number(m.getDescent(ref));
+      if (!(lineHeight > 0) || !Number.isFinite(ascent) || !Number.isFinite(descent)) return;
+      face.lineHeight = lineHeight;
+      face.ascent = ascent;
+      face.descent = descent;
+      face.ready = true;
     } catch (e) {
-      face.ready = false;
       console.error('ROKU_FONT metrics failed ' + uri + ': ' + String((e as any)?.message ?? e));
+      return;
     }
-    if (face.ready) notifyFontChanged();
   };
 
   if (m !== null && face.ref !== null) {
@@ -316,20 +327,7 @@ export async function loadBundledFonts(root: any): Promise<void> {
       whenFontReady(face.ref),
       new Promise<void>((resolve) => setTimeout(resolve, 2500)),
     ]).then(
-      () => {
-        if (!face.ready) {
-          try {
-            const m = api();
-            face.ready = true;
-            face.lineHeight = m.getOneLineHeight(face.ref!);
-            face.ascent = m.getAscent(face.ref!);
-            face.descent = m.getDescent(face.ref!);
-          } catch (e) {
-            face.ready = false;
-          }
-          if (face.ready) notifyFontChanged();
-        }
-      },
+      () => {},
       () => {
         face.failed = true;
       },

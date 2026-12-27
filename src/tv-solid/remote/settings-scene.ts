@@ -20,6 +20,22 @@ import type { DevicePlayback } from "./device-playback";
 import type { Screen } from "./app-types";
 import type { Arrival, LandingScene } from "./landing-scene";
 
+function sameSettingsRows(previous: readonly Item[] | undefined, next: readonly Item[]) {
+  if (!previous || previous.length !== next.length) return false;
+  for (let index = 0; index < next.length; index++) {
+    const a = previous[index], b = next[index];
+    if (a.id !== b.id || a.label !== b.label || a.value !== b.value || a.description !== b.description ||
+        a.toggle !== b.toggle || a.chevron !== b.chevron || a.disabled !== b.disabled || a.passive !== b.passive ||
+        a.heading !== b.heading || a.indent !== b.indent || a.pending !== b.pending || a.error !== b.error ||
+        a.section !== b.section) return false;
+    if (a.swatches !== b.swatches) {
+      if (!a.swatches || !b.swatches || a.swatches.length !== b.swatches.length ||
+          a.swatches.some((value, at) => value !== b.swatches![at])) return false;
+    }
+  }
+  return true;
+}
+
 /** The Settings screen's state and its boards.
  *
  * The screen is a list of rows that each know how to run themselves, built per
@@ -199,6 +215,13 @@ export function createSettingsScene(options: {
     return [];
   }
 
+  function rememberTab(target: number, rows: Item[]): Item[] {
+    const previous = tabCache.get(target);
+    const stable = previous && sameSettingsRows(previous, rows) ? previous : rows;
+    tabCache.set(target, stable);
+    return stable;
+  }
+
   function warmTabs() {
     if (prefetched) return;
     prefetched = true;
@@ -208,9 +231,9 @@ export function createSettingsScene(options: {
     const signal = controller.signal;
     const store = (target: number, rows: Item[]) => {
       if (signal.aborted) return;
-      tabCache.set(target, rows);
+      const stable = rememberTab(target, rows);
       if (options.screen() === "settings" && tab() === target && !items().length) {
-        setItems(rows);
+        setItems(stable);
         options.loading(false);
         arrival?.land();
       }
@@ -244,30 +267,33 @@ export function createSettingsScene(options: {
     scope?.abort();
     scope = new AbortController();
     signal = scope.signal;
-    setTab(next);
-    warmTabs();
-
     const cached = tabCache.get(next);
     const hasWarmDisplay = preserveItems || (cached !== undefined && cached.length > 0);
-    if (!preserveItems) {
-      if (cached !== undefined) {
-        setItems(cached);
-        options.loading(false);
-      } else {
-        setItems([]);
-        options.loading(true);
+    batch(() => {
+      setTab(next);
+      if (!preserveItems) {
+        if (cached !== undefined) {
+          setItems(cached);
+          options.loading(false);
+        } else {
+          setItems([]);
+          options.loading(true);
+        }
       }
-    }
+    });
+    warmTabs();
     const own = arrival = preserveItems || cached !== undefined ? undefined : options.landing.begin(signal);
 
     try {
       const nextItems = await buildTabItems(next, signal);
       if (signal.aborted) return;
-      tabCache.set(next, nextItems);
+      const stableItems = rememberTab(next, nextItems);
       if (tab() === next) {
-        setItems(nextItems);
-        options.loading(false);
-        own?.land();
+        batch(() => {
+          if (!sameSettingsRows(items(), stableItems)) setItems(stableItems);
+          options.loading(false);
+          own?.land();
+        });
       }
       // Refresh sibling preference-backed tabs in cache when preferences changed.
       if (preserveItems && [tabIndex("Playback"), tabIndex("Subtitles & audio"), tabIndex("Display")].includes(next)) {
@@ -277,7 +303,7 @@ export function createSettingsScene(options: {
             const idx = tabIndex(label);
             if (idx !== next) {
               void buildTabItems(idx, signal, latestPrefs).then(rows => {
-                if (!signal.aborted) tabCache.set(idx, rows);
+                if (!signal.aborted) rememberTab(idx, rows);
               }).catch(() => {});
             }
           }
