@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { installRemoteBackend } from "../preview/remote-backend";
 import { expectTvReady } from "./startup-ready";
 import { remoteTvEntry } from "../preview/platform-entry";
+import { focusPlayerTool } from "./navigation-helpers";
 import type { OpenPlayerRequest, PlayerSnapshot } from "../../vendor/video/src/types";
 
 async function playWithEmptyTracks(page: Page, origin: string) {
@@ -63,8 +64,7 @@ async function openSoundControl(page: Page) {
   await page.keyboard.press("Space");
   await expect(root).toHaveAttribute("data-tv-player-state", "paused");
   await expect(root).toHaveAttribute("data-tv-player-tools", /tracks/);
-  await page.keyboard.press("ArrowUp");
-  await page.keyboard.press("ArrowRight");
+  await focusPlayerTool(page, "tracks");
   await page.keyboard.press("Enter");
   await expect(root).toHaveAttribute("data-tv-overlay", "tracks");
   return root;

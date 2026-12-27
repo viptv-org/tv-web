@@ -48,8 +48,7 @@ test("Live consumes the named best source and an explicit source change still re
         .evaluate((v) => (v as HTMLVideoElement).currentTime),
     )
     .toBeGreaterThan(0.2);
-  await page.keyboard.press("ArrowUp");
-  await page.keyboard.press("ArrowRight");
+  await focusPlayerTool(page, "sources");
   await page.keyboard.press("Enter");
   await expect(screen(page)).toHaveAttribute("data-tv-overlay", "sources");
   await expect(screen(page)).toHaveAttribute("data-tv-sources", "2");
@@ -113,7 +112,7 @@ test("Live track selection sends an observation for server replacement without r
     captionTracks: true,
   });
   await play(page, true);
-  await page.keyboard.press("ArrowUp");
+  await focusPlayerTool(page, "tracks");
   await page.keyboard.press("Enter");
   await expect(screen(page)).toHaveAttribute("data-tv-overlay", "tracks");
   await page.keyboard.press("ArrowUp");
@@ -370,8 +369,7 @@ test("Live uses advertised actions, never writes VOD progress, and changes sourc
         r.path.endsWith("/progress") || r.path.endsWith("/playback-events"),
     ),
   ).toBe(false);
-  await page.keyboard.press("ArrowUp");
-  await page.keyboard.press("ArrowRight");
+  await focusPlayerTool(page, "sources");
   await page.keyboard.press("Enter");
   await expect(screen(page)).toHaveAttribute("data-tv-overlay", "sources");
   await expect(screen(page)).toHaveAttribute("data-tv-sources", "2");
@@ -510,8 +508,9 @@ test("a VOD decoder also obeys explicit server refusal of pause and seek", async
       }),
     ),
   );
-  await page.keyboard.press("ArrowRight");
+  await focusPlayerTool(page, "aspect");
   await page.keyboard.press("Enter");
+  await expect(screen(page)).toHaveAttribute("data-tv-overlay", "");
   expect(
     await page
       .locator("video")
