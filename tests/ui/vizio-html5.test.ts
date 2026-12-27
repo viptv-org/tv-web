@@ -160,6 +160,55 @@ describe("Vizio HTML5 autoplay and CORS classification", () => {
   });
 });
 
+describe("Vizio HTML5 sound-only first-picture guard", () => {
+  function nativeHlsMedia() {
+    return fakeMedia({ canPlayType: vi.fn((type: string) => /mpegurl/i.test(type) ? "maybe" : "") });
+  }
+
+  it("keeps a sound-only request playing past eight seconds without a decoded picture", async () => {
+    vi.useFakeTimers();
+    try {
+      const media = nativeHlsMedia();
+      const player = adapter(media);
+      const opening = player.open({
+        url: "https://media.example/sound/index.m3u8",
+        kind: "vod",
+        deliveryFormat: "hls",
+        expectedVideo: false,
+      });
+      media.fire("loadedmetadata");
+      await opening;
+      expect(player.snapshot.state).toBe("playing");
+      await vi.advanceTimersByTimeAsync(8_100);
+      expect(player.snapshot.state).toBe("playing");
+      expect(player.snapshot.error).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("still fails a copied lease with no picture after eight seconds", async () => {
+    vi.useFakeTimers();
+    try {
+      const media = nativeHlsMedia();
+      const player = adapter(media);
+      const opening = player.open({
+        url: "https://media.example/copy/index.m3u8",
+        kind: "vod",
+        deliveryFormat: "hls",
+      });
+      media.fire("loadedmetadata");
+      await opening;
+      expect(player.snapshot.state).toBe("playing");
+      await vi.advanceTimersByTimeAsync(8_000);
+      expect(player.snapshot.state).toBe("error");
+      expect(player.snapshot.error?.message).toBe("The selected source did not produce a decoded video frame.");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe("Vizio HTML5 hls.js engine tuning", () => {
   it("uses conservative buffers on low-RAM Smart TVs and keeps the desktop budget", () => {
     expect(hlsBufferLimits(true)).toEqual({ maxBufferLength: 20, maxMaxBufferLength: 30, backBufferLength: 15 });

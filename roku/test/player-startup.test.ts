@@ -488,6 +488,31 @@ it.each(["probe missing", "channels unknown"])("does not consider E-AC-3 confirm
   }
 });
 
+it("keeps a sound-only stream playing without a reported picture", async () => {
+  const player = createPlayer();
+  native.load.mockResolvedValueOnce(undefined);
+  await player.open({
+    url: "https://gateway.example/media/sound/index.m3u8",
+    kind: "vod",
+    deliveryMode: "managed",
+    deliveryFormat: "hls",
+    expectedVideo: false,
+    expectedAudio: true,
+  });
+  native.play.mockImplementationOnce(() => emit({
+    state: "playing", position: 1, duration: 100, videoFormat: "", videoPresented: false,
+    presentationSampling: true, audioFormat: "aac",
+  }));
+  await expect(player.play()).resolves.toBeUndefined();
+  expect(player.snapshot.state).toBe("playing");
+  expect(player.snapshot.diagnostics?.firstFrameMs).toBeUndefined();
+  emit({
+    state: "playing", position: 2, duration: 100, videoFormat: "", videoPresented: false,
+    presentationSampling: true, audioFormat: "aac",
+  });
+  expect(player.snapshot.time.positionSeconds).toBe(2);
+});
+
 it("exposes decoder startup before it observes a playing video stream", async () => {
   const player = createPlayer();
   await player.open({ url: "https://media.example/video", kind: "vod", expectedAudio: true });

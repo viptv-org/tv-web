@@ -1529,6 +1529,9 @@ describe("1-shot safe-baseline automatic fallback", () => {
     expect(formatDeliveryBadge({ kind: "gateway", url: "https://x/a.m3u8", format: "hls", mode: "remux", video_mode: "copy", audio_mode: "encode" })).toBe("Transmuxing · Audio");
     expect(formatDeliveryBadge({ kind: "gateway", url: "https://x/a.m3u8", format: "hls", mode: "transcode", video_mode: "copy", audio_mode: "encode" })).toBe("Transmuxing · Audio");
     expect(formatDeliveryBadge({ kind: "gateway", url: "https://x/a.m3u8", format: "hls", mode: "transcode", video_mode: "encode", audio_mode: "encode" })).toBe("Transcoding");
+    expect(formatDeliveryBadge({ kind: "gateway", url: "https://x/a.m3u8", format: "hls", mode: "remux", video_mode: "none", audio_mode: "copy" })).toBe("Transmuxing");
+    expect(formatDeliveryBadge({ kind: "gateway", url: "https://x/a.m3u8", format: "hls", mode: "transcode", video_mode: "none", audio_mode: "encode" })).toBe("Transmuxing · Audio");
+    expect(formatDeliveryBadge({ kind: "gateway", url: "https://x/a.m3u8", format: "hls", mode: "direct", video_mode: "none", audio_mode: "copy" })).toBe("Proxying");
     expect(formatDeliveryBadge({ kind: "gateway", url: "https://x/a.m3u8", format: "hls" })).toBe("Gateway");
   });
 
@@ -2396,8 +2399,131 @@ describe("remembered audio language on direct play", () => {
   });
 });
 
+
+describe("sound-only deliveries", () => {
+  function soundLease(id: string, overrides: Partial<Delivery> = {}): Lease {
+    const result = lease(id);
+    result.actions = { ...result.actions!, report_progress: true };
+    result.delivery = {
+      ...result.delivery!, url: "https://media.example/sound/index.m3u8", format: "hls",
+      mode: "remux", video_mode: "none", audio_mode: "copy", position: 0,
+      timeline_offset_seconds: 48.6, duration: 600, ...overrides,
+    };
+    return result;
+  }
+
+  it.each(["web", "webos"])("starts a %s lease without a picture when its clock passes the start place and saves the place", async platform => {
+    const { controller, player, api, emit, presented } = setup(vi.fn(), platform);
+    Object.assign(api, { profile: "fixture", scopeEpoch: 0, scoped: () => "/api/profiles/fixture" });
+    api.admit.mockResolvedValueOnce(soundLease("sound"));
+    await controller.start(card, { id: "radio" }, false);
+    expect(player.open).toHaveBeenLastCalledWith(expect.objectContaining({ expectedVideo: false }));
+    player.snapshot = { ...player.snapshot, state: "playing", time: { positionSeconds: 48.6, durationSeconds: 600 } };
+    emit();
+    expect(controller.hasPresentedFrame).toBe(false);
+    expect(controller.hasPlaybackProgress).toBe(false);
+    expect(presented).not.toHaveBeenCalled();
+    expect(api.call.mock.calls.filter(([path]) => String(path).endsWith("/first-frame"))).toHaveLength(0);
+    player.snapshot = { ...player.snapshot, state: "playing", time: { positionSeconds: 49.7, durationSeconds: 600 } };
+    emit();
+    expect(controller.hasPresentedFrame).toBe(true);
+    expect(controller.hasPlaybackProgress).toBe(true);
+    expect(controller.firstVideoEvidence).toBe("sound-only");
+    expect(presented).toHaveBeenCalledOnce();
+    expect(api.call.mock.calls.filter(([path]) => String(path).endsWith("/first-frame"))).toEqual([
+      ["/api/playback/sound/first-frame", "POST", {}],
+    ]);
+    await controller.flushProgress();
+    expect(api.call).toHaveBeenCalledWith("/api/profiles/fixture/progress", "PUT", expect.objectContaining({
+      record: expect.objectContaining({ position_millis: 49700 }),
+    }));
+  });
+
+  it.each(["web", "webos"])("keeps a %s none lease playing past eight seconds", async platform => {
+    vi.useFakeTimers();
+    vi.setSystemTime(0);
+    const { controller, player, api, failure, emit } = setup(vi.fn(), platform);
+    Object.defineProperty(api, "serverNow", { get: () => Date.now() });
+    api.admit.mockResolvedValueOnce(soundLease("sound"));
+    await controller.start(card, { id: "radio" }, false);
+    player.snapshot = { ...player.snapshot, state: "playing", time: { positionSeconds: 50, durationSeconds: 600 } };
+    emit();
+    await vi.advanceTimersByTimeAsync(8_100);
+    expect(controller.leaseId).toBe("sound");
+    expect(controller.hasPlaybackProgress).toBe(true);
+    expect(failure).not.toHaveBeenCalled();
+    expect(api.release).not.toHaveBeenCalled();
+  });
+
+  it("starts a Roku lease without a picture when presentation sampling reports none", async () => {
+    const { controller, player, api, emit, presented } = setup(vi.fn(), "roku");
+    Object.assign(api, { profile: "fixture", scopeEpoch: 0, scoped: () => "/api/profiles/fixture" });
+    player.presentationSampling = true;
+    player.decoderStarted = true;
+    api.admit.mockResolvedValueOnce(soundLease("roku-sound"));
+    await controller.start(card, { id: "radio" }, false);
+    expect(player.open).toHaveBeenLastCalledWith(expect.objectContaining({ expectedVideo: false, expectedAudio: true }));
+    player.snapshot = { ...player.snapshot, state: "playing", time: { positionSeconds: 48.6, durationSeconds: 600 } };
+    emit();
+    expect(controller.hasPlaybackProgress).toBe(false);
+    expect(controller.hasPresentedFrame).toBe(false);
+    expect(api.call.mock.calls.filter(([path]) => String(path).endsWith("/first-frame"))).toHaveLength(0);
+    player.snapshot = { ...player.snapshot, state: "playing", time: { positionSeconds: 49.7, durationSeconds: 600 } };
+    emit();
+    expect(controller.hasPlaybackProgress).toBe(true);
+    expect(controller.hasPresentedFrame).toBe(true);
+    expect(presented).toHaveBeenCalledOnce();
+    expect(api.call.mock.calls.filter(([path]) => String(path).endsWith("/first-frame"))).toEqual([
+      ["/api/playback/roku-sound/first-frame", "POST", {}],
+    ]);
+    await controller.flushProgress();
+    expect(api.call).toHaveBeenCalledWith("/api/profiles/fixture/progress", "PUT", expect.objectContaining({
+      record: expect.objectContaining({ position_millis: 49700 }),
+    }));
+  });
+
+  it.each(["web", "roku"])("reaches a sound-only episode on %s through an episode switch", async platform => {
+    const { controller, player, api, emit } = setup(vi.fn(), platform);
+    api.admit.mockResolvedValueOnce(lease("1")).mockResolvedValueOnce(soundLease("2"));
+    await controller.start(card, { id: "outgoing" }, false);
+    player.snapshot = { ...player.snapshot, state: "playing",
+      diagnostics: { engine: "native-html", transport: "hls", firstFrameMs: 0 },
+      time: { positionSeconds: 105, durationSeconds: 600 } };
+    emit();
+    const next = { ...card, identity: { ...card.identity, id: "episode-2" } };
+    const switching = controller.startEpisode(next, { id: "incoming" }, {
+      resume: false, direct: false, forceGateway: false, signal: new AbortController().signal,
+    });
+    await vi.waitFor(() => expect(player.open).toHaveBeenCalledTimes(2));
+    player.snapshot = { ...player.snapshot, state: "playing", time: { positionSeconds: 48.6, durationSeconds: 600 } };
+    emit();
+    player.snapshot = { ...player.snapshot, state: "playing", time: { positionSeconds: 49.7, durationSeconds: 600 } };
+    emit();
+    await switching;
+    expect(controller.leaseId).toBe("2");
+    expect(controller.hasPlaybackProgress).toBe(true);
+    expect(controller.hasPresentedFrame).toBe(true);
+    expect(api.release).toHaveBeenCalledWith("/api/playback/1");
+  });
+
+  it("still does not start a copied lease from the clock without a picture", async () => {
+    const { controller, player, api, emit, presented, failure } = setup(vi.fn(), "web");
+    api.admit.mockResolvedValueOnce(soundLease("copy", { video_mode: "copy", audio_mode: "copy" }));
+    await controller.start(card, { id: "video" }, false);
+    const opened = (player.open.mock.calls as unknown[][])[0]?.[0] as Record<string, unknown>;
+    expect(opened).not.toHaveProperty("expectedVideo");
+    player.snapshot = { ...player.snapshot, state: "playing", time: { positionSeconds: 49.7, durationSeconds: 600 } };
+    emit();
+    expect(controller.hasPlaybackProgress).toBe(false);
+    expect(controller.hasPresentedFrame).toBe(false);
+    expect(presented).not.toHaveBeenCalled();
+    expect(api.call.mock.calls.filter(([path]) => String(path).endsWith("/first-frame"))).toHaveLength(0);
+    expect(failure).not.toHaveBeenCalled();
+  });
+});
+
 describe("Roku missing sound recovery", () => {
-  function ready(id: string, audio_mode: "copy" | "encode" | "none", video_mode: "copy" | "encode" = "copy") {
+  function ready(id: string, audio_mode: "copy" | "encode" | "none", video_mode: "copy" | "encode" | "none" = "copy") {
     const result = lease(id);
     result.delivery = { ...result.delivery!, position: 70, duration: 100, audio_mode, video_mode };
     return result;
@@ -2449,6 +2575,19 @@ describe("Roku missing sound recovery", () => {
     api.admit.mockResolvedValueOnce(ready("video-only", "none"));
     await controller.start(card, { id: "video-only" }, false);
     expect(player.open).toHaveBeenLastCalledWith(expect.objectContaining({ expectedAudio: false }));
+  });
+
+  it("keeps the converted lease when a sound-only source reports video_mode none", async () => {
+    const { controller, api, player } = setup(vi.fn(), "roku");
+    api.admit.mockResolvedValueOnce(ready("sound-only", "copy", "none"))
+      .mockResolvedValueOnce(ready("sound-converted", "encode", "none"));
+    await controller.start(card, { id: "radio" }, false, 70, { audio_track: 2 }, undefined, false, true);
+    expect(player.open).toHaveBeenLastCalledWith(expect.objectContaining({ expectedVideo: false }));
+    await controller.fixMissingSound();
+    expect(api.admit.mock.calls[1][7]).toEqual(expect.objectContaining({ forceGateway: true, conversion: "audio" }));
+    expect(controller.leaseId).toBe("sound-converted");
+    expect(controller.soundRecoveryState).toBe("applied");
+    expect(player.open).toHaveBeenLastCalledWith(expect.objectContaining({ expectedVideo: false }));
   });
 
   it("preserves source, position, requested audio and subtitle while replacing with audio conversion", async () => {
