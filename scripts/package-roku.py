@@ -12,6 +12,7 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = ROOT / 'roku/dist-roku/pkg-dir'
 BETA = 'https://beta-viptv.syek.tech'
+PACKAGE_LIMIT_BYTES = 8 * 1024 * 1024
 
 def sha(data):
     return hashlib.sha256(data).hexdigest()
@@ -26,7 +27,8 @@ def main():
     assert any(value.get('entryPoint') == 'src/index.ts' for value in meta['outputs'].values())
     assert all(not value.get('imports') for value in meta['outputs'].values()), 'unresolved_module_imports'
     files = {str(path.relative_to(PACKAGE)): path.read_bytes() for path in PACKAGE.rglob('*') if path.is_file()}
-    assert len(files) <= 4096 and sum(map(len, files.values())) < 64 * 1024 * 1024
+    assert len(files) <= 4096
+    assert sum(map(len, files.values())) <= PACKAGE_LIMIT_BYTES, 'roku_package_too_large_uncompressed'
     required = ['manifest', 'source/Main.brs', 'source/compiled/index.js',
                 'components/BaseAppScene.xml', 'components/WorkerTask.xml',
                 'components/ViptvVideoEvidence.xml', 'components/ViptvVideoEvidence.brs',
@@ -82,6 +84,7 @@ def main():
             archive.writestr(name, content)
     with zipfile.ZipFile(out / filename) as archive:
         assert 'manifest' in archive.namelist() and archive.testzip() is None
+    assert (out / filename).stat().st_size <= PACKAGE_LIMIT_BYTES, 'roku_package_zip_too_large'
     sdk = json.loads((ROOT / 'roku/package.json').read_text())['dependencies']['@roku-sdk/tooling']
     assert re.fullmatch(r'\d+\.\d+\.\d+', sdk), 'pinned_sdk_version_required'
     proof = {'source_revision': revision, 'source_tree': git('rev-parse', 'HEAD^{tree}'),
