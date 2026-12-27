@@ -133,6 +133,27 @@ it('ignores initial STOP and handles synchronous RUN/reply/STOP without a leftov
   host.set.mockReset();
 });
 
+it('arms the timeout on the next turn so startup timers keep their full delay', async () => {
+  const request = {
+    op: 'storage',
+    action: 'load',
+    section: 'viptv-session',
+    key: 'tokens',
+  } as const;
+  const task = postRokuTask(request, { parent: {}, timeoutMs: 5000, waitForCompletion: true });
+  let error: Error | undefined;
+  const result = task.result.catch((value) => {
+    error = value;
+  });
+  expect(vi.getTimerCount()).toBe(1);
+  await vi.advanceTimersByTimeAsync(0);
+  await vi.advanceTimersByTimeAsync(4999);
+  expect(error).toBeUndefined();
+  await vi.advanceTimersByTimeAsync(1);
+  await result;
+  expect(error?.message).toContain('timed out after 5000ms');
+});
+
 it('keeps HTTP completion immediate even when the storage-only option is present', async () => {
   const task = postRokuTask(
     { op: 'http', url: 'https://fixture.example', method: 'GET' },

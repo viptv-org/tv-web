@@ -132,10 +132,15 @@ export function postRokuTask<T = any>(
   }
 
   const timeoutMs = Math.max(1, options.timeoutMs ?? 10000);
-  if (!settled)
+  if (!settled) {
+    // Roku timers armed during startup can fire early; arm the timeout next turn.
     timer = setTimeout(() => {
-      finish(() => rejectResult(new Error(`WorkerTask timed out after ${timeoutMs}ms`)));
-    }, timeoutMs);
+      if (settled) return;
+      timer = setTimeout(() => {
+        finish(() => rejectResult(new Error(`WorkerTask timed out after ${timeoutMs}ms`)));
+      }, timeoutMs);
+    }, 0);
+  }
 
   return {
     result,
