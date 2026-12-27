@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { installRemoteBackend } from '../preview/remote-backend';
+import { focusPlayerTool } from './navigation-helpers';
 
 async function mediaKey(page: Page, key: 'MediaPause' | 'MediaPlay' | 'MediaStop') {
   await page.evaluate(key => {
@@ -33,8 +34,7 @@ for (const canvas of [false, true]) test(`hidden Select and MediaPause reveal re
   await expect(state).toHaveAttribute('data-tv-sources','8'); await expect(state).toHaveAttribute('data-tv-ready','true'); await page.keyboard.press('Enter');
   await expect(state).toHaveAttribute('data-tv-player-state','playing',{timeout:15000});
   await page.locator('video').evaluate(video=>{(video as HTMLVideoElement).loop=true; (window as any).__seekWrites=[];});
-  await page.keyboard.press('ArrowUp'); for(let i=0;i<3;i++) await page.keyboard.press('ArrowRight');
-  await expect(state).toHaveAttribute('data-tv-player-timeline-focus','false');
+  await focusPlayerTool(page,'sources');
   await page.keyboard.press('Escape'); await expect(state).toHaveAttribute('data-tv-player-controls','false');
   await page.evaluate(()=>(window as any).__pauseDelay=6200);
   await page.keyboard.press('Enter'); await expect(state).toHaveAttribute('data-tv-player-controls','true');
@@ -77,8 +77,7 @@ test('replacement preserves pending paused intent and resumes ordinary chrome hi
   await page.keyboard.press('ArrowUp'); await page.keyboard.press('Escape');
   await page.evaluate(()=>(window as any).__pauseDelay=20000);
   await page.keyboard.press('Enter'); await expect(state).toHaveAttribute('data-tv-player-controls','true');
-  await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight');
-  await expect(state).toHaveAttribute('data-tv-source-choice','2'); await page.keyboard.press('Enter');
+  await focusPlayerTool(page,'sources'); await page.keyboard.press('Enter');
   await expect(state).toHaveAttribute('data-tv-overlay','sources'); await expect(state).toHaveAttribute('data-tv-ready','true');
   await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter');
   await expect.poll(()=>fixture.requests.filter(r=>r.path==='/api/playback'&&r.method==='POST').length).toBe(2);

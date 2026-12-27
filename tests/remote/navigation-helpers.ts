@@ -6,9 +6,9 @@ export async function focusPlayerTool(page: Page, id: string) {
   await page.keyboard.press('ArrowUp');
   await expect(state).toHaveAttribute('data-tv-player-timeline-focus', 'false');
   const tools = (await state.getAttribute('data-tv-player-tools'))!.split(',');
+  expect(tools, `Player tools contain ${id}`).toContain(id);
   const live = (await state.getAttribute('data-tv-player-live')) === 'true';
   const target = tools.indexOf(id) + (live ? 0 : 1);
-  expect(target, `Player tools contain ${id}`).toBeGreaterThan(0);
   const current = Number(await state.getAttribute('data-tv-source-choice'));
   const key = target > current ? 'ArrowRight' : 'ArrowLeft';
   for (let step = 0; step < Math.abs(target - current); step++) await page.keyboard.press(key);
