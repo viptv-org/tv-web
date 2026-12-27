@@ -16,6 +16,7 @@ import { EntryScreensView } from "./entry";
 import { HomeView } from "./home";
 import { LiveScreen } from "./live";
 import { PlayerChrome } from "./player";
+import { PlaybackPreparation } from "../PlaybackPreparation";
 import { ProfilesView } from "./profiles";
 import { SetupScreen } from "../setup/SetupScreen";
 
@@ -149,6 +150,7 @@ export function appView(input: {
     subtitleSyncStatus: scenes.subtitleSyncStatus,
     profilePreferences: model.preferences,
     deliveryBadge: scenes.deliveryBadge,
+    playerSoundOnly: scenes.playerSoundOnly,
     activeAction: tv.activeAction,
     playerLive: scenes.livePlayback,
     playerActions: scenes.playerActions,
@@ -207,7 +209,7 @@ export interface AppView {
   liveGroup: any; programs: any; guideRowStart: any; guideStart: any; guideWindow: any;
   settingsTabs: any; settingsTab: any; settingsItems: any;
   advancing: any; openingSource: any; hasPresentedFrame: any; startupProgress: any; preparationParent: any; initialBuffering: any; soundRecovery: any; showControls: any; seeking: any; snapshot: any;
-  skipStage: any; activeSegment: any; playbackSegments: any; subtitleCue: any; subtitleAppearance: any; subtitleSyncStatus: any; profilePreferences: any; deliveryBadge: any; activeAction: any; playerActions: any; playerTools: any;
+  skipStage: any; activeSegment: any; playbackSegments: any; subtitleCue: any; subtitleAppearance: any; subtitleSyncStatus: any; profilePreferences: any; deliveryBadge: any; playerSoundOnly: any; activeAction: any; playerActions: any; playerTools: any;
   choice: any; timelineFocused: any; seek: any; playerLive: () => boolean;
   overlayEntered: any; overlayClosing: any; reportOverlaySettled: any;
   sourceLoading: any; pickerCard: any; sources: any; visibleSources: any; sourcePage: any;
@@ -235,7 +237,7 @@ export function RootScreen(props: { view: AppView }) {
     channels, liveChannelIndex, currentProgram, groups, liveGroup, programs, guideRowStart, guideStart,
     guideWindow, settingsTabs, settingsTab, settingsItems, advancing, openingSource, hasPresentedFrame,
     startupProgress, preparationParent, initialBuffering, soundRecovery, showControls,
-    seeking, snapshot, skipStage, activeSegment, playbackSegments, subtitleCue, subtitleAppearance, subtitleSyncStatus, profilePreferences, deliveryBadge, activeAction, playerActions, playerTools, choice,
+    seeking, snapshot, skipStage, activeSegment, playbackSegments, subtitleCue, subtitleAppearance, subtitleSyncStatus, profilePreferences, deliveryBadge, playerSoundOnly, activeAction, playerActions, playerTools, choice,
     timelineFocused, seek, playerLive, overlayEntered, overlayClosing, reportOverlaySettled, sourceLoading, notReady,
     pickerCard, sources, visibleSources, sourcePage, sourceAddonCount, sourceMenu, sourceMenuOptions,
     sourceMenuChoice, picker, sourceProviderFilter, sourceActions, sourceActionChoice, focusedSource,
@@ -324,6 +326,10 @@ export function RootScreen(props: { view: AppView }) {
                   zone={zone()} column={column()} waiting={waiting()} preferences={profilePreferences()?.preferences} />
               </Show>
             </TvView>
+            <Show when={screen() === "player" && playerSoundOnly() && hasPresentedFrame()}>
+              <PlaybackPreparation card={pickerCard() ?? activeAction()?.card} parentCard={preparationParent()?.item}
+                fill={1} status="" soundOnly />
+            </Show>
             <PlayerChrome screen={screen()} overlay={!!overlay()} overlayKind={overlay()?.kind} advancing={advancing()}
               openingSource={!!openingSource() && soundRecovery() === "idle"} initialBuffering={initialBuffering()} hasPresentedFrame={hasPresentedFrame()}
               fixingSound={soundRecovery() === "fixing"}

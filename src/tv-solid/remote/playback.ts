@@ -17,6 +17,7 @@ import { mediaLanguage } from "../../../vendor/video/src/primitives";
 import { runtimeObserver } from "../platform/runtime-observation";
 import type { RokuDecoderFacts, RokuOpenPlayerRequest } from "../platform/roku-open-request";
 import { rememberedAudioTrackId } from "./player/remembered-audio";
+import { pictureExpected, soundOnlyClockAdvanced, soundOnlyDelivery } from "./sound-only";
 import {
   expectedTitleFor,
   growingDelivery,
@@ -49,6 +50,9 @@ export function formatDeliveryBadge(delivery?: Delivery): string {
   if (delivery.kind === "direct") return "Direct Play";
   if (delivery.kind === "gateway") {
     if (delivery.mode === "direct") return "Proxying";
+    if (soundOnlyDelivery(delivery)) {
+      return delivery.audio_mode === "encode" ? "Transmuxing · Audio" : "Transmuxing";
+    }
     if (delivery.video_mode === "copy" && delivery.audio_mode === "encode") return "Transmuxing · Audio";
     if (delivery.mode === "remux" || delivery.video_mode === "copy") return "Transmuxing";
     if (delivery.mode === "transcode" || delivery.video_mode === "encode") return "Transcoding";
@@ -131,13 +135,19 @@ const noActions: PlaybackActions = {
   report_progress: false,
 };
 
-type VideoEvidence = "compositor" | "playback-quality" | "decoded-counter" | "adapter-first-frame" | "native-progress";
+type VideoEvidence = "compositor" | "playback-quality" | "decoded-counter" | "adapter-first-frame" | "native-progress" | "sound-only";
 
 function isAbortError(error: unknown): boolean {
   return error instanceof DOMException && error.name === "AbortError";
 }
 
-function observedVideoEvidence(snapshot: PlayerSnapshot, platform: string, startPosition: number): VideoEvidence | undefined {
+function observedVideoEvidence(
+  snapshot: PlayerSnapshot,
+  platform: string,
+  startPosition: number,
+  delivery?: Delivery,
+): VideoEvidence | undefined {
+  if (soundOnlyClockAdvanced(delivery, snapshot.time.positionSeconds, startPosition)) return "sound-only";
   const facts = snapshot.diagnostics;
   if (Number.isFinite(facts?.presentedFrames) && (facts?.presentedFrames ?? 0) > 0) return "compositor";
   const total = facts?.videoFrames, dropped = facts?.droppedFrames;
@@ -294,7 +304,7 @@ export class RemotePlayback {
         this.confirmReopenedAudio(lease);
       }
       if (lease && this.episodeSwitch?.parked && lease.id !== this.episodeSwitch.lease.id && snapshot.state === "paused") {
-        const evidence = observedVideoEvidence(snapshot, this.player.capabilities.platform, this.startPosition);
+        const evidence = observedVideoEvidence(snapshot, this.player.capabilities.platform, this.startPosition, lease.delivery);
         if (evidence) {
           this.firstVideo = true;
           this.videoEvidence = evidence;
@@ -302,7 +312,7 @@ export class RemotePlayback {
         }
       }
       if (snapshot.state === "playing" && lease) {
-        const evidence = observedVideoEvidence(snapshot, this.player.capabilities.platform, this.startPosition);
+        const evidence = observedVideoEvidence(snapshot, this.player.capabilities.platform, this.startPosition, lease.delivery);
         const videoObserved = evidence !== undefined;
         const playbackObserved = videoObserved ||
           snapshot.diagnostics?.firstFrameMs !== undefined ||
@@ -334,7 +344,7 @@ export class RemotePlayback {
           this.started = true;
           this.sourceRetry = undefined;
           this.lastProgress = Date.now();
-          if (!this.nativeTrackSource()) this.acknowledgeFirstFrame(lease);
+          if (!this.nativeTrackSource() || soundOnlyDelivery(lease.delivery)) this.acknowledgeFirstFrame(lease);
           this.event("start");
         } else if (this.started && previous !== "playing") {
           this.lastProgress = Date.now();
@@ -629,6 +639,9 @@ export class RemotePlayback {
   get hasPresentedFrame() {
     if (this.soundRun?.origin.picture) return true;
     return this.firstVideo && !!this.lease && !this.fallbackInProgress;
+  }
+  get soundOnly(): boolean {
+    return soundOnlyDelivery(this.lease?.delivery);
   }
   get firstVideoEvidence() { return this.lease ? this.videoEvidence : undefined; }
   get playingIntent() { return this.wantedPlaying; }
@@ -1565,6 +1578,7 @@ export class RemotePlayback {
       !this.soundRun &&
       (isContainerRefusal || isCopiedHlsStall || isRokuVideoFailure) &&
       this.lease?.delivery?.kind === "gateway" &&
+      pictureExpected(this.lease.delivery) &&
       this.lease.delivery.video_mode !== "encode" &&
       this.conversionMode !== "video" && this.conversionMode !== "audio_video" &&
       !!this.card &&
@@ -1935,14 +1949,14 @@ export class RemotePlayback {
     }
     const admittedDelivery = lease.delivery!;
     const audioConverted = admittedDelivery.audio_mode === "encode";
-    const videoCopied = admittedDelivery.video_mode === "copy";
+    const picture = pictureExpected(admittedDelivery);
     if (sound?.enforceConversion && conversion && admittedDelivery.audio_mode === "none") {
       void this.api.release(`/api/playback/${segment(lease.id)}`);
       this.discardPending(intent);
       throw new RemoteError(422, "source_audio_missing", "This source does not include audio.");
     }
-    if (sound?.enforceConversion && ((conversion === "audio" && (!audioConverted || !videoCopied)) ||
-        (conversion === "audio_video" && (!audioConverted || admittedDelivery.video_mode !== "encode")))) {
+    if (sound?.enforceConversion && ((conversion === "audio" && (!audioConverted || admittedDelivery.video_mode === "encode")) ||
+        (conversion === "audio_video" && (!audioConverted || (picture && admittedDelivery.video_mode !== "encode"))))) {
       void this.api.release(`/api/playback/${segment(lease.id)}`);
       this.discardPending(intent);
       throw new RemoteError(406, "unsupported_conversion", "The server could not provide this sound recovery path.");
@@ -2042,6 +2056,7 @@ export class RemotePlayback {
         startAtSeconds: restoreLease ? Math.max(0, restoreLease.position - (delivery.timeline_offset_seconds ?? 0)) : delivery.position ?? 0,
         timelineOffsetSeconds: delivery.timeline_offset_seconds ?? 0,
         timelineDurationSeconds: delivery.duration,
+        ...(soundOnlyDelivery(delivery) ? { expectedVideo: false } : {}),
         deliveryMode: delivery.kind === "direct" ? "direct" : "managed",
         deliveryFormat: delivery.format === "original" ? (delivery.container ?? undefined) : delivery.format,
         paused: !this.wantedPlaying,

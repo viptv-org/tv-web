@@ -298,6 +298,10 @@ export function createAppScenes(options: {
       snapshot();
       return player.deliveryBadge;
     });
+    const playerSoundOnly = createMemo(() => {
+      snapshot();
+      return player.soundOnly;
+    });
     const subtitleAppearance = createMemo(() => {
       snapshot();
       const override = tv.captionOverride();
@@ -753,7 +757,7 @@ export function createAppScenes(options: {
     heroCycle, heroIntentCard, heroLogoBox, heroPresentation, heroScene, heroSlide, hidePlayerControls, history, interruptHero, invalidateHistory, isSaved, libraryControlCount, libraryDefaultQuery, libraryQuery, load,
     libraryFilters, librarySort, libraryType, list, liveChannelIndex, liveEmptyFocus, liveFailure, liveGroup, liveIdentity, livePages, liveRecovery, liveScene, liveSpread, liveViewer,
     loadHomePage, loadCalendarMonth, moreChannels, moveChannel, moveSearchRow, moveToItem, navigate, navigationScene, openDetail, releaseTitle: navigationScene.releaseTitle, openSourceMenuOptions, openTracks, pageRequestOwner, pageSignal,
-    paging, picker, pickerCard, player, playerActions, playerButtons, playerButtonBounds, playerScene, playerTools, playerTransport: playerScene.transport, transport: playerScene.transport, initialBuffering, soundRecovery, sourceHealth, subtitleCue, subtitleAppearance, subtitleSync, subtitleSyncStatus, deliveryBadge,
+    paging, picker, pickerCard, player, playerActions, playerButtons, playerButtonBounds, playerScene, playerTools, playerTransport: playerScene.transport, transport: playerScene.transport, initialBuffering, soundRecovery, sourceHealth, subtitleCue, subtitleAppearance, subtitleSync, subtitleSyncStatus, deliveryBadge, playerSoundOnly,
     revealEndedControls: playerScene.revealEndedControls, scheduleRevisions: shell.scheduleRevisions, previewCard, programs, refreshChannelPage, refreshDetail, remember, rememberContentFocus, rememberHomeRow, rememberSearchRow,
     resetScope, restartHeroCycling, restartPaging, restorePrevious, retry: () => retry(), savedList, search, searchChannelError, searchChannelPages, searchChannelPaging, searchChannels, searchChannelsPending, searchError, searchMediaPending,
     searchNeedsRetry, searchResults, searchRowIndex, searchRowPositions, searchScene, searchSignal, seasonIndex, segments, session, setCalendar, setCalendarDay, setCalendarEntry, setCalendarHeaderFocus, setCalendarMonth, setDetail, setDetailAction,

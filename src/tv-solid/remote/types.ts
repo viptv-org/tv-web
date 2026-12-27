@@ -324,7 +324,7 @@ export interface Delivery {
   subtitles_supported?: boolean;
   kind: "gateway" | "direct";
   mode?: "direct" | "remux" | "transcode";
-  video_mode?: "copy" | "encode";
+  video_mode?: "copy" | "encode" | "none";
   audio_mode?: "copy" | "encode" | "none";
   url: string;
   format: string;

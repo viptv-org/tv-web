@@ -105,7 +105,7 @@ function BrowserPreparationLogo(props: {
   </>;
 }
 
-export function PlaybackPreparation(props: { card?: Card; parentCard?: Card; fill: number; status: string }) {
+export function PlaybackPreparation(props: { card?: Card; parentCard?: Card; fill: number; status: string; soundOnly?: boolean }) {
   const rawBackdrop = () => props.card?.landscape?.trim() || props.parentCard?.landscape?.trim() || "";
   const rawLogo = () => props.card?.logo?.trim() || props.parentCard?.logo?.trim() || "";
   const titleText = () =>
@@ -144,8 +144,10 @@ export function PlaybackPreparation(props: { card?: Card; parentCard?: Card; fil
   });
 
   const [displayFill, setDisplayFill] = createSignal(0);
+  const shownFill = () => props.soundOnly ? 1 : displayFill();
   let frame = 0;
   createEffect(() => {
+    if (props.soundOnly) return;
     const goal = Math.max(0, Math.min(1, props.fill));
     cancelAnimationFrame(frame);
     if (reducedMotion()) {
@@ -179,13 +181,15 @@ export function PlaybackPreparation(props: { card?: Card; parentCard?: Card; fil
           centered fade={false} pendingText title={titleText()} size={56}
           label={{ align: "center", w: ART.w, maxwidth: ART.w, size: 56, font: "Onest700", maxlines: 2, centerY: ART.h / 2 }} />
       </TvView>
-      <TvView shape="pill" x={740} y={episodeText() ? 598 : 562} w={440} h={6} color="rgba(255,255,255,.18)">
-        <TvView shape="pill" x={0} y={0} w={Math.max(12, Math.round(440 * displayFill()))} h={6} color={palette.accent} />
-      </TvView>
+      <Show when={!props.soundOnly}>
+        <TvView shape="pill" x={740} y={episodeText() ? 598 : 562} w={440} h={6} color="rgba(255,255,255,.18)">
+          <TvView shape="pill" x={0} y={0} w={Math.max(12, Math.round(440 * shownFill()))} h={6} color={palette.accent} />
+        </TvView>
+      </Show>
     </Show>
 
     <Show when={!isRokuUi()}>
-      <BrowserPreparationLogo card={props.card} parentCard={props.parentCard} title={titleText} fill={displayFill} />
+      <BrowserPreparationLogo card={props.card} parentCard={props.parentCard} title={titleText} fill={shownFill} />
     </Show>
 
     <Show when={episodeText()}>
@@ -193,7 +197,9 @@ export function PlaybackPreparation(props: { card?: Card; parentCard?: Card; fil
         maxwidth={1000} maxlines={2} color={palette.text} content={episodeText()} />
     </Show>
 
-    <Label x={460} y={episodeText() ? 626 : 604} w={1000} align="center" size={26} font="Onest500" color={palette.muted} content={props.status} />
-    <Label x={460} y={episodeText() ? 672 : 650} w={1000} align="center" size={22} color="rgba(182,180,175,.65)" content="Press Back to cancel" />
+    <Show when={!props.soundOnly}>
+      <Label x={460} y={episodeText() ? 626 : 604} w={1000} align="center" size={26} font="Onest500" color={palette.muted} content={props.status} />
+      <Label x={460} y={episodeText() ? 672 : 650} w={1000} align="center" size={22} color="rgba(182,180,175,.65)" content="Press Back to cancel" />
+    </Show>
   </TvView>;
 }
