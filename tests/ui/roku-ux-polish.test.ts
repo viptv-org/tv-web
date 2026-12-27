@@ -157,6 +157,7 @@ describe("Roku UX, subtitles, settings, and playback polish", () => {
   it("caches settings tabs and reloads in place without wiping items or calling preferences for About", async () => {
     const loadingHistory: boolean[] = [];
     let currentScreen: any = "settings";
+    let loadedPref: any;
     const preferencesSpy = vi.fn(async () => ({
       revision: 1,
       preferences: {},
@@ -183,8 +184,8 @@ describe("Roku UX, subtitles, settings, and playback polish", () => {
       screen: () => currentScreen,
       setScreen: (v) => { currentScreen = v; },
       loading: ((v: boolean) => { loadingHistory.push(v); }) as any,
-      preferences: () => undefined,
-      adoptPreferences: vi.fn(),
+      preferences: () => loadedPref,
+      adoptPreferences: (value: any) => { loadedPref = value; },
       accountEmail: () => "user@example.com",
       management: () => undefined,
       setManagement: vi.fn(),
@@ -206,19 +207,78 @@ describe("Roku UX, subtitles, settings, and playback polish", () => {
 
     await scene.load(displayIdx, new AbortController().signal);
     expect(scene.items().length).toBe(1);
+    const firstItems = scene.items();
+    const firstRow = firstItems[0];
     loadingHistory.length = 0;
 
     // Preserve-items reload (e.g. after toggling a setting) never sets loading(true)
     await scene.load(displayIdx, new AbortController().signal, { preserveItems: true });
     expect(loadingHistory).not.toContain(true);
     expect(scene.items().length).toBe(1);
+    expect(scene.items()).toBe(firstItems);
+    expect(scene.items()[0]).toBe(firstRow);
 
-    // Switching to About then back to cached Display never sets loading(true)
+    // Switching to About then back to cached Display never sets loading(true).
     loadingHistory.length = 0;
     await scene.load(aboutIdx, new AbortController().signal);
     await scene.load(displayIdx, new AbortController().signal);
     expect(loadingHistory).not.toContain(true);
+    expect(scene.items()).toBe(firstItems);
+    expect(scene.items()[0]).toBe(firstRow);
     scene.reset();
+  });
+
+  it("keeps a fast tab responsive while an earlier tab request is still pending", async () => {
+    let resolvePreferences!: (value: any) => void;
+    const preferencesSpy = vi.fn(() => new Promise<any>((resolve) => { resolvePreferences = resolve; }));
+    const settings = createSettingsScene({
+      landing: landingFixture,
+      api: {
+        origin: "https://beta.example",
+        profile: "p1",
+        scoped: (p: string) => p,
+        profiles: vi.fn(async () => ({ profiles: [{ id: "p1", name: "Main" }], capabilities: {} })),
+        preferences: preferencesSpy,
+        canManageAccount: vi.fn(async () => true),
+        signOut: vi.fn(async () => {}),
+      } as any,
+      call: vi.fn(async () => ({ revision: 1, schemas: [], addons: [] })) as any,
+      run: async (w) => { await w(); },
+      fail: vi.fn(),
+      retry: vi.fn(),
+      dialogs: { open: vi.fn(), close: vi.fn(), dismiss: vi.fn() },
+      prompt: vi.fn(),
+      notify: vi.fn(),
+      screen: () => "settings",
+      setScreen: vi.fn(),
+      loading: vi.fn() as any,
+      preferences: () => undefined,
+      adoptPreferences: vi.fn(),
+      accountEmail: () => "user@example.com",
+      management: () => undefined,
+      setManagement: vi.fn(),
+      canManageAccount: () => true,
+      setCanManageAccount: vi.fn(),
+      devicePlayback: { ready: Promise.resolve(), autoplay: true, across: () => false, hdrPassthrough: "auto" } as any,
+      deviceScope: () => "scope",
+      scope: () => new AbortController().signal,
+      stopPlayer: vi.fn(async () => {}),
+      resetScope: vi.fn(),
+      clearProfileView: vi.fn(),
+      calibrate: vi.fn() as any,
+      navigation: { zone: () => "settings-nav", column: () => 0, setZone: vi.fn() as any, setColumn: vi.fn() as any },
+      manageProfile: vi.fn(),
+    });
+    const slowPlayback = settings.load(settings.tabIndex("Playback"), new AbortController().signal);
+    const aboutIndex = settings.tabIndex("About");
+    await settings.load(aboutIndex, new AbortController().signal);
+    expect(settings.tab()).toBe(aboutIndex);
+    expect(settings.items()[0]?.id).toBe("about");
+    resolvePreferences({ revision: 1, preferences: {}, controls: [] });
+    await slowPlayback;
+    expect(settings.tab()).toBe(aboutIndex);
+    expect(settings.items()[0]?.id).toBe("about");
+    settings.reset();
   });
 
   it("opens the source picker before marking discovering=true so Continue Watching does not flash loading", async () => {

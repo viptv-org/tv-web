@@ -1,10 +1,11 @@
 /** @jsxImportSource @solidtv/solid */
-import { For, Show } from "solid-js";
-import { TvView, measureTvText } from "../runtime";
+import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
+import { KeyedFor, TvView, measureTvText } from "../runtime";
 import type { Item, Overlay } from "./app-types";
 import type { Preferences } from "./types";
 import { icon, Label, palette } from "./visuals";
 import { captionCssColor, overlayCaptionStyle, resolveCaptionAppearance } from "./player/caption-backing";
+import { isRokuRuntime } from "./roku-runtime";
 
 const DETAIL_X = 640;
 const DETAIL_TOP = 178;
@@ -14,10 +15,10 @@ const ROW_HEIGHT = 76;
 const GROUP_HEIGHT = 44;
 const SAMPLE = { x: 1344, y: DETAIL_TOP + 46, w: 480, h: 270 };
 const caption = "This is how your subtitles look.";
-type SettingsPresentation = Omit<Item, "run" | "id">;
+type SettingsPresentation = Omit<Item, "run">;
 
 export function SubtitleSample(props: { preferences?: Preferences["preferences"] }) {
-  const style = () => {
+  const style = createMemo(() => {
     const resolved = resolveCaptionAppearance(undefined, props.preferences ?? {});
     return overlayCaptionStyle({
       fontScale: resolved.fontScale * 0.85,
@@ -25,9 +26,9 @@ export function SubtitleSample(props: { preferences?: Preferences["preferences"]
       backgroundColor: resolved.backing.kind === "box" ? captionCssColor(resolved.backing.color) : undefined,
       edgeStyle: resolved.edge, lift: resolved.lift,
     });
-  };
-  const measurement = () => measureTvText({ content: caption, size: style().fontSize, font: "Onest600",
-    maxwidth: 428, maxlines: 2, lineheight: 1.2 });
+  });
+  const measurement = createMemo(() => measureTvText({ content: caption, size: style().fontSize, font: "Onest600",
+    maxwidth: 428, maxlines: 2, lineheight: 1.2 }));
   const boxHeight = () => Math.min(SAMPLE.h - 24, measurement().h + 24);
   const center = () => Math.max(boxHeight() / 2 + 12, Math.min(214 - SAMPLE.h * style().lift, SAMPLE.h - boxHeight() / 2 - 12));
   const backingWidth = () => Math.min(456, measurement().w + 28);
@@ -79,19 +80,59 @@ export function SubtitleSettingsContent(props: {
   focused: boolean;
   selected: number;
   preferences?: Preferences["preferences"];
+  active?: boolean;
 }) {
-  const rows = () => visibleSettingsRows(props.items, props.focused ? props.selected : 0);
+  const rows = createMemo(() => visibleSettingsRows(props.items, props.focused ? props.selected : 0));
+  const [rowBudget, setRowBudget] = createSignal(isRokuRuntime ? 0 : Number.MAX_SAFE_INTEGER);
+  const [previewReady, setPreviewReady] = createSignal(!isRokuRuntime);
+  if (isRokuRuntime) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    createEffect(() => {
+      if (timer !== undefined) {
+        clearTimeout(timer);
+        timer = undefined;
+      }
+      if (props.active === false) return;
+      const total = rows().length;
+      const budget = rowBudget();
+      const preview = previewReady();
+      if (budget >= total && preview) return;
+      timer = setTimeout(() => {
+        timer = undefined;
+        if (!previewReady() && rowBudget() >= 2) {
+          setPreviewReady(true);
+          return;
+        }
+        if (rowBudget() < total) {
+          setRowBudget(value => Math.min(total, value + 1));
+          return;
+        }
+        if (!previewReady()) setPreviewReady(true);
+      }, 0);
+    });
+    onCleanup(() => {
+      if (timer !== undefined) clearTimeout(timer);
+    });
+  }
+  const visibleRows = createMemo(() => {
+    const list = rows();
+    if (!isRokuRuntime || rowBudget() >= list.length) return list;
+    return list.filter((row, index) =>
+      index < rowBudget() || (props.focused && row.index === props.selected));
+  });
   return <>
-    <For each={rows()}>
+    <KeyedFor each={visibleRows()} keyOf={row => row.item.id}>
       {row => <>
-        <Show when={row.section}>
-          <Label x={DETAIL_X} y={DETAIL_TOP + row.y - GROUP_HEIGHT + 8} size={23} font="Onest700"
-            color={palette.muted} content={row.section!} />
+        <Show when={row().section}>
+          <Label x={DETAIL_X} y={DETAIL_TOP + row().y - GROUP_HEIGHT + 8} size={23} font="Onest700"
+            color={palette.muted} content={row().section!} />
         </Show>
-        <SettingsRow x={DETAIL_X} y={DETAIL_TOP + row.y} item={row.item} focused={props.focused && row.index === props.selected} />
+        <SettingsRow x={DETAIL_X} y={DETAIL_TOP + row().y} item={row().item} focused={props.focused && row().index === props.selected} />
       </>}
-    </For>
-    <SubtitleSample preferences={props.preferences} />
+    </KeyedFor>
+    <Show when={previewReady()}>
+      <SubtitleSample preferences={props.preferences} />
+    </Show>
   </>;
 }
 
@@ -101,7 +142,7 @@ function SettingsRow(props: { x: number; y: number; item: SettingsPresentation; 
   const top = () => props.item.passive ? 26 : detail() ? 25 : 35;
   const labelLeft = () => selected() ? 54 : 20;
   const controlRight = () => props.item.chevron ? 45 : 24;
-  const cell = () => {
+  const cell = createMemo(() => {
     const available = DETAIL_WIDTH - labelLeft() - controlRight();
     if (!props.item.pending && (!props.item.value || selected())) return { label: available, value: 0 };
     const width = (content: string, size: number, font: string) => measureTvText({ content, size, font, maxlines: 1 }).w;
@@ -110,7 +151,7 @@ function SettingsRow(props: { x: number; y: number; item: SettingsPresentation; 
     const gap = 20;
     const target = Math.min(available * 0.6, Math.max(118, value + 4), Math.max(118, available - label - gap));
     return { label: available - gap - target, value: target };
-  };
+  });
   return <TvView x={props.x} y={props.y} w={DETAIL_WIDTH} h={props.item.passive ? 48 : 70} shape="settingsRow"
     color={props.focused ? palette.text : props.item.passive ? "rgba(0,0,0,0)" : palette.surface}>
     <Show when={selected()}>

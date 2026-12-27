@@ -8,6 +8,7 @@ import type { ProviderSubtitle } from "./provider-subtitles";
 import { createTimingOverlay, itemCanFocus, timingActionEnabled } from "./timing-overlay";
 import { captionPreferenceValue, subtitleAppearanceFields, subtitlePreferenceError } from "./subtitle-style-controls";
 import { formatSubtitleOffset, type SubtitleSyncUiState } from "./subtitle-timing";
+import { isRokuRuntime } from "../roku-runtime";
 
 interface CaptionOverride { leaseId: string; appearance: NonNullable<RemotePlayback["subtitleAppearance"]> }
 type TrackPanel = Extract<Overlay, { kind: "tracks" }>;
@@ -45,9 +46,25 @@ export function createTrackPicker(options: {
   const timing = () => options.timing?.() ?? player.subtitleTiming;
   if (selection.currentColumn && selection.currentRow) {
     let previous: { panel: TrackPanel; column: number; row: number; ids: string[] } | undefined;
+    let deferredPanel: TrackPanel | undefined;
+    const [readyPanel, setReadyPanel] = createSignal<TrackPanel | undefined>();
     createEffect(() => {
       const open = dialogs.current();
-      if (open?.kind !== "tracks") { previous = undefined; return; }
+      if (open?.kind !== "tracks") {
+        previous = undefined;
+        deferredPanel = undefined;
+        setReadyPanel(undefined);
+        return;
+      }
+      if (isRokuRuntime && readyPanel() !== open) {
+        if (deferredPanel !== open) {
+          deferredPanel = open;
+          setTimeout(() => {
+            if (dialogs.current() === open) setReadyPanel(open);
+          }, 0);
+        }
+        return;
+      }
       const column = selection.currentColumn!();
       const row = selection.currentRow!();
       const ids = (column === 3 ? open.footer : open.columns[column]?.items ?? []).map(item => item.id);
@@ -62,13 +79,17 @@ export function createTrackPicker(options: {
     });
   }
 
+  function selectRow(column: number, row: number) {
+    batch(() => {
+      selection.column(column);
+      selection.row(row);
+    });
+  }
+
   function focus(column: number, id?: string) {
     const items = column === 3 ? panel?.footer : panel?.columns[column]?.items;
     const index = items?.findIndex(item => item.id === id) ?? -1;
-    batch(() => {
-      selection.column(column);
-      selection.row(Math.max(0, index >= 0 ? index : items?.findIndex(itemCanFocus) ?? 0));
-    });
+    selectRow(column, Math.max(0, index >= 0 ? index : items?.findIndex(itemCanFocus) ?? 0));
   }
 
   async function discover() {
@@ -304,6 +325,15 @@ export function createTrackPicker(options: {
     return false;
   }
 
+  let prewarmed = false;
+  function prewarmTrackItems() {
+    if (prewarmed || !player.leaseId) return;
+    prewarmed = true;
+    setTimeout(() => {
+      try { audioItems(); subtitleItems(); styleItems(); footer(); } catch { /* prewarm only */ }
+    }, 0);
+  }
+
   function openTracks(focusSound = false) {
     const existing = Boolean(panel && dialogs.current() === panel);
     if (discoveredLease !== player.leaseId || !existing && discovery().status === "loading") {
@@ -335,14 +365,32 @@ export function createTrackPicker(options: {
       };
       dialogs.open(panel);
     }
-    if (focusSound) focus(0, options.sound?.state() === "fixing" ? "cancel-sound" : "fix-sound");
-    else if (restoreSettings) { restoreSettings = false; focus(3, "subtitle-settings"); }
-    else if (options.sound?.available() && !player.tracks.audio.length && !player.tracks.text.length && !player.providerSubtitleSelected) {
-      focus(0, "fix-sound");
+    if (focusSound) {
+      const tracks = player.tracks.audio;
+      const base = tracks.length < 2 ? 0 : tracks.length;
+      selectRow(0, options.sound?.available() ? base + (options.sound.state() === "fixing" ? 1 : 0) : 0);
+    } else if (restoreSettings) {
+      restoreSettings = false;
+      selectRow(3, 2);
+    } else if (options.sound?.available() && !player.tracks.audio.length && !player.tracks.text.length && !player.providerSubtitleSelected) {
+      selectRow(0, 0);
+    } else if (player.providerSubtitleSelected) {
+      const selected = player.providerSubtitleSelected;
+      const targetPanel = panel;
+      if (!isRokuRuntime) {
+        focus(1, selected);
+      } else {
+        selectRow(1, 0);
+        setTimeout(() => {
+          if (panel !== targetPanel || dialogs.current() !== targetPanel) return;
+          if (selection.currentColumn?.() !== 1 || selection.currentRow?.() !== 0) return;
+          focus(1, player.providerSubtitleSelected ?? selected);
+        }, 0);
+      }
     } else {
-      const selected = player.providerSubtitleSelected ?? panel!.columns[1].items.find(item => item.value === "✓")?.id;
-      focus(1, selected ?? "off");
+      const selected = player.tracks.text.findIndex(track => track.selected);
+      selectRow(1, selected >= 0 ? 2 + selected : 0);
     }
   }
-  return Object.assign(openTracks, { openTiming });
+  return Object.assign(openTracks, { openTiming, prewarmTrackItems });
 }

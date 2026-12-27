@@ -1,7 +1,7 @@
+import { EXTRA_FONT_METRICS } from './font-metrics-extra';
+
 /**
  * Advance/kerning tables from the same MSDF fonts the web renderer uses.
- * They are used only to decide line breaks; the TTF FontMeasure remains
- * the source of reported widths so auto-width layouts are unchanged.
  * Generated from public/fonts/*.msdf.json (info.size is the metric size).
  */
 export interface FontMetricData {
@@ -200,6 +200,8 @@ export const FONT_METRICS: Record<string, FontMetricData> = {
     },
   },
 };
+
+Object.assign(FONT_METRICS, EXTRA_FONT_METRICS);
 
 export function measureMsdf(metrics: FontMetricData, text: string): number {
   let width = 0;
