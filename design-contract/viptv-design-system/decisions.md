@@ -330,8 +330,9 @@ The 2026-10-11 owner request replaces the Subtitles on/off preference with
 `Always`, `Foreign audio only` and `Never`. Foreign audio only turns subtitles
 on when the audio that plays is not the preferred audio language; the shared
 core rule decides once the player knows its tracks and again after an audio
-switch, until the viewer picks subtitles. See the
-[subtitle mode contract](../specs/behavior/subtitle-mode.md).
+switch, until the viewer picks subtitles. That pick, Off included, carries on
+through the series until the player is closed, and is never written to the
+profile. See the [subtitle mode contract](../specs/behavior/subtitle-mode.md).
 
 ## Next-episode autoplay (PLAY-NEXT-AUTOPLAY-001)
 

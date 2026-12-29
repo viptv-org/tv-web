@@ -107,7 +107,8 @@ differ from those boards, these rules win.
   tabs Home, Live, Calendar and My List, and Search on its own disc. AND-042
   adds nothing to it.
 - AND-042-CARDS: phone media cards keep the caption under the art: the title,
-  then one line of minimal context, S1 E1 for an episode, otherwise the year.
+  then one line of minimal context, `S1 E1 · [episode title]` for an episode,
+  otherwise the year.
   They show no genres, runtime or resume times. Progress is 6dp with rounded
   ends, lifted 10dp off the art's sides and bottom edge. The first card of a
   row aligns with its shelf heading's 16dp edge. Shelves are 20dp apart with

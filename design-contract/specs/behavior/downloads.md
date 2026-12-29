@@ -125,12 +125,22 @@ as the play picker
 the heading and pane title **Choose a source to download** and no per-row menu.
 Picking an allowed row downloads the title (or replaces its source) and closes
 the list. Rows of the title that are already downloaded or downloading are
-disabled; blocked rows are dimmed, disabled and show their reason:
+disabled, except the source of an incomplete download, which can be picked to
+fetch it again ([DL-INCOMPLETE-001](incomplete-download.md)); blocked rows are
+dimmed, disabled and show their reason:
 
 | Blocked row | Reason |
 |---|---|
 | Torrent source | `Torrent sources can't be saved to this device.` |
 | HLS, M3U8, DASH or MPD delivery | `Needs the server to convert it, so it can't be saved to this device.` |
+| The same without an account | `Only streams, so it can't be saved to this device.` |
+
+A blocked row never carries the **Best match** mark in this list. When the best
+match is blocked, the mark is on the first row in ranking order that can be
+saved and passes the
+[hard filters](source-best-match.md#hard-filters-autoplay-and-grouping), also
+when that row is under **All sources**; with no such row there is no mark. The
+groups stay as ranked, and a filter does not move the mark.
 
 In both play and download mode, a completed download's source is pinned first
 under the **DOWNLOADED** group header (displayed uppercase as a group label),
@@ -138,8 +148,9 @@ keeping its **Best match** flag when it has one. Its row carries the
 **Downloaded** badge (beside the provider or first on the tag line,
 [SRC-ROW-BADGES-001](../../viptv-design-system/components.md#6-cards-and-tiles))
 and the line `On this device · [2.0] GB` (`On this device` when the size is
-unknown), above the add-on's own text and tags. In play mode the row stays selectable and plays the local copy. A row
-downloading that title shows a progress ring and `[42]%` with accessible name
+unknown; `Incomplete · ends at [1:48:00]` for an incomplete download), above the
+add-on's own text and tags. In play mode the row stays selectable and plays the
+local copy. A row downloading that title shows a progress ring and `[42]%` with accessible name
 **Downloading [42]%**.
 
 ## States
@@ -274,9 +285,26 @@ to.
   first time that address reports one, so a later change of address keeps them.
 - Downloads saved before the app kept the server belong to the server that is
   signed in at the next start, or else to the first one signed in afterwards.
-- Local mode counts as a server of its own.
+- Local mode counts as a server of its own. There the device asks its own
+  add-ons for the source and the subtitles
+  ([DL-WITHOUT-ACCOUNT-001](#download-without-an-account)).
 - Recent searches, recent channels, remembered sources and the page to reopen are
   forgotten when another server signs a profile in.
+
+## Download without an account
+
+**DL-WITHOUT-ACCOUNT-001.** Download, Download next, Smart downloads and add-on
+subtitles work the same without an account. The device asks its own add-ons,
+ranks their sources as it does for Play and saves a source with a plain address.
+
+- A source that only streams is skipped. In the source list its row is blocked
+  with the reason above.
+- A saved file that turns out to be a playlist or a web page is deleted and the
+  next source is tried. This also holds with an account.
+- When no source is left the download fails with its reason. It never stays
+  **Queued** without one.
+- Downloads left **Queued** by an app version that couldn't do this start by
+  themselves.
 
 ## Download details sheet
 

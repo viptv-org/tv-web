@@ -235,10 +235,18 @@ it, and a group with no rows on a platform is left out together with its label.
   build has none ([AND-APP-UPDATE-001](app-updates.md#settings--about-viptv));
   both pages exist without a server and need no account.
 
-Local mode (no server) keeps the same shell and order. Profile and Playback rows
-that need a server are absent rather than disabled, Account holds **Add a
-device** and **Sign out**, whose row reads **Change connection** in local mode,
-and This device and About & Help keep their rows.
+Local mode (no server) keeps the same shell and order and lists only the pages
+that do something on this device. A page that needs a server is absent rather
+than disabled: on phone, tablet, desktop and web **Account & security**,
+**Household PIN**, **Devices & sessions**, **Add a device**, **VOD matches**,
+**Playback gateways**, **Delete account** and **Import from Stremio**; on TV
+**VOD matches** and **Playback gateways**. Profile, Parental controls, Playback,
+Subtitles & audio, Add-ons (device add-ons), Source integrations (device
+playlists), **Sign out** (which reads **Change connection**), This device and
+About & Help keep their rows. A group whose pages are all absent is left out
+with its heading, and a link into an absent page is not drawn. A card or control
+that cannot work is not drawn either: on TV the Add-ons page shows no pairing
+card, so the list takes the width.
 
 ### Open-source licences
 
@@ -441,8 +449,11 @@ profile switcher at the top of the shell changes which one.
   holds the preferred audio and subtitle languages, so the two can never
   disagree. Menus are English only; no row offers a menu language.
 - After a successful save the page stays put and shows the new value. A failed
-  save keeps the typed value in the field and shows the error line; the row's
-  stored value does not change.
+  save keeps the dialog open with the typed value and says why in it; its own
+  button saves again. A failed **Kids profile** switch goes back and says why
+  under its row, with **Retry** where it can help
+  ([REFUSED-WRITE-001](../../viptv-design-system/components.md#9-feedback)).
+  **Retry** repeats the change, it does not load the page again.
 - Back from Profile returns to the row that opened it on every layout, and on TV
   the remote returns to the **Profile** rail row.
 
@@ -472,9 +483,8 @@ Title **Account**. Rows, in order, each its own page or dialog:
    device?** · **"Only continue if the code matches the one on that device."** ·
    **Sign in this device** / **Deny**, and **Device signed in** ("It can now pick
    its profile.") or **Denied** ("That device will not be signed in."). Both end
-   on **Add another device**. Local mode has no server to approve a code, so the
-   page reads **"TV sign-in uses a server account. Sign in to the same server on
-   both devices to share profiles and progress."** with **Change connection**.
+   on **Add another device**. Local mode has no server to approve a code, so
+   **Add a device** is absent there rather than a page that explains it.
    This page, not a Settings row of its own, is how pairing is reached.
 5. **Add-ons** — the existing inventory page. Add-ons belong to the account;
    any account session with `manage_integrations` installs, enables, disables
@@ -502,6 +512,9 @@ Title **Account**. Rows, in order, each its own page or dialog:
    a QR code with its address, "This code expires in 5 minutes." and **New
    code** for a stale one; a request the server refuses shows "Couldn't get the
    configure link." with the server's own line, **Try again** and **Close**.
+   A switch or removal that fails goes back and says why under the add-on's
+   row, with **Retry** where it can help
+   ([REFUSED-WRITE-001](../../viptv-design-system/components.md#9-feedback)).
 6. **Source integrations** — the single place to manage the account's
    IPTV/Xtream accounts (multi-account, connection status/expiry/streams info,
    optional adult/XXX content filtering, sync/check, Live TV categories & lineup
@@ -610,7 +623,10 @@ Sources** (unifying the previous standalone Xtream connections baseline at
   change this."** and has no write actions; a member on a server that omits
   `manage_integrations` reads **"Only the account owner can change
   connections."** A failed request shows its error instead of the read-only
-  line, never both. Server/provider errors use mapped copy, including **"The
+  line, never both. A removal that fails brings the source back and says why on
+  it, with **Retry** where it can help
+  ([REFUSED-WRITE-001](../../viptv-design-system/components.md#9-feedback)).
+  Server/provider errors use mapped copy, including **"The
   provider rejected this login. Check the username, password and
   subscription."**, **"This provider login is already in your account."**,
   **"This account has reached its limit of 64 connections."**, **"This server
@@ -716,6 +732,11 @@ TV does not expose registration, replacement, deletion, grant management or
 the sharing switch. The D-pad enters the first gateway, moves to **Check
 capacity**, and Left returns to the rail. A playback failure with code
 `gateway_required` offers **Open Gateways** and opens this page.
+
+Enabling, checking or deleting a gateway that fails says why on that gateway's
+card, with **Retry** where it can help
+([REFUSED-WRITE-001](../../viptv-design-system/components.md#9-feedback)); a
+deleted gateway comes back to its place.
 
 ### Sharing with all server accounts
 
@@ -1766,9 +1787,13 @@ web** only when the server refuses the list, and the pages that need a browser s
     and the password is not empty; a wrong password or PIN fails without deleting
     anything; success clears the session and shows **"Your account was deleted."**
     on sign-in.
-13. **ACCT-SPLIT-13** In local mode, no Account rows that need a server appear,
-    the Account group holds **Add a device** and **Change connection**, and the
-    Profile page offers the local profile PIN instead of a household PIN.
+13. **ACCT-SPLIT-13** In local mode, Settings lists only the pages that do
+    something on this device: the Account group holds **Add-ons**, **Source
+    integrations** and **Change connection**, every page that needs a server is
+    absent on every surface (including TV's **VOD matches** and **Playback
+    gateways**), a group with no listed page shows no heading, no link to an
+    absent page is drawn, TV's Add-ons page has no pairing card, and the Profile
+    page offers the local profile PIN instead of a household PIN.
 14. **ACCT-SPLIT-14** A failed load on Devices and on Parental controls keeps the
     page, shows one error line and a retry, and retrying recovers. When only one
     profile's limits or leave PIN status failed, that profile has its own **Try

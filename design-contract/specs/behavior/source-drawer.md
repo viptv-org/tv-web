@@ -93,6 +93,9 @@ playing until the viewer picks a different source.
   controls row) and **Choose another source** on the player's failure page
   and fallback notice open the picker. The player route stays `Player`; the
   page the player was opened from is not shown.
+- In the web player below 1000 wide, **Streams** shows its icon alone, still
+  named **Streams** (or the source), when the word doesn't fit beside the
+  other controls. It is never cut to **Stre…**.
 - VOD: the picker lists the sources of the title or episode that is playing.
   If the player was started from a picker in this session, its rows, provider
   and quality filters show at once, and no new discovery request is sent;
@@ -158,6 +161,9 @@ inside the fullscreen player and fullscreen stays on. Motion is §8's.
   at the position shown when the pick was made, which is also saved as
   Continue Watching progress. Live opens at the live edge. The player's
   title, episode, Back target and Up Next stay the same.
+- **A paused player:** if the viewer had paused, another source, **Try again**
+  and an automatic next source open paused too. A pause made by the failure,
+  the end of the title or a visit to Settings does not count: the source plays.
 - The replacement becomes the playing source: reopening the picker marks it
   **Playing** and keeps the provider and quality filters the viewer left.
 - **The replacement fails:** the player stays open and empty (no previous
@@ -250,7 +256,9 @@ geometry, focus and dismissal are unchanged.
 - In download mode downloaded and downloading rows are disabled. Blocked rows are
   dimmed, disabled and carry their reason: `Torrent sources can't be saved to this
   device.` for a torrent, or `Needs the server to convert it, so it can't be saved
-  to this device.` for HLS, M3U8, DASH or MPD delivery.
+  to this device.` for HLS, M3U8, DASH or MPD delivery. The **Best match** mark
+  is on the best row that can be saved
+  ([downloads.md](downloads.md#download-mode-source-list)).
 
 ## Back from the player
 
