@@ -54,7 +54,7 @@ export function PremiereHero(props: PremiereProps) {
     else onCleanup(afterPreparedFrame(() => setPrepared(true)));
   });
   const start = () => Math.max(0, Math.min(props.slide - 2, props.featured.length - 5));
-  const previews = createMemo(() => prepared() ? props.featured.slice(start(), start() + 5) : []);
+  const previews = createMemo(() => prepared() && props.featured.length > 1 ? props.featured.slice(start(), start() + 5) : []);
   const active = () => props.slide - start();
   const left = () => LAYOUT.rightEdge - (previews().length - 1) * 162 - 164;
   const synopsisWidth = createMemo(() => {
