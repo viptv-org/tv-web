@@ -16,6 +16,20 @@ export function isLivePlayback(
     normalized === "live" || normalized === "channel";
 }
 
+export const compactPlayer = typeof (globalThis as any).__SolidTVRokuRenderer === "undefined";
+export const transportSize = 72;
+const expandedWidths: Record<string, number> = {
+  primary: 162, tracks: 282, aspect: 132, episodes: 194, sources: 168,
+  next: 240, skip: SKIP_BUTTON.width,
+};
+export function expandedWidth(id: string) {
+  return expandedWidths[id] ?? transportSize;
+}
+export function primaryWidth(focused: boolean) {
+  if (!compactPlayer) return 160;
+  return focused ? expandedWidth("primary") : transportSize;
+}
+
 export interface PlayerButton { id: string; label: string }
 export interface PlayerTool extends PlayerButton { x: number; width: number; icon: string }
 export interface PlayerButtonBounds { x: number; width: number }
@@ -117,11 +131,14 @@ export function createPlayerChrome(options: {
   });
   const tools = createMemo((previous: PlayerTool[] | undefined): PlayerTool[] => {
     const live = controls().live;
-    let left = live ? LAYOUT.inset : 268;
-    const laid = (live ? buttons() : buttons().slice(1)).map(button => {
+    const focused = compactPlayer && !live && !timelineFocused() ? options.choice() : -1;
+    let left = live ? LAYOUT.inset : LAYOUT.inset + primaryWidth(focused === 0) + LAYOUT.controlGap;
+    const laid = (live ? buttons() : buttons().slice(1)).map((button, index) => {
       if (button.id === "skip" || button.id === "next")
-        return { ...button, x: 0, width: button.id === "next" ? 240 : SKIP_BUTTON.width, icon: "" };
-      const width = button.id === "tracks" ? 304 : button.id === "aspect" ? 148 : 228;
+        return { ...button, x: 0, width: expandedWidth(button.id), icon: "" };
+      const width = compactPlayer && !live
+        ? focused === index + 1 ? expandedWidth(button.id) : transportSize
+        : button.id === "tracks" ? 304 : button.id === "aspect" ? 148 : 228;
       const icon = button.id === "episodes"
         ? "episodes"
         : button.id === "tracks"
@@ -146,7 +163,7 @@ export function createPlayerChrome(options: {
   const buttonBounds = createMemo((previous: PlayerButtonBounds[] | undefined): PlayerButtonBounds[] => {
     const next = controls().live
       ? tools().map(tool => ({ x: tool.x, width: tool.width }))
-      : [{ x: LAYOUT.inset, width: 160 }, ...tools().map(tool => ({ x: tool.x, width: tool.width }))];
+      : [{ x: LAYOUT.inset, width: primaryWidth(!timelineFocused() && options.choice() === 0) }, ...tools().map(tool => ({ x: tool.x, width: tool.width }))];
     if (!previous || previous.length !== next.length) return next;
     const reused = next.map((bounds, index) =>
       previous[index].x === bounds.x && previous[index].width === bounds.width ? previous[index] : bounds);

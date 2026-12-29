@@ -324,6 +324,25 @@ commit and Back keep their transport behavior. No frame decoding, new
 focus stops or changes to live TV. Check both directions, edges, hour-long
 titles, unknown duration, seek cancellation and a rapid track change.
 
+**TV Web playback header.** For on-demand video the same transparent
+artwork identifies the series or movie above the player controls and
+during seeking. Fit the logo in a 440 × 108 slot at (96, 54) and put
+the episode caption below. Keep the delivery badge, live channel names
+and live status. If the artwork is unavailable, use the transparent
+VIPTV mark and retain the title in the smaller information line.
+
+**TV Web control row.** In Tv3PlayerControls use a single
+light pill for the focused action. Keep Play or Pause, Episodes, Audio
+& subtitles, Source and Fit or Fill in a compact icon group at the left.
+Reveal the focused name in place. Keep Next episode and Skip intro or
+Skip recap labelled on the right while offered. Preserve available
+actions, order, 700 ms hold behavior, Up and Down restoration, edges
+and Back. No focus outline around the pill. Allow reduced motion.
+Keep the button transitions on the browser compositor and respect
+reduced motion. If a rapid sequence competes with video, apply focus
+immediately until the sequence ends. Check the full row, film and live
+layouts and a disappearing skip.
+
 ### Catalog collections — TV-COLLECTIONS-001
 
 **Proposed for TV Web and wide app layouts.** Use Double Feature for

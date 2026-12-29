@@ -805,3 +805,9 @@ progress. Episode details have their own line. Hardware qualification is pending
 Movies, Series and My List were reviewed in Chromium WebGL with a local
 profile and real catalog data. The grid and filters remain available.
 Native Roku keeps its grid. No device qualification is implied.
+
+## Tv3PlayerControls · PLAY-WEB-LOGO-001
+
+Browser preview covered the transparent title art, episode line, all seven
+VOD tools, Fit, Next episode and Skip intro. Source startup, real device
+frame pacing and firmware behavior still require device qualification.

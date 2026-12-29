@@ -1,7 +1,7 @@
 {
   "version": 1,
   "repository": "viptv-org/design",
-  "commit": "3ccd78d92de2f522fd9f8181db87e57410c995df",
+  "commit": "17a35a9d69aa96af6e6f6a3ea3060a4f2dcafbd7",
   "files": {
     "design-contract/.github/pull_request_template.md": {
       "source": ".github/pull_request_template.md",
@@ -357,7 +357,7 @@
     },
     "design-contract/viptv-design-system/components.md": {
       "source": "viptv-design-system/components.md",
-      "sha256": "dae57396192e05349e5652d23eb50ed6f0a5ec8d63c2cfd9f3ea4bb7e36b26af"
+      "sha256": "6e0e24ef35b4c0f2451592ee3940cbeb81d4e01226ee1206e3951f2182ec5e94"
     },
     "design-contract/viptv-design-system/copy.md": {
       "source": "viptv-design-system/copy.md",

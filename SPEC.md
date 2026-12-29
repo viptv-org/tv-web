@@ -79,11 +79,14 @@ clamps to y=806 so the bottom remains inside the 54px safe inset.
 Details prepare with title, metadata, synopsis, action and recommendation shapes
 at their final positions. A restrained opacity shimmer runs on one parent only;
 reduced motion keeps it static. Source discovery and a selected source's opening
-show the title/logo, sharp right artwork and a centered indeterminate progress
-indicator, with “Press Back to cancel”. The underlying source list retains its
+fill the matched transparent logo from left to right with startup progress.
+The local transparent VIPTV mark covers missing, pending or failed artwork.
+Episode information, stage and “Press Back to cancel” stay below the mark. The underlying source list retains its
 focus and errors; actual admission and first-frame state determine completion.
-Recovery dialogs retain their real error/retry behavior. Player tools use 56px
-heights, 22px icons and 12px gaps. Back dismisses menus, then visible controls,
+Recovery dialogs retain their real error/retry behavior. Browser VOD controls show the same logo in the upper left. The
+72px tools are 12px apart. Focus expands the selected name while Next
+episode and Skip remain labelled. Live TV and native host tools keep
+their 56px heights and 22px icons. Back dismisses menus, then visible controls,
 then exits playback; busy activity can remain without forcing the controls open.
 The native `Back` key and browser aliases share that order.
 
