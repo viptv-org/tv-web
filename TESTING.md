@@ -5779,3 +5779,10 @@ the first four after the server changed. Browser: `tests/remote/home-focus.spec.
 `tests/remote/home-see-all.spec.ts` and `tests/remote/home-lower-rows.spec.ts`. The
 Roku host renders the same rows with the same code; no Roku or other physical TV was
 used.
+
+## TV Web opening mark
+
+The Chromium WebGL preview exercised a series logo with an episode caption
+and an episode with no parent art. The latter uses the bundled transparent
+mark. Verify real source startup, interruption, sound-only and native
+platform behavior on target devices before release.

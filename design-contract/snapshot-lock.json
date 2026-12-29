@@ -8162,6 +8162,10 @@
     "public/assets/viptv-mark.png": {
       "source": "assets/roku/roku/images/viptv-mark.png",
       "sha256": "2911d72cee27925cb5b483da60a2222b5590fb048bb27928e00f568d55c82866"
+    },
+    "roku/pkg/assets/viptv-mark.png": {
+      "source": "assets/roku/roku/images/viptv-mark.png",
+      "sha256": "2911d72cee27925cb5b483da60a2222b5590fb048bb27928e00f568d55c82866"
     }
   }
 }

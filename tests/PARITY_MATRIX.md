@@ -794,3 +794,8 @@ Samsung, LG, and protected-content playback are separate qualification tracks.
 The release review verified Back from the profile-name editor restores its
 parent form and that guide snapshots and in-flight requests stay bounded
 during traversal of the 120-channel fixture.
+
+## Tv3PlayerBuffer · PLAY-WEB-LOGO-001
+
+The WebGL preview uses matching title art or the packaged VIPTV mark for
+progress. Episode details have their own line. Hardware qualification is pending.
