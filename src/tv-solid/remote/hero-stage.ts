@@ -81,12 +81,12 @@ export function heroStage(mode: HeroStageMode, carouselTop?: number): HeroStage 
   const band = { x: 0, y: 0, width: FRAME_WIDTH, height };
   return {
     band,
-    image: band,
+    image: mode === "hero" ? { x: 390, y: 26, width: 1760, height: 990 } : band,
     fade: { x: 0, y: height - fade, width: FRAME_WIDTH, height: fade },
     scrim: true,
     clipped: false,
-    decodeWidth: HERO_BAND_DECODE_WIDTH,
-    decodeHeight: Math.round((HERO_BAND_DECODE_WIDTH * height) / FRAME_WIDTH),
+    decodeWidth: mode === "hero" ? 1760 : HERO_BAND_DECODE_WIDTH,
+    decodeHeight: mode === "hero" ? 990 : Math.round((HERO_BAND_DECODE_WIDTH * height) / FRAME_WIDTH),
     blur: HERO_BAND_BLUR[mode],
   };
 }

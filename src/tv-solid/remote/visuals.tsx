@@ -33,6 +33,7 @@ export const palette = {
   },
 };
 const paths: Record<string, string> = {
+  star: "M12 1 15 8.4 23 9 17 14.4 18.9 22 12 17.9 5.1 22 7 14.4 1 9 9 8.4Z",
   play: "M7 4.5v15a1 1 0 0 0 1.52.85l12-7.5a1 1 0 0 0 0-1.7l-12-7.5A1 1 0 0 0 7 4.5z",
   pause: "M8 5v14M16 5v14",
   lock: "M6 10h12v11H6zM8 10V6a4 4 0 0 1 8 0v4M12 14v3",
@@ -89,7 +90,7 @@ export function icon(name: string, dark = false, strokeWidth = 2.2, tint?: strin
     value =
       "data:image/svg+xml," +
       encodeURIComponent(
-        `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" data-icon="${name}" fill="${name === "play" ? (tint ?? (dark ? "#111113" : "#F4F2EE")) : "none"}" stroke="${name === "play" ? "none" : (tint ?? (dark ? "#111113" : "#F4F2EE"))}" stroke-width="${strokeWidth}" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[name] ?? paths.info}"/></svg>`,
+        `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" data-icon="${name}" fill="${(name === "play" || name === "star") ? (tint ?? (dark ? "#111113" : "#F4F2EE")) : "none"}" stroke="${(name === "play" || name === "star") ? "none" : (tint ?? (dark ? "#111113" : "#F4F2EE"))}" stroke-width="${strokeWidth}" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[name] ?? paths.info}"/></svg>`,
       );
     cache.set(key, value);
   }
@@ -148,11 +149,12 @@ export function Button(props: {
   focused: boolean;
   disabled?: boolean;
   shadow?: boolean;
+  pill?: boolean;
 }) {
   return (
     <TvView x={props.x} y={props.y}>
     <Show when={props.shadow}><TvView x={-100} y={-100} w={(props.w??72)+200} h={(props.h??72)+200} src={buttonShadow(props.w??72,props.h??72,16)} show={props.focused}/></Show>
-    <TvView shape="button"
+    <TvView shape={props.pill ? "pill" : "button"}
       w={props.w ?? 72}
       h={props.h ?? 72}
       color={props.focused ? palette.text : "rgba(255,255,255,.16)"}
@@ -160,7 +162,7 @@ export function Button(props: {
     >
       <Show when={props.icon}>
         <TvView
-          x={props.label ? 28 : ((props.w ?? 72) - (props.iconSize ?? 28)) / 2}
+          x={props.label ? (props.pill && props.icon === "play" ? 56 : 28) : ((props.w ?? 72) - (props.iconSize ?? 28)) / 2}
           y={((props.h ?? 72) - (props.iconSize ?? 28)) / 2}
           w={props.iconSize ?? 28}
           h={props.iconSize ?? 28}
@@ -169,7 +171,7 @@ export function Button(props: {
       </Show>
       <Show when={props.label}>
         <Label
-          x={props.icon ? 66 : 24}
+          x={props.icon ? (props.pill && props.icon === "play" ? 96 : 66) : 24}
           centerY={(props.h ?? 72) / 2}
           size={(props.h ?? 72) <= 56 ? 22 : 26}
           font="Onest700"

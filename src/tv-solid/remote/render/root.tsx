@@ -287,7 +287,7 @@ export function RootScreen(props: { view: AppView }) {
                 listFocused: zone() === "calendar-list", watchFocused: zone() === "calendar-watch",
                 waiting: waiting() && !calendar(), error: error() }} />
               <HomeView screen={screen()} content={{ home: home(), hasHero: !!hero(),
-                presentation: { card: displayHero, mode: heroPresentation.mode },
+                presentation: { card: displayHero, mode: heroPresentation.mode, current: heroPresentation.current },
                 focus: { zone, row, column, action: heroAction },
                 billboard: { slide: () => Math.max(0, displayedFeatured()), started: heroCycle.started,
                   active: () => heroCycle.active() && heroCycle.animated() },
