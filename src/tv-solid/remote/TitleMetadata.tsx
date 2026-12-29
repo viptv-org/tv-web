@@ -65,6 +65,7 @@ export function TitleMetadata(props: {
             centerY={15}
             size={24}
             font="Onest500"
+            maxlines={1} maxwidth={1100}
             color={part().separator ? "#8F8D89" : palette.body}
             content={part().value}
           />
@@ -75,7 +76,7 @@ export function TitleMetadata(props: {
           <Show when={layout().star}>
             <TvView y={3} w={24} h={24} src={icon("star", false, 0, palette.accent)} />
           </Show>
-          <Label x={layout().star ? 30 : 0} centerY={15} font="Onest500" size={24} color={palette.body} content={score().value} />
+          <Label x={layout().star ? 30 : 0} centerY={15} font="Onest500" size={24} maxlines={1} maxwidth={95} color={palette.body} content={score().value} />
         </TvView>
       )}</Show>
       <Index each={layout().badges}>

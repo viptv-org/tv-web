@@ -1,5 +1,6 @@
-import { createMemo, createSignal, type Accessor } from "solid-js";
-import type { Card } from "./types";
+import { batch, createEffect, createMemo, createSignal, type Accessor } from "solid-js";
+import { cardKey, type Card, type Home } from "./types";
+import { collectionArtwork } from "./collection-artwork";
 
 export type CatalogAction = "play" | "save" | "details";
 
@@ -15,7 +16,10 @@ export function createCatalogCarousel(options: {
   const index = createMemo(() => Math.max(0, Math.min(options.selected(), options.cards().length - 1)));
   const current = createMemo(() => options.cards()[index()]);
   const first = createMemo(() => Math.max(0, Math.min(index() - 2, options.cards().length - 5)));
-  const visible = createMemo(() => options.cards().slice(first(), first() + 5));
+  const visible = createMemo(() => {
+    const list = options.cards();
+    return list.length <= 5 ? list : list.slice(first(), first() + 5);
+  });
   const [action, setAction] = createSignal<CatalogAction>("play");
   function focus(next: CatalogAction) {
     setAction(next);
@@ -57,3 +61,67 @@ export function createCatalogCarousel(options: {
 }
 
 export type CatalogCarousel = ReturnType<typeof createCatalogCarousel>;
+
+export function createCatalogCollection(options: {
+  screen: Accessor<string>;
+  home: Accessor<Home | undefined>;
+  scope: Accessor<string>;
+  fetchArt: (card: Card, signal: AbortSignal) => Promise<Card | undefined>;
+  cards: Accessor<readonly Card[]>;
+  zone: Accessor<string>;
+  column: Accessor<number>;
+  setZone: (zone: string) => void;
+  setColumn: (index: number) => void;
+  saved: (card: Card) => boolean;
+  activate: (card: Card, action: CatalogAction) => void;
+}) {
+  const layout = createMemo(() => {
+    if (typeof (globalThis as any).__SolidTVRokuRenderer !== "undefined") return;
+    switch (options.screen()) {
+      case "movie": case "movies": return "double";
+      case "series": return "lineup";
+      case "library": return "filmstrip";
+    }
+  });
+  const cards = createMemo(() => {
+    if (!layout()) return [];
+    const list = options.cards();
+    return list.length > 1 ? list.slice(0, 5) : [];
+  });
+  const active = () => options.zone() === "collection";
+  const [selection, setSelection] = createSignal<{ scope: string; screen: string; key: string }>();
+  const remembered = createMemo(() => {
+    const value = selection();
+    if (!value || value.screen !== options.screen() || value.scope !== options.scope()) return 0;
+    return Math.max(0, cards().findIndex(item => cardKey(item) === value.key));
+  });
+  const selected = createMemo(() => active() ? options.column() : remembered());
+  const artwork = collectionArtwork(cards, selected, () => options.zone() !== "content", options);
+  const row = createCatalogCarousel({
+    cards: artwork.cards, selected, focused: active,
+    isSaved: options.saved,
+    onActivate: (card, action) => options.activate(action === "details" ? artwork.details(card) : card, action),
+    onSelect: (index, card) => {
+      options.setColumn(index);
+      setSelection({ scope: options.scope(), screen: options.screen(), key: cardKey(card) });
+    },
+  });
+  function enter() {
+    if (!cards().length) return false;
+    batch(() => {
+      row.focus("play");
+      options.setColumn(remembered());
+      options.setZone("collection");
+    });
+    return true;
+  }
+  createEffect(() => {
+    if (!active() || !layout()) return;
+    if (!cards().length) {
+      options.setColumn(0);
+      options.setZone("content");
+    } else if (options.column() !== row.index()) options.setColumn(row.index());
+  });
+  return { row, layout, enter, available: () => cards().length > 0 };
+}
+export type CatalogCollection = ReturnType<typeof createCatalogCollection>;

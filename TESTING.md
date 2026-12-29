@@ -5786,3 +5786,12 @@ The Chromium WebGL preview exercised a series logo with an episode caption
 and an episode with no parent art. The latter uses the bundled transparent
 mark. Verify real source startup, interruption, sound-only and native
 platform behavior on target devices before release.
+
+## TV catalog collections
+
+Use a signed-in local profile with at least two movies, series and saved
+titles. Check Double Feature on Movies, The Lineup on Series, and Filmstrip
+on My List. Down from the controls enters the collection. Left and Right
+change titles. Down then Right reaches Details. Check Back, the complete
+grid, filters, missing artwork and a rapid reversal. A one-item page goes
+straight to the grid. Phone, tablet and Home are outside this placement.

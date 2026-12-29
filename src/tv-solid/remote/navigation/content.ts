@@ -4,6 +4,7 @@ import type { NavigationFocus, PagingNavigation } from "./focus";
 
 export function createContentNavigation(options: {
   screen: Accessor<Screen>; focus: NavigationFocus; navIndex: (screen: Screen) => number;
+  collection?: { enter: () => boolean; row: { move: (dx: number, dy: number) => boolean } };
   libraryControls: Accessor<number>; catalogControls: Accessor<number>;
   content: {count: Accessor<number>; columns: Accessor<number>; cursor: Accessor<string | null | undefined>; remembered: Accessor<number>};
   search: {needsRetry: Accessor<boolean>; remember: (index: number) => void};
@@ -12,6 +13,20 @@ export function createContentNavigation(options: {
   const {screen} = options;
   const {zone, column, setZone, setColumn} = options.focus;
   return (dx: number, dy: number) => {
+    if (zone() === "collection") {
+      if (options.collection?.row.move(dx, dy)) return;
+      if (dy > 0) {
+        setZone("content");
+        setColumn(options.content.remembered());
+      } else if (dy < 0) {
+        const target = screen() === "library" ? (options.libraryControls() ? "library-controls" : "nav")
+          : options.catalogControls() ? "filters" : "nav";
+        setZone(target);
+        setColumn(target === "nav" ? options.navIndex(screen()) : 0);
+      }
+      return;
+    }
+    if (dy > 0 && (zone() === "filters" || zone() === "library-controls") && options.collection?.enter()) return;
     if (zone() === "library-controls") {
       if (dy < 0) {
         setZone("nav");
@@ -44,6 +59,7 @@ export function createContentNavigation(options: {
     const count = options.content.count();
     const columns = options.content.columns();
     if (dy < 0 && column() < columns) {
+      if (zone() === "content" && options.collection?.enter()) return;
       if (screen() === "search") options.search.remember(column());
       const targetZone =
         screen() === "detail"

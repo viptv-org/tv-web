@@ -434,7 +434,7 @@ export function createScreenLayer(options: {
       programs: {set: setProgramIndex, count: () => programs()[channels()[column()]?.id]?.length ?? 1}, moveChannel: step => moveChannel(step, false),
       recenterProgram: () => liveScene.focusGuideProgram()});
     const navigateContent = createContentNavigation({screen, focus: navigationFocus, navIndex, libraryControls: libraryControlCount,
-      catalogControls: catalogControlCount,
+      catalogControls: catalogControlCount, collection: scenes.collection,
       content: {count: () => screen() === "detail" ? detailHasEpisodes() ? detailEpisodes().length : detail()?.recommendations.length ?? 0 : page().cards.length,
         columns: () => screen() === "live" ? 1 : screen() === "search" ? 5 : screen() === "detail" ? 4 : 7,
         cursor: () => page().next_cursor, remembered: () => contentFocus.resolve(contentRow())},
@@ -462,6 +462,7 @@ export function createScreenLayer(options: {
       navigateHomeRows: (dx, dy) => navigateHomeRows(dx, dy),
       navigateSearch: (dx, dy) => navigateSearch(dx, dy),
       navigateLive: (dx, dy) => navigateLive(dx, dy),
+      enterCollection: scenes.collection.enter,
       navigateContent: (dx, dy) => navigateContent(dx, dy),
     });
     const keyboardScene = createKeyboardScene({
@@ -513,6 +514,7 @@ export function createScreenLayer(options: {
       chooseLibrary: control => chooseLibrary(control as never),
       applyLibrary: query => applyLibrary(query as never),
       libraryDefaultQuery: () => libraryDefaultQuery() as unknown as Record<string, unknown>,
+      activateCollection: scenes.collection.row.activate,
       activateCatalog: index => activateCatalog(index),
       keyboardActivate: overlay => keyboardActivate(overlay),
       nativeTextTarget: () => nativeTextTarget() as unknown,

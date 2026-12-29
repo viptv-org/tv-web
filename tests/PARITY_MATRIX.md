@@ -799,3 +799,9 @@ during traversal of the 120-channel fixture.
 
 The WebGL preview uses matching title art or the packaged VIPTV mark for
 progress. Episode details have their own line. Hardware qualification is pending.
+
+## TV-COLLECTIONS-001
+
+Movies, Series and My List were reviewed in Chromium WebGL with a local
+profile and real catalog data. The grid and filters remain available.
+Native Roku keeps its grid. No device qualification is implied.

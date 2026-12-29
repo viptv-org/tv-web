@@ -1011,12 +1011,31 @@ export class RemoteTvApi {
       signal,
     );
   }
-  async detail(card: Card, offset = "0", signal?: AbortSignal) {
+  async catalogArtwork(card: Card, signal: AbortSignal) {
+    try {
+      return (await this.detail(card, "0", signal, 1)).item;
+    } catch (error) {
+      if (signal.aborted || !(error instanceof RemoteError) || error.code !== "metadata_not_found" ||
+        card.provider_id !== "simkl" || card.identity.episode || card.identity.edition ||
+        (card.metadata_origin && (card.metadata_origin.provider_id !== "simkl" ||
+          card.metadata_origin.connection_id != null || card.metadata_origin.incarnation != null))) return;
+      const identity = card.parent_identity ?? card.identity;
+      const values = identity.ids.filter(entry => entry.namespace === "imdb").map(entry => entry.value);
+      const imdb = values[0];
+      if (!imdb || !/^tt\d{1,16}$/.test(imdb) || values.some(value => value !== imdb) ||
+        !identity.id.startsWith("simkl:") || (identity.kind !== "series" && identity.kind !== "movie")) return;
+      const result = await this.call<Detail>(`/api/meta/${identity.kind}/${imdb}?offset=0&limit=1`,
+        "GET", undefined, signal);
+      return result.item.identity.kind === identity.kind && result.item.identity.id === imdb &&
+        !result.item.identity.episode && !result.item.identity.edition ? result.item : undefined;
+    }
+  }
+  async detail(card: Card, offset = "0", signal?: AbortSignal, limit = 24) {
     const identity = card.parent_identity ?? card.identity;
     const expected = { ...card, identity, parent_identity: null };
     const fields = originFields(expected);
     return this.call<Detail>(
-      `/api/meta/${segment(identity.kind)}/${segment(identity.id)}?${query({ offset, limit: 24, provider_id: fields.metadata_provider_id, addon_id: fields.metadata_addon_id, metadata_origin: fields.metadata_origin, card: fields.card })}`,
+      `/api/meta/${segment(identity.kind)}/${segment(identity.id)}?${query({ offset, limit, provider_id: fields.metadata_provider_id, addon_id: fields.metadata_addon_id, metadata_origin: fields.metadata_origin, card: fields.card })}`,
       "GET",
       undefined,
       signal,

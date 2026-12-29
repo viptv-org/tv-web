@@ -1,5 +1,9 @@
 /** @jsxImportSource @solidtv/solid */
-import { Show, type Accessor } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, Show, type Accessor } from "solid-js";
+import { TvView } from "../../runtime";
+import { DoubleFeature, Filmstrip, Lineup } from "../CatalogCarousels";
+import type { CatalogCollection } from "../catalog-carousel";
+import { reducedMotion } from "../motion";
 import { BrowseControls } from "../BrowseControls";
 import { CatalogGrid } from "../CatalogGrid";
 import { LibraryToolbar } from "../LibraryToolbar";
@@ -25,6 +29,7 @@ type ChannelsProps = Parameters<typeof SearchChannels>[0];
  */
 export function BrowseScreen(props: {
   screen: Screen;
+  collection: CatalogCollection;
   zone: Accessor<string>;
   column: Accessor<number>;
   key: Accessor<number>;
@@ -100,14 +105,8 @@ export function BrowseScreen(props: {
       </Show>
       <Show when={(isCatalog() || props.screen === "library") && (props.screen !== "search" || props.searchCapabilities.media)}>
         <Loading when={props.waiting()} blocks={gridSkeleton(props.screen === "library")}>
-          <CatalogGrid
-            screen={props.screen}
-            cards={props.page.cards}
-            window={props.grid}
-            focus={props.gridFocus}
-            loading={props.loading()}
-            search={props.gridSearch}
-          />
+          <CollectionAndGrid screen={props.screen} cards={props.page.cards} collection={props.collection}
+            window={props.grid} focus={props.gridFocus} loading={props.loading()} search={props.gridSearch} />
         </Loading>
       </Show>
       <Show when={props.screen === "search" && props.searchCapabilities.media}>
@@ -138,4 +137,42 @@ export function BrowseScreen(props: {
       </Show>
     </Show>
   );
+}
+
+const duration = 205;
+const travel = { y: { duration, easing: "cubic-bezier(.2,0,0,1)" } } as const;
+
+function CollectionAndGrid(props: GridProps & { collection: CatalogCollection }) {
+  const collection = props.collection;
+  const open = createMemo(() => collection.available() && !props.focus.active());
+  const height = () => collection.layout() === "lineup" ? 704 : 660;
+  const top = () => props.screen === "library" ? 208 : 212;
+  const [mounted, setMounted] = createSignal(open());
+  createEffect(() => {
+    if (open() || reducedMotion() || !collection.available()) {
+      setMounted(open());
+      return;
+    }
+    const timer = setTimeout(() => setMounted(false), duration + 30);
+    onCleanup(() => clearTimeout(timer));
+  });
+  const grid = {
+    start: () => open() ? 0 : props.window.start(),
+    count: () => open() ? props.window.columns() : props.window.count(),
+    columns: props.window.columns, offset: props.window.offset,
+  };
+  return <Show when={collection.available()} fallback={<CatalogGrid {...props} />}>
+    <TvView y={top()} w={1920} h={1080 - top()} clipping>
+      <TvView y={open() ? 0 : -height()} w={1920} h={height() + 872} transition={reducedMotion() ? undefined : travel}>
+        <Show when={mounted()}>
+          <Show when={collection.layout() === "double"}><DoubleFeature carousel={collection.row} /></Show>
+          <Show when={collection.layout() === "lineup"}><Lineup carousel={collection.row} heading="Series" /></Show>
+          <Show when={collection.layout() === "filmstrip"}><Filmstrip carousel={collection.row} /></Show>
+        </Show>
+        <TvView y={height() - top()} w={1920} h={1080}>
+          <CatalogGrid {...props} window={grid} />
+        </TvView>
+      </TvView>
+    </TvView>
+  </Show>;
 }
