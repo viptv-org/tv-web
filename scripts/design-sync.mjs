@@ -165,6 +165,7 @@ if (command === "sync") {
     if (!safe(path)) throw Error(`Invalid preceding snapshot path: ${path}`);
     if (
       (path.startsWith("public/assets/") ||
+        path === "roku/pkg/assets/viptv-mark.png" ||
         path.startsWith("roku/pkg/assets/player/") ||
         path.startsWith("roku/pkg/assets/avatar-catalog/") ||
         path.startsWith("roku/pkg/assets/avatar-characters/")) &&
@@ -205,6 +206,7 @@ if (command === "sync") {
       !(
         path.startsWith("design-contract/") ||
         path.startsWith("public/assets/") ||
+        path === "roku/pkg/assets/viptv-mark.png" ||
         path.startsWith("roku/pkg/assets/player/") ||
         path.startsWith("roku/pkg/assets/avatar-catalog/") ||
         path.startsWith("roku/pkg/assets/avatar-characters/")
