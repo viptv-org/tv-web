@@ -799,3 +799,9 @@ during traversal of the 120-channel fixture.
 
 The WebGL preview uses matching title art or the packaged VIPTV mark for
 progress. Episode details have their own line. Hardware qualification is pending.
+
+## Tv3PlayerControls · PLAY-WEB-LOGO-001
+
+Browser preview covered the transparent title art, episode line, all seven
+VOD tools, Fit, Next episode and Skip intro. Source startup, real device
+frame pacing and firmware behavior still require device qualification.

@@ -5786,3 +5786,16 @@ The Chromium WebGL preview exercised a series logo with an episode caption
 and an episode with no parent art. The latter uses the bundled transparent
 mark. Verify real source startup, interruption, sound-only and native
 platform behavior on target devices before release.
+
+## Compact TV Web player
+
+Chromium review used the TV renderer with a real title logo, missing
+parent artwork, seven available controls and a silent 1080p test video.
+Check left and right repeats, immediate reversals, returning from a menu,
+reduced motion and removal of the controls during loading. The transport
+uses browser transforms. The canvas retains the timing and video layers.
+Keep the controls below captions and clear them with the player.
+
+The isolated 4× CPU runs limited Chromium to four cores and 2 GiB. Focus
+remained responsive in the accelerated browser. Software WebGL still
+dropped video frames. These measurements do not qualify device playback.

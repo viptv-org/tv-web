@@ -11,7 +11,7 @@ import { SKIP_FADE, skipLabel, type SkipOffer } from "../player/skip-intro";
 import { PlayerFailurePage, NOT_READY_ACTIONS } from "../PlayerFailurePage";
 import { NOT_READY_HEADLINE, notReadyDescription, type NotReadyPlayback } from "../stand-in-clip";
 import { sourceFailureName } from "../source-presentation";
-import type { PlaybackSegment, TitleAction } from "../types";
+import type { Card, PlaybackSegment, TitleAction } from "../types";
 import type { PlayerSnapshot } from "../../../../vendor/video/src/types";
 import { overlayCaptionStyle } from "../player/caption-backing";
 
@@ -47,6 +47,7 @@ export function PlayerChrome(props: {
   deliveryBadge?: string;
   snapshot: Accessor<PlayerSnapshot | undefined>;
   action: TitleAction | undefined;
+  parentCard?: Card;
   canSeek: Accessor<boolean>;
   tools: Accessor<readonly PlayerTool[]>;
   choice: Accessor<number>;
@@ -140,7 +141,7 @@ export function PlayerChrome(props: {
     </Show>
     <Show when={player() && props.showControls && !preparing()}>
       <PlayerControlsView
-        playback={{ snapshot: props.snapshot, card: () => props.action?.card, live: () => props.live === true, canSeek: props.canSeek, tools: props.tools, segments: props.segments, deliveryBadge: () => props.deliveryBadge ?? "" }}
+        playback={{ snapshot: props.snapshot, card: () => props.action?.card, parentCard: () => props.parentCard, live: () => props.live === true, canSeek: props.canSeek, tools: props.tools, segments: props.segments, deliveryBadge: () => props.deliveryBadge ?? "" }}
         focus={{ selected: props.choice, timeline: props.timelineFocused, preview: props.preview }} />
     </Show>
     </Show>

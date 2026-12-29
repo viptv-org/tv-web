@@ -1,0 +1,32 @@
+@font-face {
+  font-family: "VIPTV Transport";
+  src: url("../../../../roku/pkg/fonts/remote_onest_700.ttf") format("truetype");
+  font-weight: 700;
+  font-display: swap;
+}
+.tv-transport {
+  position: absolute; left: 50%; top: 50%; transform-origin: top left;
+  z-index: 1; width: 1920px; height: 72px; pointer-events: none;
+  font: 700 23px/72px "VIPTV Transport", sans-serif;
+  white-space: nowrap; color: #f4f2ee;
+}
+.tv-tool, .tv-tool > div, .tv-tool span {
+  position: absolute; left: 0; top: 0; height: 100%; width: 100%;
+  transition: transform 135ms cubic-bezier(.2,0,0,1);
+}
+.tv-tool, .tv-tool > div { border-radius: 36px; overflow: hidden; }
+.tv-tool > div { background: rgba(255,255,255,.13); }
+.tv-tool svg {
+  position:absolute; top:20px; left:20px; width:32px; height:32px;
+  fill:none; stroke:currentColor; stroke-width:1.95; stroke-linecap:round; stroke-linejoin:round;
+}
+.tv-tool .tv-play { stroke: none; fill: currentColor; }
+.tv-fixed svg { top:23px; left:23px; width:26px; height:26px; }
+.tv-tool span { box-sizing: border-box; padding: 0 15px 0 63px; text-overflow: ellipsis; overflow:hidden; }
+.tv-tool:not(.tv-fixed):not(.tv-focused) > div { transform:translateX(calc(72px - 100%)); }
+.tv-tool:not(.tv-fixed):not(.tv-focused) span { transform:translateX(calc(100% - 72px)); opacity:0; }
+.tv-focused { color:#111113; }
+.tv-focused > div { background:#f4f2ee; }
+.tv-still .tv-tool, .tv-still .tv-tool > div, .tv-still .tv-tool span { transition:none; }
+.tv-still .tv-tool:not(.tv-fixed):not(.tv-focused) > div { width:72px; transform:none; }
+.tv-still .tv-tool:not(.tv-fixed):not(.tv-focused) span { transform:none; }

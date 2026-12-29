@@ -22,6 +22,7 @@ import {
   tvApiOrigin,
 } from "./platform/packaged-host";
 import "../theme/viptv-tokens.generated.css";
+import "./remote/player/transport.css";
 
 import { RemoteTvApi } from "./remote/api";
 import { createBrowserSessionStore } from "./platform/browser-session-store";

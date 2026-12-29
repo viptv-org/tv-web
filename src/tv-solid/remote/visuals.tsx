@@ -50,6 +50,12 @@ const paths: Record<string, string> = {
   settings:
     "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2",
   episodes: "M4 4h16v16H4zM8 4v16M4 9h4M4 15h4",
+  "player-episodes": "M7 3h10M5 6h14M4 9h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2Z",
+  "player-tracks": "M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-6l-5 4v-4H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM6 10h3m4 0h5M6 14h8m3 0h1",
+  "player-sources": "m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5",
+  "player-fit": "M8 4H4v4m12-4h4v4M4 16v4h4m8 0h4v-4M8 9h8v6H8z",
+  "player-next": "M5 5l11 7-11 7zM19 5v14",
+  "player-skip": "M5 6l6 6-6 6m8-12 6 6-6 6",
   check: "M5 12l4 4L19 6",
   chevron: "m9 18 6-6-6-6",
   arrow: "M5 12h14M12 5l7 7-7 7",
@@ -83,6 +89,7 @@ export function cardOutline(w: number, h: number, focused: boolean, radius = 16)
   }
   return value;
 }
+export const iconPath = (name: string) => paths[name] ?? paths.info;
 export function icon(name: string, dark = false, strokeWidth = 2.2, tint?: string) {
   const key = name + dark + strokeWidth + (tint ?? "");
   let value = cache.get(key);
