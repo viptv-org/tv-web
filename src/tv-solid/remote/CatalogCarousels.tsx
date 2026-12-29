@@ -72,13 +72,14 @@ function FeatureCopy(props: CarouselProps & { card: Card; compact?: boolean }) {
 
 export function DoubleFeature(props: CarouselProps) {
   const c = props.carousel;
+  const panelWidth = () => c.cards().length > 1 ? 1488 : CONTENT_WIDTH;
   const next = () => c.cards().length > 1 && c.cards()[(c.index() + 1) % c.cards().length];
   return <Show when={c.current()}>{card =>
     <TvView w={1920} h={636}>
-      <TvView x={LAYOUT.inset} w={1488} h={578} color={palette.surface} shape="panel">
-        <TvView x={348}><Art card={card()} width={1140} height={578} /></TvView>
+      <TvView x={LAYOUT.inset} w={panelWidth()} h={578} color={palette.surface} shape="panel">
+        <TvView x={348}><Art card={card()} width={panelWidth() - 348} height={578} /></TvView>
         <TvView x={348} w={625} h={578} colorLeft={palette.surface} colorRight="rgba(22,22,24,0)" />
-        <TvView y={288} w={1488} h={290} colorTop={clear} colorBottom="rgba(11,11,12,.75)" />
+        <TvView y={288} w={panelWidth()} h={290} colorTop={clear} colorBottom="rgba(11,11,12,.75)" />
         <FeatureCopy carousel={c} card={card()} compact />
       </TvView>
       <Show when={next()}>{later =>
@@ -92,17 +93,19 @@ export function DoubleFeature(props: CarouselProps) {
           <TvView x={38} y={430}><Logo card={later()} maxWidth={226} h={108} centered title={later().title} size={24} /></TvView>
         </TvView>
       }</Show>
-      <TvView x={(1920 - c.visible().length * 34 - 21) / 2} y={614}>
-        <Index each={c.visible()}>{(_, i) =>
-          <TvView x={i * 34 + (c.first() + i > c.index() ? 31 : 0)} h={5} shape="pill"
-            w={c.first() + i === c.index() ? 55 : 24} color={c.first() + i === c.index() ? palette.text : palette.muted} />
-        }</Index>
-      </TvView>
+      <Show when={next()}>
+        <TvView x={(1920 - c.visible().length * 34 - 21) / 2} y={614}>
+          <Index each={c.visible()}>{(_, i) =>
+            <TvView x={i * 34 + (c.first() + i > c.index() ? 31 : 0)} h={5} shape="pill"
+              w={c.first() + i === c.index() ? 55 : 24} color={c.first() + i === c.index() ? palette.text : palette.muted} />
+          }</Index>
+        </TvView>
+      </Show>
     </TvView>
   }</Show>;
 }
 
-export function Lineup(props: CarouselProps) {
+export function Lineup(props: CarouselProps & { heading?: string }) {
   const c = props.carousel;
   return <Show when={c.current()}>{card =>
     <TvView w={1920} h={680}>
@@ -113,7 +116,7 @@ export function Lineup(props: CarouselProps) {
       <TvView y={200} w={1410} h={480} colorTop={clear} colorBottom={palette.bg} />
       <FeatureCopy carousel={c} card={card()} />
       <TvView x={1346} w={478} h={650}>
-        <Label size={28} font="Onest700" content="Featured" />
+        <Label size={28} font="Onest700" content={props.heading ?? "Featured"} maxwidth={330} maxlines={1} />
         <Label x={340} y={6} size={19} maxwidth={138} align="right" color={palette.muted}
           content={number(c.index()) + " / " + number(c.cards().length - 1)} />
         <Index each={c.visible()}>{(item, i) => {

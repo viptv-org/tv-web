@@ -32,8 +32,9 @@ export function createCatalogCarousel(options: {
       return false;
     }
     if (dy > 0) return focus("save");
-    if (!dx) return false;
-    const next = index() + Math.sign(dx);
+    const count = options.cards().length;
+    if (!dx || count < 2) return false;
+    const next = (index() + Math.sign(dx) + count) % count;
     const card = options.cards()[next];
     if (!card) return false;
     options.onSelect(next, card);
