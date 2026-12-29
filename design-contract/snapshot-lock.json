@@ -1,7 +1,7 @@
 {
   "version": 1,
   "repository": "viptv-org/design",
-  "commit": "22dcb666c32f3558105f70177d506920b6075bd2",
+  "commit": "3ccd78d92de2f522fd9f8181db87e57410c995df",
   "files": {
     "design-contract/.github/pull_request_template.md": {
       "source": ".github/pull_request_template.md",
@@ -13,7 +13,7 @@
     },
     "design-contract/CHANGELOG.md": {
       "source": "CHANGELOG.md",
-      "sha256": "57fe12bfe83d9182c55d2e5c44b4f2be4bf6841d689344af189743835f3a9ae6"
+      "sha256": "fc290f9e660871f282ea5e49b74cb8949ddff24855336f879ce01ca34e9c7e1a"
     },
     "design-contract/CONTEXT.md": {
       "source": "CONTEXT.md",
@@ -357,11 +357,11 @@
     },
     "design-contract/viptv-design-system/components.md": {
       "source": "viptv-design-system/components.md",
-      "sha256": "5cb952515cd43cea3844945cb44412744c816e54d5cad7e9d853aa893a6e3b4f"
+      "sha256": "dae57396192e05349e5652d23eb50ed6f0a5ec8d63c2cfd9f3ea4bb7e36b26af"
     },
     "design-contract/viptv-design-system/copy.md": {
       "source": "viptv-design-system/copy.md",
-      "sha256": "7977d0a561bb0a0e2a8ccb210bafabd12637ec2d0c5d22da4295352ffc41fb41"
+      "sha256": "9a5f9838c1826638c66ed935d3a990761d6ea5ba28324578a3d107860d7ddda8"
     },
     "design-contract/viptv-design-system/decisions.md": {
       "source": "viptv-design-system/decisions.md",

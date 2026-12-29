@@ -304,6 +304,38 @@ actions. No Home placement or hero selector is implied.
 
 ---
 
+### TV Web playback identity and seeking — PLAY-WEB-LOGO-001
+
+**Proposed for Tv3PlayerBuffer.** On TV Web the 800 × 220 loading area
+centred at (960, 420) always contains transparent artwork. Prefer the
+matching series logo for episodes and the movie logo for movies. The
+bundled transparent VIPTV mark covers pending, missing and failed art.
+Keep the episode caption below, the real startup stage, the progress
+fill and **Press Back to cancel**. A new item clears the old artwork.
+Sound-only retains the mark without loading copy. Keep source choice,
+cancel, retry, first frame and return focus as defined in §9.
+
+**Review only for Tv3PlayerScrub.** During a preview keep the played
+edge visible and place a single thumb at the destination. Above it show
+the target clock with a signed offset from the current position.
+Clamp the readout to the safe insets. Preserve intro, recap, credits,
+buffer ranges, elapsed and remaining time. Left, Right, repeat, release,
+commit and Back keep their transport behavior. No frame decoding, new
+focus stops or changes to live TV. Check both directions, edges, hour-long
+titles, unknown duration, seek cancellation and a rapid track change.
+
+### Catalog collections — TV-COLLECTIONS-001
+
+**Proposed for TV Web and wide app layouts.** Use Double Feature for
+movies, The Lineup for series and Filmstrip for saved titles within
+catalog browsing. Preserve Home, hero rotation, profile scope, filters,
+item order, full grid access, Back and return focus. Skip empty or
+unavailable collections. Reuse the current page of cards, keep a bounded
+window, and retain the selected item while its replacement loads.
+Keep transitions brief, honour reduced motion and avoid offscreen images.
+Check empty lists, long titles, both edges, held keys and returning
+from details. Phone and tablet layouts stay as they are.
+
 ## 10. Player controls
 
 | | P (portrait) | D | T |

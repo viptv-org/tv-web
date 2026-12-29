@@ -1,5 +1,12 @@
 # Design changes
 
+## 2026-12-29 — TV Web player and catalog collections
+
+[PLAY-WEB-LOGO-001](viptv-design-system/components.md#tv-web-playback-identity-and-seeking--play-web-logo-001)
+and [TV-COLLECTIONS-001](viptv-design-system/components.md#catalog-collections--tv-collections-001)
+cover TV Web opening artwork, a seek preview for review and three catalog placements.
+Refs [design#498](https://github.com/viptv-org/design/issues/498).
+
 ## 2026-12-29 — Premiere on TV and wide Home
 
 [HOME-PREMIERE-001](viptv-design-system/components.md#premiere-on-home--home-premiere-001)
