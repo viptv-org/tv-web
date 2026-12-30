@@ -4,13 +4,16 @@ import { pauseClock } from '../preview/pause-clock';
 
 const state=(page:Page)=>page.locator('html');
 async function press(page:Page,...keys:string[]){for(const key of keys)await page.keyboard.press(key);}
-async function fixture(page:Page,baseURL:string,extraRows=0,renderer="webgl"){
-  if(renderer==='canvas')await page.addInitScript(()=>{
-    const original=HTMLCanvasElement.prototype.getContext;
-    HTMLCanvasElement.prototype.getContext=function(this:HTMLCanvasElement,type:string,...args:any[]){
-      return type.includes('webgl')?null:original.apply(this,[type,...args] as any);
+async function useRenderer(page: Page, renderer: string) {
+  if (renderer === "canvas") await page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function(this: HTMLCanvasElement, type: string, ...args: any[]) {
+      return type.includes("webgl") ? null : original.apply(this, [type, ...args] as any);
     } as typeof original;
   });
+}
+async function fixture(page:Page,baseURL:string,extraRows=0,renderer="webgl"){
+  await useRenderer(page, renderer);
   const backend=await installRemoteBackend(page,baseURL,{navigation:['home','movie','library','profiles']});
   const home=backend.bootstrap().home!;
   home.rows=[{...home.rows[0],id:'continue',cards:backend.cards},
@@ -304,4 +307,44 @@ for (const renderer of ["webgl", "canvas"]) test(`${renderer}: crossing the wide
     await press(page, "ArrowUp", "ArrowUp", "ArrowUp");
     await expect.poll(labels).toEqual(wide);
   }
+});
+
+for (const renderer of ["webgl", "canvas"]) test(`${renderer}: poster title and subtitle follow focus across repeated row changes`, async ({page, baseURL}) => {
+  await useRenderer(page, renderer);
+  const backend = await installRemoteBackend(page, baseURL!);
+  const home = backend.bootstrap().home!;
+  home.rows = Array.from({length: 6}, (_, row) => ({
+    ...home.rows[0], id: row ? `row-${row}` : "continue", title: `Shelf ${row}`,
+    cards: backend.cards.slice(0, 10).map((card, i) => ({
+      ...card, title: `Name ${row}.${i}`, subtitle: `Subtitle ${row}.${i}`,
+    })),
+  }));
+  await page.goto("/tv/?focusdebug=1");
+  await expect(state(page)).toHaveAttribute("data-tv-ready", "true");
+  const visible = () => page.evaluate(() => {
+    const labels: {text: string; x: number; y: number}[] = [];
+    const visit = (n: any) => {
+      if (n.worldAlpha > .99 && n.isRenderable && n.absY > 980 && n.absY < 1060 &&
+          /^(Name|Subtitle) /.test(n.viptvText ?? "")) {
+        labels.push({text: n.viptvText, x: Math.round(n.absX), y: Math.round(n.absY)});
+      }
+      n.children?.forEach(visit);
+    };
+    visit((window as any).__viptvRenderer.stage.root);
+    return labels.sort((a,b) => a.y - b.y);
+  });
+  const check = async (row: number, col: number) => {
+    await expect.poll(visible).toEqual([
+      {text: `Name ${row}.${col}`, x: 96, y: 994},
+      {text: `Subtitle ${row}.${col}`, x: 96, y: 1027},
+    ]);
+  };
+  await press(page, "ArrowDown", "ArrowDown", "ArrowRight", "ArrowRight");
+  await check(1, 2);
+  await press(page, "ArrowLeft");
+  await check(1, 1);
+  await press(page, "ArrowDown", "ArrowDown", "ArrowDown");
+  await check(4, 0);
+  await press(page, "ArrowUp", "ArrowUp", "ArrowUp");
+  await check(1, 1);
 });

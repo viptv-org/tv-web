@@ -10,6 +10,7 @@ import type { Card, Row } from "./types";
 import { endsInSeeAll, rowStops } from "./home-see-all";
 import { CONTENT_WIDTH, LAYOUT } from "./layout";
 import { Loading } from "./Skeleton";
+import { TileCaption } from "./MediaTile";
 import { SeeAllCard } from "./SeeAllCard";
 import { homeCardsSkeleton } from "./skeleton-shapes";
 import { whenIdle } from "./idle";
@@ -128,7 +129,8 @@ export function HomeShelves(props: {
           const width = createMemo(() => homeCardSize(portrait()).width);
           const height = createMemo(() => homeCardSize(portrait()).height);
           const step = createMemo(() => homeCardSize(portrait()).step);
-          const index = createMemo(() => selected() && props.focused ? props.column : props.columnForRow(model().row));
+          const activeCard = createMemo(() => selected() && props.focused);
+          const index = createMemo(() => activeCard() ? props.column : props.columnForRow(model().row));
           const stop = createMemo<RailStop | undefined>(prior => railStop(prior, model().row.id, index(), stops()));
           const layout = createMemo(() => railLayout(stops(), index(), step(), width(), stop()!.count));
           const showsSeeAll = createMemo(() => endsInSeeAll(model().row) && layout().end > cards().length);
@@ -202,9 +204,13 @@ export function HomeShelves(props: {
                     {entry => {
                       const absolute = createMemo(() => entry().index);
                       const shouldPreload = createMemo(() => alpha() > 0 && Math.abs(absolute() - index()) <= 4);
-                      return props.renderTile(() => entry().card, absolute, () => absolute() * step(), () => focused(absolute()), portrait, shouldPreload);
+                      return props.renderTile(() => entry().card, absolute, () => absolute() * step(), () => (native || !portrait()) && focused(absolute()), portrait, shouldPreload);
                     }}
                   </KeyedFor>
+                  <Show when={!native && portrait() && cards()[index()]}>
+                    {card => <TileCaption card={card()} x={index() * step()} w={width()} h={height()}
+                      focused={activeCard()} visible={activeCard()} />}
+                  </Show>
                   <Show when={showsSeeAll()}>
                     <SeeAllCard title={model().row.title} x={cards().length * step()} w={width()} h={height()}
                       focused={selected() && props.focused && props.column === cards().length} />

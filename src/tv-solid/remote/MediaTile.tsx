@@ -79,10 +79,6 @@ export function MediaTile(props: {
       ) + 20,
     );
   });
-  const meta = () =>
-    props.card.subtitle ||
-    props.card.view?.compact_metadata_parts?.join(" · ") ||
-    "";
   return (
     <TvView x={props.x} y={props.y} w={props.w} h={props.h + 80}>
       <TvView
@@ -207,29 +203,39 @@ export function MediaTile(props: {
         </Show>
       </TvView>
       <Show when={reuseCaptions() || captionVisible()}>
-        <TvView y={props.h + 14} w={props.w} h={66} show={captionVisible()}>
-          <NameLabel
-            x={0}
-            y={0}
-            size={24}
-            lineheight={1.2}
-            font="Onest600"
-            maxwidth={props.w}
-            content={props.card.title}
-            color={palette.text}
-            focused={props.focused}
-          />
-          <Label
-            y={33}
-            size={20}
-            lineheight={1.3}
-            maxwidth={props.w}
-            maxlines={1}
-            content={meta()}
-            color={palette.muted}
-          />
-        </TvView>
+        <TileCaption card={props.card} x={0} w={props.w} h={props.h} focused={props.focused} visible={captionVisible()} />
       </Show>
+    </TvView>
+  );
+}
+
+export function TileCaption(props: { card: Card; x: number; w: number; h: number; focused: boolean; visible: boolean }) {
+  const meta = () =>
+    props.card.subtitle ||
+    props.card.view?.compact_metadata_parts?.join(" · ") ||
+    "";
+  return (
+    <TvView x={props.x} y={props.h + 14} w={props.w} h={66} alpha={props.visible ? 1 : 0}>
+      <NameLabel
+        x={0}
+        y={0}
+        size={24}
+        lineheight={1.2}
+        font="Onest600"
+        maxwidth={props.w}
+        content={props.card.title}
+        color={palette.text}
+        focused={props.focused}
+      />
+      <Label
+        y={33}
+        size={20}
+        lineheight={1.3}
+        maxwidth={props.w}
+        maxlines={1}
+        content={meta()}
+        color={palette.muted}
+      />
     </TvView>
   );
 }
