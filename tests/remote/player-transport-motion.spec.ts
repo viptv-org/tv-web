@@ -31,8 +31,6 @@ test("player buttons slide and reveal their labels without triggering page layou
   const before = await layouts();
   const moves = await toolbar.evaluate(async row => {
     const results = [];
-    // Decoder counters can rise independently while moving focus. Even a
-    // single dropped frame used to cancel all later transitions in a burst.
     const video = document.querySelector("video")!;
     const quality = video.getVideoPlaybackQuality();
     let drops = quality.droppedVideoFrames;

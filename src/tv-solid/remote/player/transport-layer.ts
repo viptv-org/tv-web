@@ -78,8 +78,7 @@ export function TransportLayer(props: {
   createEffect(() => {
     const tools = props.tools;
     const selected = props.selected;
-    // A late decoder frame is independent of the compositor's progress.
-    // Toggling transitions mid-press would snap every chip to its endpoint.
+    // Switching off a transition mid-press snaps the whole row to its endpoint.
     layer.classList.toggle("tv-still", reducedMotion());
     while (row.length < tools.length + 1) row.push(chip(layer));
     while (row.length > tools.length + 1) layer.removeChild(row.pop()!.root);
