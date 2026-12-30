@@ -162,6 +162,7 @@ const clippedShelf = (width: number) => test(`Canvas2D clips shelf motion withou
     pixels.data.fill(255);
     renderer.createNode({ parent: ground, x: 116, y: 120, w: 104, h: 80,
       texture: renderer.createTexture("ImageTexture", { src: pixels }) });
+    const marker = renderer.createNode({ parent: ground, x: 332, y: 281, w: 8, h: 72, color: 0xf4f2eeff });
     const viewport = renderer.createNode({ parent: ground, x: 96.25, y: 250.5, w: 220, h: 161, color: 0, clipping: true });
     const card = renderer.createNode({ parent: viewport, x: -12, y: -180, w: 256, h: 260,
       color: 0xeeeebbcc, shader: renderer.createShader("rounded", { radius: 15 }) });
@@ -180,13 +181,14 @@ const clippedShelf = (width: number) => test(`Canvas2D clips shelf motion withou
     const values: number[] = [];
     let mismatch = false;
     try {
-      for (const [top, y] of [[250.5, -118], [275.25, 100], [250.5, -180]]) {
+      for (const [top, y] of [[250.5, -118], [275.25, 100], [275.25, -420], [250.5, -180]]) {
         ctx.drawImage = function (...args: Parameters<typeof draw>) {
           unrelated++;
           draw.apply(ctx, args);
         } as typeof draw;
         viewport.y = top;
         card.y = y;
+        marker.y = y === -420 ? 340 : 281;
         await frame();
         ctx.drawImage = draw;
         values.push(sample());
@@ -207,7 +209,7 @@ const clippedShelf = (width: number) => test(`Canvas2D clips shelf motion withou
   });
   expect(result.white).toBe(255);
   expect(result.values[0]).toBeGreaterThan(result.before);
-  expect(result.values.slice(1)).toEqual([result.before, result.before]);
+  expect(result.values.slice(1)).toEqual([result.before, result.before, result.before]);
   expect(result.restored).toBe(true);
   expect(result.mismatch).toBe(false);
   expect(result.unrelated).toBe(0);
