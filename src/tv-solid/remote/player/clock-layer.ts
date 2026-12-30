@@ -1,6 +1,6 @@
 import type { RendererMain } from "@solidtv/renderer";
 import { getRenderer } from "@solidtv/solid";
-import { createEffect, createMemo, createSignal, onCleanup, type Accessor } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, untrack, type Accessor } from "solid-js";
 import { sdfLineHeight } from "../../fonts";
 import { textScale, tvColor } from "../../runtime";
 import type { createCanvasRenderer } from "../../platform/canvas-renderer";
@@ -114,6 +114,7 @@ function mount(renderer: Renderer, model: Timeline, size: number, fail: () => vo
   }
   return {
     attach() { host.parentElement?.insertBefore(panel, host.nextSibling); },
+    detach() { panel.remove(); },
     renderClocks: () => labels[0](model.elapsed()) && labels[1](model.remaining()),
     renderBar() {
       bar.clearRect(0, 0, bar.canvas.width, bar.canvas.height);
@@ -139,39 +140,46 @@ export function createClockLayer(model: Timeline) {
   if (!canvas?.parentElement) return () => false;
   const [current, setCurrent] = createSignal<ReturnType<typeof mount>>();
   const [layout, changed] = createSignal(0);
-  const invalidate = () => changed(n => n + 1);
   const [failed, fail] = createSignal(false);
-  const stop = () => fail(true);
+  const dispose = () => {
+    untrack(current)?.dispose();
+    setCurrent(undefined);
+  };
+  const invalidate = () => { dispose(); changed(n => n + 1); };
+  const stop = () => { fail(true); dispose(); };
   const enabled = createMemo(() => !failed() && model.enabled());
+  const active = createMemo(() => enabled() ? current() : undefined);
   createEffect(() => {
-    if (!enabled()) return;
+    textScale();
+    dispose();
+  });
+  createEffect(() => {
+    if (!enabled() || current()) return;
     layout();
     const size = CLOCK.size * textScale();
     let cancelled = false;
-    let layer: ReturnType<typeof mount>;
     whenIdle(() => {
       if (cancelled) return;
-      try {
-        layer = mount(renderer, model, size, stop);
-        if (!layer) return;
-        layer.attach();
-        setCurrent(layer);
-      } catch { stop(); }
+      try { setCurrent(mount(renderer, model, size, stop)); }
+      catch { stop(); }
     });
-    onCleanup(() => {
-      cancelled = true;
-      layer?.dispose();
-      setCurrent(undefined);
-    });
+    onCleanup(() => { cancelled = true; });
+  });
+  // Keep the three small canvases ready while the thumb or a paused frame owns the original scene.
+  createEffect(() => {
+    const layer = active();
+    if (!layer) return;
+    layer.attach();
+    onCleanup(() => layer.detach());
   });
   createEffect(() => {
-    const layer = current();
+    const layer = active();
     if (!layer) return;
     try { if (!layer.renderClocks()) stop(); }
     catch { stop(); }
   });
   createEffect(() => {
-    try { current()?.renderBar(); }
+    try { active()?.renderBar(); }
     catch { stop(); }
   });
   const changes = new MutationObserver(invalidate);
@@ -182,9 +190,10 @@ export function createClockLayer(model: Timeline) {
   document.addEventListener("fullscreenchange", invalidate);
   onCleanup(() => {
     changes.disconnect();
+    dispose();
     window.removeEventListener("resize", invalidate);
     canvas.removeEventListener(loss, stop);
     document.removeEventListener("fullscreenchange", invalidate);
   });
-  return createMemo(() => !!current());
+  return createMemo(() => !!active());
 }
