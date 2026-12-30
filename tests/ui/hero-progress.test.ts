@@ -68,7 +68,7 @@ afterEach(() => {
 function mount(props: { started: number; running: boolean }) {
   createRoot(dispose => {
     disposals.push(dispose);
-    createComponent(HeroProgress, props);
+    createComponent(HeroProgress, { ...props, trackX: 1019 });
   });
   return graphics.nodes.find(node => node.props.nodeRef)!;
 }

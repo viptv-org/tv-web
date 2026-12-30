@@ -317,14 +317,13 @@ CNI veth was removed on the host, so the shell reported
 `data-tv-startup="failed"`. `tests/remote/startup.spec.ts` is separately
 stale and is tracked in #295. Physical TV startup remains unverified.
 
-# Composited slide countdown (#394)
+# Composited slide countdown
 
-Verify the active 164 × 92 thumbnail, the projected fill inside a letterboxed
-canvas, the two fixed artwork anchors during a crossfade, and removal behind
-menus and screen savers. In Chromium 85 at 6× CPU throttling, each of three
-idle samples changed from 693 WebGL draw calls to zero. The real Fire TV
-WebView also stopped drawing the resting scene. This does not cover Vizio
-firmware or imply that navigation never drops a frame.
+The browser checks cover thumbnail placement, a partial Home refresh,
+letterboxing, crossfades and removal behind menus and screen savers. A
+Chromium 85 software-rendered sample at 6× CPU slowdown shows zero WebGL
+draw calls while only the fill moves. Fire TV WebView confirms the resting
+scene stays idle. Physical Vizio firmware remains unverified.
 
 # Hero browser spec clock readiness (#294, #293, #292)
 

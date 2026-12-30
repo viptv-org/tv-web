@@ -12,12 +12,8 @@ const FULL = 150;
 const EMPTY = 6;
 const HEIGHT = 5;
 
-/** Let the browser animate the fill once the preview has settled. Use the
- * renderer during the entrance and on hosts without composited animations. */
-export function HeroProgress(props: { started: number; running: boolean }) {
+export function HeroProgress(props: { started: number; running: boolean; trackX: number }) {
   const [node, setNode] = createSignal<ElementNode>();
-  // The node exists before it is rendered; the renderer only owns it once the
-  // tree is on screen, so the fill starts from the mounted node.
   const [armed, setArmed] = createSignal(false);
   let run: RunningAnimation | undefined;
   let timer: ReturnType<typeof setInterval> | undefined;
@@ -25,6 +21,11 @@ export function HeroProgress(props: { started: number; running: boolean }) {
   const [settled, setSettled] = createSignal(false);
   let layer: ReturnType<typeof heroProgressLayer>;
   const retire = () => { layer?.dispose(); layer = undefined; };
+  // An incomplete Home response can move the track without changing the slide.
+  createEffect(() => {
+    const x = props.trackX;
+    layer?.moveTo(x);
+  });
   onMount(() => {
     setArmed(true);
     if (typeof document === "undefined" || !document.documentElement.dataset.rendererBackend) return;

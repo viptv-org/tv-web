@@ -1,12 +1,12 @@
 import { FRAME } from "./layout";
 
 interface ProgressLayer {
+  moveTo: (left: number) => void;
   play: (startWidth: number, endWidth: number, duration: number, color: string) => void;
   dispose: () => void;
 }
 
-/** Keep the track in the scene. Only the 150 × 5 fill changes between slides.
- * Use the canvas's CSS box, including any letterboxing, not its backing pixels. */
+// The CSS box includes letterboxing and may differ from the backing resolution.
 export function heroProgressLayer(x: number, y: number, width: number, height: number): ProgressLayer | undefined {
   const canvas = document.querySelector<HTMLCanvasElement>("#app > canvas");
   if (!canvas || !canvas.parentElement || typeof canvas.animate !== "function" ||
@@ -31,6 +31,11 @@ export function heroProgressLayer(x: number, y: number, width: number, height: n
   window.addEventListener("resize", place);
   let animation: Animation | undefined;
   return {
+    moveTo(left) {
+      if (left === x) return;
+      x = left;
+      place();
+    },
     play(from, to, duration, color) {
       animation?.cancel();
       fill.style.backgroundColor = color;
