@@ -163,3 +163,42 @@ test("WebGL batches guide times without dropping titles or changing the selected
   expect(textDraws).toBeGreaterThan(0);
   expect(textDraws).toBeLessThanOrEqual(18);
 });
+
+test("a late emblem cannot replace the channel now using its slot", async ({ page, baseURL }) => {
+  const fixture = await installRemoteBackend(page, baseURL!, { liveChannels: 18, liveGuideWindows: true });
+  await page.goto("/tv/?platform=vizio&focusdebug=1");
+  await expect(state(page)).toHaveAttribute("data-tv-ready", "true");
+  const url = `${baseURL}/delayed-channel.jpg`;
+  fixture.cards[1].landscape = url;
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  await page.route(url, async route => {
+    await pending;
+    await route.fulfill({ status: 404 }).catch(() => {});
+  });
+  const request = page.waitForRequest(url);
+  await openNavigation(page, "live");
+  await request;
+  await expect(state(page)).toHaveAttribute("data-tv-channel-id", "channel-0");
+  for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowDown");
+  await expect(state(page)).toHaveAttribute("data-tv-channel-id", "channel-4");
+  const lastEmblem = () => page.evaluate(() => {
+    const emblems: { y: number; src: string }[] = [];
+    const visit = (node: any) => {
+      const src = node.texture?.props?.src;
+      if (node.isRenderable && node.props.w === 44 && node.props.h === 32 && src)
+        emblems.push({ y: node.absY, src });
+      node.children?.forEach(visit);
+    };
+    visit((window as any).__viptvRenderer.stage.root);
+    return emblems.sort((a, b) => b.y - a.y)[0]?.src;
+  });
+  await expect.poll(lastEmblem).toBe(fixture.cards[9].landscape);
+  const response = page.waitForResponse(url);
+  release();
+  await response;
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("ArrowDown");
+  await expect(state(page)).toHaveAttribute("data-tv-channel-id", "channel-4");
+  expect(await lastEmblem()).toBe(fixture.cards[9].landscape);
+});

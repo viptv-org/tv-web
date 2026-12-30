@@ -41,9 +41,6 @@ type GuideCell = ReturnType<typeof layoutPrograms>[number];
 
 export function LiveGuideGrid(props: { channels: readonly Channel[]; programs: Record<string, Program[]>; window: GuideWindow; selection: GuideSelection }) {
   const isRowSelected = createSelector(() => (props.selection.active() ? props.selection.index() : -1));
-  const isProgramSelected = createSelector(() =>
-    props.selection.active() ? `${props.selection.index()}:${props.selection.program() ?? ""}` : "",
-  );
   const rowStart = createMemo(() => Math.max(0, props.window.row()));
   const visibleRows = createMemo(() => {
     const first = rowStart();
@@ -86,10 +83,10 @@ export function LiveGuideGrid(props: { channels: readonly Channel[]; programs: R
       <Index each={visibleRows()}>
         {(rowIndex, slot) => {
           const channel = createMemo(() => props.channels[rowIndex()]);
-          const focusedRow = () => isRowSelected(rowIndex());
+          const focusedRow = createMemo(() => isRowSelected(rowIndex()));
+          const selected = createSelector(() => focusedRow() ? props.selection.program() ?? "" : undefined);
           const programs = createMemo(() => channel() && props.programs[channel().id]);
           const cells = createMemo(() => layoutPrograms(programs() ?? [], props.window.start()));
-          const selected = (cell: GuideCell) => isProgramSelected(`${rowIndex()}:${cell.program.id}`);
           const timeLabel = (cell: Accessor<GuideCell>) => (
             <Label
               x={native ? 12 : cell().x + 12}
@@ -99,7 +96,7 @@ export function LiveGuideGrid(props: { channels: readonly Channel[]; programs: R
               maxwidth={cell().textWidth}
               maxlines={1}
               content={cell().time}
-              color={selected(cell()) ? "#4A4945" : palette.muted}
+              color={selected(cell().program.id) ? "#4A4945" : palette.muted}
             />
           );
           const channelTitle = () => liveTitle(channel().card.title);
@@ -107,8 +104,8 @@ export function LiveGuideGrid(props: { channels: readonly Channel[]; programs: R
           <Show when={channel()}>
           <TvView y={(native ? slot : rowIndex() - rowStart()) * GUIDE_PITCH}>
             <TvView shape="dense" w={LIVE_GUIDE_CHANNEL_WIDTH} h={LIVE_GUIDE_ROW_HEIGHT} color={focusedRow() ? "#2A2A2E" : palette.surface}>
-              <Show when={focusedRow()}>
-                <TvView w={LIVE_GUIDE_CHANNEL_WIDTH} h={LIVE_GUIDE_ROW_HEIGHT} src={outline(LIVE_GUIDE_CHANNEL_WIDTH, LIVE_GUIDE_ROW_HEIGHT, 10, 2, palette.text)} />
+              <Show when={!native || focusedRow()}>
+                <TvView show={focusedRow()} w={LIVE_GUIDE_CHANNEL_WIDTH} h={LIVE_GUIDE_ROW_HEIGHT} src={outline(LIVE_GUIDE_CHANNEL_WIDTH, LIVE_GUIDE_ROW_HEIGHT, 10, 2, palette.text)} />
               </Show>
               <Show when={channel().number}>
                 <Label
@@ -163,17 +160,17 @@ export function LiveGuideGrid(props: { channels: readonly Channel[]; programs: R
                         x={cell().x}
                         w={cell().width}
                         h={LIVE_GUIDE_ROW_HEIGHT}
-                        color={selected(cell()) ? palette.text : onNow() ? palette.surface : "#212124"}
+                        color={selected(cell().program.id) ? palette.text : onNow() ? palette.surface : "#212124"}
                       >
                         <Label
                           x={12}
                           y={5}
                           size={20}
-                          font={selected(cell()) ? "Onest700" : "Onest600"}
+                          font={selected(cell().program.id) ? "Onest700" : "Onest600"}
                           maxwidth={cell().textWidth}
                           maxlines={1}
                           content={cell().program.title}
-                          color={selected(cell()) ? "#111113" : palette.text}
+                          color={selected(cell().program.id) ? "#111113" : palette.text}
                         />
                         {native && timeLabel(cell)}
                       </TvView>
