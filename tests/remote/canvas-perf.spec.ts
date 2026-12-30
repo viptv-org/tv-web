@@ -75,6 +75,58 @@ test("Canvas2D alpha fades allocate zero offscreen canvases for white-RGB nodes"
   expect(stats.createdCanvases).toBe(0);
 });
 
+test("Canvas2D moves and removes a translucent tile without repainting distant artwork", async ({
+  page,
+  baseURL,
+}) => {
+  await forceCanvasBackend(page);
+  await installRemoteBackend(page, baseURL!);
+  await page.goto("/tv/?focusdebug=1");
+  await expect(page.locator("html")).toHaveAttribute("data-tv-startup", "ready");
+  const result = await page.evaluate(async () => {
+    const renderer = (window as any).__viptvRenderer;
+    const canvas = document.querySelector("#app canvas") as HTMLCanvasElement;
+    const ctx = canvas.getContext("2d")!;
+    const paint = () => new Promise<void>(resolve =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+    );
+    const ground = renderer.createNode({
+      parent: renderer.root, x: 100, y: 930, w: 300, h: 100, color: 0x000000ff, zIndex: 100000,
+    });
+    const tile = renderer.createNode({
+      parent: ground, x: 10, y: 10, w: 80, h: 80, color: 0xffffffff, alpha: 0.5,
+      shader: renderer.createShader("rounded", { radius: 20 }),
+    });
+    await paint();
+    const red = (x: number) => ctx.getImageData(x, 980, 1, 1).data[0];
+    const initial = red(150);
+    let distantImages = 0;
+    const drawImage = ctx.drawImage;
+    ctx.drawImage = function (image: CanvasImageSource, ...coords: number[]) {
+      const top = coords.length === 8 ? coords[5] : coords[1];
+      const h = coords.length === 2 ? (image as HTMLCanvasElement).height : coords[coords.length - 1];
+      if (top + h < 200) distantImages++;
+      drawImage.apply(ctx, [image, ...coords] as Parameters<typeof drawImage>);
+    } as typeof drawImage;
+    try {
+      tile.x = 160;
+      await paint();
+      const moved = [red(150), red(300)];
+      tile.destroy();
+      await paint();
+      return { initial, moved, removed: red(300), distantImages };
+    } finally {
+      ctx.drawImage = drawImage;
+      ground.destroy();
+    }
+  });
+  expect(result.initial).toBeGreaterThan(120);
+  expect(result.initial).toBeLessThan(135);
+  expect(result.moved).toEqual([0, result.initial]);
+  expect(result.removed).toBe(0);
+  expect(result.distantImages).toBe(0);
+});
+
 test("PS4 roundRect fallback without native ctx.roundRect draws rounded corners cleanly", async ({
   page,
   baseURL,

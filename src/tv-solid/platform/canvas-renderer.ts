@@ -1,5 +1,6 @@
 import { RendererMain, type RendererMainSettings } from "@solidtv/renderer-canvas";
-import { CanvasRenderer, CanvasTextRenderer } from "@solidtv/renderer-canvas/canvas";
+import { CanvasTextRenderer } from "@solidtv/renderer-canvas/canvas";
+import { DamageCanvasRenderer } from "./canvas-damage";
 import * as shaders from "@solidtv/renderer-canvas/canvas/shaders";
 import { mapTextLayout, normalizeFontMetrics } from "../../../node_modules/@solidtv/renderer-canvas/dist/src/core/text-rendering/TextLayoutEngine.js";
 import onest400 from "@fontsource/onest/files/onest-latin-400-normal.woff?url";
@@ -24,7 +25,7 @@ const MEASURE_CACHE_LIMIT = 256;
 const measureCache = new Map<string, { w: number; h: number }>();
 
 export function createCanvasRenderer(settings: object, root: string | HTMLElement) {
-  const renderer = new RendererMain({ ...settings, renderEngine: CanvasRenderer, fontEngines: [CanvasTextRenderer] } as Partial<RendererMainSettings>, root);
+  const renderer = new RendererMain({ ...settings, renderEngine: DamageCanvasRenderer, fontEngines: [CanvasTextRenderer] } as Partial<RendererMainSettings>, root);
   const manager = renderer.stage.animationManager;
   const registerAnimation = manager.registerAnimation.bind(manager);
   manager.registerAnimation = animation => {
