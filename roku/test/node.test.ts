@@ -177,6 +177,31 @@ it("updates cached mounted text coordinates after real text layout changes", () 
   text.destroy();vi.clearAllTimers();
 });
 
+it("moves and fades an unmounted holder without measuring unchanged scale and rotation geometry", () => {
+  const holder = new RokuNode(renderer, { w: 220, h: 120 });
+  holder.detachedVisualHolder = true;
+  holder.flush();
+  graphics.writes.length = 0;
+  let reads = 0;
+  Object.defineProperty(holder, "boxW", { get() { reads++; return holder.w; } });
+  Object.defineProperty(holder, "boxH", { get() { reads++; return holder.h; } });
+  for (let i = 1; i <= 60; i++) {
+    holder.x = i;
+    holder.y = -i;
+    holder.alpha = 1 - i / 60;
+    holder.flush();
+  }
+  expect(reads).toBe(0);
+  const translations = graphics.writes.filter(write => write.name === "translation");
+  expect(translations.map(write => write.value)).toEqual(Array.from({ length: 60 }, (_, i) => [i + 1, -i - 1]));
+  expect(graphics.writes.filter(write => write.name === "opacity")).toHaveLength(60);
+  holder.w = 300;
+  holder.pivotX = 0.25;
+  holder.flush();
+  expect(holder.dom.scaleRotateCenter).toEqual([75, 60]);
+  holder.destroy();
+});
+
 it('keeps renderer flushes from overwriting a compositor-owned axis or opacity',()=>{
   const node=new RokuNode(renderer,{x:10,y:20,w:100,h:100,compositorHolder:true});node.flush();
   graphics.writes.length=0;node.nativeMotionOwned=new Set(['y','alpha']);node.y=200;node.alpha=0.25;node.flush();

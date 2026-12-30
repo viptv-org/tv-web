@@ -161,7 +161,7 @@ export class RokuNode extends Events {
   private _fallback = '';
   private _initializing = true;
 
-  private _transformDirty = true;
+  private _transformDirty: 'geometry' | 'motion' | null = 'geometry';
   private _visualDirty = true;
   private _clipDirty = true;
   private _effectDirty = false;
@@ -584,7 +584,8 @@ export class RokuNode extends Events {
     this.queueTransform(kind);
   }
   private queueTransform(kind: "position" | "alpha" | "geometry") {
-    this._transformDirty = true;
+    if (kind === 'geometry') this._transformDirty = 'geometry';
+    else this._transformDirty ??= 'motion';
     (globalThis as any).__viptvMarkNativeSync?.(this, kind);
     if (!this.detachedVisualHolder && !this._virtual) this.renderer.markDirty(this);
   }
@@ -810,23 +811,30 @@ export class RokuNode extends Events {
     setProp(this.dom, name, value);
   }
 
-  private writeTransform() {
-    let tx = this._x - this._mountX * this.boxW;
-    if (this.rtlResolved && this._parent) {
-      tx = this._parent.boxW - this._x - this.boxW - this._mountX * this.boxW;
+  private writeTranslation(tx: number, ty: number) {
+    const previous = this._writtenGroup.translation ??= [NaN, NaN];
+    const changedX = previous[0] !== tx;
+    const changedY = previous[1] !== ty;
+    if (!changedX && !changedY) return;
+    previous[0] = tx;
+    previous[1] = ty;
+    const owned = this.nativeMotionOwned;
+    if (owned?.has('x') || owned?.has('y')) {
+      if (changedX && !owned.has('x')) setProp(this.dom, 'xRequest', { serial: -1, action: 'snap', to: tx });
+      if (changedY && !owned.has('y')) setProp(this.dom, 'yRequest', { serial: -1, action: 'snap', to: ty });
+    } else setProp(this.dom, 'translation', [tx, ty]);
+  }
+
+  private writeTransform(geometry: boolean) {
+    let tx = this._x;
+    if (this._parent && this.rtlResolved) tx = this._parent.boxW - tx - this.boxW;
+    if (this._mountX) tx -= this._mountX * this.boxW;
+    this.writeTranslation(tx, this._mountY ? this._y - this._mountY * this.boxH : this._y);
+    if (geometry) {
+      this.writeGroupIf('scale', [this._scaleX, this._scaleY]);
+      this.writeGroupIf('rotation', this._rotation);
+      this.writeGroupIf('scaleRotateCenter', [this._pivotX * this.boxW, this._pivotY * this.boxH]);
     }
-    const ty = this._y - this._mountY * this.boxH;
-    if (this.nativeMotionOwned?.has('x') || this.nativeMotionOwned?.has('y')) {
-      const previous = this._writtenGroup.translation;
-      if (!this.nativeMotionOwned.has('x') && (!previous || previous[0] !== tx))
-        setProp(this.dom, 'xRequest', { serial: -1, action: 'snap', to: tx });
-      if (!this.nativeMotionOwned.has('y') && (!previous || previous[1] !== ty))
-        setProp(this.dom, 'yRequest', { serial: -1, action: 'snap', to: ty });
-      this._writtenGroup.translation = [tx, ty];
-    } else this.writeGroupIf('translation', [tx, ty]);
-    this.writeGroupIf('scale', [this._scaleX, this._scaleY]);
-    this.writeGroupIf('rotation', this._rotation);
-    this.writeGroupIf('scaleRotateCenter', [this._pivotX * this.boxW, this._pivotY * this.boxH]);
     // SceneGraph already multiplies a group's opacity into its children.
     // Writing the cumulative alpha here applied ancestor opacity twice.
     if (this.nativeMotionOwned?.has('alpha')) this._writtenGroup.opacity = this._alpha;
@@ -1296,8 +1304,9 @@ export class RokuNode extends Events {
       this.reorder();
     }
     if (this._transformDirty) {
-      this._transformDirty = false;
-      this.writeTransform();
+      const geometry = this._transformDirty === 'geometry';
+      this._transformDirty = null;
+      this.writeTransform(geometry);
     }
     if (this._clipDirty) {
       this._clipDirty = false;
