@@ -3,9 +3,10 @@ import { installRemoteBackend } from "../preview/remote-backend";
 import { focusPlayerTool } from "./navigation-helpers";
 import { expectTvReady } from "./startup-ready";
 
-async function openControls(page: Page, origin: string, reducedMotion: "reduce" | "no-preference") {
+async function openControls(page: Page, origin: string, reducedMotion: "reduce" | "no-preference", screenInset = 0) {
   await page.emulateMedia({ reducedMotion });
-  await installRemoteBackend(page, origin, { media: true, episodeFlow: true, captionTracks: true });
+  const fixture = await installRemoteBackend(page, origin, { media: true, episodeFlow: true, captionTracks: true });
+  fixture.bootstrap().preferences!.display!.screen_inset = screenInset;
   await page.route("**/api/playback/*/segments", route => route.fulfill({ json: { segments: [] } }));
   await page.goto("/tv/?platform=vizio&focusdebug=1");
   const state = page.locator("html");
@@ -21,6 +22,14 @@ async function openControls(page: Page, origin: string, reducedMotion: "reduce" 
   await expect(toolbar).toBeVisible();
   return toolbar;
 }
+
+test("screen insets keep the labels on the original surface", async ({ page, baseURL }) => {
+  const toolbar = await openControls(page, baseURL!, "no-preference", 2);
+  await expect(page.locator("#app")).toHaveCSS("transform", "matrix(0.96, 0, 0, 0.96, 0, 0)");
+  await expect(toolbar.getByRole("button", { name: "Episodes" }).locator("span")).toHaveCSS("will-change", "auto");
+  await focusPlayerTool(page, "episodes");
+  await expect(toolbar.getByRole("button", { name: "Episodes" })).toHaveAttribute("aria-current", "true");
+});
 
 test("reduced motion keeps the playback labels still without extra layers", async ({ page, baseURL }) => {
   const toolbar = await openControls(page, baseURL!, "reduce");

@@ -1,5 +1,6 @@
-import { createEffect, onCleanup } from "solid-js";
+import { createEffect, createRenderEffect, onCleanup } from "solid-js";
 import { textScale } from "../../runtime";
+import { screenInset } from "../display";
 import { FRAME, LAYOUT } from "../layout";
 import { reducedMotion } from "../motion";
 import { expandedWidth, transportSize, type PlayerTool } from "../player-chrome";
@@ -68,13 +69,13 @@ export function TransportLayer(props: {
     const scale = Math.min(window.innerWidth / FRAME.width, window.innerHeight / FRAME.height);
     // On fractional scales Chrome 85 resamples a promoted label, softening its text and icon.
     const dpr = window.devicePixelRatio || 1;
-    const aligned = Number.isInteger(scale * dpr) && scale > 0 &&
+    const aligned = screenInset() === 0 && scale > 0 && Number.isInteger(scale * dpr) &&
       Number.isInteger(window.innerWidth * dpr / 2) && Number.isInteger(window.innerHeight * dpr / 2);
     layer.classList.toggle("tv-aligned", aligned);
     const y = LAYOUT.controlRow - (transportSize - 56) / 2 - FRAME.height / 2;
     layer.style.transform = `scale(${scale}) translate(${-FRAME.width / 2}px,${y}px)`;
   }
-  resize();
+  createRenderEffect(resize);
   window.addEventListener("resize", resize);
   host.appendChild(layer);
   createEffect(() => {
