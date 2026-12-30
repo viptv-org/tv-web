@@ -22,6 +22,7 @@ export function MediaTile(props: {
   focusedCaptions?: boolean;
   focusBorder?: boolean;
   preload?: boolean;
+  visible?: boolean;
   fallbackArtwork?: string | null;
 }) {
   const progress = () =>
@@ -85,7 +86,7 @@ export function MediaTile(props: {
     );
   });
   return (
-    <TvView x={props.x} y={props.y} w={props.w} h={props.h + 80}>
+    <TvView x={props.x} y={props.y} w={props.w} h={props.h + 80} alpha={props.visible === false ? 0 : 1}>
       <TvView
         w={props.w}
         h={props.h}

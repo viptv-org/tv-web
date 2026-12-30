@@ -467,3 +467,63 @@ for (const renderer of ["webgl", "canvas"]) test(`${renderer}: late texture pres
   await press(page, "ArrowUp","ArrowRight");
   await expect(state(page)).toHaveAttribute("data-tv-focus", /^nav:2:/);
 });
+
+for (const renderer of ["webgl", "canvas"]) for (const length of [2, 12])
+  test(`${renderer}: the first idle pass restores the visible end after a ${length}-card row`, async ({page, baseURL}) => {
+  await page.emulateMedia({reducedMotion: "no-preference"});
+  await page.clock.install();
+  await useRenderer(page, renderer);
+  const backend = await installRemoteBackend(page, baseURL!);
+  const home = backend.bootstrap().home!;
+  home.rows = Array.from({length: 7}, (_, row) => ({
+    ...home.rows[0], id: `group${row}`, title: `Group ${row}`,
+    cards: Array.from({length: row === 4 ? length : 12}, (_, i) => {
+      const card = backend.cards[i % backend.cards.length];
+      return {...card, title: `Name ${row}.${i}`, poster: (card.poster ?? card.landscape) + `?shelf=${row}-${i}`};
+    }),
+  }));
+  await page.goto("/tv/?focusdebug=1");
+  await expect(state(page)).toHaveAttribute("data-tv-ready", "true");
+  await pauseClock(page);
+  await press(page, "ArrowDown", "ArrowDown", ...Array(11).fill("ArrowRight"));
+  await page.clock.runFor(500);
+  await expect(state(page)).toHaveAttribute("data-tv-focus", /^rows:11:1:/);
+  await press(page, "ArrowDown", "ArrowDown");
+  await page.clock.runFor(550);
+  await page.evaluate(() => {
+    const idle: (() => void)[] = [];
+    (window as any).held = idle;
+    window.requestIdleCallback = cb => idle.push(() => cb({ didTimeout: false, timeRemaining: () => 12 }));
+  });
+  await press(page, "ArrowUp");
+  await page.clock.runFor(40);
+  const prepared = await page.evaluate(() => {
+    const held = (window as any).held.splice(0);
+    held.forEach((run: () => void) => run());
+    const columns = new Set<number>();
+    const visit = (node: any) => {
+      const src = node.texture?.props?.src;
+      const match = typeof src === "string" && /shelf=1-(\d+)/.exec(src);
+      if (match && node.props.w === 256) columns.add(Number(match[1]));
+      node.children?.forEach(visit);
+    };
+    visit((window as any).__viptvRenderer.stage.root);
+    return {turns: held.length, columns: [...columns]};
+  });
+  expect(prepared.turns).toBeGreaterThan(0);
+  expect(prepared.columns.sort((a,b) => a - b)).toEqual([5,6,7,8,9,10,11]);
+  await press(page, "ArrowUp", "ArrowLeft");
+  await page.clock.runFor(250);
+  await expect(state(page)).toHaveAttribute("data-tv-focus", /^rows:10:1:/);
+  const labels = await page.evaluate(() => {
+    const names: string[] = [];
+    const visit = (node: any) => {
+      if (node.isRenderable && node.worldAlpha > .99 && node.absY > 980 && node.viptvText?.startsWith("Name "))
+        names.push(node.viptvText);
+      node.children?.forEach(visit);
+    };
+    visit((window as any).__viptvRenderer.stage.root);
+    return names;
+  });
+  expect(labels).toEqual(["Name 1.10"]);
+});

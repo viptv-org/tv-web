@@ -2,9 +2,7 @@
 import { Show, type Accessor } from "solid-js";
 import { HomeShelves } from "./HomeShelves";
 import { BrowsePreview } from "./BrowsePreview";
-import { MediaTile as Tile } from "./MediaTile";
 import { PremiereHero } from "./PremiereHero";
-import { homeCardSize } from "./focus-frame";
 import { LAYOUT } from "./layout";
 import { Button, Label, palette } from "./visuals";
 import type { Card, Home, Row } from "./types";
@@ -75,12 +73,7 @@ export function HomeContent(props: HomeContentProps) {
     </Show>
     <Show when={props.home?.rows?.length}>
       <HomeShelves rows={props.home!.rows} row={props.focus.row()} column={props.focus.column()}
-        focused={props.focus.zone() === "rows"} columnForRow={shelf => props.columnForRow(shelf)} top={props.shelfTop}
-        renderTile={(card, _index, x, focused, portrait, preload) => (
-          <Tile card={card()} x={x()} y={0}
-            w={homeCardSize(portrait()).width} h={homeCardSize(portrait()).height}
-            poster={portrait()} focused={focused()} focusBorder={false} preload={preload()} />
-        )} />
+        focused={props.focus.zone() === "rows"} columnForRow={shelf => props.columnForRow(shelf)} top={props.shelfTop} />
     </Show>
   </Loading>;
 }
