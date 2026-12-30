@@ -1,3 +1,5 @@
+import Hls from "hls.js";
+import workerUrl from "hls.js/dist/hls.worker.js?url";
 import { VizioHtml5Adapter } from "../../../vendor/video/src/vizio-html5";
 import type { Player } from "../../../vendor/video/src/types";
 
@@ -11,5 +13,11 @@ import type { Player } from "../../../vendor/video/src/types";
  * engine before the first session.
  */
 export function createHtmlHlsPlayer(video: HTMLVideoElement): Player {
+  // The ESM build does not embed a transmuxer. Give the adapter's Hls
+  // instances the matching local worker. Only MSE playback starts it. File
+  // packages keep inline parsing because many TV hosts deny file: workers.
+  if (typeof Worker === "function" && /^https?:$/.test(location.protocol) && !Hls.DefaultConfig.workerPath) {
+    Hls.DefaultConfig = { ...Hls.DefaultConfig, workerPath: workerUrl };
+  }
   return new VizioHtml5Adapter(video, { unreliableFrameReporting: /PlayStation\s*4/i.test(navigator.userAgent) });
 }
