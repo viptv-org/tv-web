@@ -25,6 +25,8 @@
 .tv-tool .tv-play { stroke: none; fill: currentColor; }
 .tv-fixed svg { top:23px; left:23px; width:26px; height:26px; }
 .tv-tool span { box-sizing: border-box; padding: 0 15px 0 63px; text-overflow: ellipsis; overflow:hidden; }
+/* Prepare the label before the first press. Fixed actions never slide their text. */
+.tv-transport.tv-aligned:not(.tv-still) .tv-tool:not(.tv-fixed) span { will-change: transform; }
 /* Chrome 85 runs percentage translations on the main thread. */
 .tv-tool:not(.tv-fixed):not(.tv-focused) > div { transform:translateX(calc(72px - var(--tv-tool-width))); }
 .tv-tool:not(.tv-fixed):not(.tv-focused) span { transform:translateX(calc(var(--tv-tool-width) - 72px)); opacity:0; }
