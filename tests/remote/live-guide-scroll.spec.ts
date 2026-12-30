@@ -99,20 +99,20 @@ test("fast scrolling coalesces guide requests into one batched window", async ({
   expect(fixture.requests.filter((r) => /\/live\/[^/]+\/guide$/.test(r.path))).toHaveLength(0);
 });
 
-test("scrolling moves retained channels with their artwork and programme cells", async ({ page, baseURL }) => {
+for (const [start, retained] of [[2, 5], [6, 8]]) test(`scrolling keeps channel ${retained} with its artwork and programme cells`, async ({ page, baseURL }) => {
   await openLive(page, baseURL, {
     liveChannels: 12, liveGuideWindows: true,
     liveTitles: Array.from({ length: 12 }, (_, index) => `Channel ${index}`),
   });
-  const channel = () => page.evaluate(() => {
+  const channel = () => page.evaluate(id => {
     const visible: any[] = [];
     const visit = (node: any) => {
       if (node.isRenderable && node.absY >= 478) visible.push(node);
       node.children?.forEach(visit);
     };
     visit((window as any).__viptvRenderer.stage.root);
-    const name = visible.find(node => node.viptvText === "Channel 5");
-    const cell = visible.find(node => node.viptvText === "channel-5 now");
+    const name = visible.find(node => node.viptvText === `Channel ${id}`);
+    const cell = visible.find(node => node.viptvText === `channel-${id} now`);
     const emblem = visible.find(node => node.props.w === 44 && node.props.h === 32 &&
       node.texture?.props?.src && Math.abs(node.absY - name?.absY) < 20);
     if (!name || !cell || !emblem) return null;
@@ -120,17 +120,16 @@ test("scrolling moves retained channels with their artwork and programme cells",
       ids: [name.id, cell.id, emblem.id], artwork: emblem.texture.props.src,
       y: [name.absY, cell.absY, emblem.absY],
     };
-  });
+  }, retained);
 
-  await page.keyboard.press("ArrowDown");
-  await page.keyboard.press("ArrowDown");
+  for (let i = 0; i < start; i++) await page.keyboard.press("ArrowDown");
   await expect.poll(channel).not.toBeNull();
   const before = (await channel())!;
   await page.keyboard.press("ArrowDown");
-  await expect(state(page)).toHaveAttribute("data-tv-channel-id", "channel-3");
+  await expect(state(page)).toHaveAttribute("data-tv-channel-id", `channel-${start + 1}`);
   await expect.poll(channel).toEqual({ ...before, y: before.y.map(y => y - 66) });
   await page.keyboard.press("ArrowUp");
-  await expect(state(page)).toHaveAttribute("data-tv-channel-id", "channel-2");
+  await expect(state(page)).toHaveAttribute("data-tv-channel-id", `channel-${start}`);
   await expect.poll(channel).toEqual(before);
 });
 

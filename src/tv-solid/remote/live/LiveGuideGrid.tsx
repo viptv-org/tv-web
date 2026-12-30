@@ -47,11 +47,10 @@ export function LiveGuideGrid(props: { channels: readonly Channel[]; programs: R
   const rowStart = createMemo(() => Math.max(0, props.window.row()));
   const visibleRows = createMemo(() => {
     const first = rowStart();
-    const count = Math.min(LIVE_GUIDE_ROWS, props.channels.length - first);
     const rows: number[] = [];
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; i < LIVE_GUIDE_ROWS; i++) {
       const index = first + i;
-      rows[native ? i : index % count] = index;
+      rows[native ? i : index % LIVE_GUIDE_ROWS] = index;
     }
     return rows;
   });
@@ -88,7 +87,7 @@ export function LiveGuideGrid(props: { channels: readonly Channel[]; programs: R
         {(rowIndex, slot) => {
           const channel = createMemo(() => props.channels[rowIndex()]);
           const focusedRow = () => isRowSelected(rowIndex());
-          const programs = createMemo(() => props.programs[channel().id]);
+          const programs = createMemo(() => channel() && props.programs[channel().id]);
           const cells = createMemo(() => layoutPrograms(programs() ?? [], props.window.start()));
           const selected = (cell: GuideCell) => isProgramSelected(`${rowIndex()}:${cell.program.id}`);
           const timeLabel = (cell: Accessor<GuideCell>) => (
@@ -105,6 +104,7 @@ export function LiveGuideGrid(props: { channels: readonly Channel[]; programs: R
           );
           const channelTitle = () => liveTitle(channel().card.title);
           return (
+          <Show when={channel()}>
           <TvView y={(native ? slot : rowIndex() - rowStart()) * GUIDE_PITCH}>
             <TvView shape="dense" w={LIVE_GUIDE_CHANNEL_WIDTH} h={LIVE_GUIDE_ROW_HEIGHT} color={focusedRow() ? "#2A2A2E" : palette.surface}>
               <Show when={focusedRow()}>
@@ -185,6 +185,7 @@ export function LiveGuideGrid(props: { channels: readonly Channel[]; programs: R
               </Show>
             </TvView>
           </TvView>
+          </Show>
           );
         }}
       </Index>
