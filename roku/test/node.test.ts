@@ -133,6 +133,35 @@ it("reuses world coordinates between geometry changes, including detached holder
   expect([child.absX, child.absY, child.rtlResolved]).toEqual([990, 102, false]);
 });
 
+it("keeps sibling shelves cached while one shelf scrolls and cards move between shelves", () => {
+  const scene = new RokuNode(renderer, { __viptvVirtual: true, x: 40 });
+  const shelves = Array.from({ length: 3 }, (_, index) =>
+    new RokuNode(renderer, { __viptvVirtual: true, parent: scene, y: index * 300 }));
+  let stationaryReads = 0;
+  const cards = shelves.map((shelf, row) => Array.from({ length: 12 }, (_, index) => {
+    const card = new RokuNode(renderer, { __viptvVirtual: true, parent: shelf, x: index * 240, w: 220 });
+    if (row !== 1) Object.defineProperty(card, "boxW", { get() { stationaryReads++; return 220; } });
+    return card;
+  }));
+  const positions = () => cards.map(row => row.map(card => card.absX));
+  const initial = positions();
+  stationaryReads = 0;
+  for (let frame = 1; frame <= 60; frame++) {
+    shelves[1].x = -frame * 4;
+    const [above, moving, below] = positions();
+    expect([above, below]).toEqual([initial[0], initial[2]]);
+    expect(moving[0]).toBe(40 - frame * 4);
+  }
+  const card = cards[1][0];
+  card.parent = shelves[2];
+  expect([card.absX, card.absY]).toEqual([40, 600]);
+  shelves[1].insertBefore(card, cards[1][1]);
+  expect([card.absX, card.absY]).toEqual([-200, 300]);
+  positions();
+  expect(stationaryReads).toBe(0);
+  scene.destroy();
+});
+
 it("updates cached mounted text coordinates after real text layout changes", () => {
   vi.useFakeTimers();
   const text = new RokuNode({ ...renderer, getFontRoot: () => null }, { x: 100, y: 100, text: "a", mountX: 0.5, mountY: 0.5, fontSize: 20 }, undefined, true);

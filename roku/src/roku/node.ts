@@ -24,7 +24,6 @@ export { ShaderHandle } from './shader-handle';
 const APP_W = 1920;
 const APP_H = 1080;
 let nextUid = 1;
-let geometryEpoch = 0;
 
 function weightOf(family: string, weight: any): { family: string; weight: number } {
   let fam = String(family || 'Roboto');
@@ -65,7 +64,7 @@ export class RokuNode extends Events {
 
   private _parent: RokuNode | null = null;
   private _children: RokuNode[] = [];
-  private _worldEpoch = -1;
+  private _worldValid = false;
   private _worldX = 0;
   private _worldY = 0;
   private _worldRtl = false;
@@ -299,17 +298,18 @@ export class RokuNode extends Events {
   get parent() { return this._parent; }
   set parent(value: RokuNode | null) {
     if (value === this._parent) return;
-    geometryEpoch++;
     if (this._parent) {
       const old = this._parent;
       this._parent = null;
+      this.invalidateWorld();
       const i = old._children.indexOf(this);
       if (i >= 0) old._children.splice(i, 1);
       if (old.dom && this.dom) tmTransaction.removeNode(old.dom, this.dom);
-      old.markTransform();
+      old.queueTransform('geometry');
     }
     if (value) {
       this._parent = value;
+      this.invalidateWorld();
       value._children.push(this);
       if (value.dom && this.dom) insertNode(value.dom, this.dom);
       // zIndex is normally set before the node is parented. Sorting here (not
@@ -320,7 +320,7 @@ export class RokuNode extends Events {
         value._orderDirty = true;
         if (!value._virtual) value.renderer.markDirty(value);
       }
-      value.markTransform();
+      value.queueTransform('geometry');
     }
   }
   get children() { return this._children; }
@@ -332,7 +332,7 @@ export class RokuNode extends Events {
       if (child.parent.dom && child.dom) tmTransaction.removeNode(child.parent.dom, child.dom);
     }
     child._parent = this;
-    geometryEpoch++;
+    child.invalidateWorld();
     const at = before ? this._children.indexOf(before) : -1;
     if (at < 0) this._children.push(child);
     else this._children.splice(at, 0, child);
@@ -465,8 +465,15 @@ export class RokuNode extends Events {
     return { valid: false, x: 0, y: 0, w: 0, h: 0 };
   }
 
+  private invalidateWorld() {
+    // A cached descendant always has a cached path to the root.
+    if (!this._worldValid) return;
+    this._worldValid = false;
+    for (let i = 0; i < this._children.length; i++) this._children[i].invalidateWorld();
+  }
+
   private updateWorld() {
-    if (this._worldEpoch === geometryEpoch) return;
+    if (this._worldValid) return;
     const parent = this._parent;
     if (parent) parent.updateWorld();
     this._worldRtl = this._rtl ?? parent?._worldRtl ?? false;
@@ -474,7 +481,7 @@ export class RokuNode extends Events {
     const localX = parent && this._worldRtl ? parent.boxW - this._x - width : this._x;
     this._worldX = (parent?._worldX ?? 0) + localX - this._mountX * width;
     this._worldY = (parent?._worldY ?? 0) + this._y - this._mountY * this.boxH;
-    this._worldEpoch = geometryEpoch;
+    this._worldValid = true;
   }
 
   get absX(): number { this.updateWorld(); return this._worldX; }
@@ -567,12 +574,11 @@ export class RokuNode extends Events {
     if (!this._virtual) this.renderer.markDirty(this);
   }
   markTransform(kind: "position" | "alpha" | "geometry" = "geometry") {
+    if (kind !== "alpha") this.invalidateWorld();
+    this.queueTransform(kind);
+  }
+  private queueTransform(kind: "position" | "alpha" | "geometry") {
     this._transformDirty = true;
-    if (kind !== "alpha") {
-      this._worldEpoch = -1;
-      // Overlay holders have no logical descendants; their writes stay local.
-      if (!this.detachedVisualHolder || this._parent || this._children.length) geometryEpoch++;
-    }
     (globalThis as any).__viptvMarkNativeSync?.(this, kind);
     if (!this.detachedVisualHolder && !this._virtual) this.renderer.markDirty(this);
   }
@@ -1381,7 +1387,7 @@ export class RokuNode extends Events {
       const i = this._parent._children.indexOf(this);
       if (i >= 0) this._parent._children.splice(i, 1);
       this._parent = null;
-      geometryEpoch++;
+      this.invalidateWorld();
     }
     this.removeAllListeners();
   }
