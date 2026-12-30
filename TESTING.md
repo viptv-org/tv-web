@@ -5880,6 +5880,15 @@ The isolated 4× CPU runs limited Chromium to four cores and 2 GiB. Focus
 remained responsive in the accelerated browser. Software WebGL still
 dropped video frames. These measurements do not qualify device playback.
 
+# WebGL idle checks
+
+The error queue is checked on idle after uploads and at critical pressure.
+The fake-clock checks cover sustained input, the final idle drain, pause,
+context loss and disposal. In Chromium 85 at 6× CPU slowdown, 14 header
+moves needed four drains with 5.28 ms of total blocking. The comparison was
+14 drains and 15.96 ms with the same rendering work. That workload alone
+showed no improvement in the 95th percentile frame interval.
+
 # Startup cover and WebGL font maps
 
 The startup checks cover normal and reduced motion, delayed styles and
