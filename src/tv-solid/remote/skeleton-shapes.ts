@@ -34,13 +34,16 @@ export function gridSkeleton(library: boolean, layout: Parameters<typeof collect
   ];
   if (layout === "lineup") return [
     panel(LINEUP.x, LINEUP.width, LINEUP.height),
-    ...repeat(5, i => ({ x: 1346, y: y + 50 + i * 118, w: 478, h: 112, shape: "button" as const })),
+    line(1346, y + 4, 136, 26),
+    ...repeat<SkeletonBlock>(5, i => ({ x: 1346, y: y + 50 + i * 118, w: 478, h: 112, shape: "button", fill: "card" })),
     ...cards,
   ];
   const end = LAYOUT.rightEdge - 4 * FILMSTRIP.step;
   return [
     panel(LAYOUT.inset, end - LAYOUT.inset, FILMSTRIP.height),
     ...repeat(4, i => panel(end + (i + 1) * FILMSTRIP.step - FILMSTRIP.width, FILMSTRIP.width, FILMSTRIP.height)),
+    line(LAYOUT.inset, y + 497, 390, 24),
+    line(LAYOUT.inset, y + 545, 860, 22),
     ...cards,
   ];
 }
