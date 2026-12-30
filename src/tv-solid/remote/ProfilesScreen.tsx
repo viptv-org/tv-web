@@ -53,15 +53,16 @@ function railEdgeScrim(left: boolean) {
   const cached = left ? leftRailScrim : rightRailScrim;
   if (cached) return cached;
   const image = new ImageData(120, VIEW_H);
-  for (let y = 0; y < VIEW_H; y++)
-    for (let x = 0; x < 120; x++) {
-      const alpha = left ? 1 - x / 119 : x / 119;
-      const i = (y * 120 + x) * 4;
-      image.data[i] = 11;
-      image.data[i + 1] = 11;
-      image.data[i + 2] = 12;
-      image.data[i + 3] = Math.round(alpha * 255);
-    }
+  const row = image.data.subarray(0, image.width * 4);
+  for (let x = 0; x < image.width; x++) {
+    const alpha = x / (image.width - 1);
+    const i = x * 4;
+    row[i] = 11;
+    row[i + 1] = 11;
+    row[i + 2] = 12;
+    row[i + 3] = Math.round((left ? 1 - alpha : alpha) * 255);
+  }
+  for (let y = 1; y < VIEW_H; y++) image.data.set(row, y * row.length);
   if (left) leftRailScrim = image;
   else rightRailScrim = image;
   return image;
@@ -204,6 +205,8 @@ export function ProfilesScreen(props: {
   const geometry = createMemo(() => profileRailLayout(count(), 0));
   const clampedIndex = createMemo(() => Math.max(0, Math.min(count() - 1, props.index)));
   const focused = createSelector(() => props.zone === "profiles" ? clampedIndex() : -1);
+  const activeDot = createSelector(clampedIndex);
+  const afterActive = createSelector(clampedIndex, (key: number, index) => key > index);
   const motion = () => (reducedMotion() ? undefined : RAIL_MOTION);
   const stops = createMemo(() => {
     const total = count();
@@ -290,12 +293,8 @@ export function ProfilesScreen(props: {
                 )}
               </KeyedFor>
             </TvView>
-            <Show when={selectedStop().canScrollLeft}>
-              <TvView w={120} h={VIEW_H} src={railEdgeScrim(true)} />
-            </Show>
-            <Show when={selectedStop().canScrollRight}>
-              <TvView x={VIEW_W - 120} w={120} h={VIEW_H} src={railEdgeScrim(false)} />
-            </Show>
+            <TvView w={120} h={VIEW_H} src={railEdgeScrim(true)} show={selectedStop().canScrollLeft} />
+            <TvView x={VIEW_W - 120} w={120} h={VIEW_H} src={railEdgeScrim(false)} show={selectedStop().canScrollRight} />
           </TvView>
           <Show when={selectedStop().canScrollLeft}>
             <TvView
@@ -321,18 +320,19 @@ export function ProfilesScreen(props: {
               <TvView x={14} y={14} w={28} h={28} src={icon("chevron", false, 2.4, palette.text)} />
             </TvView>
           </Show>
-          <Index each={items()}>
-            {(_, index) => (
-              <TvView
-                shape="pill"
-                x={selectedStop().left + index * (DOT + DOT_GAP) + (index > clampedIndex() ? ACTIVE_DOT - DOT : 0)}
-                y={664}
-                w={index === clampedIndex() ? ACTIVE_DOT : DOT}
-                h={8}
-                color={index === clampedIndex() ? palette.text : "rgba(255,255,255,.28)"}
-              />
-            )}
-          </Index>
+          <TvView x={selectedStop().left} y={664}>
+            <Index each={items()}>
+              {(_, index) => (
+                <TvView
+                  shape="pill"
+                  x={index * (DOT + DOT_GAP) + (afterActive(index) ? ACTIVE_DOT - DOT : 0)}
+                  w={activeDot(index) ? ACTIVE_DOT : DOT}
+                  h={DOT}
+                  color={activeDot(index) ? palette.text : "rgba(255,255,255,.28)"}
+                />
+              )}
+            </Index>
+          </TvView>
           <Label
             x={selectedStop().labelX}
             centerY={668}

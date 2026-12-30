@@ -303,9 +303,9 @@ export function RootScreen(props: { view: AppView }) {
               <Show when={screen() === "setup"}>
                 <SetupScreen setup={setup} />
               </Show>
-              <ProfilesView screen={screen()} profiles={{ profiles: management()?.profiles ?? [],
-                create: available(management()?.capabilities.create), manage: canManageProfiles(),
-                index: column(), zone: zone(), loading: loading() || waiting() }} />
+              <ProfilesView screen={screen()} profiles={management()?.profiles ?? []}
+                create={available(management()?.capabilities.create)} manage={canManageProfiles()}
+                index={column()} zone={zone()} loading={loading() || waiting()} />
               <CalendarView screen={screen()} board={{ entries: calendar()?.entries ?? [], days: calendarDaysList(),
                 month: calendarMonth(), headerFocus: calendarHeaderFocus(), sources: calendar()?.sources,
                 day: calendarDay(), active: calendarEntry(), dayFocused: zone() === "calendar-days",
