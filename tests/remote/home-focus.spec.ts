@@ -398,3 +398,72 @@ test("Canvas retries a failed caption upload without retaining the previous post
   await press(page, "ArrowRight");
   await expect.poll(titlePixels).toBe(recovered);
 });
+
+test("a focus strip with solid fills but no glyphs leaves the live controls in place", async ({page, baseURL}) => {
+  await page.addInitScript(() => {
+    const proto = WebGLRenderingContext.prototype;
+    const read = proto.readPixels;
+    (window as any).blankStrips = 0;
+    proto.readPixels = function(...args: Parameters<typeof read>) {
+      read.apply(this, args);
+      if (args[2] !== 1920 || !(args[3] === 56 || args[3] === 76)) return;
+      (window as any).blankStrips++;
+      const pixels = args[6] as Uint8Array;
+      for (let i = 0; i < pixels.length; i += 4) {
+        pixels[i] = pixels[i + 1] = pixels[i + 2] = args[3] === 56 ? 33 : 244;
+        pixels[i + 3] = 255;
+      }
+    };
+  });
+  await installRemoteBackend(page, baseURL!);
+  await page.goto("/tv/?platform=vizio&focusdebug=1");
+  await expect.poll(() => page.evaluate(() => (window as any).blankStrips)).toBeGreaterThanOrEqual(2);
+  await expect(page.locator("#tv-nav-layer,#tv-action-layer")).toHaveCount(0);
+  await press(page, "ArrowRight");
+  await expect(state(page)).toHaveAttribute("data-tv-focus", /^hero:0:0:1:/);
+});
+
+for (const renderer of ["webgl", "canvas"]) test(`${renderer}: late texture pressure cancels a prepared focus strip`, async ({page, baseURL}) => {
+  await page.addInitScript(() => {
+    const pending: (() => void)[] = [];
+    (window as any).idleWork = pending;
+    window.requestIdleCallback = cb => pending.push(() => cb({didTimeout:false, timeRemaining:() => 50}));
+  });
+  await useRenderer(page, renderer);
+  await installRemoteBackend(page, baseURL!);
+  await page.goto("/tv/?platform=vizio&focusdebug=1");
+  await expect(state(page)).toHaveAttribute("data-tv-startup", "ready");
+  await page.evaluate(() => {
+    const r = (window as any).__viptvRenderer;
+    const raw = r.rawRenderer ?? r;
+    const create = raw.createNode;
+    const info = raw.memoryInfo;
+    const probe = (window as any).probe = {prepared: 0, checked: 0};
+    raw.createNode = function(props: any) {
+      if (!props.parent && props.w === 1920 && props.h === 1080 && props.color === 0) probe.prepared++;
+      return create.apply(this, arguments);
+    };
+    raw.memoryInfo = function() {
+      const stats = info.apply(this, arguments);
+      if (!probe.prepared) return stats;
+      probe.checked++;
+      return {...stats, memUsed: stats.targetThreshold - 1};
+    };
+  });
+  const spin = () => page.evaluate(() => {
+    (window as any).idleWork.splice(0).forEach((job: any) => job());
+    return (window as any).probe;
+  });
+  await expect.poll(async () => (await spin()).prepared).toBeGreaterThan(0);
+  // Run the queued draws too. A second preparation can see pressure before the first draw starts.
+  await page.evaluate(async () => {
+    for (let i = 0; i < 20; i++) {
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+      (window as any).idleWork.splice(0).forEach((job: any) => job());
+    }
+  });
+  expect((await spin()).checked).toBeGreaterThan(0);
+  await expect(page.locator("#tv-nav-layer,#tv-action-layer")).toHaveCount(0);
+  await press(page, "ArrowUp","ArrowRight");
+  await expect(state(page)).toHaveAttribute("data-tv-focus", /^nav:2:/);
+});

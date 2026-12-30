@@ -98,7 +98,7 @@ export function PremiereHero(props: PremiereProps) {
     const w = playWidth(), listX = savedX(), aboutX = infoX(), saved = savedIcon();
     const size = buttonIconSize;
     textScale();
-    return renderer => [
+    return renderer => !playLabel || !savedLabel ? [] : [
       { x: 0, w, glyph: "play", text: playLabel },
       { x: listX, w: savedWidth, glyph: saved, text: savedLabel },
       { x: aboutX, w: infoWidth, glyph: "info" },

@@ -29,10 +29,7 @@ type CanvasNode = Parameters<CanvasRenderer["addQuad"]>[0];
 function canvasFocus(stage: RendererMain["stage"]) {
   return {
     pixelRatio: stage.pixelRatio,
-    prepare(root: CanvasNode, lines: number) {
-      const { memUsed, targetThreshold } = stage.txMemManager.getMemoryInfo();
-      const width = stage.renderer.options.canvas.width;
-      if (memUsed + width * lines * 8 > targetThreshold) return;
+    prepare(root: CanvasNode) {
       // Calling update on a detached Canvas root would dereference its missing parent.
       root.updateRenderState(stage.root.renderState);
       for (const child of root.children) {

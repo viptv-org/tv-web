@@ -8,7 +8,7 @@ import { surfaceRadius } from "../surface-shape";
 type FocusPixels = Uint8Array | Uint8ClampedArray;
 type CanvasFocus = {
   pixelRatio: number;
-  prepare(root: Node, lines: number): Texture[] | undefined;
+  prepare(root: Node): Texture[] | undefined;
   draw(root: Node, height: number): Uint8ClampedArray | "deferred" | undefined;
 };
 
@@ -165,6 +165,28 @@ function pixelAligned(canvas: HTMLCanvasElement, nativeSize: boolean) {
   });
 }
 
+function readable(plate: Plate, pixels: FocusPixels, stride: number, height: number, ratio: number) {
+  const { x, w, ink, text, icon } = plate;
+  if (plate.background === undefined) {
+    const mid = Math.floor((x + w / 2) * ratio);
+    for (let line = 0; line < height; line++)
+      if (pixels[(line * stride + mid) * 4 + 3]) return true;
+    return false;
+  }
+  // The solid fill alone is insufficient. Look for contrasting ink inside each glyph and label box.
+  const hasInk = (start: number, end: number) => {
+    const left = Math.ceil((x + start) * ratio), right = Math.floor((x + end) * ratio);
+    const red = ink >>> 24;
+    for (let y = Math.ceil(.28 * height); y < .72 * height; y++) {
+      for (let i = (stride * y + left) * 4; i < (stride * y + right) * 4; i += 4) {
+        if (pixels[i + 3] >= 192 && Math.abs(pixels[i] - red) < 88) return true;
+      }
+    }
+    return false;
+  };
+  return (!icon || hasInk(icon.x, icon.x + icon.size)) && (!text || hasInk(text.lng.x ?? 0, w - 8));
+}
+
 function project(
   canvas: HTMLCanvasElement,
   pixels: FocusPixels,
@@ -250,6 +272,10 @@ export function createFocusLayer(
     const firstLine = Math.floor(top * ratio);
     const lines = Math.ceil((top + height) * ratio) - firstLine;
     const build = entries();
+    const hasRoom = () => {
+      const { memUsed, targetThreshold } = renderer.memoryInfo();
+      return targetThreshold <= 0 || memUsed + canvas.width * lines * 8 <= targetThreshold;
+    };
     let layer: ReturnType<typeof project>;
     let root: Node | undefined;
     let disposed = false;
@@ -275,7 +301,7 @@ export function createFocusLayer(
       let deferred = false;
       if (disposed || !root) return;
       try {
-        if (sources.some((s) => s.texture.state !== "loaded")) return;
+        if (!hasRoom() || sources.some((s) => s.texture.state !== "loaded")) return;
         let pixels: FocusPixels | "deferred" | undefined;
         if (canvasFocus) pixels = canvasFocus.draw(root, lines);
         else {
@@ -289,14 +315,7 @@ export function createFocusLayer(
           return;
         }
         if (!pixels) return;
-        const complete = sources.every(({ x, w }) => {
-          const center = Math.floor((x + w / 2) * ratio);
-          for (let line = 0; line < lines; line++) {
-            if (pixels[(line * canvas.width + center) * 4 + 3]) return true;
-          }
-          return false;
-        });
-        if (complete) {
+        if (sources.every(source => readable(source, pixels, canvas.width, lines, ratio))) {
           layer = project(canvas, pixels, sources, firstLine, lines, id, ratio);
           setCurrent(layer);
         }
@@ -318,10 +337,7 @@ export function createFocusLayer(
       if (disposed) return;
       try {
         if (typeof MutationObserver !== "function" || !pixelAligned(canvas, !!canvasFocus)) return;
-        if (!canvasFocus) {
-          const { memUsed, targetThreshold } = renderer.memoryInfo();
-          if (targetThreshold > 0 && memUsed + canvas.width * lines * 8 > targetThreshold) return;
-        }
+        if (!hasRoom()) return;
         sources = build(renderer);
         if (
           !sources.length ||
@@ -344,7 +360,7 @@ export function createFocusLayer(
         root = renderer.createNode({ w: FRAME.width, h: FRAME.height, color: 0 });
         const y = canvasFocus ? top - firstLine / ratio : top;
         for (const source of sources) paint(renderer, root, source, y, height);
-        const textures = canvasFocus ? canvasFocus.prepare(root, lines) : sources.map(s => s.texture);
+        const textures = canvasFocus ? canvasFocus.prepare(root) : sources.map(s => s.texture);
         if (!textures) return abort();
         pending = [...new Set(textures.filter(t => t.state !== "loaded"))];
         for (const texture of pending) {
