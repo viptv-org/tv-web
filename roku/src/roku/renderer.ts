@@ -29,6 +29,9 @@ export class SceneGraphRenderer extends Events {
 
   private nativeRoot: any;
   private dirty = new Set<RokuNode>();
+  private priority = new Set<RokuNode>();
+  private duringFlush = new Set<RokuNode>();
+  private flushing = false;
   private flushTimer: any = null;
   private inAnimationFrame = false;
   private ticker = new FrameClock((elapsed) => {
@@ -54,7 +57,6 @@ export class SceneGraphRenderer extends Events {
   private perfBox: RokuNode | null = null;
   private perfLabel: RokuNode | null = null;
   private routeLabel: RokuNode | null = null;
-  private dirtyList: RokuNode[] = [];
 
   constructor(settings: any = {}, rootId: any = 'app') {
     super();
@@ -130,7 +132,7 @@ export class SceneGraphRenderer extends Events {
 
   markDirty(node: RokuNode) {
     if (this.destroyed) return;
-    this.dirty.add(node);
+    (this.flushing ? this.duringFlush : this.dirty).add(node);
     if (!this.inAnimationFrame) this.scheduleFlush();
   }
 
@@ -175,39 +177,43 @@ export class SceneGraphRenderer extends Events {
     if (!this.destroyed && !this.animator.paused) this.ticker.start();
   }
 
-  private flushDirty() {
-    if (this.dirty.size === 0 && !(globalThis as any).__viptvHasNativeSync?.()) return;
-    // Reuse the array: this runs on every frame, and Array.from allocated a
-    // fresh array for each batch.
-    const nodes = this.dirtyList;
-    nodes.length = 0;
-    this.dirty.forEach((node) => nodes.push(node));
-    this.dirty.clear();
-    const start = nowMs();
-    // One frame = one batch of node writes, whether it came from the batched
-    // flush() or from an animation tick. Counting only flush() made the FPS
-    // panel under-report animations, which update through the ticker.
-    this.frameCount++;
-    // Large scenes can produce hundreds of dirty nodes in one tick (route
-    // swaps, virtualized rows, font reflow). Never hold the UI thread for a
-    // whole frame: write for at most flushBudgetMs, then requeue the rest.
-    const budget = Math.max(1, Number(this.settings?.flushBudgetMs ?? 8));
-    const deadline = start + budget;
-    for (let i = 0; i < nodes.length; i++) {
-      if (i > 0 && nowMs() - start >= budget) {
-        for (let j = i; j < nodes.length; j++) {
-          if (!nodes[j].destroyed) this.dirty.add(nodes[j]);
-        }
-        this.scheduleFlush();
-        break;
-      }
-      const node = nodes[i];
+  private flushNodes(nodes: Set<RokuNode>, deadline: number, count: number) {
+    for (const node of nodes) {
+      if (this.dirty.size < count && nowMs() >= deadline) return;
+      this.dirty.delete(node);
+      if (nodes !== this.dirty) nodes.delete(node);
       if (node.destroyed) continue;
       try {
         node.flush();
       } catch (error) {
         console.error('ROKU_FLUSH ' + node.id + ' ' + String((error as any)?.stack || error));
       }
+    }
+  }
+
+  private flushDirty() {
+    const count = this.dirty.size;
+    if (count === 0 && !(globalThis as any).__viptvHasNativeSync?.()) return;
+    const start = nowMs();
+    this.frameCount++;
+    const budget = Math.max(1, Number(this.settings?.flushBudgetMs ?? 8));
+    const deadline = start + budget;
+    this.flushing = true;
+    try {
+      if (this.priority.size) this.flushNodes(this.priority, deadline, count);
+      if (!this.priority.size) this.flushNodes(this.dirty, deadline, count);
+    } finally {
+      this.flushing = false;
+    }
+    if (this.dirty.size) this.scheduleFlush();
+    if (this.duringFlush.size) {
+      // Writes triggered by a flush take precedence over the unfinished tail.
+      for (const node of this.duringFlush) this.dirty.add(node);
+      for (const node of this.priority) this.duringFlush.add(node);
+      this.priority.clear();
+      const empty = this.priority;
+      this.priority = this.duringFlush;
+      this.duringFlush = empty;
     }
     try {
       if ((globalThis as any).__viptvSyncOverlays?.(deadline)) this.scheduleFlush();
@@ -383,6 +389,8 @@ export class SceneGraphRenderer extends Events {
       console.error('ROKU_DESTROY ' + String((error as any)?.message || error));
     }
     this.dirty.clear();
+    this.priority.clear();
+    this.duringFlush.clear();
     this.removeAllListeners();
     if ((globalThis as any).__rokuRenderer === this) (globalThis as any).__rokuRenderer = undefined;
   }
