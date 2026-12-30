@@ -163,6 +163,26 @@ it("keeps sibling shelves cached while one shelf scrolls and cards move between 
   scene.destroy();
 });
 
+it("keeps mounted descendants cached during native scale and rotation changes", () => {
+  const card = new RokuNode(renderer, { x: 60, y: 30, w: 240, h: 120 });
+  const label = new RokuNode(renderer, { parent: card, x: 120, w: 160, mountX: 0.5 });
+  let reads = 0;
+  Object.defineProperty(label, "boxW", { get() { reads++; return label.w; } });
+  expect(label.absX).toBe(100);
+  for (let i = 1; i <= 30; i++) {
+    card.scale = 1 + i / 300;
+    card.rotation = i / 30;
+    card.flush();
+    expect(label.absX).toBe(100);
+  }
+  expect(reads).toBe(1);
+  expect(card.dom.scale).toEqual([1.1, 1.1]);
+  expect(card.dom.rotation).toBe(1);
+  card.x = 80;
+  expect(label.absX).toBe(120);
+  card.destroy();
+});
+
 it("updates cached mounted text coordinates after real text layout changes", () => {
   vi.useFakeTimers();
   const text = new RokuNode({ ...renderer, getFontRoot: () => null }, { x: 100, y: 100, text: "a", mountX: 0.5, mountY: 0.5, fontSize: 20 }, undefined, true);

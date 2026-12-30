@@ -25,6 +25,7 @@ const APP_W = 1920;
 const APP_H = 1080;
 let nextUid = 1;
 let geometryEpoch = 0;
+type TransformChange = 'position' | 'alpha' | 'geometry';
 
 function weightOf(family: string, weight: any): { family: string; weight: number } {
   let fam = String(family || 'Roboto');
@@ -434,22 +435,22 @@ export class RokuNode extends Events {
     const s = num(v, 1);
     this._scaleX = s;
     this._scaleY = s;
-    this.markTransform();
+    this.queueTransform('geometry');
   }
   get scaleX() { return this._scaleX; }
-  set scaleX(v: number) { this._scaleX = num(v, 1); this.markTransform(); }
+  set scaleX(v: number) { this._scaleX = num(v, 1); this.queueTransform('geometry'); }
   get scaleY() { return this._scaleY; }
-  set scaleY(v: number) { this._scaleY = num(v, 1); this.markTransform(); }
+  set scaleY(v: number) { this._scaleY = num(v, 1); this.queueTransform('geometry'); }
   get mountX() { return this._mountX; }
   set mountX(v: number) { this._mountX = num(v, 0); this.markTransform(); }
   get mountY() { return this._mountY; }
   set mountY(v: number) { this._mountY = num(v, 0); this.markTransform(); }
   get pivotX() { return this._pivotX; }
-  set pivotX(v: number) { this._pivotX = num(v, 0.5); this.markTransform(); }
+  set pivotX(v: number) { this._pivotX = num(v, 0.5); this.queueTransform('geometry'); }
   get pivotY() { return this._pivotY; }
-  set pivotY(v: number) { this._pivotY = num(v, 0.5); this.markTransform(); }
+  set pivotY(v: number) { this._pivotY = num(v, 0.5); this.queueTransform('geometry'); }
   get rotation() { return this._rotation; }
-  set rotation(v: number) { this._rotation = num(v, 0); this.markTransform(); }
+  set rotation(v: number) { this._rotation = num(v, 0); this.queueTransform('geometry'); }
   get zIndex() { return this._zIndex; }
   set zIndex(v: number) { this._zIndex = num(v, 0); this.markOrder(); }
   get rtlResolved(): boolean { this.updateWorld(); return this._worldRtl; }
@@ -483,8 +484,9 @@ export class RokuNode extends Events {
       return;
     }
     this._worldRtl = this._rtl ?? parent?._worldRtl ?? false;
-    const width = this._mountX || (parent && this._worldRtl) ? this.boxW : 0;
-    const localX = parent && this._worldRtl ? parent.boxW - this._x - width : this._x;
+    const mirrored = parent && this._worldRtl;
+    const width = this._mountX || mirrored ? this.boxW : 0;
+    const localX = mirrored ? parent.boxW - this._x - width : this._x;
     this._worldX = (parent?._worldX ?? 0) + localX - this._mountX * width;
     this._worldY = (parent?._worldY ?? 0) + this._y - (this._mountY ? this._mountY * this.boxH : 0);
     this._worldChangedAt = this._worldEpoch = geometryEpoch;
@@ -579,11 +581,11 @@ export class RokuNode extends Events {
     this._effectDirty = true;
     if (!this._virtual) this.renderer.markDirty(this);
   }
-  markTransform(kind: "position" | "alpha" | "geometry" = "geometry") {
-    if (kind !== "alpha") this.invalidateWorld();
+  markTransform(kind: TransformChange = 'geometry') {
+    if (kind !== 'alpha') this.invalidateWorld();
     this.queueTransform(kind);
   }
-  private queueTransform(kind: "position" | "alpha" | "geometry") {
+  private queueTransform(kind: TransformChange) {
     if (kind === 'geometry') this._transformDirty = 'geometry';
     else this._transformDirty ??= 'motion';
     (globalThis as any).__viptvMarkNativeSync?.(this, kind);
