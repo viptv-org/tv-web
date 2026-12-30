@@ -157,6 +157,7 @@ export function Button(props: {
   disabled?: boolean;
   shadow?: boolean;
   pill?: boolean;
+  labelRef?: (node: import("@solidtv/solid").ElementNode) => void;
 }) {
   return (
     <TvView x={props.x} y={props.y}>
@@ -178,6 +179,7 @@ export function Button(props: {
       </Show>
       <Show when={props.label}>
         <Label
+          nodeRef={props.labelRef}
           x={props.icon ? (props.pill && props.icon === "play" ? 96 : 66) : 24}
           centerY={(props.h ?? 72) / 2}
           size={(props.h ?? 72) <= 56 ? 22 : 26}

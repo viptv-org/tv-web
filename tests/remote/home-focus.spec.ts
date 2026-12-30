@@ -123,3 +123,102 @@ for (const renderer of ['webgl','canvas']) test(`${renderer}: Home navigation ne
   await press(page, 'ArrowUp', 'ArrowUp', 'ArrowUp');
   await expect(state(page)).toHaveAttribute('data-tv-focus', /^rows:0:0:/);
 });
+
+test("reuses rendered button states through a burst and hides them while a menu is open", async ({page, baseURL}) => {
+  await page.emulateMedia({reducedMotion: "no-preference"});
+  await page.addInitScript(() => {
+    const proto = WebGLRenderingContext.prototype;
+    const draw = proto.drawElements;
+    (window as any).sceneDraws = 0;
+    proto.drawElements = function(...args) {
+      (window as any).sceneDraws++;
+      return draw.apply(this, args);
+    };
+  });
+  await installRemoteBackend(page, baseURL!, {navigation: ["search","home","movie","series","live","profiles"]});
+  await page.goto("/tv/?platform=vizio&focusdebug=1");
+  await expect(state(page)).toHaveAttribute("data-tv-startup", "ready");
+  const nav = page.locator("#tv-nav-layer");
+  const hero = page.locator("#tv-action-layer");
+  const selected = (layer: typeof nav) => layer.evaluate(el =>
+    [...el.children].flatMap((child, index) => getComputedStyle(child).opacity === "1" ? [index] : []));
+  await expect(nav).toHaveCount(1);
+  await expect(hero).toHaveCount(1);
+  await expect.poll(() => selected(hero)).toEqual([0]);
+  await press(page, "ArrowUp");
+  await expect.poll(() => selected(nav)).toEqual([1]);
+  expect(await selected(hero)).toEqual([]);
+  const frames = () => page.evaluate(() => new Promise<void>(resolve =>
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  await frames();
+  const before = await page.evaluate(() => (window as any).sceneDraws);
+  for (const index of [2, 3, 2, 1, 0, 1]) {
+    const current = (await selected(nav))[0];
+    await page.keyboard.press(index > current ? "ArrowRight" : "ArrowLeft");
+    await frames();
+    expect(await selected(nav)).toEqual([index]);
+  }
+  await press(page, "ArrowDown", "ArrowRight", "ArrowRight");
+  await frames();
+  expect(await selected(hero)).toEqual([2]);
+  expect(await selected(nav)).toEqual([]);
+  expect(await page.evaluate(() => (window as any).sceneDraws)).toBe(before);
+  await press(page, "ContextMenu");
+  await expect(state(page)).not.toHaveAttribute("data-tv-overlay", "");
+  expect(await selected(nav)).toEqual([]);
+  expect(await selected(hero)).toEqual([]);
+  await press(page, "Escape");
+  await expect.poll(() => selected(hero)).toEqual([2]);
+  await press(page, "ArrowDown");
+  await expect(state(page)).toHaveAttribute("data-tv-focus", /^rows:/);
+  await expect.poll(() => page.locator('#tv-action-layer canvas[style*="opacity: 1"]').count()).toBe(0);
+});
+
+test("unavailable focus textures leave the original WebGL controls usable", async ({page, baseURL}) => {
+  await page.addInitScript(() => {
+    const proto = WebGLRenderingContext.prototype;
+    const read = proto.readPixels;
+    (window as any).failedReads = 0;
+    proto.readPixels = function(...args: Parameters<typeof read>) {
+      if (args[2] === 1920 && (args[3] === 56 || args[3] === 76)) {
+        (window as any).failedReads++;
+        throw new Error("Readback unavailable");
+      }
+      return read.apply(this, args);
+    };
+  });
+  await installRemoteBackend(page, baseURL!);
+  await page.goto("/tv/?platform=vizio&focusdebug=1");
+  await expect.poll(() => page.evaluate(() => (window as any).failedReads)).toBeGreaterThanOrEqual(2);
+  await expect(page.locator("#tv-nav-layer, #tv-action-layer")).toHaveCount(0);
+  await press(page, "ArrowUp", "ArrowRight");
+  await expect(state(page)).toHaveAttribute("data-tv-focus", /^nav:2:/);
+  await expect.poll(() => page.evaluate(() => {
+    const gl = document.querySelector<HTMLCanvasElement>("#app > canvas")!.getContext("webgl")!;
+    return [gl.getParameter(gl.FRAMEBUFFER_BINDING), ...gl.getParameter(gl.VIEWPORT)];
+  })).toEqual([null, 0, 0, 1920, 1080]);
+  await press(page, "ArrowDown", "ArrowRight");
+  await expect(state(page)).toHaveAttribute("data-tv-focus", /^hero:0:0:1:/);
+});
+
+test("fractional letterboxing keeps focus on the original drawing surface", async ({page, baseURL}) => {
+  await page.setViewportSize({width:1540,height:754});
+  await installRemoteBackend(page, baseURL!);
+  await page.goto("/tv/?focusdebug=1");
+  await expect(state(page)).toHaveAttribute("data-tv-startup", "ready");
+  const menu = page.locator("#tv-nav-layer, #tv-action-layer");
+  await expect.poll(() => page.evaluate(() => performance.now())).toBeGreaterThan(1200);
+  await press(page, "ArrowUp", "ArrowRight");
+  await expect(state(page)).toHaveAttribute("data-tv-focus", /^nav:2:/);
+  await expect(menu).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => {
+    let count = 0;
+    const visit = (n:any) => {
+      if (n.absY === 38 && n.props.h === 56 && n.isRenderable && n.worldAlpha > 0 &&
+          n.texture?.props?.src?.includes("data-radius")) count++;
+      n.children?.forEach(visit);
+    };
+    visit((window as any).__viptvRenderer.stage.root);
+    return count;
+  })).toBe(1);
+});

@@ -1,6 +1,9 @@
 /** @jsxImportSource @solidtv/solid */
 import { createMemo, createSelector, For, Show } from "solid-js";
-import { TvView } from "../runtime";
+import { textScale, TvView } from "../runtime";
+import type { ElementNode } from "@solidtv/solid";
+import type { Node } from "@solidtv/renderer";
+import { createFocusLayer } from "../platform/navigation-layer";
 import { icon, Label, outline, palette, topBarGradient } from "./visuals";
 import { profileAvatar as resolveAvatar } from "./setup/avatar-catalog";
 import { imagePixels, imageSource } from "./image-source";
@@ -10,8 +13,9 @@ import { FRAME, LAYOUT } from "./layout";
 import type { Profile } from "./types";
 import type { Screen } from "./app-types";
 
-export function TopNavigation(props: { items: readonly NavigationItem[]; screen: Screen; selected?: number; profile?: Profile; fontReady: boolean }) {
-  const focused = createSelector(() => props.selected);
+export function TopNavigation(props: { items: readonly NavigationItem[]; screen: Screen; selected?: number; profile?: Profile; fontReady: boolean; covered?: boolean }) {
+  const labels = new WeakMap<NavigationItem, ElementNode>();
+  const borders = new WeakMap<NavigationItem, ElementNode>();
   const profileAvatar = createMemo(() => props.profile ? resolveAvatar(props.profile) : undefined);
   const layout = createMemo(() => {
     props.fontReady;
@@ -31,6 +35,16 @@ export function TopNavigation(props: { items: readonly NavigationItem[]; screen:
       return box;
     });
   });
+  const projected = createFocusLayer("tv-nav-layer", 38, 56, () => props.selected, () => !!props.covered, () => {
+    const boxes = layout(), items = props.items, screen = props.screen;
+    textScale();
+    return () => items.map((item, i) => ({
+      x: boxes[i].x, w: boxes[i].w, ink: 0xf4f2eeff, underline: item.id === screen,
+      background: boxes[i].text ? 0x212124ff : undefined, text: labels.get(item),
+      texture: (borders.get(item)!.lng as Node).texture!,
+    }));
+  });
+  const focused = createSelector(() => projected() ? undefined : props.selected);
   return <TvView w={FRAME.width} h={LAYOUT.topBand} atlasGroup="chrome">
     <TvView w={FRAME.width} h={LAYOUT.topBand} src={topBarGradient()} fit="cover" />
     <TvView shape="brand"
@@ -126,6 +140,7 @@ export function TopNavigation(props: { items: readonly NavigationItem[]; screen:
               x={18}
               centerY={28}
               size={26}
+              nodeRef={(node: ElementNode) => labels.set(nav, node)}
               font={props.screen === nav.id ? "Onest700" : "Onest500"}
               maxwidth={layout()[index()].text}
               maxlines={1}
@@ -148,6 +163,7 @@ export function TopNavigation(props: { items: readonly NavigationItem[]; screen:
           </Show>
           <TvView
             show={focused(index())}
+            nodeRef={(node: ElementNode) => borders.set(nav, node)}
             w={layout()[index()].w}
             h={56}
             src={outline(layout()[index()].w, 56, nav.id === "search" || nav.id === "profiles" ? 28 : 8, 3, "#F4F2EE")}

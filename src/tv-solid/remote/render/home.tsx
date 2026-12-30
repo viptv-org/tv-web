@@ -11,6 +11,7 @@ export function HomeView(props: { screen: Screen; content: HomeProps }) {
     <Show when={props.screen === "home"}>
       <HomeContent
         home={props.content.home}
+        covered={props.content.covered}
         hasHero={props.content.hasHero}
         presentation={props.content.presentation}
         focus={props.content.focus}

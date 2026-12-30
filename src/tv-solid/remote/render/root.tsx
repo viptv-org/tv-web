@@ -249,6 +249,7 @@ export function RootScreen(props: { view: AppView }) {
     preparationParent()?.item, home()));
   const playingTitle = createMemo(() => playbackParent(activeAction()?.card,
     preparationParent()?.item, home(), pickerCard()));
+  const focusCovered = () => !!overlay() || !!profileEditor() || screenSaver() || !!error() || !!pending() || overlayClosing();
   const welcomeChoiceCount = () => 1 + (setup.registration() ? 1 : 0) + (serverConfigurable ? 1 : 0);
   return (
     <>
@@ -270,6 +271,7 @@ export function RootScreen(props: { view: AppView }) {
               <Show when={!["welcome", "pairing", "signed-in", "profiles", "setup", "player", "settings"].includes(screen()) &&
                 screen() !== "detail"}>
                 <TopNavigation items={navs()} screen={screen()} selected={zone() === "nav" ? column() : undefined}
+                  covered={focusCovered()}
                   profile={management()?.profiles.find((profile: any) => profile.id === (entering() ?? api.profile))} fontReady={fontsReady()} />
               </Show>
               <EntryScreensView screen={screen()} entry={{ loading: loading(), focused: !loading() && !error(),
@@ -291,7 +293,7 @@ export function RootScreen(props: { view: AppView }) {
                 day: calendarDay(), active: calendarEntry(), dayFocused: zone() === "calendar-days",
                 listFocused: zone() === "calendar-list", watchFocused: zone() === "calendar-watch",
                 waiting: waiting() && !calendar(), error: error() }} />
-              <HomeView screen={screen()} content={{ home: home(), hasHero: !!hero(),
+              <HomeView screen={screen()} content={{ covered: focusCovered(), home: home(), hasHero: !!hero(),
                 presentation: { card: displayHero, mode: heroPresentation.mode, current: heroPresentation.current },
                 focus: { zone, row, column, action: heroAction },
                 billboard: { slide: () => Math.max(0, displayedFeatured()), started: heroCycle.started,
