@@ -10,6 +10,7 @@ export const REMOTE_SPECS = [
     "browse.spec.ts",
     "calendar.spec.ts",
     "caption-styling.spec.ts", "playback-subtitle-panels.spec.ts",
+    "canvas-navigation-layer.spec.ts",
     "canvas-perf.spec.ts",
     "canvas-presentation-regressions.spec.ts",
     "canvas-renderer.spec.ts",

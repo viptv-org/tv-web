@@ -145,6 +145,11 @@ test("reuses rendered button states through a burst and hides them while a menu 
   await expect(nav).toHaveCount(1);
   await expect(hero).toHaveCount(1);
   await expect.poll(() => selected(hero)).toEqual([0]);
+  await expect(page.locator("#app canvas")).toHaveCount(1);
+  await page.locator("#app").evaluate(el => el.style.transform = "scale(.96)");
+  await expect.poll(() => selected(hero)).toEqual([]);
+  await page.locator("#app").evaluate(el => el.style.transform = "");
+  await expect.poll(() => selected(hero)).toEqual([0]);
   await press(page, "ArrowUp");
   await expect.poll(() => selected(nav)).toEqual([1]);
   expect(await selected(hero)).toEqual([]);

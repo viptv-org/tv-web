@@ -5,6 +5,13 @@ import type { Node, RendererMain, TextNode, Texture } from "@solidtv/renderer";
 import { FRAME } from "../remote/layout";
 import { surfaceRadius } from "../surface-shape";
 
+type FocusPixels = Uint8Array | Uint8ClampedArray;
+type CanvasFocus = {
+  pixelRatio: number;
+  prepare(root: Node, lines: number): Texture[] | undefined;
+  draw(root: Node, height: number): Uint8ClampedArray | "deferred" | undefined;
+};
+
 type Plate = {
   x: number;
   w: number;
@@ -61,7 +68,7 @@ function drawStrip(
   }
 }
 
-function tile(pixels: Uint8Array, source: Plate, height: number, stride: number, ratio: number) {
+function tile(pixels: FocusPixels, source: Plate, height: number, stride: number, ratio: number) {
   const canvas = document.createElement("canvas");
   const x = Math.floor(source.x * ratio);
   const w = Math.ceil((source.x + source.w) * ratio) - x;
@@ -71,17 +78,21 @@ function tile(pixels: Uint8Array, source: Plate, height: number, stride: number,
   const ctx = canvas.getContext("2d");
   if (!ctx) throw Error("No bitmap canvas");
   const bitmap = ctx.createImageData(w, height);
+  // Canvas returns unpremultiplied rows from the top, GL returns premultiplied rows from the bottom.
+  const straight = pixels instanceof Uint8ClampedArray;
+  const resting = source.restingAlpha ?? 0;
+  const restingByte = Math.round(resting * 255);
   for (let y = 0; y < height; y++) {
-    const start = ((height - y - 1) * stride + x) * 4;
+    const start = ((straight ? y : height - y - 1) * stride + x) * 4;
     const row = pixels.subarray(start, start + w * 4);
     for (let i = 0; i < row.length; i += 4) {
       const alpha = row[i + 3];
-      if (!alpha || alpha === 255) continue;
+      if (!alpha || alpha === 255 || (straight && !restingByte)) continue;
       // The translucent resting pill already contributes white at the antialiased edge.
-      const under = Math.round(alpha * (source.restingAlpha ?? 0));
+      const under = straight ? Math.floor((alpha + 1) * restingByte / 256) : Math.round(alpha * resting);
       const over = Math.round((255 * (alpha - under)) / (255 - under));
       for (let c = 0; c < 3; c++) {
-        const value = (row[i + c] * 255 - under * (255 - over)) / over;
+        const value = (row[i + c] * (straight ? alpha : 255) - under * (255 - over)) / over;
         row[i + c] = Math.max(0, Math.min(255, Math.round(value)));
       }
       row[i + 3] = over;
@@ -143,9 +154,11 @@ function paint(renderer: RendererMain, root: Node, entry: Plate, y: number, h: n
   });
 }
 
-function pixelAligned(canvas: HTMLCanvasElement) {
+function pixelAligned(canvas: HTMLCanvasElement, nativeSize: boolean) {
   const box = canvas.getBoundingClientRect();
   const dpr = window.devicePixelRatio || 1;
+  if (nativeSize && (Math.abs(box.width * dpr - canvas.width) > .001 || Math.abs(box.height * dpr - canvas.height) > .001))
+    return false;
   return box.width > 0 && box.height > 0 && [box.left, box.top, box.width, box.height].every(value => {
     const position = value * dpr;
     return Math.abs(position - Math.round(position)) < .001;
@@ -154,7 +167,7 @@ function pixelAligned(canvas: HTMLCanvasElement) {
 
 function project(
   canvas: HTMLCanvasElement,
-  pixels: Uint8Array,
+  pixels: FocusPixels,
   sources: Plate[],
   top: number,
   height: number,
@@ -162,15 +175,16 @@ function project(
   ratio: number,
 ) {
   const host = canvas.parentElement;
-  if (!host) return;
+  if (!host?.parentElement) return;
   const panel = document.createElement("div");
   panel.id = id;
   panel.setAttribute("aria-hidden", "true");
   Object.assign(panel.style, {
-    position: "absolute",
+    position: "fixed",
     pointerEvents: "none",
-    left: "50%",
-    top: "50%",
+    zIndex: getComputedStyle(host).zIndex,
+    left: "0",
+    top: "0",
     transformOrigin: "0 0",
     width: canvas.width + "px",
     height: height + "px",
@@ -179,16 +193,23 @@ function project(
   for (const surface of tiles) panel.appendChild(surface);
   let shown: HTMLCanvasElement | undefined;
   const [aligned, setAligned] = createSignal(false);
+  const nativeSize = pixels instanceof Uint8ClampedArray;
   const place = () => {
-    if (!setAligned(pixelAligned(canvas))) return;
+    const fullscreen = document.fullscreenElement;
+    const outside = !!fullscreen && !fullscreen.contains(panel);
+    if (!setAligned(!outside && !host.style.transform && pixelAligned(canvas, nativeSize))) return;
     const rect = canvas.getBoundingClientRect();
     const sx = rect.width / canvas.width;
     const sy = rect.height / canvas.height;
-    panel.style.transform = `translate(${-rect.width / 2}px,${top * sy - rect.height / 2}px) scale(${sx},${sy})`;
+    panel.style.transform = `translate(${rect.left}px,${rect.top + top * sy}px) scale(${sx},${sy})`;
   };
+  // The renderer owns #app and the single drawing surface its input and recovery code expect.
+  host.parentElement.insertBefore(panel, host.nextSibling);
   place();
+  const changes = new MutationObserver(place);
+  changes.observe(host, { attributes: true, attributeFilter: ["style"] });
   window.addEventListener("resize", place);
-  host.appendChild(panel);
+  document.addEventListener("fullscreenchange", place);
   return {
     aligned,
     show(index: number | undefined) {
@@ -199,6 +220,8 @@ function project(
       shown = next;
     },
     dispose() {
+      changes.disconnect();
+      document.removeEventListener("fullscreenchange", place);
       window.removeEventListener("resize", place);
       panel.remove();
       for (const surface of tiles) surface.width = 0;
@@ -218,12 +241,11 @@ export function createFocusLayer(
   const active = createMemo(() => (!covered() && current()?.aligned() ? current() : undefined));
   createEffect(() => current()?.show(active() ? selected() : undefined));
   createEffect(() => {
-    if (typeof document === "undefined" || document.documentElement?.dataset?.rendererBackend !== "webgl")
-      return;
-    const renderer = getRenderer() as RendererMain;
-    const { canvas } = renderer;
-    if (!renderer.backend || !canvas || !canvas.parentElement || !canvas.width || !canvas.height) return;
-    const ratio = renderer.view.pixelRatio;
+    if (typeof document === "undefined" || !document.documentElement?.dataset?.rendererBackend) return;
+    const renderer = getRenderer() as RendererMain & { canvasFocus?: CanvasFocus };
+    const { canvas, canvasFocus } = renderer;
+    if ((!renderer.backend && !canvasFocus) || !canvas?.parentElement || !canvas.width || !canvas.height) return;
+    const ratio = canvasFocus?.pixelRatio ?? renderer.view.pixelRatio;
     if (!(ratio > 0 && ratio <= 1)) return;
     const firstLine = Math.floor(top * ratio);
     const lines = Math.ceil((top + height) * ratio) - firstLine;
@@ -250,11 +272,22 @@ export function createFocusLayer(
       disposed = true;
     }
     function bake() {
+      let deferred = false;
       if (disposed || !root) return;
       try {
-        const gl = canvas.getContext("webgl");
-        if (!gl || gl.isContextLost() || sources.some((s) => s.texture.state !== "loaded")) return;
-        const pixels = drawStrip(renderer, root, gl, firstLine, lines);
+        if (sources.some((s) => s.texture.state !== "loaded")) return;
+        let pixels: FocusPixels | "deferred" | undefined;
+        if (canvasFocus) pixels = canvasFocus.draw(root, lines);
+        else {
+          const gl = canvas.getContext("webgl");
+          if (!gl || gl.isContextLost()) return;
+          pixels = drawStrip(renderer, root, gl, firstLine, lines);
+        }
+        if (pixels === "deferred") {
+          deferred = true;
+          whenIdle(bake);
+          return;
+        }
         if (!pixels) return;
         const complete = sources.every(({ x, w }) => {
           const center = Math.floor((x + w / 2) * ratio);
@@ -270,8 +303,10 @@ export function createFocusLayer(
       } catch (err) {
         console.warn("Focus layer unavailable", err);
       } finally {
-        release();
-        renderer.requestRender();
+        if (!deferred) {
+          release();
+          renderer.requestRender();
+        }
       }
     }
     function ready() {
@@ -282,7 +317,11 @@ export function createFocusLayer(
     function prepare() {
       if (disposed) return;
       try {
-        if (!pixelAligned(canvas)) return;
+        if (typeof MutationObserver !== "function" || !pixelAligned(canvas, !!canvasFocus)) return;
+        if (!canvasFocus) {
+          const { memUsed, targetThreshold } = renderer.memoryInfo();
+          if (targetThreshold > 0 && memUsed + canvas.width * lines * 8 > targetThreshold) return;
+        }
         sources = build(renderer);
         if (
           !sources.length ||
@@ -301,10 +340,13 @@ export function createFocusLayer(
           (count, s) => count + 3 + ((s.text?.lng as TextNode)?.text?.length ?? 0),
           0,
         );
-        if (maxQuads >= renderer.stream.capacityQuads) return;
+        if (!canvasFocus && maxQuads >= renderer.stream.capacityQuads) return;
         root = renderer.createNode({ w: FRAME.width, h: FRAME.height, color: 0 });
-        for (const source of sources) paint(renderer, root, source, top, height);
-        pending = sources.map((s) => s.texture).filter((t) => t.state !== "loaded");
+        const y = canvasFocus ? top - firstLine / ratio : top;
+        for (const source of sources) paint(renderer, root, source, y, height);
+        const textures = canvasFocus ? canvasFocus.prepare(root, lines) : sources.map(s => s.texture);
+        if (!textures) return abort();
+        pending = [...new Set(textures.filter(t => t.state !== "loaded"))];
         for (const texture of pending) {
           texture.on("loaded", ready);
           texture.on("failed", abort);
@@ -323,9 +365,10 @@ export function createFocusLayer(
       layer = undefined;
       setCurrent(undefined);
     };
-    canvas.addEventListener("webglcontextlost", dispose);
+    const loss = canvasFocus ? "contextlost" : "webglcontextlost";
+    canvas.addEventListener(loss, dispose);
     onCleanup(() => {
-      canvas.removeEventListener("webglcontextlost", dispose);
+      canvas.removeEventListener(loss, dispose);
       dispose();
     });
   });

@@ -81,7 +81,7 @@ export function PremiereHero(props: PremiereProps) {
   createEffect(() => {
     setAtRest(false);
     if (!rowVisible()) return;
-    if (typeof document === "undefined" || document.documentElement?.dataset?.rendererBackend !== "webgl") return;
+    if (typeof document === "undefined" || !document.documentElement?.dataset?.rendererBackend) return;
     let frame = 0;
     const deadline = performance.now() + copyMotion.y.duration * 2;
     // A quick reversal keeps this component alive while the copy is still travelling.
