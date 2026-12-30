@@ -33,6 +33,7 @@ export const palette = {
   },
 };
 const paths: Record<string, string> = {
+  star: "M12 1 15 8.4 23 9 17 14.4 18.9 22 12 17.9 5.1 22 7 14.4 1 9 9 8.4Z",
   play: "M7 4.5v15a1 1 0 0 0 1.52.85l12-7.5a1 1 0 0 0 0-1.7l-12-7.5A1 1 0 0 0 7 4.5z",
   pause: "M8 5v14M16 5v14",
   lock: "M6 10h12v11H6zM8 10V6a4 4 0 0 1 8 0v4M12 14v3",
@@ -49,6 +50,12 @@ const paths: Record<string, string> = {
   settings:
     "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2",
   episodes: "M4 4h16v16H4zM8 4v16M4 9h4M4 15h4",
+  "player-episodes": "M7 3h10M5 6h14M4 9h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2Z",
+  "player-tracks": "M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-6l-5 4v-4H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM6 10h3m4 0h5M6 14h8m3 0h1",
+  "player-sources": "m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5",
+  "player-fit": "M8 4H4v4m12-4h4v4M4 16v4h4m8 0h4v-4M8 9h8v6H8z",
+  "player-next": "M5 5l11 7-11 7zM19 5v14",
+  "player-skip": "M5 6l6 6-6 6m8-12 6 6-6 6",
   check: "M5 12l4 4L19 6",
   chevron: "m9 18 6-6-6-6",
   arrow: "M5 12h14M12 5l7 7-7 7",
@@ -82,6 +89,7 @@ export function cardOutline(w: number, h: number, focused: boolean, radius = 16)
   }
   return value;
 }
+export const iconPath = (name: string) => paths[name] ?? paths.info;
 export function icon(name: string, dark = false, strokeWidth = 2.2, tint?: string) {
   const key = name + dark + strokeWidth + (tint ?? "");
   let value = cache.get(key);
@@ -89,7 +97,7 @@ export function icon(name: string, dark = false, strokeWidth = 2.2, tint?: strin
     value =
       "data:image/svg+xml," +
       encodeURIComponent(
-        `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" data-icon="${name}" fill="${name === "play" ? (tint ?? (dark ? "#111113" : "#F4F2EE")) : "none"}" stroke="${name === "play" ? "none" : (tint ?? (dark ? "#111113" : "#F4F2EE"))}" stroke-width="${strokeWidth}" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[name] ?? paths.info}"/></svg>`,
+        `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" data-icon="${name}" fill="${(name === "play" || name === "star") ? (tint ?? (dark ? "#111113" : "#F4F2EE")) : "none"}" stroke="${(name === "play" || name === "star") ? "none" : (tint ?? (dark ? "#111113" : "#F4F2EE"))}" stroke-width="${strokeWidth}" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[name] ?? paths.info}"/></svg>`,
       );
     cache.set(key, value);
   }
@@ -148,11 +156,12 @@ export function Button(props: {
   focused: boolean;
   disabled?: boolean;
   shadow?: boolean;
+  pill?: boolean;
 }) {
   return (
     <TvView x={props.x} y={props.y}>
     <Show when={props.shadow}><TvView x={-100} y={-100} w={(props.w??72)+200} h={(props.h??72)+200} src={buttonShadow(props.w??72,props.h??72,16)} show={props.focused}/></Show>
-    <TvView shape="button"
+    <TvView shape={props.pill ? "pill" : "button"}
       w={props.w ?? 72}
       h={props.h ?? 72}
       color={props.focused ? palette.text : "rgba(255,255,255,.16)"}
@@ -160,7 +169,7 @@ export function Button(props: {
     >
       <Show when={props.icon}>
         <TvView
-          x={props.label ? 28 : ((props.w ?? 72) - (props.iconSize ?? 28)) / 2}
+          x={props.label ? (props.pill && props.icon === "play" ? 56 : 28) : ((props.w ?? 72) - (props.iconSize ?? 28)) / 2}
           y={((props.h ?? 72) - (props.iconSize ?? 28)) / 2}
           w={props.iconSize ?? 28}
           h={props.iconSize ?? 28}
@@ -169,7 +178,7 @@ export function Button(props: {
       </Show>
       <Show when={props.label}>
         <Label
-          x={props.icon ? 66 : 24}
+          x={props.icon ? (props.pill && props.icon === "play" ? 96 : 66) : 24}
           centerY={(props.h ?? 72) / 2}
           size={(props.h ?? 72) <= 56 ? 22 : 26}
           font="Onest700"

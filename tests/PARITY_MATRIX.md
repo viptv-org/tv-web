@@ -794,3 +794,20 @@ Samsung, LG, and protected-content playback are separate qualification tracks.
 The release review verified Back from the profile-name editor restores its
 parent form and that guide snapshots and in-flight requests stay bounded
 during traversal of the 120-channel fixture.
+
+## Tv3PlayerBuffer · PLAY-WEB-LOGO-001
+
+The WebGL preview uses matching title art or the packaged VIPTV mark for
+progress. Episode details have their own line. Hardware qualification is pending.
+
+## TV-COLLECTIONS-001
+
+Movies, Series and My List were reviewed in Chromium WebGL with a local
+profile and real catalog data. The grid and filters remain available.
+Native Roku keeps its grid. No device qualification is implied.
+
+## Tv3PlayerControls · PLAY-WEB-LOGO-001
+
+Browser preview covered the transparent title art, episode line, all seven
+VOD tools, Fit, Next episode and Skip intro. Source startup, real device
+frame pacing and firmware behavior still require device qualification.

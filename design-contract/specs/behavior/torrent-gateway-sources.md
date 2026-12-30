@@ -77,10 +77,11 @@ exposed to clients.
 
 ## Delivery and privacy
 
-Gateway delivery remains the path for web/TV-web, desktop, Roku and unqualified
-or non-negotiated Android clients, and for archives or sources outside the native
-subset. They use the existing backend v2 request with opaque `stream_id` and
-consume gateway HLS through their existing decoder. The owner-approved
+Gateway delivery is available only to App Web and TV Web, including its
+Roku host. They use the existing backend v2 request with opaque `stream_id`.
+[Native players](player-playback-controls.md#native-direct-play--play-native-001)
+use [local transport](torrent-runtime-v2.md) where available. A missing grant
+or unsupported source ends the attempt without gateway fallback. The owner-approved
 [SRC-TORRENT-NATIVE-001](torrent-native-android.md) defines the sole Android/
 Android TV exception: separately negotiated, qualified exact-index v1 VOD with
 private grants, public peer/DHT policy and a narrow literal-127.0.0.1 byte
@@ -193,9 +194,9 @@ releases only that viewer; another authorized viewer continues normally.
    decoded VOD seek to the selected logical position, late join, track defaults,
    renewal/release and final cleanup. Peer fixtures use a local TCP seeder and
    generated media, never public torrents.
-6. Web and installed desktop evidence are recorded separately. Android gateway
-   HLS is consumed by actual Media3 in an ordinary phone/TV emulator; native
-   facade host/ELF tests do not substitute for that scenario.
+6. Verify web gateway playback separately from desktop and Android phone/TV
+   playback. A native client with no local transport must report that the
+   source is unsupported without contacting a gateway.
 7. Back during pending source preparation; timeout/ambiguous start; rapid source
    or profile change; sign-out; foreground renewal; expiration and ready-media
    failure cannot revive obsolete media or leave an owned active lease.

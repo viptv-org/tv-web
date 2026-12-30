@@ -73,11 +73,11 @@ Revalidate account/profile/device resource grants, parental restrictions, source
 producer ownership/enabled state/configuration revision and exact source/file
 at admission, poll and renewal. Native is independent of `can_play_direct`.
 `force_gateway`, non-`auto` conversion and server-owned track extraction or
-conversion bypass native. Existing server-owned controls `audio_track`,
-`subtitle_track`, `audio_language` or `subtitles_off=true` also bypass native;
-preferred language hints alone do not. Archive/RAR, private trackers, webseeds,
-v2/hybrid torrents, live, unsupported media and unsupported clients retain the
-authorized gateway path or existing safe unsupported state. Native eligibility
+conversion are unavailable for native playback. Requests for server-owned
+`audio_track`, `subtitle_track`, `audio_language` or `subtitles_off=true`
+cannot change delivery. Preferred language hints remain local choices. Archive/RAR, private trackers, webseeds,
+v2/hybrid torrents, live, unsupported media and unsupported clients use the
+existing safe unsupported state when no other local path applies. Native eligibility
 is not a promise that Media3 can decode arbitrary media.
 
 The owner authorizes public DHT discovery and TCP peer traffic during a valid
@@ -122,7 +122,8 @@ known resource-authorization refusal follows existing auth recovery, not legacy
 admission. Origin/session/profile change invalidates the result; late results
 cannot authorize another generation. A client without native runtime support
 omits the field even after negotiation. Web/TV-web/desktop/Roku never advertise
-it. Older clients receive only `direct`/`gateway`, with no native fields.
+it. Older clients receive no native fields. Native apps without a usable
+direct or local path receive an unsupported response.
 
 The cited backend has no negotiation route and uses `deny_unknown_fields` on
 Facts/Start. This route/extension is required work, not existing support.
@@ -164,8 +165,7 @@ platforms may send it. A malformed or unsupported extension is
 `invalid_playback_request`, never silently ignored. Idempotency binds the entire
 normalized request, authenticated principal/device/session and exact opaque
 source/file. Conflicting retries are `playback_conflict`; an idempotent retry
-cannot acquire a different source, grant or transport. An explicit gateway retry
-uses a new request ID after retiring failed authority.
+cannot acquire a different source, grant or transport. A native retry stays local.
 
 ### Lease and native delivery
 
@@ -481,10 +481,9 @@ Torrent-byte completion is never playback Ended/watched. Same-file overlapping
 outgoing/candidate grants must be independently stoppable; cloned engine stop
 semantics alone do not satisfy this requirement.
 
-Native-ineligible input uses ordinary backend-authorized gateway admission before
-native work. Once native is admitted, failure cannot silently start gateway,
-transcode, choose another source or retry indefinitely, including any existing
-automatic direct-to-gateway recovery hook. Preserve position/pause/tracks and use
+Native-ineligible input with no local path fails without gateway admission.
+A failed native attempt cannot start gateway delivery, transcode, silently
+choose another source or retry indefinitely. Preserve position/pause/tracks and use
 existing Retry / Choose another source / Back recovery. Retry releases failed
 native authority and requests one fresh, bounded native admission for the same
 opaque source/exact file, preserving position, pause and track intent. It must

@@ -1,7 +1,7 @@
 /** @jsxImportSource @solidtv/solid */
-import { createMemo, Index } from "solid-js";
+import { createMemo, Index, Show } from "solid-js";
 import { TvView } from "../runtime";
-import { Label, outline, palette } from "./visuals";
+import { icon, Label, outline, palette } from "./visuals";
 import { letterSpacingSupported, sdfTextMetrics } from "./text-measure";
 import type { Card } from "./types";
 
@@ -10,6 +10,7 @@ export function TitleMetadata(props: {
   card: Card;
   y: number;
   detail?: boolean;
+  featured?: boolean;
 }) {
   const layout = createMemo(() => {
     let context = sdfTextMetrics("24px Onest500");
@@ -18,7 +19,13 @@ export function TitleMetadata(props: {
       : props.card.view?.hero_metadata_parts;
     let x = 0;
     const text: { value: string; x: number; separator: boolean }[] = [];
-    for (const [i, value] of (parts ?? []).entries()) {
+    const genres = props.card.metadata?.genres ?? [];
+    const rating = props.featured && parts?.find(part => part.startsWith("★"));
+    const values = props.featured ? [
+      ...(parts ?? []).filter(part => part !== rating && !genres.includes(part)),
+      ...((parts ?? []).some(part => genres.includes(part)) ? [genres.slice(0, 3).join(" / ")] : []),
+    ] : parts ?? [];
+    for (const [i, value] of values.entries()) {
       if (i) {
         text.push({ value: "·", x, separator: true });
         x += context.measureText("·").width + 12;
@@ -26,6 +33,13 @@ export function TitleMetadata(props: {
       text.push({ value, x, separator: false });
       x += context.measureText(value).width + 12;
     }
+    if (rating && text.length) {
+      text.push({ value: "·", x, separator: true });
+      x += context.measureText("·").width + 12;
+    }
+    const score = rating ? { x, value: rating.slice(1).trim() } : undefined;
+    const star = typeof (globalThis as any).__SolidTVRokuRenderer === "undefined";
+    if (score) x += (star ? 30 : 0) + context.measureText(score.value).width + 12;
     if (text.length) x += 18; // 6px spacer and the second flex gap before badges.
     // One shared context: retarget it to the badge font and its CSS spacing
     // before the badge pass, exactly as the per-component canvas did.
@@ -40,7 +54,7 @@ export function TitleMetadata(props: {
       x += width + 12;
       return value;
     });
-    return { text, badges };
+    return { text, badges, score, star };
   });
   return (
     <TvView y={props.y} w={1100} h={30}>
@@ -51,11 +65,20 @@ export function TitleMetadata(props: {
             centerY={15}
             size={24}
             font="Onest500"
+            maxlines={1} maxwidth={1100}
             color={part().separator ? "#8F8D89" : palette.body}
             content={part().value}
           />
         )}
       </Index>
+      <Show when={layout().score}>{score => (
+        <TvView x={score().x} h={30}>
+          <Show when={layout().star}>
+            <TvView y={3} w={24} h={24} src={icon("star", false, 0, palette.accent)} />
+          </Show>
+          <Label x={layout().star ? 30 : 0} centerY={15} font="Onest500" size={24} maxlines={1} maxwidth={95} color={palette.body} content={score().value} />
+        </TvView>
+      )}</Show>
       <Index each={layout().badges}>
         {(badge) => (
           <TvView x={badge().x} w={badge().width} h={30}>

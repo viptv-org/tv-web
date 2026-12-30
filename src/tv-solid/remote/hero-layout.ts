@@ -24,7 +24,7 @@ export function homePreviewTop(bottom = 690): number {
 }
 export function homeLogoBox(bottom?: number): HeroLogoBox {
   return bottom === undefined
-    ? { x: 96, y: 330, width: 640, height: 160, rasterHeight: 160 }
+    ? { x: 96, y: 288, width: 680, height: 172, rasterHeight: 172 }
     : { x: 96, y: homePreviewTop(bottom), width: 640, height: 120, rasterHeight: 120 };
 }
 export function detailLogoBox(episodes: boolean, compact: boolean): HeroLogoBox {

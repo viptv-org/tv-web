@@ -27,6 +27,10 @@ often minutes off, and a whole file would then be called incomplete.
 - **The file declares no length:** a cut needs another sign from the file, which
   is a segment or box that runs past the end of the file, or a read error.
   Without one it ends as a finished title.
+- **The file can't be opened or read at all any more**, for example because the
+  storage failed: that is not a cut. Nothing is marked as incomplete, and
+  playback goes on as for any download that can't be played: from a stream with
+  a connection, else with the page **This download stopped working**.
 - **The header overstates the length** of a whole file: when the container also
   declares its size, the file has all of it and nothing failed to read, it ends
   as a finished title. When the container declares no size, this can't be told
@@ -79,7 +83,11 @@ The control's menu, the details sheet and the title's own download menu offer
 - Offline it is disabled with **Needs a connection**.
 - When it fails, the old file stays, with **Couldn't download again: [reason]**
   on the row.
-- **Change source** stays beside it, for a source that is itself cut off.
+- Without a saved source it looks for one, as an automatic download does.
+- **Change source** stays beside it, for a source that is itself cut off. Its list
+  shows the incomplete download's own source with **Incomplete · ends at
+  [1:48:00]** in place of `On this device · [2.0] GB`. Picking that row does the
+  same as **Download again**.
 
 A new file has no known cut until playback finds one.
 
@@ -102,5 +110,12 @@ A new file has no known cut until playback finds one.
    finished title. With a segment that runs past the end of the file, it is a cut.
 10. A whole file whose header says 5 minutes too much ends as a finished title
     when its container declares its size.
-11. Phone portrait and landscape, tablet, TV, desktop and web show the page, the
-   notice and the row at every text size without a cut text.
+11. **Change source** on an incomplete download, picking the source it came from:
+    the same source is fetched again, and the old file stays until the new one is
+    complete. On a whole download that row stays disabled.
+12. **Download again** on a download without a saved source fetches one that can be
+    downloaded.
+13. A file that can no longer be read while it plays, offline: **This download
+    stopped working**, and the row doesn't read **Incomplete**.
+14. Phone portrait and landscape, tablet, TV, desktop and web show the page, the
+    notice and the row at every text size without a cut text.

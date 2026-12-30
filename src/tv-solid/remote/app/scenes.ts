@@ -6,6 +6,7 @@ import { isCatalogScreen } from "../app-types";
 import { SOUND_RECOVERY_APPLIED, SOUND_RECOVERY_FAILED } from "../playback";
 import { cardKey, type Bootstrap, type Card, type LivePage, type Preferences, type Source } from "../types";
 import { AutoplayCountdown } from "../autoplay-countdown";
+import { createCatalogCollection } from "../catalog-carousel";
 import { createCalendarScene } from "../calendar-scene";
 import { CALENDAR_HEADER_CONTROLS, calendarDetailCard } from "../calendar-model";
 import { edgeRequest } from "../channelWindow";
@@ -131,6 +132,7 @@ export function createAppScenes(options: {
         if (region === "search-channels") return searchChannels().length;
         if (region === "settings-content") return options.settingsCount();
         if (region === "filters") return catalogControlCount();
+        if (region === "collection") return Math.min(5, page().cards.length);
         if (region === "content") return screen() === "live" ? channels().length : page().cards.length;
         return 0;
       },
@@ -680,6 +682,15 @@ export function createAppScenes(options: {
     const restorePrevious = navigationScene.restore;
     const navigate = navigationScene.navigate;
     const openDetail = navigationScene.openDetail;
+    const collection = createCatalogCollection({
+      screen, home, scope: deviceScope, cards: () => page().cards, zone, column, setZone, setColumn, saved: isSaved,
+      fetchArt: (card, signal) => api.catalogArtwork(card, signal),
+      activate: (card, action) => {
+        const work = action === "play" ? playIntent(card)
+          : action === "save" ? savedList.toggleSaved(card) : openDetail(card);
+        void work.catch(fail);
+      },
+    });
     const loadCalendarMonth = navigationScene.loadCalendarMonth;
     createEffect(on(covered, held => { if (!held) navigationScene.resumeTitle(); }, { defer: true }));
     function closeOverlay(restoreFocus = true) {
@@ -754,7 +765,7 @@ export function createAppScenes(options: {
     start,
     setLiveIdentity, setPrograms, setGuideInfo, setLivePages, setRetry: (work: () => void) => { retry = work; }, call, notify, fail, run, scopeSignal,
     checkPlaybackRevision, devicePlayback, deviceScope, closeOverlay, confirmExit, dismissOverlay, rememberDetailFocus, dismissNext, refreshPlaybackSegments, detailColumn, clearProfileView, applyBootstrap, beginPairing, finishSignIn,
-    replaceHome, activateCatalog, discoverControls, catalogControlCount, activateSources, activeSearchRow, activeSegment, adoptChannelWindow, advanceEpisode, applyLibrary, applyRevision, browseQuery, calendar, calendarDay, calendarDayEntries, calendarDaysList,
+    replaceHome, collection, activateCatalog, discoverControls, catalogControlCount, activateSources, activeSearchRow, activeSegment, adoptChannelWindow, advanceEpisode, applyLibrary, applyRevision, browseQuery, calendar, calendarDay, calendarDayEntries, calendarDaysList,
     calendarEntry, calendarHeaderFocus, calendarMonth, calendarScene, catalogPager, channelPaging, channels, chooseLibrary, chrome, clampCycle, contentColumn, contentRow, controlsTimer, countdown, currentProgram, detail,
     detailAction, detailActionLabel, detailCursor, detailEpisodes, detailForDisplay, detailHasEpisodes, detailShowsEpisodes, detailPager, detailPlayProgress, detailRow, detailScene, detailTarget, displayHero, displayedFeatured, failedSources,
     focusIndex, focusedCard, focusedSource, fontsReady, gridColumns, gridCount, gridOffset, gridStart, groups, guideInfo, guideRowStart, guideStart, guideWindow, hero,

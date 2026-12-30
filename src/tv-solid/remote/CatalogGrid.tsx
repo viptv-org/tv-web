@@ -1,5 +1,5 @@
 /** @jsxImportSource @solidtv/solid */
-import { Show, type Accessor } from "solid-js";
+import { createMemo, Show, type Accessor } from "solid-js";
 import { KeyedFor, TvView } from "../runtime";
 import { MediaTile as Tile } from "./MediaTile";
 import { Label, palette } from "./visuals";
@@ -13,6 +13,8 @@ import { uniqueCards } from "./card-collection";
 import { CONTENT_WIDTH, LAYOUT } from "./layout";
 
 export function CatalogGrid(props: { screen: Screen; cards: readonly Card[]; window: GridWindow; focus: GridFocus; search: GridSearch; loading: boolean }) {
+  const cards = createMemo(() => uniqueCards(props.cards));
+  const visible = createMemo(() => cards().slice(props.window.start(), props.window.start() + props.window.count()));
   return <>
     <TvView
       x={props.screen === "search" ? 700 : LAYOUT.inset}
@@ -35,10 +37,7 @@ export function CatalogGrid(props: { screen: Screen; cards: readonly Card[]; win
       atlasGroup={`grid:${props.screen}`}
     >
       <KeyedFor
-        each={uniqueCards(props.cards).slice(
-          props.window.start(),
-          props.window.start() + props.window.count(),
-        )}
+        each={visible()}
         keyOf={cardKey}
       >
         {(card, i) => (

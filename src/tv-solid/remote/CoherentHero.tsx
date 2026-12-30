@@ -150,6 +150,7 @@ function ArtworkFrame(props: ArtworkProps & { frame: Accessor<Frame>; foreground
 export function HeroArtwork(props: ArtworkProps) {
   const native = typeof (globalThis as any).__SolidTVRokuRenderer !== "undefined";
   const detail = () => props.presentation.mode() === "detail";
+  const featured = () => props.presentation.mode() === "hero";
   const currentFrame = () => {
     const id = props.presentation.current();
     return props.presentation.frames().find(frame => frame.id === id) ?? props.presentation.frames()[0];
@@ -191,19 +192,19 @@ export function HeroArtwork(props: ArtworkProps) {
     <TvView w={1920} h={bandViewport()?.height ?? 1080} clipping={!!bandViewport()}>
       <KeyedFor each={props.presentation.frames()} keyOf={frame => frame.id}>{frame =>
         <ArtworkFrame {...props} frame={frame} foreground={false}
-          scrimReady={native || (frame().kind === "detail" ? detailScrimReady() : bandScrimReady())} register={register} />
+          scrimReady={native || frame().kind === "hero" || (frame().kind === "detail" ? detailScrimReady() : bandScrimReady())} register={register} />
       }</KeyedFor>
     </TvView>
     {native ? <>
       <TvView nativePaintBand="scrim" x={bandViewport()?.x ?? 0} y={bandViewport()?.y ?? 0}
-        w={bandViewport()?.width ?? 1920} h={bandViewport()?.height ?? 690} alpha={bandViewport() ? 1 : 0} src={bandScrimSource()} />
+        w={bandViewport()?.width ?? 1920} h={bandViewport()?.height ?? 690} alpha={bandViewport() && !featured() ? 1 : 0} src={bandScrimSource()} />
       <TvView nativePaintBand="scrim" x={0} y={floorTop()}
         w={1920} h={Math.max(1, 1080 - floorTop())}
         color={palette.bg} alpha={bandViewport() && (bandViewport()!.height < 1080) ? 1 : 0} />
     </>
       : <>
         <TvView x={bandViewport()?.x ?? 0} y={bandViewport()?.y ?? 0}
-          w={bandViewport()?.width ?? 1920} h={bandViewport()?.height ?? 690} alpha={bandViewport() ? 1 : 0}>
+          w={bandViewport()?.width ?? 1920} h={bandViewport()?.height ?? 690} alpha={bandViewport() && !featured() ? 1 : 0}>
           <TvView nativePaintBand="scrim" x={0} y={0}
             w={bandViewport()?.width ?? 1920} h={bandViewport()?.height ?? 690} src={bandScrimSource()} preload
             onLoad={() => setBandScrimReady(true)} onError={() => setBandScrimReady(true)} />
@@ -212,6 +213,15 @@ export function HeroArtwork(props: ArtworkProps) {
           w={1920} h={Math.max(1, 1080 - floorTop())}
           color={palette.bg} alpha={bandViewport() && (bandViewport()!.height < 1080) ? 1 : 0} />
       </>}
+    <TvView w={1920} h={900} alpha={featured() ? 1 : 0}>
+      <TvView nativePaintBand="scrim" x={390} w={52} h={900} color={palette.bg} />
+      <TvView nativePaintBand="scrim" x={442} w={211} h={900} colorLeft={palette.bg} colorRight="rgba(11,11,12,.82)" />
+      <TvView nativePaintBand="scrim" x={653} w={326} h={900} colorLeft="rgba(11,11,12,.82)" colorRight="rgba(11,11,12,.25)" />
+      <TvView nativePaintBand="scrim" x={979} w={250} h={900} colorLeft="rgba(11,11,12,.25)" colorRight="rgba(11,11,12,0)" />
+      <TvView nativePaintBand="scrim" y={26} w={1920} h={120} colorTop={palette.bg} colorBottom="rgba(11,11,12,0)" />
+      <TvView nativePaintBand="scrim" y={475} w={1920} h={313} colorTop="rgba(11,11,12,0)" colorBottom="rgba(11,11,12,.8)" />
+      <TvView nativePaintBand="scrim" y={788} w={1920} h={112} colorTop="rgba(11,11,12,.8)" colorBottom={palette.bg} />
+    </TvView>
     {/* The detail backdrop stays full bleed behind its own pinned scrim. The
         scrim is mounted in every mode and only its alpha changes: a node
         adopted after mount would append above the prepared foreground. */}

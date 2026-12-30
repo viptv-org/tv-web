@@ -5,9 +5,9 @@ import { Label, Logo, palette } from "./visuals";
 import { imagePixels, imageSource, titleLogoRequest, type TitleLogoInput } from "./image-source";
 import { createTitleLogoBrowser } from "./title-logo";
 import { easeProgress, reducedMotion } from "./motion";
-import { sdfTextMetrics } from "./text-measure";
+import { deviceTitleKey } from "./device-playback";
 import { preparationEpisodeText } from "./preparation-text";
-import type { Card } from "./types";
+import type { Card, Home } from "./types";
 
 const isRokuUi = () => typeof (globalThis as any).__SolidTVRokuRenderer !== "undefined";
 
@@ -17,34 +17,25 @@ const LOGO_MAX_HEIGHT = 220;
 const BACKDROP_MIN_WIDTH = 1000;
 const FILL_DURATION = 200;
 
-type ArtBox = { src?: string | ImageData | HTMLCanvasElement; x: number; y: number; width: number; height: number };
+type ArtBox = { src: string | ImageData | HTMLCanvasElement; x: number; y: number; width: number; height: number };
 
-function logoInput(card?: Card, parentCard?: Card): TitleLogoInput {
-  const logo = card?.logo?.trim() || parentCard?.logo?.trim() || "";
-  return {
-    logo,
-    identity: card?.identity ?? parentCard?.identity ?? null,
-    parent_identity: card?.parent_identity ?? parentCard?.identity ?? null,
-  };
-}
+const mark = () => isRokuUi() ? "pkg:/assets/viptv-mark.png" : `${import.meta.env.BASE_URL}assets/viptv-mark.png`;
+const fallback: Omit<ArtBox, "src"> = { x: 862, y: 336, width: 195, height: 167 };
 
-function BrowserPreparationLogo(props: {
-  card?: Card;
-  parentCard?: Card;
-  title: Accessor<string>;
-  fill: Accessor<number>;
-}) {
-  const request = createMemo(() => titleLogoRequest(logoInput(props.card, props.parentCard)));
+function playbackArtwork(input: Accessor<TitleLogoInput>) {
+  const request = createMemo(() => titleLogoRequest(input(), true), undefined, {
+    equals: (a, b) => a?.key === b?.key,
+  });
   const logo = createTitleLogoBrowser({
     request,
     height: () => LOGO_MAX_HEIGHT,
     width: () => LOGO_MAX_WIDTH,
     maxWidth: () => LOGO_MAX_WIDTH,
   });
-  const logoBox = createMemo<ArtBox | undefined>(() => {
-    if (logo.status() !== "ready") return undefined;
+  const [failed, setFailed] = createSignal<string>();
+  const logoBox = createMemo<ArtBox>(() => {
     const art = logo.art();
-    if (!art) return undefined;
+    if (!art || logo.status() !== "ready" || failed() === request()?.key) return { ...fallback, src: mark() };
     const scale = Math.min(LOGO_MAX_WIDTH / art.width, LOGO_MAX_HEIGHT / art.height);
     const width = Math.max(1, Math.round(art.width * scale));
     const height = Math.max(1, Math.round(art.height * scale));
@@ -56,69 +47,108 @@ function BrowserPreparationLogo(props: {
       height,
     };
   });
-  const titleBox = createMemo<ArtBox | undefined>(() => {
-    const value = props.title();
-    if (!value) return undefined;
-    const measured = sdfTextMetrics("60px Onest700").measureText(value).width;
-    const width = Math.min(ART.w, Math.max(1, Math.ceil(measured)));
-    const lines = measured > ART.w ? 2 : 1;
-    const height = Math.round(60 * 1.3 * lines) + 12;
-    return {
-      x: ART.x + (ART.w - width) / 2,
-      y: ART.y + (ART.h - height) / 2,
-      width,
-      height,
-    };
-  });
-  const edge = (box: ArtBox) => Math.round(box.width * props.fill());
+  return { logoBox, error: (box: ArtBox) => {
+    if (box === logoBox() && box.src !== mark()) setFailed(request()?.key);
+  } };
+}
 
+function BrowserPreparationLogo(props: { input: TitleLogoInput; fill: Accessor<number> }) {
+  const { logoBox, error } = playbackArtwork(() => props.input);
+  const edge = createMemo(() => Math.round(logoBox().width * props.fill()));
+  return <Show when={logoBox()} keyed>{box => {
+    const onError = () => error(box);
+    return <TvView x={box.x} y={box.y} w={box.width} h={box.height}>
+      <TvView w={edge()} h={box.height} clipping show={edge() > 0}>
+        <TvView w={box.width} h={box.height} src={box.src} onError={onError} />
+      </TvView>
+      <TvView x={edge()} w={box.width - edge()} h={box.height} clipping show={edge() < box.width}>
+        <TvView x={-edge()} w={box.width} h={box.height} src={box.src} alpha={0.25} onError={onError} />
+      </TvView>
+    </TvView>;
+  }}</Show>;
+}
+
+function NativePreparationLogo(props: { input: TitleLogoInput }) {
+  const [ready, setReady] = createSignal<string>();
+  const key = () => titleLogoRequest(props.input)?.key;
   return <>
-    <Show when={logoBox()}>
-      {(box) => (
-        <>
-          <TvView x={box().x} y={box().y} w={edge(box())} h={box().height} clipping={true} show={edge(box()) > 0}>
-            <TvView x={0} y={0} w={box().width} h={box().height} src={box().src} alpha={1} />
-          </TvView>
-          <TvView x={box().x + edge(box())} y={box().y} w={box().width - edge(box())} h={box().height}
-            clipping={true} show={edge(box()) < box().width}>
-            <TvView x={-edge(box())} y={0} w={box().width} h={box().height} src={box().src} alpha={0.25} />
-          </TvView>
-        </>
-      )}
+    <Show when={!key() || ready() !== key()}>
+      <TvView x={fallback.x} y={fallback.y} w={fallback.width} h={fallback.height} src={mark()} />
     </Show>
-
-    <Show when={!logoBox() && titleBox()}>
-      {(box) => (
-        <>
-          <TvView x={box().x} y={box().y} w={edge(box())} h={box().height} clipping={true} show={edge(box()) > 0}>
-            <Label x={0} y={0} w={box().width} h={box().height} align="center" size={60} font="Onest700"
-              maxwidth={box().width} maxlines={2} alpha={1} content={props.title()} />
-          </TvView>
-          <TvView x={box().x + edge(box())} y={box().y} w={box().width - edge(box())} h={box().height}
-            clipping={true} show={edge(box()) < box().width}>
-            <Label x={-edge(box())} y={0} w={box().width} h={box().height} align="center" size={60} font="Onest700"
-              maxwidth={box().width} maxlines={2} alpha={0.25} content={props.title()} />
-          </TvView>
-        </>
-      )}
-    </Show>
+    <TvView x={ART.x} y={ART.y} w={ART.w} h={ART.h}>
+      <Logo card={props.input} w={ART.w} h={ART.h} maxWidth={ART.w} boxH={ART.h}
+        centered fade={false} fallback={false} onReady={() => setReady(key())} onError={() => setReady(undefined)} />
+    </TvView>
   </>;
 }
 
-export function PlaybackPreparation(props: { card?: Card; parentCard?: Card; fill: number; status: string; soundOnly?: boolean }) {
-  const rawBackdrop = () => props.card?.landscape?.trim() || props.parentCard?.landscape?.trim() || "";
-  const rawLogo = () => props.card?.logo?.trim() || props.parentCard?.logo?.trim() || "";
-  const titleText = () =>
-    (props.card?.identity?.episode ? props.parentCard?.title?.trim() : undefined) ||
-    props.card?.title?.trim() ||
-    "";
+export function playbackParent(card: Card | undefined, detail?: Card, home?: Home, picker?: Card) {
+  if (!card) return;
+  const title = deviceTitleKey("", card);
+  const matches = (value?: Card) => !!value && !value.identity.episode && deviceTitleKey("", value) === title;
+  const parent = matches(detail) ? detail : undefined;
+  if (parent?.logo || card.logo) return parent;
+  if (picker?.logo && deviceTitleKey("", picker) === title) {
+    if (!picker.identity.episode) return picker;
+    if (parent) return { ...parent, logo: picker.logo };
+  }
+  const available = home?.featured?.find(candidate => candidate.logo && matches(candidate));
+  if (available) return available;
+  for (const row of home?.rows ?? []) {
+    const found = row.cards.find(candidate => candidate.logo && matches(candidate));
+    if (found) return found;
+  }
+  return parent;
+}
 
-  const episodeText = createMemo(() => {
-    const label = preparationEpisodeText(props.card, props.parentCard);
-    if (!label) return "";
-    if (!rawLogo() && label.toLowerCase() === titleText().toLowerCase()) return "";
-    return label;
+function playbackIdentity(props: { card?: Card; parentCard?: Card }) {
+  const parent = createMemo(() => {
+    const current = props.card;
+    const candidate = props.parentCard;
+    if (!current || !candidate || candidate.identity.episode) return;
+    return deviceTitleKey("", current) === deviceTitleKey("", candidate) ? candidate : undefined;
   });
+  const input = createMemo<TitleLogoInput>(() => {
+    const card = props.card;
+    const series = parent();
+    return {
+      logo: series?.logo?.trim() || card?.logo?.trim(),
+      identity: series?.identity ?? card?.parent_identity ?? card?.identity,
+    };
+  });
+  return { input, parent };
+}
+
+export function PlaybackBrand(props: { card?: Card; parentCard?: Card; x: number; infoWidth: number }) {
+  const { input, parent } = playbackIdentity(props);
+  const { logoBox, error } = playbackArtwork(input);
+  const art = createMemo(() => {
+    const box = logoBox();
+    const scale = Math.min(440 / box.width, (box.src === mark() ? 78 : 108) / box.height);
+    return { box, w: Math.round(box.width * scale), h: Math.round(box.height * scale) };
+  });
+  const caption = createMemo(() => {
+    const card = props.card;
+    const info = preparationEpisodeText(card, parent()) || card?.subtitle?.trim();
+    const title = parent()?.title ?? card?.title;
+    if (art().box.src !== mark() || !title || info?.includes(title)) return info;
+    return info ? `${title}  ·  ${info}` : title;
+  });
+  return <TvView x={props.x} y={54} w={props.infoWidth} h={158}>
+    <Show when={art()} keyed>{a =>
+      <TvView w={a.w} h={a.h} src={a.box.src} onError={() => error(a.box)} />
+    }</Show>
+    <Show when={caption()}>
+      <Label y={art().h + 12} maxwidth={props.infoWidth} size={24} font="Onest600"
+        maxlines={1} color={palette.text} content={caption()} />
+    </Show>
+  </TvView>;
+}
+
+export function PlaybackPreparation(props: { card?: Card; parentCard?: Card; fill: number; status: string; soundOnly?: boolean }) {
+  const { input, parent } = playbackIdentity(props);
+  const rawBackdrop = createMemo(() => props.card?.landscape?.trim() || parent()?.landscape?.trim());
+  const episodeText = createMemo(() => preparationEpisodeText(props.card, parent()));
 
   const [backdrop, setBackdrop] = createSignal<string>();
   createEffect(() => {
@@ -130,13 +160,14 @@ export function PlaybackPreparation(props: { card?: Card; parentCard?: Card; fil
       return;
     }
     let cancelled = false;
+    const source = imageSource(url, imagePixels(1920), imagePixels(1080), "inside", 0);
     const image = new Image();
     image.onload = () => {
-      if (!cancelled && image.naturalWidth >= BACKDROP_MIN_WIDTH && image.naturalWidth > image.naturalHeight)
-        setBackdrop(url);
+      if (!cancelled && image.naturalWidth >= imagePixels(BACKDROP_MIN_WIDTH) && image.naturalWidth > image.naturalHeight)
+        setBackdrop(source);
     };
     image.onerror = () => { if (!cancelled) setBackdrop(undefined); };
-    image.src = url;
+    image.src = source;
     onCleanup(() => {
       cancelled = true;
       image.onload = image.onerror = null;
@@ -170,17 +201,15 @@ export function PlaybackPreparation(props: { card?: Card; parentCard?: Card; fil
   onCleanup(() => cancelAnimationFrame(frame));
 
   return <TvView w={1920} h={1080} color={palette.bg}>
-    <Show when={backdrop()}>
-      <TvView w={1920} h={1080} fit="cover" src={imageSource(backdrop()!, imagePixels(1920), imagePixels(1080), "cover", 0)} />
-      <TvView w={1920} h={1080} color="rgba(11,11,12,.76)" />
-    </Show>
+    <TvView w={1920} h={1080} zIndex={-1}>
+      <Show when={backdrop()} keyed>{source => <>
+        <TvView w={1920} h={1080} fit="cover" src={source} />
+        <TvView w={1920} h={1080} color="rgba(11,11,12,.76)" />
+      </>}</Show>
+    </TvView>
 
     <Show when={isRokuUi()}>
-      <TvView x={ART.x} y={ART.y} w={ART.w} h={ART.h}>
-        <Logo card={logoInput(props.card, props.parentCard)} w={ART.w} h={ART.h} maxWidth={ART.w} boxH={ART.h}
-          centered fade={false} pendingText title={titleText()} size={56}
-          label={{ align: "center", w: ART.w, maxwidth: ART.w, size: 56, font: "Onest700", maxlines: 2, centerY: ART.h / 2 }} />
-      </TvView>
+      <NativePreparationLogo input={input()} />
       <Show when={!props.soundOnly}>
         <TvView shape="pill" x={740} y={episodeText() ? 598 : 562} w={440} h={6} color="rgba(255,255,255,.18)">
           <TvView shape="pill" x={0} y={0} w={Math.max(12, Math.round(440 * shownFill()))} h={6} color={palette.accent} />
@@ -189,7 +218,7 @@ export function PlaybackPreparation(props: { card?: Card; parentCard?: Card; fil
     </Show>
 
     <Show when={!isRokuUi()}>
-      <BrowserPreparationLogo card={props.card} parentCard={props.parentCard} title={titleText} fill={shownFill} />
+      <BrowserPreparationLogo input={input()} fill={shownFill} />
     </Show>
 
     <Show when={episodeText()}>

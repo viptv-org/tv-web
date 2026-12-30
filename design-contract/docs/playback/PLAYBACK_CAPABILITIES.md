@@ -49,10 +49,11 @@ defines the shared TV client's inspected starts and the explicit original reques
 
 This is the required ordering for a selected source; it is not a promise that every rung is implemented.
 
-Native desktop ordinary playback is local-only and stops before server rungs:
-use direct playback or qualified local acquisition/demux/remux/decode, then
-report failure with Try again/Choose source. Casting requires its separate
-explicit action. [PLAY-RECOVERY-001](../../specs/behavior/player-playback-controls.md#local-desktop-and-same-source-recovery--play-recovery-001)
+Native Android TV, Android mobile, iOS and installed desktop follow
+[PLAY-NATIVE-001](../../specs/behavior/player-playback-controls.md#native-direct-play--play-native-001).
+They use the original stream or local acquisition and stop before server
+delivery. The full ladder below applies only to App Web and TV Web.
+Casting requires its separate explicit action. [PLAY-RECOVERY-001](../../specs/behavior/player-playback-controls.md#local-desktop-and-same-source-recovery--play-recovery-001)
 defines that boundary and Roku's Fix missing sound action: same source,
 compatible audio first, then supported audio-only conversion preserving video.
 Same-source H.264 + AAC is allowed only after that audio-only path demonstrably
@@ -79,12 +80,10 @@ independent grants, cache isolation, network policy and bounded cancellation
 retain their independent qualification records. Supported Android runtimes
 advertise native torrent capability by default for every authorized account,
 without an enable setting, operator allowlist or qualification receipt;
-unsupported runtimes and other clients retain the gateway path.
+a native client without a usable local transport reports unsupported playback.
 This exception changes no source-picker/player copy, geometry, remote actions,
-Back/focus return, resume/history or media-time progress. After native admission,
-existing automatic direct-to-gateway recovery must not run: a native failure uses
-safe explicit Retry / Choose another source / Back, with gateway retry requiring
-fresh backend authorization for the same opaque source/exact file. Decoder,
+Back/focus return, resume/history or media-time progress. Native failure uses
+Retry / Choose another source / Back. Retry stays on-device. Decoder,
 physical HDR/PiP and device capability claims still require independent evidence.
 
 ## Proposed capability test contract

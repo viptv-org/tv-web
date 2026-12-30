@@ -168,7 +168,7 @@ a **Watch activity** section containing:
 - the kids-profile note when the profile is a kids profile;
 - the upgrade explanation and re-consent control when **Watch activity
   paused**;
-- an inline error with **Try again** if a change fails.
+- an inline error if a change fails, with **Retry** where it can help.
 
 ### Toggling and revoking
 

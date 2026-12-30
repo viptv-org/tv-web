@@ -72,6 +72,7 @@ if (command === "sync") {
       target: "public/assets/",
       mirror: "roku/pkg/assets/",
       mirrorFilter: (name) =>
+        name === "viptv-mark.png" ||
         (name.startsWith("avatar-catalog/") || name.startsWith("avatar-characters/")) &&
         name.endsWith(".png"),
       // The launcher mark, the generated and character avatars
@@ -164,6 +165,7 @@ if (command === "sync") {
     if (!safe(path)) throw Error(`Invalid preceding snapshot path: ${path}`);
     if (
       (path.startsWith("public/assets/") ||
+        path === "roku/pkg/assets/viptv-mark.png" ||
         path.startsWith("roku/pkg/assets/player/") ||
         path.startsWith("roku/pkg/assets/avatar-catalog/") ||
         path.startsWith("roku/pkg/assets/avatar-characters/")) &&
@@ -204,6 +206,7 @@ if (command === "sync") {
       !(
         path.startsWith("design-contract/") ||
         path.startsWith("public/assets/") ||
+        path === "roku/pkg/assets/viptv-mark.png" ||
         path.startsWith("roku/pkg/assets/player/") ||
         path.startsWith("roku/pkg/assets/avatar-catalog/") ||
         path.startsWith("roku/pkg/assets/avatar-characters/")

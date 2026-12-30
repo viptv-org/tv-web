@@ -5779,3 +5779,32 @@ the first four after the server changed. Browser: `tests/remote/home-focus.spec.
 `tests/remote/home-see-all.spec.ts` and `tests/remote/home-lower-rows.spec.ts`. The
 Roku host renders the same rows with the same code; no Roku or other physical TV was
 used.
+
+## TV Web opening mark
+
+The Chromium WebGL preview exercised a series logo with an episode caption
+and an episode with no parent art. The latter uses the bundled transparent
+mark. Verify real source startup, interruption, sound-only and native
+platform behavior on target devices before release.
+
+## TV catalog collections
+
+Use a signed-in local profile with at least two movies, series and saved
+titles. Check Double Feature on Movies, The Lineup on Series, and Filmstrip
+on My List. Down from the controls enters the collection. Left and Right
+change titles. Down then Right reaches Details. Check Back, the complete
+grid, filters, missing artwork and a rapid reversal. A one-item page goes
+straight to the grid. Phone, tablet and Home are outside this placement.
+
+## Compact TV Web player
+
+Chromium review used the TV renderer with a real title logo, missing
+parent artwork, seven available controls and a silent 1080p test video.
+Check left and right repeats, immediate reversals, returning from a menu,
+reduced motion and removal of the controls during loading. The transport
+uses browser transforms. The canvas retains the timing and video layers.
+Keep the controls below captions and clear them with the player.
+
+The isolated 4× CPU runs limited Chromium to four cores and 2 GiB. Focus
+remained responsive in the accelerated browser. Software WebGL still
+dropped video frames. These measurements do not qualify device playback.

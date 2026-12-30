@@ -7,7 +7,7 @@ import { HERO_SLIDE_MS } from "./heroCycle";
 import { animateProp, type RunningAnimation } from "./animate";
 
 /** The bar's full width, and the width it empties to. */
-const FULL = 48;
+const FULL = 150;
 const EMPTY = 6;
 
 /**
@@ -82,8 +82,8 @@ export function HeroProgress(props: { started: number; running: boolean }) {
   });
 
   return (
-    <TvView w={FULL} h={4} color="rgba(244,242,238,.3)">
-      <TvView nodeRef={setNode} w={FULL} h={4} color={palette.text} />
+    <TvView w={FULL} h={5} color="rgba(244,242,238,.3)">
+      <TvView nodeRef={setNode} w={FULL} h={5} color={palette.accent} />
     </TvView>
   );
 }

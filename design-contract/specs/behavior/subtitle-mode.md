@@ -67,12 +67,44 @@ audio track's reported language and the subtitle tracks.
    off when the file has no signs track).
 3. Once the viewer picks a subtitle track or Off in the player, automatic
    choices stop for that playback. Seeking, retry and source-replacement keep
-   the current tracks.
+   the current tracks. The pick
+   [carries on](#a-pick-carries-on-to-the-next-episode) to the following
+   episodes of the series.
 4. `Always` and `Never` keep their existing start behaviour.
 
 Server-managed (converted) output and older clients only know on/off; for them
 `Foreign audio only` behaves as **on** until they adopt this rule. This favours
 readable foreign titles over hiding subtitles on native-language ones.
+
+### A pick carries on to the next episode
+
+Proposed. While the viewer keeps watching one series, their pick replaces the
+profile's rule on every episode that follows: the automatic next episode, **Next
+episode** and an episode chosen in the player, also when the source is asked for
+first. It is the same on phone, desktop, web and TV, and for downloads. A cast
+session keeps [its own rule](cast-to-tv.md).
+
+- **Off** stays Off.
+- A track is found again by what it is, never by its place in the file: the same
+  language and the same kind, full dialogue or signs-only. Between several, the
+  order is the same region of the language, the same origin (inside the file, or
+  the same add-on), the same release name, the file's default, then file order.
+- While add-ons are still searched, the best match so far shows, and the picked
+  add-on's own subtitle takes its place when it arrives. With no match yet, no
+  subtitle shows for up to 8 seconds after the picture is ready. After that, or
+  as soon as the search ends without one, the profile's rule decides as on any
+  start. A match that arrives later still takes over, unless the viewer has
+  picked in this episode.
+- An episode without a match doesn't end the pick. The next one looks again.
+- A carried pick counts as the viewer's own: switching the audio track changes
+  nothing.
+- A track the player couldn't select isn't carried on; the pick before it is.
+- Changing **Show subtitles** or **Language**, in the panel or in Settings,
+  replaces the pick from the next episode on. A change the server refuses leaves
+  it, and so does every other subtitle setting.
+- The pick ends when the player is closed, when the viewer leaves the source list
+  of the next episode, and when another title or another profile plays. It is
+  never written to the profile.
 
 ## KMP settings (owner decision 2026-10-22)
 
@@ -132,3 +164,11 @@ while the server's `subtitles_enabled` is on.
 8. **PLAY-SUBTITLE-MODE-08:** the `When audio isn't [language]` choice shows
    **Signs & songs on dubs** under its label in the Settings dialog on phone,
    desktop, web and TV.
+9. **PLAY-SUBTITLE-MODE-09:** the profile's rule is `Always`, English. In episode
+   1 the viewer picks **Off**; **Next episode**, the automatic next episode and an
+   episode chosen in the player start without subtitles, and the profile still
+   reads **Always**. The same with a Spanish track from an add-on: the next
+   episode starts with that add-on's Spanish subtitle, or with the file's own when
+   the add-on has none; an episode without Spanish starts in English, and the one
+   after it in Spanish again. After closing the player, opening another title or
+   changing **Language**, the profile's rule decides again.

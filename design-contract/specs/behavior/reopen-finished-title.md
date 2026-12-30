@@ -25,9 +25,12 @@ it was marked as watched.
    It stays a rewatch when the viewer seeks back below 5 %.
 4. The position decides, not the time spent. Jumping to the middle is a rewatch
    at once; ten minutes spent in the first 5 % are not.
-5. An unknown length never makes a finished title unfinished.
+5. When the file doesn't say how long it is, the length the title was finished
+   with counts. From 5 % of that length it is a rewatch. From 90 % to one minute
+   past it the title stays finished: that is the end being watched again. If no
+   length was ever known, a rewatch starts at 3 minutes.
 6. **Mark unwatched** works at once, at any position. After it the title is like
-   one never finished.
+   one never finished ([WATCH-CORRECT-001](correct-a-place.md)).
 7. A title that was never finished saves every position, as before.
 
 5 % is a constant, not a setting, and the same for episodes, movies and every
@@ -67,8 +70,10 @@ happened first counts first, in whatever order the server hears of it:
    rewatch. Seeking back to 0:20 and leaving resumes at 0:20.
 4. **WATCH-REOPEN-4:** a finished movie and the last episode of a series behave
    like scenarios 1 to 3; with nothing next, the short open adds no entry.
-5. **WATCH-REOPEN-5:** a finished title whose length is unknown stays finished
-   at any position.
+5. **WATCH-REOPEN-5:** a finished 24-minute episode is played again in a file
+   that doesn't say how long it is. Left at 1:11 or 23:00 it stays finished.
+   Left at 12:00 it leads Continue Watching with **Resume**, at 12:00, and it is
+   finished again when it plays to the end.
 6. **WATCH-REOPEN-6:** marked as unwatched, then left at 0:30, it resumes at
    0:30. So does a title that was never finished.
 7. **WATCH-REOPEN-7:** a watched download opened for a few seconds is deleted at

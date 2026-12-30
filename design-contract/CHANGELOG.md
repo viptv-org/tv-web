@@ -1,5 +1,90 @@
 # Design changes
 
+## 2026-12-29 — TV Web player and catalog collections
+
+[PLAY-WEB-LOGO-001](viptv-design-system/components.md#tv-web-playback-identity-and-seeking--play-web-logo-001)
+and [TV-COLLECTIONS-001](viptv-design-system/components.md#catalog-collections--tv-collections-001)
+cover TV Web opening artwork, a seek preview for review and three catalog placements.
+Refs [design#498](https://github.com/viptv-org/design/issues/498).
+
+## 2026-12-29 — Premiere on TV and wide Home
+
+[HOME-PREMIERE-001](viptv-design-system/components.md#premiere-on-home--home-premiere-001)
+(proposed) gives the featured art more room, keeps one focused action and
+shows slide progress in a row of previews. Double Feature, The Lineup and
+Filmstrip are independent carousels. Refs [design#497](https://github.com/viptv-org/design/issues/497).
+
+## 2026-12-29 — One focus cue on native TV controls
+
+[Buttons](viptv-design-system/components.md) and
+[PLAY-TV-SEEK-001](specs/behavior/player-playback-controls.md#native-tv-seek-bar--play-tv-seek-001)
+(proposed) use the focused fill on actions and the thumb on the timeline.
+Intro, recap and credits remain visible across played time.
+Refs [app#2440](https://github.com/viptv-org/app/issues/2440).
+
+## 2026-12-29 — Direct playback on native clients
+
+[PLAY-NATIVE-001](specs/behavior/player-playback-controls.md#native-direct-play--play-native-001)
+(proposed) keeps playback, source changes and recovery on the viewing device
+for native Android TV, phones, tablets and desktop. Only App Web and TV Web
+may use gateway playback. Refs [design#493](https://github.com/viptv-org/design/issues/493).
+
+## 2026-12-27 — AirPlay from the web player
+
+[cast-to-tv.md § Web player AirPlay](specs/behavior/cast-to-tv.md#web-player-airplay), [components.md § Player controls](viptv-design-system/components.md#10-player-controls) and [copy.md](viptv-design-system/copy.md) (proposed): where WebKit offers its playback target picker, the web player's existing cast slot shows an **AirPlay** button while a target is available, with the accent on an accent disc while a TV plays. One video element stays while AirPlay is active across seeks, the next episode and another source, and playback returns to the page at the TV's position; a failed start or early drop shows **Couldn't play on the TV. Playing here.** While the TV plays the page shows **Playing on TV** on a plain background, with the note for provider subtitles, as the iPhone does. A gateway playlist subtitle goes to the TV, and a pause past the lease reopens at the kept position. Refs [app#1686](https://github.com/viptv-org/app/issues/1686).
+
+## 2026-12-27 — In the download picker, Best match marks a source that can be saved
+
+[downloads.md § Download-mode source list](specs/behavior/downloads.md#download-mode-source-list) and [source-drawer.md](specs/behavior/source-drawer.md#download-mode-and-downloaded-sources) (proposed): a row that can't be saved never carries **Best match**. The mark is on the first row in ranking order that can be saved and passes the hard filters, or on none. The play picker is unchanged. Refs [design#484](https://github.com/viptv-org/design/issues/484), [app#2396](https://github.com/viptv-org/app/issues/2396).
+
+## 2026-12-27 — A title can be marked and its place set without an account
+
+[WATCH-CORRECT-001](specs/behavior/correct-a-place.md) and [copy.md § History](viptv-design-system/copy.md#history) (proposed): **Mark watched**, **Mark unwatched** and **Resume at…** do the same with and without an account, and History no longer says that corrections need a server. The spec says what each one does to the place, History and Continue Watching. In both modes a title removed from Continue Watching stays removed when it is marked, until it is played again or a new episode comes out. Refs [design#482](https://github.com/viptv-org/design/issues/482), [app#2365](https://github.com/viptv-org/app/issues/2365).
+
+## 2026-12-27 — Without an account, Settings lists only pages that work on this device
+
+[account-and-profile-settings.md § Local mode](specs/behavior/account-and-profile-settings.md) and [ACCT-SPLIT-13](specs/behavior/account-and-profile-settings.md#acceptance): without an account, Settings lists only the pages that do something on the device; a page that needs a server is absent rather than disabled on every surface (including **Household PIN**, **Add a device** on phone, tablet, desktop and web, and **VOD matches** and **Playback gateways** on TV), a group with no listed page shows no heading, no link into an absent page is drawn, and TV's Add-ons page shows no pairing card. Refs [app#2377](https://github.com/viptv-org/app/issues/2377).
+
+## 2026-12-27 — Wording for a failed local start, a place without a length and an episode without a season
+
+[copy.md](viptv-design-system/copy.md) (proposed): the server sign-in forms leave out why **Use without an account** couldn't start (LOCAL-START-001). History reads **In progress** for a place whose length isn't known, without a percentage (PROGRESS-UNKNOWN-001). In Continue Watching an episode with no season reads **`E7 · The Long Way Round`**, and a series' line has no time left (CW-SERIES-CARD-001). Refs [design#474](https://github.com/viptv-org/design/issues/474).
+
+## 2026-12-27 — A series in Continue Watching is named after the show
+
+[copy.md, CW-SERIES-CARD-001](viptv-design-system/copy.md) (proposed) and [AND-042-CARDS](docs/platforms/ANDROID_DESIGN.md): the card's title is the series, and the line under it names the season, the episode and the episode's own name while it can be resumed or played next. It reads the same straight after playback and after a restart. Refs [design#472](https://github.com/viptv-org/design/issues/472), [app#2331](https://github.com/viptv-org/app/issues/2331).
+
+## 2026-12-27 — A playback speed picked in the player lasts until the player closes
+
+[next-episode-autoplay.md](specs/behavior/next-episode-autoplay.md#how-the-next-episode-starts) and [§ Acceptance](specs/behavior/next-episode-autoplay.md#acceptance) (proposed): a playback speed picked in the player stays through the next and picked episodes, another source and every reopening of the same film until the player closes; a live channel plays at 1× and the speed is never written to the profile. Refs [app#2316](https://github.com/viptv-org/app/issues/2316).
+
+## 2026-12-27 — A movie's TV card without a known length keeps its caption
+
+[copy.md § Details, PROGRESS-UNKNOWN-001](viptv-design-system/copy.md#details) (proposed): on TV a movie that can be resumed in a file without a length shows its year and runtime under the title, as [TV captions](viptv-design-system/components.md#6-cards-and-tiles) asks of every card, and never a time left. Refs [design#467](https://github.com/viptv-org/design/issues/467).
+
+## 2026-12-27 — A saved place without a known length
+
+[copy.md § Details, PROGRESS-UNKNOWN-001](viptv-design-system/copy.md#details) and [WATCH-REOPEN-001](specs/behavior/reopen-finished-title.md#the-rule) (proposed): a title left part way through in a file that doesn't say how long it is can be resumed; its card, row and Details leave out the progress bar and the time left. A finished title played again in such a file becomes a rewatch, judged by the length it was finished with. Refs [core#140](https://github.com/viptv-org/core/issues/140).
+
+## 2026-12-27 — A subtitle pick carries on to the next episode
+
+[PLAY-SUBTITLE-MODE-001](specs/behavior/subtitle-mode.md#a-pick-carries-on-to-the-next-episode) and [player-audio-subtitles-panel.md](specs/behavior/player-audio-subtitles-panel.md#track-rows) (proposed): a subtitle track or **Off** picked in the player stays for the following episodes of the series until the player is closed, and is found again by language, kind and origin. It is never written to the profile, and changing **Show subtitles** or **Language** replaces it. A track row that shows a reason keeps the space above and below its lines. Refs [app#2267](https://github.com/viptv-org/app/issues/2267).
+
+## 2026-12-26 — Home, Live and the player say why a change failed
+
+[components.md § Feedback, REFUSED-WRITE-001](viptv-design-system/components.md#9-feedback), [copy.md § Errors](viptv-design-system/copy.md#errors) and [player-audio-subtitles-panel.md](specs/behavior/player-audio-subtitles-panel.md) (proposed): removing a title from Continue Watching, marking it watched, the star in the TV full guide and the audio choice and subtitle settings in **Audio & subtitles** say why when they were not saved. A failed **Undo** takes the title away again and says why in the toast, which carries **Retry** where it can help. A choice in the player says it on its row, or in the player notice once the panel is closed. Refs [app#2201](https://github.com/viptv-org/app/issues/2201).
+
+## 2026-12-26 — An incomplete download can be fetched again from every place
+
+[incomplete-download.md](specs/behavior/incomplete-download.md) and [downloads.md § Download-mode source list](specs/behavior/downloads.md#download-mode-source-list) (proposed): **Change source** lets the viewer pick the source of an incomplete download again, and its row reads **Incomplete · ends at [1:48:00]**. **Download again** looks for a source when none is saved. A file that can't be read at all any more isn't marked as incomplete. Refs [app#2243](https://github.com/viptv-org/app/issues/2243).
+
+## 2026-12-26 — Settings say why a change failed
+
+[components.md § Feedback, REFUSED-WRITE-001](viptv-design-system/components.md#9-feedback), [copy.md § Errors](viptv-design-system/copy.md#errors), [Settings](specs/behavior/account-and-profile-settings.md) and [tracking-addon-consent.md](specs/behavior/tracking-addon-consent.md) (proposed): add-ons, source integrations, gateways and the Profile page say why beside the control, and **Retry** there repeats the change. A form, and the TV **Manage [Addon]** panel, have no second button: the one that was pressed is the retry. Removing what is already gone counts as done. Profiles, IPTV connections and signing out of all devices get their own first words. Refs [app#2200](https://github.com/viptv-org/app/issues/2200).
+
+## 2026-12-26 — A slow device never changes the source
+
+[long-wait.md](specs/behavior/long-wait.md) and [source-best-match.md § Fallback](specs/behavior/source-best-match.md#fallback) (proposed): a player that doesn't answer, or gives up by itself, is the device's fault, not the source's. The first failure page stays whatever the player reports later. The 20 s start limit no longer moves on from a source that has delivered enough, and a live channel only moves to a backup source when enough media brings no picture twice. No new text on screen. Refs [app#2228](https://github.com/viptv-org/app/issues/2228).
+
 ## 2026-12-26 — Verified TV playback and the source hold menu
 
 Proposed [TV delivery](specs/behavior/source-best-match.md#verified-tv-delivery--tv-play-delivery-001)

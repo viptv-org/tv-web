@@ -99,12 +99,12 @@ export function clearlogoSource(raw: string, identity?: Identity | null, parentI
   if (!imdb) return;
   return clearlogoRoute(imdb);
 }
-export function titleLogoRequest(input: TitleLogoInput): TitleLogoRequest | undefined {
-  const raw = input.logo?.trim();
-  if (!raw) return;
+export function titleLogoRequest(input: TitleLogoInput, allowIdentityOnly = false): TitleLogoRequest | undefined {
+  const raw = input.logo?.trim() ?? "";
+  if (!raw && !allowIdentityOnly) return;
   const route = clearlogoSource(raw, input.identity, input.parent_identity);
   if (route) return { kind: "route", url: route, raw, key: `route:${route}` };
-  if (clearlogosSupported()) return;
+  if (!raw || clearlogosSupported()) return;
   return { kind: "raw", url: raw, raw, key: `raw:${raw}` };
 }
 export function reloadImages() {

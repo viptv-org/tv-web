@@ -100,6 +100,7 @@ export function createActivateScene(options: {
   chooseLibrary: (control: { id: string }) => void;
   applyLibrary: (query: Record<string, unknown>) => Promise<void>;
   libraryDefaultQuery: () => Record<string, unknown>;
+  activateCollection?: () => boolean;
   activateCatalog: (column: number) => void;
   keyboardActivate: (isOverlay: boolean) => void;
   nativeTextTarget: () => unknown | undefined;
@@ -274,6 +275,7 @@ export function createActivateScene(options: {
       if (channel) await options.playIntent(channel.card, false, false, channel.id);
       return;
     }
+    if (options.zone() === "collection") { options.activateCollection?.(); return; }
     if (options.zone() === "library-controls") {
       if (options.column() === 0 && options.libraryType()) options.chooseLibrary(options.libraryType()!);
       else if (options.column() === 1 && options.librarySort()) options.chooseLibrary(options.librarySort()!);

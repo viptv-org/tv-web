@@ -3,7 +3,7 @@ import type { TvState } from "../state";
 import type { AppModel } from "../app/model";
 import type { AppScenes } from "../app/scenes";
 import type { SetupScene } from "../setup/setup-scene";
-import { Show } from "solid-js";
+import { createMemo, Show } from "solid-js";
 import { TvView } from "../../runtime";
 import { HeroArtwork } from "../CoherentHero";
 import { TopNavigation } from "../TopNavigation";
@@ -16,7 +16,7 @@ import { EntryScreensView } from "./entry";
 import { HomeView } from "./home";
 import { LiveScreen } from "./live";
 import { PlayerChrome } from "./player";
-import { PlaybackPreparation } from "../PlaybackPreparation";
+import { PlaybackPreparation, playbackParent } from "../PlaybackPreparation";
 import { ProfilesView } from "./profiles";
 import { SetupScreen } from "../setup/SetupScreen";
 
@@ -103,6 +103,7 @@ export function appView(input: {
     catalog: tv.catalog,
     discoverControls: scenes.discoverControls,
     page: tv.page,
+    collection: scenes.collection,
     gridStart: scenes.gridStart,
     gridCount: scenes.gridCount,
     gridColumns: scenes.gridColumns,
@@ -200,7 +201,7 @@ export interface AppView {
   detailColumn: any; detailActionLabel: any; detailPlayProgress: any;
   key: any; search: any; searchCapabilities: any; searchResults: any; searchError: any;
   library: any; libraryQuery: any; libraryType: any; librarySort: any; libraryFilters: any; catalog: any; discoverControls: any; page: any;
-  gridStart: any; gridCount: any; gridColumns: any; gridOffset: any; searchMediaPending: any;
+  collection: AppScenes["collection"]; gridStart: any; gridCount: any; gridColumns: any; gridOffset: any; searchMediaPending: any;
   searchNeedsRetry: any; searchRowIndex: any; searchMediaFocus: () => number; searchRowPositions: any;
   searchChannels: any; edgeRequest: any; searchChannelPages: any; searchChannelFocus: () => number;
   searchChannelsPending: any; searchChannelPaging: any; searchChannelError: any;
@@ -230,7 +231,7 @@ export function RootScreen(props: { view: AppView }) {
     shelfTitleY, homeRowFocus, isSaved, palette, detail, askedSeason, detailForDisplay, detailShowsEpisodes,
     detailEpisodes, seasonIndex, detailColumn, detailActionLabel, detailPlayProgress, key, search,
     searchCapabilities, searchResults, searchError, library, libraryQuery, libraryType, librarySort, libraryFilters,
-    catalog, discoverControls, page, gridStart, gridCount, gridColumns, gridOffset, searchMediaPending, searchNeedsRetry,
+    catalog, discoverControls, page, collection, gridStart, gridCount, gridColumns, gridOffset, searchMediaPending, searchNeedsRetry,
     searchRowIndex, searchMediaFocus, searchRowPositions, searchChannels, edgeRequest,
     searchChannelPages, searchChannelFocus, searchChannelsPending, searchChannelPaging,
     searchChannelError, liveSpread, liveViewer, liveEmptyFocus, livePages, liveRecovery, liveFailure,
@@ -244,6 +245,10 @@ export function RootScreen(props: { view: AppView }) {
     sourceFilterFocus, sourceFacet, sourceSpread, sourceQualityValue, sourceProviderValue, failedSources,
     trackColumn, text, keyboard, episodeState, countdownState, calibrationValue, notice, pending, setup, serverConfigurable,
   } = props.view;
+  const preparingTitle = createMemo(() => playbackParent(pickerCard() ?? activeAction()?.card,
+    preparationParent()?.item, home()));
+  const playingTitle = createMemo(() => playbackParent(activeAction()?.card,
+    preparationParent()?.item, home(), pickerCard()));
   const welcomeChoiceCount = () => 1 + (setup.registration() ? 1 : 0) + (serverConfigurable ? 1 : 0);
   return (
     <>
@@ -287,7 +292,7 @@ export function RootScreen(props: { view: AppView }) {
                 listFocused: zone() === "calendar-list", watchFocused: zone() === "calendar-watch",
                 waiting: waiting() && !calendar(), error: error() }} />
               <HomeView screen={screen()} content={{ home: home(), hasHero: !!hero(),
-                presentation: { card: displayHero, mode: heroPresentation.mode },
+                presentation: { card: displayHero, mode: heroPresentation.mode, current: heroPresentation.current },
                 focus: { zone, row, column, action: heroAction },
                 billboard: { slide: () => Math.max(0, displayedFeatured()), started: heroCycle.started,
                   active: () => heroCycle.active() && heroCycle.animated() },
@@ -300,7 +305,7 @@ export function RootScreen(props: { view: AppView }) {
                 recommendationColumn: detailColumn("recommendations"), actionLabel: detailActionLabel(),
                 progress: detailPlayProgress(),
                 saved: !!detailForDisplay() && isSaved(detailForDisplay()!.item) }} />
-              <BrowseScreen screen={screen()} zone={zone} column={column} key={key} search={search}
+              <BrowseScreen collection={collection} screen={screen()} zone={zone} column={column} key={key} search={search}
                 searchCapabilities={searchCapabilities()} searchResults={searchResults()} searchError={searchError}
                 library={library()} libraryQuery={libraryQuery()} libraryType={libraryType()} librarySort={librarySort()} libraryFilters={libraryFilters()}
                 catalog={catalog()} discoverControls={discoverControls()} page={page()} loading={loading} waiting={waiting}
@@ -327,26 +332,26 @@ export function RootScreen(props: { view: AppView }) {
               </Show>
             </TvView>
             <Show when={screen() === "player" && playerSoundOnly() && hasPresentedFrame()}>
-              <PlaybackPreparation card={pickerCard() ?? activeAction()?.card} parentCard={preparationParent()?.item}
+              <PlaybackPreparation card={pickerCard() ?? activeAction()?.card} parentCard={preparingTitle()}
                 fill={1} status="" soundOnly />
             </Show>
             <PlayerChrome screen={screen()} overlay={!!overlay()} overlayKind={overlay()?.kind} advancing={advancing()}
               openingSource={!!openingSource() && soundRecovery() === "idle"} initialBuffering={initialBuffering()} hasPresentedFrame={hasPresentedFrame()}
               fixingSound={soundRecovery() === "fixing"}
               live={playerLive()}
-              showControls={showControls()} loading={loading()}
+              showControls={showControls() && !screenSaver() && !error()} loading={loading()}
               seeking={seeking()} buffering={snapshot()?.state === "buffering"} skipStage={skipStage()}
               segment={activeSegment()} segments={playbackSegments} subtitleCue={subtitleCue()}
               subtitleAppearance={subtitleAppearance()} subtitleSyncStatus={subtitleSyncStatus()}
               deliveryBadge={deliveryBadge()}
-              snapshot={snapshot} action={activeAction()} canSeek={() => playerActions().seek}
+              snapshot={snapshot} action={activeAction()} parentCard={playingTitle()} canSeek={() => playerActions().seek}
               tools={playerTools} choice={choice} timelineFocused={timelineFocused} preview={seek}
               notReady={notReady()} />
           </TvView>
           <AppOverlays screen={screen()} openingSource={!!openingSource() && soundRecovery() === "idle"} initialBuffering={initialBuffering()} overlay={overlay()}
             entered={overlayEntered()} closing={overlayClosing()} settled={reportOverlaySettled}
             loading={loading()} hasPresentedFrame={hasPresentedFrame()}
-            startupProgress={startupProgress()} parentCard={preparationParent()?.item}
+            startupProgress={startupProgress()} parentCard={preparingTitle()}
             sourceLoading={sourceLoading()} pickerCard={pickerCard()} sources={sources()} visibleSources={visibleSources()}
             sourcePage={sourcePage()} sourceAddonCount={sourceAddonCount()} sourceMenu={sourceMenu()}
             sourceMenuOptions={sourceMenuOptions()} sourceMenuChoice={sourceMenuChoice()} sourceHeight={picker.height()}

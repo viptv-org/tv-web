@@ -68,7 +68,9 @@ subtitle, otherwise Off; a release list restores its selected release.
 
 Subtitle rows share one height at the chosen text scale, never wrap, and never
 clip. The geometry gives minimum heights; enlarged text increases every row
-enough for both text lines and padding:
+enough for both text lines and padding. An audio, subtitle or release row that
+grows, because a reason stands under its second line, keeps the space above its
+first line and below its last line that a two-line row has:
 
 - Provider group headings use language names in full words (**English**,
   **Croatian**). Expanded release rows show the server's safe release label
@@ -84,7 +86,26 @@ enough for both text lines and padding:
   this track. Try again.** on that row; repeated activation while pending is
   de-duplicated. **Off** selects no subtitle. The existing selection note
   (PLAY-SUBTITLE-MODE-001 #3) still holds: a manual choice stops automatic
-  choices for that playback.
+  choices for that playback and
+  [carries on](subtitle-mode.md#a-pick-carries-on-to-the-next-episode) to the
+  following episodes.
+- **An audio choice the profile did not keep (proposed):** the track plays on, and
+  the row that was pressed says **Could not save this track choice to the
+  profile.** and why
+  ([REFUSED-WRITE-001](../../viptv-design-system/components.md#9-feedback)). The
+  line stands under the row's second line and wraps in full, so only that row
+  grows. P and D offer **Try again** on the row, as for a track that can't be
+  selected; on TV the row is the retry. Another audio choice takes the line away.
+  A subtitle track or **Off** is never written to the profile.
+- **A subtitle setting the profile did not keep (proposed)** goes back and reads
+  **Couldn't save this setting.** and why. On P and D the line stands under the
+  settings with **Retry**. On TV it stands on the setting and on the value that
+  was picked, with a **Retry** row directly under it where that can help; OK on
+  that row gives the remote back to the row above. While neither is in the list
+  on screen (another setting is open, or the setting was picked in an earlier
+  playback), the line stands above the list with the setting's name when it is
+  known, on a **Retry** row where that can help and as plain text otherwise; OK
+  on that row moves the remote to the first row of the list.
 - While the picture is on a TV through AirPlay, provider rows are disabled and
   their secondary line reads **Not available on the TV**; under the inline
   settings one line says that subtitle styles don't apply there
@@ -211,7 +232,8 @@ One look applies on every platform, to embedded and provider subtitles alike:
 - **Show subtitles** and **Language** save immediately and the panel shows
   the saved value at once. They govern auto-selection, which runs when a track
   changes or the next playback opens; a track already chosen is
-  left alone (the manual-choice rule).
+  left alone (the manual-choice rule), but no longer carries on to the next
+  episode.
 
 ## Geometry
 
@@ -324,7 +346,9 @@ All strings live in [copy.md](../../viptv-design-system/copy.md#player-audio--su
    4:3, a 16:9 and a 2.39:1 picture, fitted and filled, on a phone held upright
    and sideways, on desktop and on TV with the panel open.
 15. **PLAY-TRACKS-15:** a save the server refuses puts the control and the
-   subtitle on screen back to the last saved look.
+   subtitle on screen back to the last saved look and says why there. With the
+   panel closed the player notice says it once, for 4 s, and neither pauses the
+   picture nor moves the remote.
 16. **PLAY-TRACKS-16:** with **White** and Background **None**, an ASS script
    looks the same with every edge style and position. On desktop another text
    colour or a box replaces the script's own, edge included. A PGS track looks the

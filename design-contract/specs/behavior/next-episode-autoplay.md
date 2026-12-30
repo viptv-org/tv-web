@@ -68,6 +68,10 @@ viewer who set it wants to choose. Every other profile starts the next episode
 without the picker. Only the successor takes this path; every other episode
 keeps the ordinary source flow (see [Picking an episode](#picking-an-episode)).
 
+A playback speed picked in the player stays for the next and picked episodes,
+another source and every reopening of the same film until the player closes; a
+live channel plays at 1× and the speed is never written to the profile.
+
 The start stays on the player. In the same frame as the action, the player
 shows the opening screen with the next episode's art and its startup progress
 (`Finding sources`, then `Still checking sources`, `Opening …` and
@@ -152,6 +156,9 @@ tv-web (owner clarification 2026-11-08) first uses a successful
 [remembered series choice](source-best-match.md#tv-web-remembered-source-proposed)
 for that activation and falls back to the ordinary flow without one.
 The episode lists in Details, and **Choose source** in a title menu, always ask.
+The picked episode starts playing, also when the old one was paused or had
+ended. If it does not start, the old episode comes back as it was, paused or
+playing.
 
 ## When the end panel opens
 
@@ -580,6 +587,10 @@ reduced motion the visible number is the only progress.
     episode; dismissing up next, seeking back before the credits or starting
     the next episode brings Forward 10 seconds back. A device that allows 4
     shows all four actions throughout.
+20. **PLAY-NEXT-AUTOPLAY-20:** a playback speed picked in the player stays
+    through the next and picked episodes, another source and every reopening
+    of the same film; closing the player starts the next film at 1×. A live
+    channel plays at 1× and the speed is never written to the profile.
 
 ## Unknowns
 

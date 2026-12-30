@@ -741,7 +741,9 @@ every start failure shows the existing failure screen.
    undecodable state (clock advances with no frame), a
    [stand-in clip](stand-in-clip.md) served instead of the title, or no first
    frame within the startup deadline (20 s for direct sources; for torrents, the
-   native torrent runtime's own startup errors and deadlines).
+   native torrent runtime's own startup errors and deadlines). A slow or busy
+   device is not a start failure: its own page shows and nothing else starts
+   (proposed, [PLAY-LONG-WAIT-001](long-wait.md)).
 2. On a start failure the player shows
    `[reason]. Trying the next best source…` with the next target's facts and a
    **Stop** button, for 2 s, then opens the next ranked row that survives hard

@@ -51,6 +51,7 @@ export function createMoveScene(options: {
   navigateHomeRows: (dx: number, dy: number) => void;
   navigateSearch: (dx: number, dy: number) => boolean;
   navigateLive: (dx: number, dy: number) => boolean;
+  enterCollection?: () => boolean;
   navigateContent: (dx: number, dy: number) => void;
 }) {
   function move(dx: number, dy: number, event?: KeyboardEvent): void | (() => void) {
@@ -111,6 +112,7 @@ export function createMoveScene(options: {
           return;
         }
         if (options.screen() === "live") { options.liveScene.focusSpread(); return; }
+        if (options.enterCollection?.()) return;
         options.setColumn(isCatalogScreen(options.screen())
           ? options.contentFocus.resolve(options.contentRow() as never)
           : 0);
