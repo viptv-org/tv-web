@@ -220,6 +220,95 @@ test("Canvas2D reuses the same Home artwork at shelf and thumbnail sizes", async
   expect(result).toEqual({ allocated: 0, mismatch: false });
 });
 
+test("Canvas2D reuses backdrop and scrim pixels without changing crossfade colors", async ({
+  page,
+  baseURL,
+}) => {
+  await forceCanvasBackend(page);
+  await installRemoteBackend(page, baseURL!);
+  await page.goto("/tv/?focusdebug=1");
+  await expect(page.locator("html")).toHaveAttribute("data-tv-startup", "ready");
+  const result = await page.evaluate(async () => {
+    const renderer = (window as any).__viptvRenderer;
+    const canvas = document.querySelector("#app canvas") as HTMLCanvasElement;
+    const ctx = canvas.getContext("2d")!;
+    for (const child of renderer.root.children) child.alpha = 0;
+    const direct = document.createElement("canvas");
+    direct.width = 1920;
+    direct.height = 738;
+    const reference = direct.getContext("2d")!;
+    const layers = [192 / 255, 64 / 255, 1].map((alpha, layer) => {
+      const src = new ImageData(320, 123);
+      for (let i = 0; i < src.data.length; i += 4) {
+        src.data[i + layer] = (i / 4) % 256;
+        src.data[i + 3] = layer === 2 ? (i % 128) : 255;
+      }
+      const source = document.createElement("canvas");
+      source.width = src.width;
+      source.height = src.height;
+      source.getContext("2d")!.putImageData(src, 0, 0);
+      reference.globalAlpha = alpha;
+      reference.drawImage(source, 0, 0, direct.width, direct.height);
+      return renderer.createNode({
+        parent: renderer.root, w: 1920, h: 738, alpha,
+        texture: renderer.createTexture("ImageTexture", { src }),
+      });
+    });
+    const full = async () => {
+      renderer.stage.setClearColor(0);
+      renderer.requestRender();
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+    };
+    const first = reference.getImageData(0, 0, direct.width, direct.height).data;
+    for (let i = 0; i < 6; i++) await full();
+    let resampled = 0;
+    const drawImage = ctx.drawImage;
+    ctx.drawImage = function (image: CanvasImageSource, ...coords: number[]) {
+      if ((image as HTMLCanvasElement).width === 320 && coords[coords.length - 2] === 1920)
+        resampled++;
+      drawImage.apply(ctx, [image, ...coords] as Parameters<typeof drawImage>);
+    } as typeof drawImage;
+    try {
+      await full();
+      const last = ctx.getImageData(0, 0, direct.width, direct.height).data;
+      const normal = renderer.memoryInfo();
+      const cachedResamples = resampled;
+      renderer.setOptions({ textureMemory: {
+        criticalThreshold: 20 * 1024 * 1024, baselineMemoryAllocation: 0, targetThresholdLevel: 1,
+      } });
+      await full();
+      const limitedResamples = resampled - cachedResamples;
+      const limited = ctx.getImageData(0, 0, direct.width, direct.height).data;
+      renderer.setOptions({ textureMemory: {
+        criticalThreshold: normal.criticalThreshold, baselineMemoryAllocation: normal.baselineMemoryAllocation,
+        targetThresholdLevel: normal.targetThreshold / normal.criticalThreshold,
+      } });
+      await full();
+      const bytes = renderer.memoryInfo().memUsed;
+      for (const layer of layers) {
+        layer.w = 120;
+        layer.h = 48;
+        layer.shader = renderer.createShader("rounded", { radius: 5 });
+      }
+      for (let i = 0; i < 5; i++) {
+        await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+      }
+      const released = bytes - renderer.memoryInfo().memUsed;
+      return {
+        cachedResamples, limitedResamples, released,
+        mismatch: first.some((v, i) => v !== last[i] || v !== limited[i]),
+      };
+    } finally {
+      ctx.drawImage = drawImage;
+      layers.forEach(layer => layer.destroy());
+    }
+  });
+  expect(result.mismatch).toBe(false);
+  expect(result.cachedResamples).toBe(1);
+  expect(result.limitedResamples).toBe(3);
+  expect(result.released).toBeGreaterThan(8 * 1024 * 1024);
+});
+
 test("PS4 roundRect fallback without native ctx.roundRect draws rounded corners cleanly", async ({
   page,
   baseURL,

@@ -712,8 +712,17 @@ The HTTPS Canvas performance tests cover moving and removing translucent tiles,
 retaining distant artwork, and completing deferred image work at fractional
 scale. Browser checks cover text, focus and clipping at 1920×1080 and 1540×754.
 Navigation timing uses Chromium 85 with software rendering, normal motion,
-4× CPU throttling and fixture artwork. Full backdrop transitions can still miss
-a refresh. Physical Vizio, PS4 and other TV frame times remain unverified.
+4× CPU throttling and fixture artwork. In three paired 12-key shelf runs
+at 126 ms intervals, reusing scaled backdrops and scrims cut the median
+long-task count from 21 to 5 and the median frame-gap p95 from 83.3 to
+66.7 ms. Settled texture use rose from 34.3 to 46.3 MiB. Full backdrop
+transitions still miss refreshes on this host.
+
+Wide images share at most one quarter of the renderer budget (24 MiB at
+96 MiB), subject to the cleanup target. A 20 MiB budget falls back to
+direct drawing for 1920×738 images. Idle, source removal, budget changes
+and renderer teardown release unused surfaces. Physical Vizio, PS4 and
+other TV frame times remain unverified.
 
 # Canvas presentation candidate
 

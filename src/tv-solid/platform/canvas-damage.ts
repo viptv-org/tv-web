@@ -107,17 +107,38 @@ export class DamageCanvasRenderer extends CanvasRenderer {
   private readonly ctx = this.surface.getContext("2d")!;
   private readonly damage = new Bounds();
   private readonly paints: Paint[] = [];
+  private readonly wideImages = new Map<CanvasTexture, number>();
+  private wideBytes = 0;
   private count = 0;
   private lastWidth = 0;
   private lastHeight = 0;
   private surfaceInvalid = true;
+  private readonly restoreSurface = () => {
+    this.surfaceInvalid = true;
+    this.stage.requestRender();
+  };
 
   constructor(options: ConstructorParameters<typeof CanvasRenderer>[0]) {
     super(options);
-    this.surface.addEventListener("contextrestored", () => {
-      this.surfaceInvalid = true;
-      this.stage.requestRender();
+    this.surface.addEventListener("contextrestored", this.restoreSurface);
+    this.stage.eventBus.on("criticalCleanup", this.clearWideImages);
+    this.stage.eventBus.on("idle", () => {
+      for (const image of this.wideImages.keys()) {
+        if (!image.wideBakeBytes || !this.paints.some(p =>
+          p.w === this.stage.viewportW && p.texture.ctxTexture === image
+        )) this.releaseWideImage(image);
+      }
     });
+  }
+
+  readonly clearWideImages = () => {
+    for (const image of this.wideImages.keys()) this.releaseWideImage(image);
+  };
+
+  disposeSurfaces() {
+    this.surface.removeEventListener("contextrestored", this.restoreSurface);
+    this.clearWideImages();
+    this.paints.length = 0;
   }
 
   override updateClearColor(color: number) {
@@ -126,6 +147,9 @@ export class DamageCanvasRenderer extends CanvasRenderer {
   }
 
   override reset() {
+    for (const image of this.wideImages.keys()) {
+      if (!image.textureSource.renderable) this.releaseWideImage(image);
+    }
     this.count = 0;
     this.damage.left = this.surface.width;
     this.damage.top = this.surface.height;
@@ -136,6 +160,41 @@ export class DamageCanvasRenderer extends CanvasRenderer {
     const index = this.count++;
     const paint = this.paints[index] ?? (this.paints[index] = new Paint());
     paint.update(node, texture, this.stage.pixelRatio, this.damage);
+  }
+
+  private releaseWideImage(image: CanvasTexture) {
+    this.wideBytes -= this.wideImages.get(image)!;
+    this.wideImages.delete(image);
+    image.releaseWideBake();
+  }
+
+  private retainWideImage(image: CanvasTexture, paint: Paint, index: number): boolean {
+    if (paint.w !== this.stage.viewportW || paint.x !== 0 || paint.y !== 0 ||
+        paint.transformed || paint.texture.type !== TextureType.image ||
+        hasMutablePixels(paint.texture)) return false;
+    // Pre-scaling a translucent image above existing pixels changes blend rounding.
+    if (paint.tl >>> 24 !== 255 && (index !== 0 || this.stage.clearColor !== 0)) return false;
+    const width = paint.w * this.stage.pixelRatio;
+    const height = paint.h * this.stage.pixelRatio;
+    if (!Number.isInteger(width) || !Number.isInteger(height)) return false;
+    const bytes = width * height * 4;
+    const limit = this.stage.options.textureMemory.criticalThreshold / 4;
+    if (width * height <= CanvasTexture.prescalePixelLimit || bytes > limit) return false;
+    const retained = this.wideImages.get(image);
+    if (retained === bytes && image.wideBakeBytes === bytes) {
+      this.wideImages.delete(image);
+      this.wideImages.set(image, bytes);
+      return true;
+    }
+    if (retained !== undefined) this.releaseWideImage(image);
+    while (this.wideBytes + bytes > limit) {
+      this.releaseWideImage(this.wideImages.keys().next().value!);
+    }
+    const { memUsed, targetThreshold } = this.stage.txMemManager.getMemoryInfo();
+    if (memUsed + bytes > targetThreshold) return false;
+    this.wideImages.set(image, bytes);
+    this.wideBytes += bytes;
+    return true;
   }
 
   override render() {
@@ -165,7 +224,10 @@ export class DamageCanvasRenderer extends CanvasRenderer {
         const paint = paints[i];
         if (partial && !paint.intersects(damage)) continue;
         const image = paint.texture.ctxTexture;
-        if (image instanceof CanvasTexture) image.bakeDeferred = false;
+        if (image instanceof CanvasTexture) {
+          image.bakeDeferred = false;
+          image.allowWideBake = this.retainWideImage(image, paint, i);
+        }
         super.addQuad(paint.node, paint.texture);
         paint.bakeDeferred = image instanceof CanvasTexture && image.bakeDeferred;
       }

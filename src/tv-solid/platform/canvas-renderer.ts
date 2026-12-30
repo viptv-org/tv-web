@@ -26,6 +26,12 @@ const measureCache = new Map<string, { w: number; h: number }>();
 
 export function createCanvasRenderer(settings: object, root: string | HTMLElement) {
   const renderer = new RendererMain({ ...settings, renderEngine: DamageCanvasRenderer, fontEngines: [CanvasTextRenderer] } as Partial<RendererMainSettings>, root);
+  const engine = renderer.stage.renderer as DamageCanvasRenderer;
+  const setOptions = renderer.setOptions.bind(renderer);
+  renderer.setOptions = options => {
+    if (options.textureMemory) engine.clearWideImages();
+    setOptions(options);
+  };
   const manager = renderer.stage.animationManager;
   const registerAnimation = manager.registerAnimation.bind(manager);
   manager.registerAnimation = animation => {
@@ -90,6 +96,7 @@ export function loadCanvasFonts(renderer: unknown) {
 export function disposeCanvasRenderer(renderer: unknown): void {
   const active = renderer as RendererMain;
   active.pause({ immediate: true });
+  (active.stage.renderer as DamageCanvasRenderer).disposeSurfaces();
   active.root.destroy();
   active.stage.cleanup(true);
   active.stage.cleanupTextRenderers();
