@@ -10,7 +10,7 @@
 import { createElement, insertNode, setProp, tmTransaction } from '@roku-sdk/solid';
 import { Events } from './events';
 import { PosterImage } from './poster-image';
-import { isColorKey, lerpColor } from './animation-color';
+import { colorInterpolator, isColorKey } from './animation-color';
 import { finiteNumber as num, sameValue as same } from './node-values';
 import { RokuTexture, normalizeUri, sheetSize } from './node-textures';
 import { ShaderHandle } from './shader-handle';
@@ -1117,13 +1117,14 @@ export class RokuNode extends Events {
     };
     const fromAlpha = overlay ? 1 - luminance(from) : 0;
     const toAlpha = overlay ? 1 - luminance(to) : 0;
+    const interpolate = overlay ? null : colorInterpolator(from, to);
     for (let i = 0; i < count; i++) {
       const band = this._bands[i];
       const t = count <= 1 ? 0 : i / (count - 1);
-      const color = overlay
+      const color = !interpolate
         ? // Roku colours are 0xRRGGBBAA: black with the alpha in the low byte.
           ((Math.round((fromAlpha + (toAlpha - fromAlpha) * t) * 255) & 255) >>> 0)
-        : lerpColor(from, to, t);
+        : interpolate(t);
       if (band.color !== color) {
         band.color = color;
         setProp(band.node, 'color', toRokuColor(color));

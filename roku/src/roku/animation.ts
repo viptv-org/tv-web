@@ -7,7 +7,7 @@
 import { Events } from './events';
 import type { CompositorAnimation } from './compositor-animation';
 import { resolveEasing } from './animation-easing';
-import { isColorKey, lerpColor } from './animation-color';
+import { colorInterpolator, isColorKey } from './animation-color';
 import type { Easing, AnimationControllerState, AnimationSettings, AnimationInit } from './animation-types';
 export { resolveEasing } from './animation-easing';
 export { isColorKey, lerpColor } from './animation-color';
@@ -350,7 +350,7 @@ export class Animator {
         repeat: settings.repeat,
         repeatDelay: settings.repeatDelay,
         onWake,
-        map: isColor ? (p: number) => lerpColor(current, target, p) : undefined,
+        map: isColor ? colorInterpolator(current, target) : undefined,
         onUpdate: (value) => {
           node[key] = value;
           node.requestRender();

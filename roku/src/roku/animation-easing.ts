@@ -35,8 +35,10 @@ export function resolveEasing(easing?: string | Easing): Easing {
     ) {
       const curve = (t: number, a: number, b: number) =>
         3 * (1 - t) * (1 - t) * t * a + 3 * (1 - t) * t * t * b + t * t * t;
+      let sampledAt = -1, sample = 0;
       const resolved: Easing = progress => {
         if (progress <= 0 || progress >= 1) return Math.max(0, Math.min(1, progress));
+        if (progress === sampledAt) return sample;
         let low = 0,
           high = 1,
           t = progress;
@@ -47,7 +49,9 @@ export function resolveEasing(easing?: string | Easing): Easing {
           else high = t;
           t = (low + high) / 2;
         }
-        return curve(t, y1, y2);
+        sampledAt = progress;
+        sample = curve(t, y1, y2);
+        return sample;
       };
       easings[easing!] = resolved;
       return resolved;

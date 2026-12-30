@@ -1,7 +1,29 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { Animation, Animator } from '../src/roku/animation';
+import { Animation, Animator, resolveEasing } from '../src/roku/animation';
 
 afterEach(() => vi.restoreAllMocks());
+
+it('shares equal curve samples without rounding off a nearby frame or caching a custom easing', () => {
+  const curve = resolveEasing('cubic-bezier(.2,0,0,1)');
+  expect([0.1, 0.1, 0.100001, 0.099998, 0.1].map(curve)).toEqual([
+    0.15627059986813635, 0.15627059986813635, 0.15627153739206318,
+    0.1562069283770291, 0.15627059986813635,
+  ]);
+  let calls = 0;
+  const custom = resolveEasing(t => t * ++calls);
+  expect([0.5, 0.5].map(custom)).toEqual([0.5, 1]);
+});
+
+it('interpolates all four color channels in both directions with unchanged rounding', () => {
+  const animator = new Animator();
+  const card = { color: 0xff00ff00, requestRender() {} };
+  animator.create(card, { color: 0x00ff00ff }, { duration: 100 }, () => {}).start();
+  const samples = [25, 25, 25, 25].map(delta => {
+    animator.tick(delta);
+    return card.color;
+  });
+  expect(samples).toEqual([0xbf40bf40, 0x80808080, 0x40bf40bf, 0x00ff00ff]);
+});
 
 it('runs a focus transition without polling every settled card on each frame', () => {
   const animator = new Animator();
