@@ -31,9 +31,10 @@ function prepareNeighbour<T extends { row: Row }>(desired: Accessor<T>, selected
   const [filling, setFilling] = createSignal(false);
   createRenderEffect(() => {
     const value = desired(), prior = untrack(ready);
+    if (!split && value === prior) return;
     const recycled = value.row.id !== prior.row.id;
     if (!recycled || selected()) {
-      if (split || value !== prior) setFilling(!split && recycled);
+      setFilling(!split && recycled);
       setReady(() => value);
       return;
     }
@@ -67,6 +68,7 @@ export function HomeShelves(props: {
   const native = typeof (globalThis as any).__SolidTVRokuRenderer !== "undefined";
   // A second Canvas pass can cost a full slow frame even when only an offscreen slot changed.
   const split = !native && typeof document !== "undefined" && document.documentElement.dataset.rendererBackend === "webgl";
+  const slotFlag = (read: Accessor<boolean>) => split ? createMemo(read) : read;
   const isCurrent = createSelector(() => props.row);
   const afterCurrent = createSelector(() => props.row, (index: number, row) => index > row);
   const [prepared, setPrepared] = createSignal(native ? CARD_SLOTS : 0);
@@ -230,8 +232,8 @@ export function HomeShelves(props: {
                   <KeyedFor each={rendered()} keyOf={entry => entry.index % CARD_SLOTS}>
                     {entry => {
                       const absolute = createMemo(() => entry().index);
-                      const tall = native ? portrait : createMemo(() => entry().portrait);
-                      const current = native ? () => true : createMemo(() => entry().row === rowId());
+                      const tall = native ? portrait : slotFlag(() => entry().portrait);
+                      const current = native ? () => true : slotFlag(() => entry().row === rowId());
                       const size = () => homeCardSize(tall());
                       const preload = createMemo(() => current() && alpha() > 0 && Math.abs(absolute() - index()) <= PRELOAD_RADIUS);
                       return <MediaTile card={entry().card} x={absolute() * size().step} y={0}
