@@ -511,7 +511,8 @@ for (const renderer of ["webgl", "canvas"]) for (const length of [2, 12])
     return {turns: held.length, columns: [...columns]};
   });
   expect(prepared.turns).toBeGreaterThan(0);
-  expect(prepared.columns.sort((a,b) => a - b)).toEqual([5,6,7,8,9,10,11]);
+  const expected = renderer === "webgl" ? [5,6,7,8,9,10,11] : Array.from({length: 12}, (_, i) => i);
+  expect(prepared.columns.sort((a,b) => a - b)).toEqual(expected);
   await press(page, "ArrowUp", "ArrowLeft");
   await page.clock.runFor(250);
   await expect(state(page)).toHaveAttribute("data-tv-focus", /^rows:10:1:/);

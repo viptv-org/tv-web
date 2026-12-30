@@ -26,7 +26,7 @@ const MOTION = {
 };
 
 
-function prepareNeighbour<T extends { row: Row }>(desired: Accessor<T>, selected: Accessor<boolean>) {
+function prepareNeighbour<T extends { row: Row }>(desired: Accessor<T>, selected: Accessor<boolean>, split: boolean) {
   const [ready, setReady] = createSignal(desired());
   const [filling, setFilling] = createSignal(false);
   createRenderEffect(() => {
@@ -40,7 +40,7 @@ function prepareNeighbour<T extends { row: Row }>(desired: Accessor<T>, selected
     let cancelled = false;
     let frame = requestAnimationFrame(() => whenIdle(() => {
       if (cancelled) return;
-      const hasTail = value.row.cards.length > PRELOAD_RADIUS + 1;
+      const hasTail = split && value.row.cards.length > PRELOAD_RADIUS + 1;
       batch(() => {
         setFilling(hasTail);
         setReady(() => value);
@@ -64,6 +64,8 @@ export function HomeShelves(props: {
   top: number;
 }) {
   const native = typeof (globalThis as any).__SolidTVRokuRenderer !== "undefined";
+  // A second Canvas pass can cost a full slow frame even when only an offscreen slot changed.
+  const split = !native && typeof document !== "undefined" && document.documentElement.dataset.rendererBackend === "webgl";
   const isCurrent = createSelector(() => props.row);
   const afterCurrent = createSelector(() => props.row, (index: number, row) => index > row);
   const [prepared, setPrepared] = createSignal(native ? CARD_SLOTS : 0);
@@ -132,7 +134,7 @@ export function HomeShelves(props: {
       <KeyedFor each={window()} keyOf={model => model.slot}>
         {desired => {
           const selected = createMemo(() => desired().index === props.row);
-          const { model, filling } = native ? { model: desired, filling: () => false } : prepareNeighbour(desired, selected);
+          const { model, filling } = native ? { model: desired, filling: () => false } : prepareNeighbour(desired, selected, split);
           const focused = createSelector(() => selected() && props.focused ? props.column : -1);
           // Rendering must preserve the producer indices used by previews and playback.
           const rowId = createMemo(() => model().row.id);
@@ -226,8 +228,8 @@ export function HomeShelves(props: {
                   <KeyedFor each={rendered()} keyOf={entry => entry.index % CARD_SLOTS}>
                     {entry => {
                       const absolute = createMemo(() => entry().index);
-                      const tall = native ? portrait : createMemo(() => entry().portrait);
-                      const current = native ? () => true : createMemo(() => entry().row === rowId());
+                      const tall = split ? createMemo(() => entry().portrait) : portrait;
+                      const current = split ? createMemo(() => entry().row === rowId()) : () => true;
                       const size = () => homeCardSize(tall());
                       const preload = createMemo(() => current() && alpha() > 0 && Math.abs(absolute() - index()) <= PRELOAD_RADIUS);
                       return <MediaTile card={entry().card} x={absolute() * size().step} y={0}
