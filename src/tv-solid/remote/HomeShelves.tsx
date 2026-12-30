@@ -26,15 +26,18 @@ const MOTION = {
 };
 
 
-function prepareNeighbour<T extends { row: Row }>(desired: Accessor<T>, selected: Accessor<boolean>, split: boolean) {
+function prepareNeighbour<T extends { row: Row }>(desired: Accessor<T>, selected: Accessor<boolean>, split: boolean, moving: Accessor<boolean>) {
   const [ready, setReady] = createSignal(desired());
   const [filling, setFilling] = createSignal(false);
   createRenderEffect(() => {
     const value = desired(), prior = untrack(ready);
-    if (!split && value === prior) return;
+    if (!split && value === prior) {
+      if (untrack(filling) && !moving()) setFilling(false);
+      return;
+    }
     const recycled = value.row.id !== prior.row.id;
     if (!recycled || selected()) {
-      setFilling(!split && recycled);
+      setFilling(!split && recycled && moving());
       setReady(() => value);
       return;
     }
@@ -137,7 +140,7 @@ export function HomeShelves(props: {
       <KeyedFor each={window()} keyOf={model => model.slot}>
         {desired => {
           const selected = createMemo(() => desired().index === props.row);
-          const { model, filling } = native ? { model: desired, filling: () => false } : prepareNeighbour(desired, selected, split);
+          const { model, filling } = native ? { model: desired, filling: () => false } : prepareNeighbour(desired, selected, split, moving);
           const focused = createSelector(() => selected() && props.focused ? props.column : -1);
           // Rendering must preserve the producer indices used by previews and playback.
           const rowId = createMemo(() => model().row.id);
@@ -191,7 +194,7 @@ export function HomeShelves(props: {
             const next: Slot[] = [];
             const count = slotCount(), row = rowId();
             // Restore both the real viewport and its normal preloads on the first pass.
-            const limited = filling() && (split || moving());
+            const limited = filling();
             const first = limited ? Math.min(index() - PRELOAD_RADIUS, Math.floor(layout().offset / step())) : start;
             const end = limited ? Math.max(index() + PRELOAD_RADIUS + 1, Math.ceil((layout().offset + CONTENT_WIDTH) / step())) : start + count;
             for (let i = 0; i < count && start + i < list.length; i++) {
@@ -201,7 +204,7 @@ export function HomeShelves(props: {
               const prev = slotCache.get(slot);
               if (prev && prev.card === card && prev.index === idx && prev.row === row) {
                 next.push(prev);
-              } else if (idx < first || idx >= end) {
+              } else if ((idx < first || idx >= end) && (split || prev?.row !== row)) {
                 if (prev && prev.row !== row) next.push(prev);
               } else {
                 const entry = { card, index: idx, portrait: portrait(), row };

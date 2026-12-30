@@ -546,7 +546,8 @@ test("Canvas binds the restored viewport and preloads on a vertical press that b
   const home = backend.bootstrap().home!;
   home.rows = Array.from({length: 4}, (_, row) => ({
     ...home.rows[0], id: row ? "posters-" + row : "continue", title: "Shelf " + row,
-    cards: backend.cards.map((card, i) => {
+    cards: Array.from({length: row === 3 ? 36 : 12}, (_, i) => {
+      const card = backend.cards[i % backend.cards.length];
       const art = (card.poster ?? card.landscape) + `?shelf=${row}-${i}`;
       return { ...card, title: `Name ${row}.${i}`, poster: art, landscape: art,
         identity: { ...card.identity, id: `slot-${row}-${i}` } };
@@ -590,7 +591,12 @@ test("Canvas binds the restored viewport and preloads on a vertical press that b
   await press(page, ...Array(11).fill("ArrowRight"));
   await page.clock.runFor(320);
   await expect(state(page)).toHaveAttribute("data-tv-focus", /^rows:11:3:/);
-  expect(await bound(3)).toEqual(all);
+  expect(await bound(3)).toEqual(all.map(i => i + 9));
+  await press(page, "ArrowUp", "ArrowDown", "ArrowRight");
+  await page.clock.runFor(64);
+  await expect(state(page)).toHaveAttribute("data-tv-focus", /^rows:12:3:/);
+  expect(await bound(3)).toEqual(all.map(i => i + 10));
+  expect(await ids()).toEqual(initial);
   await move("ArrowUp");
   await expect(state(page)).toHaveAttribute("data-tv-focus", /^rows:11:0:/);
   expect(await bound(0)).toEqual([7, 8, 9, 10, 11]);
