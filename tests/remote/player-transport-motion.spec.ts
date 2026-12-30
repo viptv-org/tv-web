@@ -1,11 +1,12 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { installRemoteBackend } from "../preview/remote-backend";
 import { focusPlayerTool } from "./navigation-helpers";
 import { expectTvReady } from "./startup-ready";
 
-test("player buttons slide and reveal their labels without triggering page layout", async ({ page, baseURL }) => {
-  await page.emulateMedia({ reducedMotion: "no-preference" });
-  await installRemoteBackend(page, baseURL!, { media: true, episodeFlow: true, captionTracks: true });
+async function openControls(page: Page, origin: string, reducedMotion: "reduce" | "no-preference", screenInset = 0) {
+  await page.emulateMedia({ reducedMotion });
+  const fixture = await installRemoteBackend(page, origin, { media: true, episodeFlow: true, captionTracks: true });
+  fixture.bootstrap().preferences!.display!.screen_inset = screenInset;
   await page.route("**/api/playback/*/segments", route => route.fulfill({ json: { segments: [] } }));
   await page.goto("/tv/?platform=vizio&focusdebug=1");
   const state = page.locator("html");
@@ -17,8 +18,35 @@ test("player buttons slide and reveal their labels without triggering page layou
   await expect(state).toHaveAttribute("data-tv-player-state", "playing", { timeout: 15000 });
   await page.keyboard.press("Space");
   await expect(state).toHaveAttribute("data-tv-player-state", "paused");
-  await focusPlayerTool(page, "episodes");
   const toolbar = page.getByRole("toolbar", { name: "Playback" });
+  await expect(toolbar).toBeVisible();
+  return toolbar;
+}
+
+test("screen insets keep the labels on the original surface", async ({ page, baseURL }) => {
+  const toolbar = await openControls(page, baseURL!, "no-preference", 2);
+  await expect(page.locator("#app")).toHaveCSS("transform", "matrix(0.96, 0, 0, 0.96, 0, 0)");
+  await expect(toolbar.getByRole("button", { name: "Episodes" }).locator("span")).toHaveCSS("will-change", "auto");
+  await focusPlayerTool(page, "episodes");
+  await expect(toolbar.getByRole("button", { name: "Episodes" })).toHaveAttribute("aria-current", "true");
+});
+
+test("reduced motion keeps the playback labels still without extra layers", async ({ page, baseURL }) => {
+  const toolbar = await openControls(page, baseURL!, "reduce");
+  await expect(toolbar.getByRole("button", { name: "Episodes" }).locator("span")).toHaveCSS("will-change", "auto");
+  await focusPlayerTool(page, "episodes");
+  await page.keyboard.press("ArrowRight");
+  await expect(toolbar.getByRole("button", { name: "Audio & subtitles" })).toHaveAttribute("aria-current", "true");
+  expect(await toolbar.evaluate(row => row.getAnimations({ subtree: true }).length)).toBe(0);
+});
+
+test("player buttons slide and reveal their labels without triggering page layout", async ({ page, baseURL }) => {
+  const toolbar = await openControls(page, baseURL!, "no-preference");
+  // The label needs its own transform before the first directional press.
+  const label = toolbar.getByRole("button", { name: "Episodes" }).locator("span");
+  await expect(label).toHaveCSS("will-change", "transform");
+  await expect(toolbar.getByRole("button", { name: "Next episode" }).locator("span")).toHaveCSS("will-change", "auto");
+  await focusPlayerTool(page, "episodes");
   await toolbar.evaluate(async row => {
     await document.fonts.ready;
     await Promise.all(row.getAnimations({ subtree: true }).map(animation => animation.finished));
@@ -64,4 +92,12 @@ test("player buttons slide and reveal their labels without triggering page layou
     expect(move.transforms.join(" ")).not.toContain("%");
   }
   expect(after - before).toBe(0);
+
+  // Keep the original raster on smaller screens and when the row starts on a half pixel.
+  for (const [width, height] of [[1280, 720], [1921, 1080]]) {
+    await page.setViewportSize({ width, height });
+    await expect(label).toHaveCSS("will-change", "auto");
+  }
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await expect(label).toHaveCSS("will-change", "transform");
 });

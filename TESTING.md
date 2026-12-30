@@ -8,6 +8,26 @@ observations stay fenced after pairing. An ordinary revision conflict rolls
 back the active appearance and can be retried from the same row. A pending
 provider response cannot send subtitle cleanup with the newly paired grant.
 
+# First move on the playback controls
+
+The transport motion fixture checks the layer hint before the first press,
+the fixed Next action, 135 ms motion, reduced motion, screen insets and a
+resize through 720p and half-pixel centering. A fractional scale can soften
+text in a separate layer on Chromium 85. The hint is omitted in that case.
+
+A Chromium 85 window at 1920×1080 used SwiftShader, four cores, 4× CPU
+slowdown, a 1 GiB process limit and a simulated playback clock. A second
+process sampled a horizontal line of window pixels through the white
+selection 10 pixels below its top. After the row settled, it measured
+the time from the first Right event to a change in the pill edges. Each
+launch used two sweeps of ten moves at 245 ms intervals.
+
+In two paired runs per renderer on a centered viewport, the first change
+took 133–227 ms on the earlier build and 54–64 ms with the label hint.
+All 80 moves on each build changed selection. The first expansion could
+still pause for about 82 ms. The samples measure window output and include
+sampling overhead. No physical TV was used for this change.
+
 # Integer-scaled TV surfaces
 
 The 4K checks use a 960×540 CSS viewport, DPR 4 and a 1920×1080 stage. Both
