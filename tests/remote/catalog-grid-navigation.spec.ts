@@ -8,7 +8,8 @@ const grid = (page: Page) => page.evaluate(() => {
   const captions: string[] = [];
   function visit(node: any) {
     const src = node.texture?.props?.src;
-    if (node.isRenderable && node.props.w === 232 && node.props.h === 324 && src?.includes("/fixture/"))
+    const poster = (node.props.w === 232 && node.props.h === 324) || (node.props.w === 212 && node.props.h === 318);
+    if (node.isRenderable && poster && src?.includes("/fixture/"))
       posters.push({ id: node.id, src, x: node.absX, y: node.absY });
     if (node.isRenderable && node.viptvText) captions.push(node.viptvText);
     node.children?.forEach(visit);
@@ -114,4 +115,34 @@ test("replacing a deep grid with fewer cards keeps the surviving title bound to 
   await expect.poll(() => fixture.requests.find(request => request.path.startsWith("/api/meta/"))?.path)
     .toBe("/api/meta/movie/poster-21");
   expect(errors).toEqual([]);
+});
+
+test("Search recycles a single poster at a time and keeps the selected caption and action", async ({ page, baseURL }) => {
+  const fixture = await installRemoteBackend(page, baseURL!);
+  const cards = fixture.cards.slice(1);
+  await page.route("**/api/search?**", route => route.fulfill({ json: {
+    rows: [{ id: "results", title: "Movies", provider_id: "stremio", addon_id: 1, state: "Ready", cards }], complete: true,
+  } }));
+  await page.goto("/tv/?platform=vizio&focusdebug=1");
+  await expectTvReady(page);
+  await openNavigation(page, "search");
+  await expectTvReady(page);
+  await page.keyboard.press("a");
+  await expect.poll(async () => (await grid(page)).sources).toEqual(cards.slice(0, 5).map(card => card.poster));
+  const initial = await grid(page);
+  const state = page.locator("html");
+  for (let i = 0; i < 7 && !(await state.getAttribute("data-tv-focus"))?.startsWith("content:"); i++)
+    await page.keyboard.press("ArrowRight");
+  await expect(state).toHaveAttribute("data-tv-focus", /^content:0:/);
+  for (let i = 0; i < 8; i++) await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowLeft");
+  await expect(state).toHaveAttribute("data-tv-focus", /^content:7:/);
+  const visible = cards.slice(3, 8);
+  await expect.poll(async () => (await grid(page)).sources).toEqual(visible.map(card => card.poster));
+  const current = await grid(page);
+  expect(current.ids).toEqual(initial.ids);
+  expect(current.captions).toEqual(expect.arrayContaining(visible.map(card => card.title)));
+  await page.keyboard.press("Enter");
+  await expect.poll(() => fixture.requests.find(request => request.path.startsWith("/api/meta/"))?.path)
+    .toBe(`/api/meta/movie/${cards[7].identity.id}`);
 });

@@ -1,9 +1,10 @@
 /** @jsxImportSource @solidtv/solid */
 import { createMemo, Show, type Accessor } from "solid-js";
-import { KeyedFor, TvView } from "../runtime";
+import { TvView } from "../runtime";
 import { MediaTile as Tile } from "./MediaTile";
 import { Label, palette } from "./visuals";
-import { cardKey, type Card } from "./types";
+import type { Card } from "./types";
+import { PosterWindow } from "./PosterWindow";
 import type { Screen } from "./app-types";
 
 interface GridWindow { start: Accessor<number>; count: Accessor<number>; columns: Accessor<number>; offset: Accessor<number> }
@@ -14,13 +15,7 @@ import { CONTENT_WIDTH, LAYOUT } from "./layout";
 
 export function CatalogGrid(props: { screen: Screen; cards: readonly Card[]; window: GridWindow; focus: GridFocus; search: GridSearch; loading: boolean }) {
   const cards = createMemo(() => uniqueCards(props.cards));
-  const native = typeof (globalThis as any).__SolidTVRokuRenderer !== "undefined";
   const start = createMemo(() => props.window.start());
-  const visible = createMemo(() => {
-    const first = start();
-    const count = Math.min(props.window.count(), cards().length - first);
-    return Array.from({ length: count }, (_, index) => first + index);
-  });
   return <>
     <TvView
       x={props.screen === "search" ? 700 : LAYOUT.inset}
@@ -42,13 +37,10 @@ export function CatalogGrid(props: { screen: Screen; cards: readonly Card[]; win
       clipping={true}
       atlasGroup={`grid:${props.screen}`}
     >
-      <KeyedFor
-        each={visible()}
-        keyOf={index => native ? cardKey(cards()[index]) : index % props.window.count()}
-      >
-        {(index, i) => (
+      <PosterWindow cards={cards()} start={start()} count={props.window.count()}>
+        {(card, i) => (
           <Tile
-            card={cards()[index()]}
+            card={card()}
             x={
               (i() % props.window.columns()) *
               (props.screen === "search" ? 228 : 248)
@@ -64,13 +56,13 @@ export function CatalogGrid(props: { screen: Screen; cards: readonly Card[]; win
             w={props.screen === "search" ? 212 : 232}
             h={props.screen === "search" ? 318 : 324}
             focused={
-              props.focus.active() && index() === props.focus.index()
+              props.focus.active() && i() + start() === props.focus.index()
             }
             poster
             focusedCaptions={props.screen === "search"}
           />
         )}
-      </KeyedFor>
+      </PosterWindow>
       <Show
         when={
           !props.loading &&
