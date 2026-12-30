@@ -149,7 +149,7 @@ test("Canvas2D moves and removes a translucent tile without repainting distant a
   expect(result.restored).toBe(255);
 });
 
-for (const width of [1280, 1920, 3840]) test(`Canvas2D clips shelf motion without repainting artwork above it at ${width}`, async ({page, baseURL}) => {
+const clippedShelf = (width: number) => test(`Canvas2D clips shelf motion without repainting artwork above it at ${width}`, async ({page, baseURL}) => {
   await page.setViewportSize({ width, height: width * 9 / 16 });
   await openCanvasHome(page, baseURL!);
   const result = await page.evaluate(async () => {
@@ -180,11 +180,12 @@ for (const width of [1280, 1920, 3840]) test(`Canvas2D clips shelf motion withou
     const values: number[] = [];
     let mismatch = false;
     try {
-      for (const y of [-118, 100, -180]) {
+      for (const [top, y] of [[250.5, -118], [275.25, 100], [250.5, -180]]) {
         ctx.drawImage = function (...args: Parameters<typeof draw>) {
           unrelated++;
           draw.apply(ctx, args);
         } as typeof draw;
+        viewport.y = top;
         card.y = y;
         await frame();
         ctx.drawImage = draw;
@@ -206,10 +207,16 @@ for (const width of [1280, 1920, 3840]) test(`Canvas2D clips shelf motion withou
   });
   expect(result.white).toBe(255);
   expect(result.values[0]).toBeGreaterThan(result.before);
-  expect(result.values[2]).toBe(result.before);
+  expect(result.values.slice(1)).toEqual([result.before, result.before]);
   expect(result.restored).toBe(true);
   expect(result.mismatch).toBe(false);
   expect(result.unrelated).toBe(0);
+});
+
+for (const width of [1280, 1920, 3840]) clippedShelf(width);
+test.describe("high-density shelves", () => {
+  test.use({ deviceScaleFactor: 4 });
+  clippedShelf(960);
 });
 
 test("Canvas2D inserts and retires a layer below stationary artwork during a reversal", async ({
