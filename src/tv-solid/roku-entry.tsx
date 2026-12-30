@@ -23,7 +23,8 @@ import { NativeSync, motionRoot, modalRoot, opacityWithin } from "./platform/nat
 import { localNativeClip } from "./platform/native-clipping";
 import { logoLayout } from "./platform/logo-layout";
 import { imageSource, configureImageApiOrigin } from "./remote/image-source";
-import { CompositorAnimation, compositorEasing, type MotionKey, type MotionFeedback } from "../../roku/src/roku/compositor-animation";
+import { CompositorAnimation, compositorEasing, type MotionAction, type MotionKey, type MotionFeedback } from "../../roku/src/roku/compositor-animation";
+import { MotionBindings } from "../../roku/src/roku/motion-bindings";
 import { motionGroupGeometry, visitMotionLayers } from "./platform/native-motion-geometry";
 import { nativeVisualLayer } from "./platform/native-visual-layer";
 import { nativePaintInsertionIndex } from "./platform/native-paint-order";
@@ -184,7 +185,18 @@ function sizeHolder(record: NativeRecord, width: number, height: number) {
   holder.flush();
 }
 
-type MotionGroup = { root: any; layer: any; holder: any; clipper: any; references: number; members: { node: any; holder: any }[]; parent?: MotionGroup; key: any; paint?: (kind: string, child: any) => void };
+type MotionGroup = {
+  root: any;
+  layer: any;
+  holder: any;
+  clipper: any;
+  bindings?: MotionBindings;
+  references: number;
+  members: { node: any; holder: any }[];
+  parent?: MotionGroup;
+  key: any;
+  paint?: (kind: string, child: any) => void;
+};
 
 const nativeRecords = new Map<any, NativeRecord>();
 const nativeNow = () => performance.now();
@@ -232,14 +244,8 @@ function insertMotionMember(group: MotionGroup, member: { node: any; holder: any
 
 function releaseGroup(group: MotionGroup) {
   if (--group.references > 0) return;
-  const hooks = (group.holder as any).onDestroyHooks as Set<() => void> | undefined;
   group.holder.destroy();group.clipper.destroy();
-  if (hooks) {
-    for (const hook of [...hooks]) {
-      try { hook(); } catch {}
-    }
-    hooks.clear();
-  }
+  group.bindings?.destroy();
   const layers = motionGroups.get(group.root)!;
   layers.delete(group.key);
   if (!layers.size) {
@@ -313,7 +319,7 @@ function adoptMotion(record: NativeRecord, root: any, key = record.layer) {
   const unlock = () => { for (const group of groups) group.holder.nativeMotionOwned?.delete(property); };
   const sink = {
     prepare() { groups = [...(motionGroups.get(node)?.values() ?? [])];for (const group of groups) { group.holder.nativeMotionOwned ??= new Set();group.holder.nativeMotionOwned.add(property); } },
-    send(action: any, serial: number, _to: number, duration: number, ease: string, reply: (feedback: MotionFeedback) => void) {
+    send(action: MotionAction, serial: number, _to: number, duration: number, ease: string, reply: (feedback: MotionFeedback) => void) {
       activeSerial = serial;
       const waiting = new Set(groups);
       let answered = false, anyPaused = false;
@@ -326,32 +332,18 @@ function adoptMotion(record: NativeRecord, root: any, key = record.layer) {
         }
         syncMotion(group, geometry);
         const nativeTarget = Number(group.holder[property]);
-        const event = 'on' + property[0].toUpperCase() + property.slice(1) + 'State';
-        const completeIfDone = (feedback: MotionFeedback) => {
-          if (waiting.size || answered) return;
+        const bindings = group.bindings ??= new MotionBindings(group.holder);
+        bindings.send(property, { serial, action, to: nativeTarget, duration: duration / 1000, easing: ease }, feedback => {
+          if (!alive || answered || serial !== activeSerial) return;
+          anyPaused ||= feedback.state === 'paused';
+          waiting.delete(group);
+          if (waiting.size) return;
           answered = true;
-          const value = factor ? modelValue + (feedback.value - nativeTarget) / factor : modelValue;
+          const value = modelValue + (feedback.value - nativeTarget) / factor;
           const state = anyPaused ? 'paused' : 'stopped';
           if (state === 'stopped') unlock();
           reply({ ...feedback, state, value });
-        };
-        const hooks: Set<() => void> = ((group.holder as any).onDestroyHooks ??= new Set());
-        const onDestroy = () => {
-          hooks.delete(onDestroy);
-          if (!alive || answered || serial !== activeSerial) return;
-          waiting.delete(group);
-          completeIfDone({ serial, state: 'stopped', value: nativeTarget });
-        };
-        hooks.add(onDestroy);
-        setProp(group.holder.dom, event, (feedback: MotionFeedback) => {
-          if (!alive || answered || serial !== activeSerial || feedback.serial !== serial || group.holder.destroyed) return;
-          if (feedback.state !== 'stopped' && feedback.state !== 'paused') return;
-          if (action !== 'pause' && feedback.state === 'paused') return;
-          hooks.delete(onDestroy);
-          anyPaused ||= feedback.state === 'paused';waiting.delete(group);
-          completeIfDone(feedback);
         });
-        setProp(group.holder.dom, property + 'Request', { serial, action, to: nativeTarget, duration: duration / 1000, easing: ease });
       });
       if (!waiting.size && !answered && alive && serial === activeSerial) {
         answered = true;
@@ -361,8 +353,7 @@ function adoptMotion(record: NativeRecord, root: any, key = record.layer) {
     },
     dispose() {
       alive = false;
-      for (const group of groups) if (!group.holder.destroyed)
-        setProp(group.holder.dom, property + 'Request', {serial:-1,action:'stop'});
+      for (const group of groups) group.bindings?.stop(property);
       unlock();
     },
   };
