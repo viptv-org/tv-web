@@ -709,3 +709,151 @@ diff --git a/node_modules/@solidtv/renderer/src/core/textures/svg.ts b/node_modu
        freeCanvas(canvas);
        return { data: bitmap, w, h, premultiply: false };
      }, imageData);
+diff --git a/node_modules/@solidtv/renderer/src/core/text/sdfFont.ts b/node_modules/@solidtv/renderer/src/core/text/sdfFont.ts
+--- a/node_modules/@solidtv/renderer/src/core/text/sdfFont.ts
++++ b/node_modules/@solidtv/renderer/src/core/text/sdfFont.ts
+@@ -204,6 +204,11 @@
+   data: SdfFontData,
+   metrics: FontMetrics | undefined,
+ ): SdfFont {
++  const packedData = data as SdfFontData & {
++    tvKerning?: { columns: number[]; amounts: number[]; rows: [number, number[]][] };
++  };
++  const packed = packedData.tvKerning;
++  const compact = packed !== undefined;
+   const kernings: KerningTable = {};
+   const pairs = data.kernings ?? [];
+   // The layout's kerning: a column per glyph that starts a pair, and a row
+@@ -223,7 +228,9 @@
+       columns.set(pair.first, columns.size);
+     }
+   }
+-  const kernAmounts = new Float64Array(pairs.length + 1);
++  const kernAmounts = packed
++    ? new Float64Array(packed.amounts)
++    : new Float64Array(pairs.length + 1);
+   const rows = new Map<number, KerningRow>();
+   for (let i = 0; i < pairs.length; i++) {
+     const pair = pairs[i]!;
+@@ -237,6 +244,35 @@
+     }
+     kernAmounts[i + 1] = pair.amount;
+     row[columns.get(pair.first)!] = pair.amount === undefined ? 0 : i + 1;
++  }
++  if (packed) {
++    for (let i = 0; i < packed.columns.length; i++) {
++      columns.set(packed.columns[i]!, i);
++    }
++    for (const [second, row] of packed.rows) {
++      rows.set(second, new Uint16Array(row));
++    }
++    // Both public inspection views must preserve the generator’s pair order.
++    delete packedData.tvKerning;
++    Object.defineProperty(data, 'kernings', {
++      configurable: true,
++      enumerable: true,
++      get() {
++        const list: SdfFontData['kernings'] = [];
++        for (const [first, column] of columns) {
++          for (const [second, row] of rows) {
++            const index = row[column]!;
++            if (index === 0) continue;
++            const amount = kernAmounts[index]!;
++            list.push({ first, second, amount });
++            const firsts = kernings[second] ?? (kernings[second] = {});
++            firsts[first] = amount;
++          }
++        }
++        Object.defineProperty(data, 'kernings', { value: list, writable: true });
++        return list;
++      },
++    });
+   }
+   // A repeated id keeps its last glyph, in `glyphs` and in the records. An
+   // id that is not an integer is in `glyphs` only: no code point finds it.
+@@ -311,7 +347,10 @@
+   return {
+     data,
+     glyphs,
+-    kernings,
++    get kernings() {
++      if (compact) void data.kernings;
++      return kernings;
++    },
+     metrics: resolved,
+     sizes: new Map<number, NormalizedFontMetrics>(),
+     pages,
+diff --git a/node_modules/@solidtv/renderer/dist/src/core/text/sdfFont.js b/node_modules/@solidtv/renderer/dist/src/core/text/sdfFont.js
+--- a/node_modules/@solidtv/renderer/dist/src/core/text/sdfFont.js
++++ b/node_modules/@solidtv/renderer/dist/src/core/text/sdfFont.js
+@@ -98,6 +98,9 @@
+  * to the glyph's top, in font units.
+  */
+ export function parseSdfFont(name, data, metrics) {
++    const packedData = data;
++    const packed = packedData.tvKerning;
++    const compact = packed !== undefined;
+     const kernings = {};
+     const pairs = data.kernings ?? [];
+     // The layout's kerning: a column per glyph that starts a pair, and a row
+@@ -117,7 +120,9 @@
+             columns.set(pair.first, columns.size);
+         }
+     }
+-    const kernAmounts = new Float64Array(pairs.length + 1);
++    const kernAmounts = packed
++        ? new Float64Array(packed.amounts)
++        : new Float64Array(pairs.length + 1);
+     const rows = new Map();
+     for (let i = 0; i < pairs.length; i++) {
+         const pair = pairs[i];
+@@ -131,6 +136,36 @@
+         }
+         kernAmounts[i + 1] = pair.amount;
+         row[columns.get(pair.first)] = pair.amount === undefined ? 0 : i + 1;
++    }
++    if (packed) {
++        for (let i = 0; i < packed.columns.length; i++) {
++            columns.set(packed.columns[i], i);
++        }
++        for (const [second, row] of packed.rows) {
++            rows.set(second, new Uint16Array(row));
++        }
++        // Both public inspection views must preserve the generator’s pair order.
++        delete packedData.tvKerning;
++        Object.defineProperty(data, 'kernings', {
++            configurable: true,
++            enumerable: true,
++            get() {
++                const list = [];
++                for (const [first, column] of columns) {
++                    for (const [second, row] of rows) {
++                        const index = row[column];
++                        if (index === 0)
++                            continue;
++                        const amount = kernAmounts[index];
++                        list.push({ first, second, amount });
++                        const firsts = kernings[second] ?? (kernings[second] = {});
++                        firsts[first] = amount;
++                    }
++                }
++                Object.defineProperty(data, 'kernings', { value: list, writable: true });
++                return list;
++            },
++        });
+     }
+     // A repeated id keeps its last glyph, in `glyphs` and in the records. An
+     // id that is not an integer is in `glyphs` only: no code point finds it.
+@@ -197,7 +232,11 @@
+     return {
+         data,
+         glyphs,
+-        kernings,
++        get kernings() {
++            if (compact)
++                void data.kernings;
++            return kernings;
++        },
+         metrics: resolved,
+         sizes: new Map(),
+         pages,

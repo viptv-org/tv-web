@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 import { solidStartup } from "./scripts/solid-startup";
+import { compactFontData } from "./scripts/compact-font-data";
 import {remoteBoundary} from "./scripts/remote-boundary";
 import solid from "vite-plugin-solid";
 // Opt-in LAN preview upstream; defaults to the production origin only when
@@ -32,7 +33,7 @@ const previewProxy = () => ({
   },
 });
 export default defineConfig(({ command }) => ({
-  plugins: [solidStartup(), remoteBoundary(), solid({ include: /src\/tv-solid\/.*\.tsx$/, solid: { moduleName: "@solidtv/solid", generate: "universal" } })],
+  plugins: [compactFontData(), solidStartup(), remoteBoundary(), solid({ include: /src\/tv-solid\/.*\.tsx$/, solid: { moduleName: "@solidtv/solid", generate: "universal" } })],
   // The player contract resolves from the pinned vendored source, not the
   // generated dist-js of a sibling checkout.
   resolve: { dedupe: ["solid-js", "@solidtv/solid", "@solidtv/renderer"], alias: { "@viptv/video": fileURLToPath(new URL("./vendor/video/src/index.ts", import.meta.url)) } },

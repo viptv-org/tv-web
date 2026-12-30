@@ -5841,3 +5841,11 @@ Keep the controls below captions and clear them with the player.
 The isolated 4× CPU runs limited Chromium to four cores and 2 GiB. Focus
 remained responsive in the accelerated browser. Software WebGL still
 dropped video frames. These measurements do not qualify device playback.
+
+# Startup cover and WebGL font maps
+
+The startup checks cover normal and reduced motion, delayed styles and
+fonts, retries, stuck entries and context loss. The SDF checks compare
+glyphs, kerning rows and public inspection tables on both renderer builds
+and verify package inclusion with a relative base. The ten maps occupy
+821,629 bytes before HTTP compression.
