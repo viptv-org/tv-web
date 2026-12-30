@@ -253,6 +253,37 @@ test("Canvas2D restores rounded edges after a small overlapping label retires", 
   expect(changed).toBe(false);
 });
 
+test("Canvas2D settles the source checkmark on its first visible paint at fractional scale", async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 1540, height: 754 });
+  await openCanvasHome(page, baseURL!);
+  await page.keyboard.press("Enter");
+  await expect(page.locator("html")).toHaveAttribute("data-tv-sources", "8");
+  const checkmark = await page.waitForFunction(() => {
+    const { stage } = (window as any).__viptvRenderer;
+    if (stage.hasSceneUpdates() || stage.txManager.hasPendingLoads()) return;
+    return stage.renderList.find((n: any) => n.props.w === 20 && n.props.h === 20 && n.textureLoaded && n.absX > 1700);
+  });
+  const result = await checkmark.evaluate(async (node: any) => {
+    const renderer = (window as any).__viptvRenderer;
+    const canvas = document.querySelector<HTMLCanvasElement>("#app canvas")!;
+    const ctx = canvas.getContext("2d")!;
+    const scale = renderer.stage.pixelRatio;
+    const check = () => ctx.getImageData(
+      Math.round(node.absX * scale), Math.round(node.absY * scale),
+      Math.round(node.props.w * scale), Math.round(node.props.h * scale),
+    ).data;
+    const first = check();
+    for (let i = 0; i < 4; i++) {
+      renderer.stage.setClearColor(0);
+      renderer.requestRender();
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+    }
+    const last = check();
+    return { visible: first.some((v, i) => i % 4 === 0 && v > 200), stable: first.every((v, i) => v === last[i]) };
+  });
+  expect(result).toEqual({ visible: true, stable: true });
+});
+
 test("Canvas2D keeps fractional-scale artwork stable across a full repaint", async ({
   page,
   baseURL,

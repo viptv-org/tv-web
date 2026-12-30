@@ -895,7 +895,7 @@ index 18daae5..693e157 100644
      protected tintCache: {
          key: string;
 diff --git a/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasTexture.js b/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasTexture.js
-index 0e573b5..6c3cce4 100644
+index 0e573b5..e62be62 100644
 --- a/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasTexture.js
 +++ b/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasTexture.js
 @@ -1,10 +1,18 @@
@@ -1003,7 +1003,7 @@ index 0e573b5..6c3cce4 100644
          if (this.tintCache?.key === key) {
              return this.tintCache.image;
          }
-@@ -86,6 +134,169 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -86,6 +134,170 @@ export class CanvasTexture extends CoreContextTexture {
          this.updateMemSize();
          return tintedImage;
      }
@@ -1122,13 +1122,14 @@ index 0e573b5..6c3cce4 100644
 +        if (this.prescaledCache?.key === key) {
 +            return this.prescaledCache.image;
 +        }
-+        if (!this.allowWideBake && this.prescalePendingKey !== key) {
++        const immediate = this.allowWideBake || this.textureSource.props.type === 'svg';
++        if (!immediate && this.prescalePendingKey !== key) {
 +            this.prescalePendingKey = key;
 +            this.prescalePendingHits = 1;
 +            this.bakeDeferred = true;
 +            return undefined;
 +        }
-+        if (!this.allowWideBake && this.prescalePendingHits < 2) {
++        if (!immediate && this.prescalePendingHits < 2) {
 +            this.prescalePendingHits++;
 +            this.bakeDeferred = true;
 +            return undefined;
@@ -1173,7 +1174,7 @@ index 0e573b5..6c3cce4 100644
      tintTexture(source, color) {
          const { width, height } = source;
          const canvas = document.createElement('canvas');
-@@ -129,7 +340,8 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -129,7 +341,8 @@ export class CanvasTexture extends CoreContextTexture {
              return { w: data.width, h: data.height };
          }
          else if ((typeof ImageBitmap !== 'undefined' && data instanceof ImageBitmap) ||
@@ -2326,10 +2327,10 @@ index ebdaea6..86ae642 100644
    }
  
 diff --git a/node_modules/@solidtv/renderer-canvas/src/core/renderers/canvas/CanvasTexture.ts b/node_modules/@solidtv/renderer-canvas/src/core/renderers/canvas/CanvasTexture.ts
-index b437807..1416dfb 100644
+index b437807..a0c3a00 100644
 --- a/node_modules/@solidtv/renderer-canvas/src/core/renderers/canvas/CanvasTexture.ts
 +++ b/node_modules/@solidtv/renderer-canvas/src/core/renderers/canvas/CanvasTexture.ts
-@@ -1,10 +1,13 @@
+@@ -1,10 +1,14 @@
  import type { Dimensions } from '../../../common/CommonTypes.js';
  import { assertTruthy } from '../../../utils.js';
 -import { formatRgba, type IParsedColor } from '../../lib/colorParser.js';
@@ -2339,13 +2340,14 @@ index b437807..1416dfb 100644
  import { CoreContextTexture } from '../CoreContextTexture.js';
 -import { closeImageBitmap, type Texture } from '../../textures/Texture.js';
 +import { closeImageBitmap, type Texture, type TextureCoords } from '../../textures/Texture.js';
++import type { ImageTexture } from '../../textures/ImageTexture.js';
  
  export class CanvasTexture extends CoreContextTexture {
 +  static readonly prescalePixelLimit = 140000;
    protected image:
      | ImageBitmap
      | HTMLCanvasElement
-@@ -16,6 +19,23 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -16,6 +20,23 @@ export class CanvasTexture extends CoreContextTexture {
          image: HTMLCanvasElement;
        }
      | undefined;
@@ -2369,7 +2371,7 @@ index b437807..1416dfb 100644
  
    load(): void {
      const textureData = this.textureSource.textureData;
-@@ -55,8 +75,37 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -55,8 +76,37 @@ export class CanvasTexture extends CoreContextTexture {
      // This backend took ownership of the bitmap at load (see `load`), so it
      // closes it here to release the native pixel memory deterministically.
      closeImageBitmap(this.image);
@@ -2407,7 +2409,7 @@ index b437807..1416dfb 100644
    }
  
    free(): void {
-@@ -67,16 +116,21 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -67,16 +117,21 @@ export class CanvasTexture extends CoreContextTexture {
    }
  
    updateMemSize(): void {
@@ -2438,7 +2440,7 @@ index b437807..1416dfb 100644
      }
    }
  
-@@ -94,12 +148,16 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -94,12 +149,16 @@ export class CanvasTexture extends CoreContextTexture {
  
      if (color.isWhite) {
        if (this.tintCache) {
@@ -2456,7 +2458,7 @@ index b437807..1416dfb 100644
      if (this.tintCache?.key === key) {
        return this.tintCache.image;
      }
-@@ -113,6 +171,183 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -113,6 +172,184 @@ export class CanvasTexture extends CoreContextTexture {
      return tintedImage;
    }
  
@@ -2589,13 +2591,14 @@ index b437807..1416dfb 100644
 +    if (this.prescaledCache?.key === key) {
 +      return this.prescaledCache.image;
 +    }
-+    if (!this.allowWideBake && this.prescalePendingKey !== key) {
++    const immediate = this.allowWideBake || (this.textureSource as ImageTexture).props.type === 'svg';
++    if (!immediate && this.prescalePendingKey !== key) {
 +      this.prescalePendingKey = key;
 +      this.prescalePendingHits = 1;
 +      this.bakeDeferred = true;
 +      return undefined;
 +    }
-+    if (!this.allowWideBake && this.prescalePendingHits < 2) {
++    if (!immediate && this.prescalePendingHits < 2) {
 +      this.prescalePendingHits++;
 +      this.bakeDeferred = true;
 +      return undefined;
@@ -2640,7 +2643,7 @@ index b437807..1416dfb 100644
    protected tintTexture(
      source: ImageBitmap | HTMLCanvasElement | HTMLImageElement,
      color: string,
-@@ -167,7 +402,8 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -167,7 +404,8 @@ export class CanvasTexture extends CoreContextTexture {
        return { w: data.width, h: data.height };
      } else if (
        (typeof ImageBitmap !== 'undefined' && data instanceof ImageBitmap) ||
