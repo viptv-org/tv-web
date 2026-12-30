@@ -657,7 +657,7 @@ describe("player title and signed-in splash stay inside the safe area", () => {
     view: { saved: false, progress: null },
   });
 
-  it("wraps a long VOD player title to two lines inside the safe area and moves the subtitle down", () => {
+  it("keeps the compact VOD caption below the fallback logo and clear of the badge", () => {
     mount(PlayerControlsView, {
       playback: {
         snapshot: () => undefined,
@@ -671,9 +671,12 @@ describe("player title and signed-in splash stay inside the safe area", () => {
     });
     const title = labelNodes().find(node => node.props.content === UNBROKEN_NAME)!;
     expect(title, "title").toBeTruthy();
-    expect(Number(title.props.x)).toBe(96);
-    expect(Number(title.props.maxwidth)).toBe(1728);
-    expect(Number(title.props.maxlines)).toBe(2);
+    const brand = graphics.nodes.find(node => node.children.includes(title))!;
+    expect(brand.props.x).toBe(96);
+    expect(brand.props.w).toBe(1368);
+    expect(title.props.maxwidth).toBe(brand.props.w);
+    expect(title.props.maxlines).toBe(1);
+    expect(title.props.y).toBeGreaterThanOrEqual(12);
     const badge = labelNodes().find(node => node.props.content === "Gateway")!;
     expect(badge, "delivery badge").toBeTruthy();
     expect(Number(badge.props.x) + Number(badge.props.w)).toBe(1824);

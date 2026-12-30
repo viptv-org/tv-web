@@ -84,7 +84,7 @@ it("empties the bar on the renderer's clock instead of a JavaScript timer", () =
   expect(graphics.runs[0].settings.easing).toBe("linear");
   expect(graphics.runs[0].settings.duration).toBeCloseTo(HERO_SLIDE_MS, -2);
   expect(frames).not.toHaveBeenCalled();
-  expect(fill.w).toBe(48);
+  expect(fill.w).toBe(150);
 });
 
 it("starts the countdown where it actually is, not where it began", () => {
@@ -92,7 +92,7 @@ it("starts the countdown where it actually is, not where it began", () => {
   const fill = mount({ started: 5000 - HERO_SLIDE_MS / 2, running: true });
 
   // Half the slide has passed, so half the bar is gone and half the time is.
-  expect(fill.w).toBe(24);
+  expect(fill.w).toBe(75);
   expect(graphics.runs[0].settings.duration).toBe(HERO_SLIDE_MS / 2);
 });
 
@@ -100,7 +100,7 @@ it("shows a full bar when the cycle is not running", () => {
   vi.spyOn(performance, "now").mockReturnValue(1000);
   const fill = mount({ started: 1000, running: false });
 
-  expect(fill.w).toBe(48);
+  expect(fill.w).toBe(150);
   expect(graphics.runs).toEqual([]);
 });
 

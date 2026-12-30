@@ -27,9 +27,9 @@ describe('the ambient hero band', () => {
     }
   });
 
-  it('draws the artwork into the band itself and lets the cover fit crop it', () => {
+  it('offsets the Premiere image while preserving the full-width fade band', () => {
     const stage = heroStage('hero');
-    expect(stage.image).toEqual(stage.band);
+    expect(stage.image).toEqual({ x: 390, y: 26, width: 1760, height: 990 });
     expect(stage.clipped).toBe(false);
     expect(stage.scrim).toBe(true);
     expect(stage.blur).toBe(0);
