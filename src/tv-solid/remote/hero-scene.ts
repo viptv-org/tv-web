@@ -68,13 +68,13 @@ export function createHeroScene(options: {
 
   /** The carousel line: where the poster shelves start, and therefore where the
    * hero band ends. */
-  const shelfTitleY = () => {
+  const shelfTitleY = createMemo(() => {
     const rows = options.home()?.rows ?? [];
     const id = rows[Math.min(options.row(), Math.max(0, rows.length - 1))]?.id;
     return options.zone() === "rows"
       ? id === "continue" ? CAROUSEL_TOP.continue : CAROUSEL_TOP.portrait
       : CAROUSEL_TOP.hero;
-  };
+  });
 
   const openedTitle = () => {
     const loaded = options.detail()?.item;

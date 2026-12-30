@@ -1,5 +1,5 @@
 /** @jsxImportSource @solidtv/solid */
-import { createEffect, createMemo, createSignal, Index, onCleanup, onMount, Show, type Accessor, type JSX } from "solid-js";
+import { createEffect, createMemo, createRenderEffect, createSelector, createSignal, Index, untrack, onCleanup, onMount, Show, type Accessor, type JSX } from "solid-js";
 import type { ElementNode } from "@solidtv/solid";
 import { KeyedFor, TvView } from "../runtime";
 import { Button, cardOutline, icon, Label, palette } from "./visuals";
@@ -23,6 +23,25 @@ const MOTION = {
   y: { duration: 200, easing: "ease-out" },
 };
 
+
+function prepareNeighbour<T extends { row: Row }>(desired: Accessor<T>, selected: Accessor<boolean>) {
+  const [ready, setReady] = createSignal(desired());
+  createRenderEffect(() => {
+    const value = desired(), prior = untrack(ready);
+    if (value === prior) return;
+    if (value.row.id === prior.row.id || selected()) {
+      setReady(() => value);
+      return;
+    }
+    // A recycled neighbour lies outside both ends of this move. Reuse it before the next one.
+    let cancelled = false;
+    const frame = requestAnimationFrame(() => whenIdle(() => {
+      if (!cancelled) setReady(() => value);
+    }));
+    onCleanup(() => { cancelled = true; cancelAnimationFrame(frame); });
+  });
+  return ready;
+}
 
 export function HomeShelves(props: {
   rows: Row[];
@@ -98,11 +117,13 @@ export function HomeShelves(props: {
     <TvView x={LAYOUT.inset} y={530} w={CONTENT_WIDTH} h={550} clipping>
       <TvView y={origin()} transition={motion}>
       <KeyedFor each={window()} keyOf={model => model.slot}>
-        {model => {
+        {desired => {
+          const selected = createMemo(() => desired().index === props.row);
+          const model = native ? desired : prepareNeighbour(desired, selected);
+          const focused = createSelector(() => selected() && props.focused ? props.column : -1);
           // Rendering must preserve the producer indices used by previews and playback.
           const cards = createMemo(() => model().row.cards);
           const stops = createMemo(() => rowStops(model().row));
-          const selected = createMemo(() => model().index === props.row);
           const portrait = createMemo(() => model().row.id !== "continue");
           const width = createMemo(() => homeCardSize(portrait()).width);
           const height = createMemo(() => homeCardSize(portrait()).height);
@@ -130,7 +151,7 @@ export function HomeShelves(props: {
               snap(railNode(), -layout().offset);snap(focusNode(), layout().focus);
             });
           });
-          const alpha = createMemo(() => selected() || moving() ? 1 : 0);
+          const alpha = createMemo(() => selected() || (moving() && model() === desired()) ? 1 : 0);
           const railStart = createMemo(() =>
             Math.min(layout().start, Math.max(0, cards().length - CARD_SLOTS)),
           );
@@ -181,7 +202,7 @@ export function HomeShelves(props: {
                     {entry => {
                       const absolute = createMemo(() => entry().index);
                       const shouldPreload = createMemo(() => alpha() > 0 && Math.abs(absolute() - index()) <= 4);
-                      return props.renderTile(() => entry().card, absolute, () => absolute() * step(), () => selected() && props.focused && absolute() === props.column, portrait, shouldPreload);
+                      return props.renderTile(() => entry().card, absolute, () => absolute() * step(), () => focused(absolute()), portrait, shouldPreload);
                     }}
                   </KeyedFor>
                   <Show when={showsSeeAll()}>

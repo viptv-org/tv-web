@@ -249,8 +249,25 @@ export function RootScreen(props: { view: AppView }) {
     preparationParent()?.item, home()));
   const playingTitle = createMemo(() => playbackParent(activeAction()?.card,
     preparationParent()?.item, home(), pickerCard()));
-  const focusCovered = () => !!overlay() || overlayClosing() || !!profileEditor() || screenSaver() ||
-    !!error() || !!pending() || loading() || sourceLoading() || !!openingSource() || initialBuffering();
+  const focusCovered = createMemo(() => !!overlay() || overlayClosing() || !!profileEditor() || screenSaver() ||
+    !!error() || !!pending() || loading() || sourceLoading() || !!openingSource() || initialBuffering());
+  // Reading one field must not subscribe every Home tile to the active row and hero.
+  const homeContent = {
+    get covered() { return focusCovered(); },
+    get home() { return home(); },
+    get hasHero() { return !!hero(); },
+    presentation: { card: displayHero, mode: heroPresentation.mode, current: heroPresentation.current },
+    focus: { zone, row, column, action: heroAction },
+    billboard: {
+      slide: () => Math.max(0, displayedFeatured()),
+      started: heroCycle.started,
+      active: () => !screenSaver() && !profileEditor() && !overlayClosing() && heroCycle.active() && heroCycle.animated(),
+    },
+    get shelfTop() { return shelfTitleY(); },
+    columnForRow: (shelf) => homeRowFocus.resolve(shelf),
+    isSaved,
+    get waiting() { return waiting(); },
+  } satisfies Parameters<typeof HomeView>[0]["content"];
   const welcomeChoiceCount = () => 1 + (setup.registration() ? 1 : 0) + (serverConfigurable ? 1 : 0);
   return (
     <>
@@ -294,13 +311,7 @@ export function RootScreen(props: { view: AppView }) {
                 day: calendarDay(), active: calendarEntry(), dayFocused: zone() === "calendar-days",
                 listFocused: zone() === "calendar-list", watchFocused: zone() === "calendar-watch",
                 waiting: waiting() && !calendar(), error: error() }} />
-              <HomeView screen={screen()} content={{ covered: focusCovered(), home: home(), hasHero: !!hero(),
-                presentation: { card: displayHero, mode: heroPresentation.mode, current: heroPresentation.current },
-                focus: { zone, row, column, action: heroAction },
-                billboard: { slide: () => Math.max(0, displayedFeatured()), started: heroCycle.started,
-                  active: () => !screenSaver() && !profileEditor() && !overlayClosing() && heroCycle.active() && heroCycle.animated() },
-                shelfTop: shelfTitleY(), columnForRow: (shelf: any) => homeRowFocus.resolve(shelf), isSaved,
-                waiting: waiting() }} />
+              <HomeView screen={screen()} content={homeContent} />
               <DetailView screen={screen()} content={{ detail: detailForDisplay(),
                 loaded: !!detail(), waiting: waiting(), choosing: askedSeason() !== undefined,
                 hasEpisodes: detailShowsEpisodes(), episodes: detailEpisodes(), zone: zone(), column: column(),
