@@ -305,12 +305,17 @@ export function createAppScenes(options: {
       snapshot();
       return player.soundOnly;
     });
-    const subtitleAppearance = createMemo(() => {
+    // A decoder publication tells us that the lease *may* have changed.
+    // Keep the same appearance through ordinary position and buffer updates.
+    const captionSettings = createMemo(() => {
       snapshot();
+      const leaseId = player.leaseId;
       const override = tv.captionOverride();
-      const prefs = preferences()?.preferences;
-      const leaseAppearance = override && override.leaseId === player.leaseId ? override.appearance : player.subtitleAppearance;
-      const resolved = resolveCaptionAppearance(leaseAppearance, prefs);
+      const appearance = override && override.leaseId === leaseId ? override.appearance : player.subtitleAppearance;
+      return { leaseId, appearance };
+    }, undefined, { equals: (a, b) => a.leaseId === b.leaseId && a.appearance === b.appearance });
+    const subtitleAppearance = createMemo(() => {
+      const resolved = resolveCaptionAppearance(captionSettings().appearance, preferences()?.preferences);
       return {
         fontScale: resolved.fontScale,
         textColor: captionCssColor(resolved.textColor),
@@ -772,7 +777,7 @@ export function createAppScenes(options: {
     heroCycle, heroIntentCard, heroLogoBox, heroPresentation, heroScene, heroSlide, hidePlayerControls, history, interruptHero, invalidateHistory, isSaved, libraryControlCount, libraryDefaultQuery, libraryQuery, load,
     libraryFilters, librarySort, libraryType, list, liveChannelIndex, liveEmptyFocus, liveFailure, liveGroup, liveIdentity, livePages, liveRecovery, liveScene, liveSpread, liveViewer,
     loadHomePage, loadCalendarMonth, moreChannels, moveChannel, moveSearchRow, moveToItem, navigate, navigationScene, openDetail, releaseTitle: navigationScene.releaseTitle, openSourceMenuOptions, openTracks, pageRequestOwner, pageSignal,
-    paging, picker, pickerCard, player, playerActions, playerButtons, playerButtonBounds, playerScene, playerTools, playerTransport: playerScene.transport, transport: playerScene.transport, initialBuffering, soundRecovery, sourceHealth, subtitleCue, subtitleAppearance, subtitleSync, subtitleSyncStatus, deliveryBadge, playerSoundOnly,
+    paging, picker, pickerCard, player, playerActions, playerButtons, playerButtonBounds, playerScene, playerTools, playerTransport: playerScene.transport, transport: playerScene.transport, initialBuffering, soundRecovery, sourceHealth, subtitleCue, subtitleAppearance, captionSettings, subtitleSync, subtitleSyncStatus, deliveryBadge, playerSoundOnly,
     revealEndedControls: playerScene.revealEndedControls, scheduleRevisions: shell.scheduleRevisions, previewCard, programs, refreshChannelPage, refreshDetail, remember, rememberContentFocus, rememberHomeRow, rememberSearchRow,
     resetScope, restartHeroCycling, restartPaging, restorePrevious, retry: () => retry(), savedList, search, searchChannelError, searchChannelPages, searchChannelPaging, searchChannels, searchChannelsPending, searchError, searchMediaPending,
     searchNeedsRetry, searchResults, searchRowIndex, searchRowPositions, searchScene, searchSignal, seasonIndex, segments, session, setCalendar, setCalendarDay, setCalendarEntry, setCalendarHeaderFocus, setCalendarMonth, setDetail, setDetailAction,

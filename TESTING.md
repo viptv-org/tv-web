@@ -102,6 +102,14 @@ cancellation, late release, retained position and track choice. Chromium
 1920×1080. Physical decoder output, audio audibility, lip-sync, and HDMI and
 private-listening transitions remain unverified.
 
+# Caption lifetime during playback (#396)
+
+The Web, webOS and Tizen fixtures verify a real HLS cue, its line above the
+controls and the identity of its stylesheet through two time updates. The
+track-list check remains active for browsers that add tracks silently. The
+clock tests cover both renderers with sparse time updates. Platform fixtures
+do not establish device-specific caption support.
+
 # Subtitle edge style, position and box opacity (#356)
 
 `src/tv-solid/remote/player/caption-backing.ts` parses profile and control colours as `#AARRGGBB` (`#BF000000` is a 75% black box, `#CC000000` an 80% box), resolves `subtitle_edge_style` (`auto`, `outline`, `shadow`, `none`) and `subtitle_lift` (0–40 % of the player height) from the lease's `subtitle_appearance` first and profile preferences second, and keeps today's look (white text, 5 % black outline, no box, bottom) when the server sends neither. The browser `#tv-video::cue` rule draws the 16-step outline ring, the 6 % soft shadow or no edge, the box colour and opacity; automatic-line cues snap above the controls or the Audio & subtitles panel through `placeBrowserCues` and stay on screen, while file-set cue lines stay untouched. The drawn player overlay (Roku provider subtitles) draws the same outline ring, a hard shadow or no edge, the box and lift. Roku native `captionStyle` maps `outline` to `Text/Effect: Uniform`, `shadow` to `ShadowRight`, `none` to `None`, and keeps the box opacity; its caption node exposes no position, only Roku's named colours (app palette hexes read Default), no edge colour and no blurred shadow. Tizen AVPlay draws embedded captions itself and has no app-facing style API; hosted Tizen, webOS and the browser use the `::cue` path. Saving spreads the server's preferences, so `subtitle_edge_style` and `subtitle_lift` are sent back only to servers that sent them.

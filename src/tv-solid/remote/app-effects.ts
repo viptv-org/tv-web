@@ -1,12 +1,13 @@
-import { createEffect, onCleanup, type Accessor } from "solid-js";
+import { createEffect, createMemo, onCleanup, type Accessor } from "solid-js";
 import { RemoteError, type RemoteTvApi } from "./api";
 import { stremioHome } from "./stremio-home";
-import { applyCaptionAppearance } from "./player/caption-appearance";
+import { bindCaptionAppearance } from "./player/caption-appearance";
 import { setRendererPaused } from "../renderer-loop";
 import { TRACK_PANEL } from "./player/track-panel-layout";
 import { TIMING_PANEL } from "./player/timing-overlay";
 import { FRAME, LAYOUT } from "./layout";
 import type { Card, Home, Preferences } from "./types";
+import type { RemotePlayback } from "./playback";
 import type { PlayerSnapshot } from "../../../vendor/video/src/types";
 
 /** The app's own effects: the ones that belong to the shell, not to a scene.
@@ -29,7 +30,7 @@ export function createAppEffects(options: {
   snapshot: Accessor<PlayerSnapshot | undefined>;
   showControls: Accessor<boolean>;
   pauseRenderer?: Accessor<boolean>;
-  captionOverride: Accessor<{ leaseId: string; appearance: unknown } | undefined>;
+  captionSettings: Accessor<{ appearance: RemotePlayback["subtitleAppearance"] }>;
   replaceHome: (value: Home | undefined) => void;
   fail: (error: unknown) => void;
   progressFreshness: Accessor<number>;
@@ -38,7 +39,6 @@ export function createAppEffects(options: {
       work: (current: () => boolean) => Promise<boolean>) => void;
   };
   refreshDetail: (signal: AbortSignal, profile: string, commit: () => void, current: () => boolean) => Promise<unknown>;
-  player: { leaseId: string | undefined; subtitleAppearance: unknown };
   cardKey: (card: Card) => string;
   start: () => Promise<void>;
   autoStart: boolean;
@@ -95,17 +95,18 @@ export function createAppEffects(options: {
     }
   });
 
-  /** Captions follow the decoder's own appearance unless a lease overrode it. */
-  createEffect(() => {
-    options.snapshot();
-    const override = options.captionOverride();
-    const appearance = override?.leaseId === options.player.leaseId ? override?.appearance : options.player.subtitleAppearance;
+  const covered = createMemo(() => {
     const overlay = options.overlay()?.kind;
     const top = overlay === "tracks" ? TRACK_PANEL.y : overlay === "subtitle-timing" ? TIMING_PANEL.y : undefined;
-    const covered = top === undefined ? options.showControls() ? (FRAME.height - LAYOUT.controlRow) / FRAME.height : 0
+    return top === undefined ? options.showControls() ? (FRAME.height - LAYOUT.controlRow) / FRAME.height : 0
       : (FRAME.height - top + 18) / FRAME.height;
-    applyCaptionAppearance(appearance as never, options.preferences()?.preferences as never, covered);
   });
+  bindCaptionAppearance(
+    () => options.captionSettings().appearance,
+    () => options.preferences()?.preferences,
+    covered,
+    options.snapshot,
+  );
 
   /** Uninterrupted fullscreen playback needs no UI frames; sleep the renderer
    * until controls, an overlay, buffering or the next-episode offer returns. */
