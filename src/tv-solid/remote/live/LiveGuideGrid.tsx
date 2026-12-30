@@ -1,6 +1,6 @@
 /** @jsxImportSource @solidtv/solid */
 import { createMemo, createSelector, Index, Show, type Accessor } from "solid-js";
-import { TvView } from "../../runtime";
+import { textScale, TvView } from "../../runtime";
 import { Label, outline, palette } from "../visuals";
 import { timeOfDay } from "../time";
 import { ChannelEmblem } from "../ChannelEmblem";
@@ -20,6 +20,7 @@ const GUIDE_PITCH = LIVE_GUIDE_ROW_HEIGHT + LIVE_GUIDE_ROW_GAP;
 const WINDOW_WIDTH = CONTENT_WIDTH - LIVE_GUIDE_CHANNEL_WIDTH - LIVE_GUIDE_COLUMN_GAP;
 const TIMELINE_X = LAYOUT.inset + LIVE_GUIDE_CHANNEL_WIDTH + LIVE_GUIDE_COLUMN_GAP;
 const HEADER_Y = 450;
+const TIME_SIZE = 14;
 
 function layoutPrograms(programs: readonly Program[], start: number) {
   const end = start + LIVE_GUIDE_SPAN_MILLIS;
@@ -38,6 +39,17 @@ function layoutPrograms(programs: readonly Program[], start: number) {
 }
 
 type GuideCell = ReturnType<typeof layoutPrograms>[number];
+
+function canBatchTimes(cells: readonly GuideCell[]) {
+  if (native || cells.length < 2) return false;
+  const em = TIME_SIZE * textScale();
+  return cells.every((cell, i) => {
+    const previous = cells[i - 1];
+    // A zero maxwidth is unbounded, so a clipped time can paint into the next cell.
+    return cell.textWidth >= cell.time.length * em && (!previous ||
+      (previous.program.end_millis <= cell.program.start_millis && previous.x + previous.width <= cell.x));
+  });
+}
 
 export function LiveGuideGrid(props: { channels: readonly Channel[]; programs: Record<string, Program[]>; window: GuideWindow; selection: GuideSelection }) {
   const isRowSelected = createSelector(() => (props.selection.active() ? props.selection.index() : -1));
@@ -87,11 +99,12 @@ export function LiveGuideGrid(props: { channels: readonly Channel[]; programs: R
           const selected = createSelector(() => focusedRow() ? props.selection.program() ?? "" : undefined);
           const programs = createMemo(() => channel() && props.programs[channel().id]);
           const cells = createMemo(() => layoutPrograms(programs() ?? [], props.window.start()));
+          const batchTimes = createMemo(() => canBatchTimes(cells()));
           const timeLabel = (cell: Accessor<GuideCell>) => (
             <Label
-              x={native ? 12 : cell().x + 12}
+              x={batchTimes() ? cell().x + 12 : 12}
               y={32}
-              size={14}
+              size={TIME_SIZE}
               font="Onest500"
               maxwidth={cell().textWidth}
               maxlines={1}
@@ -172,13 +185,13 @@ export function LiveGuideGrid(props: { channels: readonly Channel[]; programs: R
                           content={cell().program.title}
                           color={selected(cell().program.id) ? "#111113" : palette.text}
                         />
-                        {native && timeLabel(cell)}
+                        {!batchTimes() && timeLabel(cell)}
                       </TvView>
                     );
                   }}
                 </Index>
                 {/* Adjacent times share a font atlas and one draw per row. */}
-                {!native && <Index each={cells()}>{timeLabel}</Index>}
+                {batchTimes() && <Index each={cells()}>{timeLabel}</Index>}
               </Show>
             </TvView>
           </TvView>

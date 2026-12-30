@@ -202,3 +202,33 @@ test("a late emblem cannot replace the channel now using its slot", async ({ pag
   await expect(state(page)).toHaveAttribute("data-tv-channel-id", "channel-4");
   expect(await lastEmblem()).toBe(fixture.cards[9].landscape);
 });
+
+test("overlapping and clipped programmes keep each time with its own tile", async ({ page, baseURL }) => {
+  await installRemoteBackend(page, baseURL!, { liveChannels: 2 });
+  await page.route("**/api/profiles/*/live/guides", route => {
+    const start = Math.floor(Date.now() / 1_800_000) * 1_800_000;
+    const guides = [[[0, 35], [10, 40]], [[-10, 1], [1, 40]]].map((times, row) => ({
+      channel_id: `channel-${row}`,
+      view: { current_program_id: "first", now_millis: start, window_start_millis: start, window_end_millis: start + 7_200_000 },
+      programs: times.map(([from, to], i) => ({
+        id: i ? "second" : "first", title: i ? "Second" : "First",
+        start_millis: start + from * 60_000, end_millis: start + to * 60_000,
+      })),
+    }));
+    return route.fulfill({ json: { guides } });
+  });
+  await page.goto("/tv/?platform=vizio&focusdebug=1");
+  await expect(state(page)).toHaveAttribute("data-tv-ready", "true");
+  await openNavigation(page, "live");
+  const paintOrder = () => page.evaluate(() => {
+    const labels: string[] = [];
+    const visit = (node: any) => {
+      if (node.isRenderable && node.absX >= 380 && node.absY >= 478 && node.viptvText)
+        labels.push(node.props.fontSize === 14 ? "time" : node.viptvText);
+      node.children?.forEach(visit);
+    };
+    visit((window as any).__viptvRenderer.stage.root);
+    return labels;
+  });
+  await expect.poll(paintOrder).toEqual(["First", "time", "Second", "time", "First", "time", "Second", "time"]);
+});
