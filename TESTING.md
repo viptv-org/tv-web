@@ -32,6 +32,21 @@ The device did not run the final composited focus path. Vizio and physical
 Roku remain unqualified. The separate bright-hero check in issue #379 expects
 the old 1920×901 image box and fails identically on the comparison build.
 
+# Transport positions and control timeout
+
+The layout checks revisit each focus stop, including the non-expanding Next
+and Skip actions. They change aspect, episode and track availability, the skip
+label and live mode, then verify the selected action and pointer bounds. The
+timer checks include seeking, buffering, clock corrections and disposal.
+
+A twelve-key warm-up and another 1,200 simulated focus moves produced twelve
+distinct arrays of tools and pointer bounds, down from 2,020. Repeating input
+extended the existing five-second deadline without scheduling 1,200 replacement
+timeouts. Ten alternating JavaScript interpreter runs took a median of 38.52 ms
+for 6,000 warm model updates, compared with 88.21 ms. The harness substituted
+the host timers and used the production Solid reactivity library. These are
+isolated JavaScript costs, independent of display timing.
+
 # Playback clock and timeline updates
 
 The focused player tests compare the playing and paused timelines on WebGL
