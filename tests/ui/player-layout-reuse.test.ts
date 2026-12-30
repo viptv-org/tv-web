@@ -5,7 +5,7 @@ import { createPlayerChrome } from "../../src/tv-solid/remote/player-chrome";
 const disposals: (() => void)[] = [];
 afterEach(() => {
   disposals.splice(0).forEach(dispose => dispose());
-  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
@@ -82,7 +82,8 @@ it("invalidates positions and labels as the lease, aspect setting and skip windo
 
 it("holds one deadline for repeated key activity and hides five seconds after the final key", () => {
   vi.useFakeTimers();
-  const timeout = vi.spyOn(globalThis,"setTimeout");
+  const timeout = vi.fn(globalThis.setTimeout);
+  vi.stubGlobal("setTimeout", timeout);
   const {chrome, visibility} = setup();
   const count = timeout.mock.calls.length;
   for (let i=0; i<30; i++) {
