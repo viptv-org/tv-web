@@ -7,6 +7,8 @@ import { motionEnabled } from "./animate";
 import { labelContent, labelLineheight } from "./label-text";
 import { nameIsCut, nameScrollDistance, startNameScroll } from "./name-scroll";
 
+const stationary = { width: 0, height: 0 };
+
 /** A single-line name: ellipsized until its element is focused, then the
  * text scrolls in full inside the same box and stops on blur. */
 export function NameLabel(props: {
@@ -24,6 +26,7 @@ export function NameLabel(props: {
   lineheight?: number;
 }) {
   const metrics = createMemo(() => {
+    if (!props.focused || !motionEnabled()) return stationary;
     const content = String(labelContent(props.content) ?? "");
     const lineheight = labelLineheight(props.font, props.size, props.lineheight);
     const measured = measureTvText({
@@ -33,12 +36,9 @@ export function NameLabel(props: {
       ...(props.letterspacing !== undefined ? { letterspacing: props.letterspacing } : {}),
       ...(lineheight !== undefined ? { lineheight } : {}),
     });
-    return { content, width: measured.w, height: measured.h };
+    return { width: measured.w, height: measured.h };
   });
-  const cut = createMemo(() => nameIsCut(metrics().width, props.maxwidth));
-  const scrolling = createMemo(
-    () => cut() && props.focused === true && motionEnabled(),
-  );
+  const scrolling = createMemo(() => metrics() !== stationary && nameIsCut(metrics().width, props.maxwidth));
   const top = () =>
     props.centerY !== undefined
       ? props.centerY - metrics().height / 2

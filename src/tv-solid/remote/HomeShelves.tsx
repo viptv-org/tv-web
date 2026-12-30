@@ -79,7 +79,11 @@ export function HomeShelves(props: {
   });
   const active = createMemo(() => Math.max(0, models().findIndex(model => model.index === props.row)));
   const windowStart = createMemo(() => Math.max(0, Math.min(active() - 1, models().length - 3)));
-  const window = createMemo(() => models().slice(windowStart(), windowStart() + 3));
+  const window = createMemo(() => {
+    const rows = models().slice(windowStart(), windowStart() + 3);
+    // Position by offset and keep browser subtrees mounted in physical slot order.
+    return native ? rows : rows.sort((a, b) => a.slot - b.slot);
+  });
   const origin = createMemo(() => props.top - (models()[active()]?.offset ?? 0) - 530);
   const markers = createMemo(() => {
     const count = props.rows.length, gap = Math.min(8, 220 / (count * 2));
@@ -157,6 +161,8 @@ export function HomeShelves(props: {
                 next.push(entry);
               }
             }
+            if (!native && next.length && next[0].index % CARD_SLOTS + next.length > CARD_SLOTS)
+              next.sort((a, b) => a.index % CARD_SLOTS - b.index % CARD_SLOTS);
             return next;
           });
           return <>
