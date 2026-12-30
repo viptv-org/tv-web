@@ -49,7 +49,7 @@ index 5692494..613be0c 100644
          else {
              animations = this._animations = {};
 diff --git a/node_modules/@solidtv/renderer-canvas/dist/src/core/CoreTextNode.js b/node_modules/@solidtv/renderer-canvas/dist/src/core/CoreTextNode.js
-index 44e1cd5..e6b995f 100644
+index 44e1cd5..a8ca982 100644
 --- a/node_modules/@solidtv/renderer-canvas/dist/src/core/CoreTextNode.js
 +++ b/node_modules/@solidtv/renderer-canvas/dist/src/core/CoreTextNode.js
 @@ -11,6 +11,8 @@ export var TextConstraint;
@@ -108,7 +108,11 @@ index 44e1cd5..e6b995f 100644
                  // It isn't renderable until the texture is loaded we have to set it to false here to avoid it
                  // being detected as a renderable default color node in the next frame
                  // it will be corrected once the texture is loaded
-@@ -210,14 +234,23 @@ export class CoreTextNode extends CoreNode {
+@@ -207,17 +231,27 @@ export class CoreTextNode extends CoreNode {
+                     // We do want the texture to load immediately. Routed through
+                     // updateTextureOwnership so the ownership cache stays in sync.
+                     this.updateTextureOwnership(true);
++                    this.textureLoaded = texture.state === 'loaded';
                  }
              }
          }
@@ -138,7 +142,7 @@ index 44e1cd5..e6b995f 100644
          this._renderInfo = result;
          this.emitTextLoadedEvent();
      }
-@@ -274,6 +307,7 @@ export class CoreTextNode extends CoreNode {
+@@ -274,6 +308,7 @@ export class CoreTextNode extends CoreNode {
          });
      }
      destroy(isChild = false) {
@@ -146,7 +150,7 @@ index 44e1cd5..e6b995f 100644
          if (this._waitingForFont === true && this.fontHandler) {
              this.fontHandler.stopWaitingForFont(this.textProps.fontFamily, this);
          }
-@@ -464,4 +498,3 @@ export class CoreTextNode extends CoreNode {
+@@ -464,4 +499,3 @@ export class CoreTextNode extends CoreNode {
          return this._renderInfo;
      }
  }
@@ -1462,7 +1466,7 @@ index cf76a77..4bd4130 100644
        animations = this._animations = {};
      }
 diff --git a/node_modules/@solidtv/renderer-canvas/src/core/CoreTextNode.ts b/node_modules/@solidtv/renderer-canvas/src/core/CoreTextNode.ts
-index e9c264b..e0849c8 100644
+index e9c264b..6ee8ffd 100644
 --- a/node_modules/@solidtv/renderer-canvas/src/core/CoreTextNode.ts
 +++ b/node_modules/@solidtv/renderer-canvas/src/core/CoreTextNode.ts
 @@ -21,7 +21,7 @@ import type {
@@ -1529,7 +1533,12 @@ index e9c264b..e0849c8 100644
          // It isn't renderable until the texture is loaded we have to set it to false here to avoid it
          // being detected as a renderable default color node in the next frame
          // it will be corrected once the texture is loaded
-@@ -288,16 +311,23 @@ export class CoreTextNode extends CoreNode implements CoreTextNodeProps {
+@@ -284,20 +307,28 @@ export class CoreTextNode extends CoreNode implements CoreTextNodeProps {
+           // We do want the texture to load immediately. Routed through
+           // updateTextureOwnership so the ownership cache stays in sync.
+           this.updateTextureOwnership(true);
++          this.textureLoaded = texture.state === 'loaded';
+         }
        }
      }
  
@@ -1561,7 +1570,7 @@ index e9c264b..e0849c8 100644
      this._renderInfo = result;
      this.emitTextLoadedEvent();
    }
-@@ -364,6 +394,7 @@ export class CoreTextNode extends CoreNode implements CoreTextNodeProps {
+@@ -364,6 +395,7 @@ export class CoreTextNode extends CoreNode implements CoreTextNodeProps {
    }
  
    override destroy(isChild: boolean = false): void {
