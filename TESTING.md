@@ -708,21 +708,23 @@ unverified for this change.
 
 # Canvas 2D partial repaint
 
-The HTTPS Canvas performance tests cover moving and removing translucent tiles,
-retaining distant artwork, and completing deferred image work at fractional
-scale. Browser checks cover text, focus and clipping at 1920×1080 and 1540×754.
-Navigation timing uses Chromium 85 with software rendering, normal motion,
-4× CPU throttling and fixture artwork. In three paired 12-key shelf runs
-at 126 ms intervals, reusing scaled backdrops and scrims cut the median
-long-task count from 21 to 5 and the median frame-gap p95 from 83.3 to
-66.7 ms. Settled texture use rose from 34.3 to 46.3 MiB. Full backdrop
-transitions still miss refreshes on this host.
+HTTPS Canvas checks cover text, focus, clipping, tile movement and removal,
+shared artwork and deferred image preparation at 1920×1080 and 1540×754.
+Chromium 85 runs use software rendering, normal motion, 4× CPU throttling
+and fixture artwork. Medians cover three paired 12-key shelf runs with
+126 ms between keys.
+
+| Measure | Direct scaling | Reused backdrops and scrims |
+| --- | ---: | ---: |
+| Long tasks | 21 | 5 |
+| Frame-gap p95 | 83.3 ms | 66.7 ms |
+| Settled texture use | 34.3 MiB | 46.3 MiB |
 
 Wide images share at most one quarter of the renderer budget (24 MiB at
 96 MiB), subject to the cleanup target. A 20 MiB budget falls back to
 direct drawing for 1920×738 images. Idle, source removal, budget changes
-and renderer teardown release unused surfaces. Physical Vizio, PS4 and
-other TV frame times remain unverified.
+and renderer teardown release unused surfaces. Full backdrop transitions
+still miss refreshes on this host. Physical TV frame times remain unverified.
 
 # Canvas presentation candidate
 

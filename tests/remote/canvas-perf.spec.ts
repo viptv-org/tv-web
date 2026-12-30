@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { installRemoteBackend } from "../preview/remote-backend";
+import { expectTvReady } from "./startup-ready";
 import { imagePixels } from "../../src/tv-solid/remote/image-source";
 
 async function forceCanvasBackend(page: Page, ps4 = false) {
@@ -23,15 +24,28 @@ async function forceCanvasBackend(page: Page, ps4 = false) {
   }, ps4);
 }
 
+async function openCanvasHome(page: Page, origin: string, ps4 = false) {
+  await forceCanvasBackend(page, ps4);
+  await installRemoteBackend(page, origin);
+  await page.goto("/tv/?focusdebug=1");
+  await expectTvReady(page);
+  const html = page.locator("html");
+  await expect(html).toHaveAttribute("data-tv-startup", "ready");
+  await expect(html).toHaveAttribute("data-renderer-backend", "canvas");
+  await page.waitForFunction(() => {
+    const { stage } = (window as any).__viptvRenderer;
+    return !stage.hasSceneUpdates() && !stage.txManager.hasPendingLoads() &&
+      stage.renderList.some((node: any) =>
+        node.viptvText === "Play" && node.textureLoaded && node.worldAlpha > 0,
+      );
+  });
+}
+
 test("Canvas2D alpha fades allocate zero offscreen canvases for white-RGB nodes", async ({
   page,
   baseURL,
 }) => {
-  await forceCanvasBackend(page);
-  await installRemoteBackend(page, baseURL!);
-  await page.goto("/tv/?focusdebug=1");
-  await expect(page.locator("html")).toHaveAttribute("data-tv-startup", "ready");
-  await expect(page.locator("html")).toHaveAttribute("data-renderer-backend", "canvas");
+  await openCanvasHome(page, baseURL!);
 
   const stats = await page.evaluate(async () => {
     const renderer = (window as any).__viptvRenderer;
@@ -79,11 +93,7 @@ test("Canvas2D moves and removes a translucent tile without repainting distant a
   page,
   baseURL,
 }) => {
-  await forceCanvasBackend(page);
-  await installRemoteBackend(page, baseURL!);
-  await page.goto("/tv/?focusdebug=1");
-  await expect(page.locator("html")).toHaveAttribute("data-tv-startup", "ready");
-  await page.waitForTimeout(500);
+  await openCanvasHome(page, baseURL!);
   const result = await page.evaluate(async () => {
     const renderer = (window as any).__viptvRenderer;
     const canvas = document.querySelector("#app canvas") as HTMLCanvasElement;
@@ -144,11 +154,7 @@ test("Canvas2D keeps fractional-scale artwork stable across a full repaint", asy
   baseURL,
 }) => {
   await page.setViewportSize({ width: 1540, height: 754 });
-  await forceCanvasBackend(page);
-  await installRemoteBackend(page, baseURL!);
-  await page.goto("/tv/?focusdebug=1");
-  await expect(page.locator("html")).toHaveAttribute("data-tv-startup", "ready");
-  await page.waitForTimeout(500);
+  await openCanvasHome(page, baseURL!);
   const changed = await page.evaluate(async () => {
     const renderer = (window as any).__viptvRenderer;
     const canvas = document.querySelector("#app canvas") as HTMLCanvasElement;
@@ -186,11 +192,7 @@ test("Canvas2D reuses the same Home artwork at shelf and thumbnail sizes", async
   baseURL,
 }) => {
   await page.setViewportSize({ width: 1540, height: 754 });
-  await forceCanvasBackend(page);
-  await installRemoteBackend(page, baseURL!);
-  await page.goto("/tv/?focusdebug=1");
-  await expect(page.locator("html")).toHaveAttribute("data-tv-startup", "ready");
-  await page.waitForTimeout(500);
+  await openCanvasHome(page, baseURL!);
   const result = await page.evaluate(async () => {
     const renderer = (window as any).__viptvRenderer;
     const canvas = document.querySelector("#app canvas") as HTMLCanvasElement;
@@ -224,10 +226,7 @@ test("Canvas2D reuses backdrop and scrim pixels without changing crossfade color
   page,
   baseURL,
 }) => {
-  await forceCanvasBackend(page);
-  await installRemoteBackend(page, baseURL!);
-  await page.goto("/tv/?focusdebug=1");
-  await expect(page.locator("html")).toHaveAttribute("data-tv-startup", "ready");
+  await openCanvasHome(page, baseURL!);
   const result = await page.evaluate(async () => {
     const renderer = (window as any).__viptvRenderer;
     const canvas = document.querySelector("#app canvas") as HTMLCanvasElement;
@@ -310,11 +309,7 @@ test("Canvas2D reuses backdrop and scrim pixels without changing crossfade color
 });
 
 test("native-size Canvas layers do not evict a prepared backdrop", async ({ page, baseURL }) => {
-  await forceCanvasBackend(page);
-  await installRemoteBackend(page, baseURL!);
-  await page.goto("/tv/?focusdebug=1");
-  await expect(page.locator("html")).toHaveAttribute("data-tv-startup", "ready");
-  await page.waitForTimeout(500);
+  await openCanvasHome(page, baseURL!);
   const extra = await page.evaluate(async () => {
     const renderer = (window as any).__viptvRenderer;
     for (const child of renderer.root.children) child.alpha = 0;
@@ -347,15 +342,11 @@ test("PS4 roundRect fallback without native ctx.roundRect draws rounded corners 
   page,
   baseURL,
 }) => {
-  await forceCanvasBackend(page, true);
   await page.addInitScript(() => {
     delete (CanvasRenderingContext2D.prototype as { roundRect?: unknown }).roundRect;
     delete (Path2D.prototype as { roundRect?: unknown }).roundRect;
   });
-  await installRemoteBackend(page, baseURL!);
-  await page.goto("/tv/?focusdebug=1");
-  await expect(page.locator("html")).toHaveAttribute("data-tv-startup", "ready");
-  await expect(page.locator("html")).toHaveAttribute("data-renderer-backend", "canvas");
+  await openCanvasHome(page, baseURL!, true);
 
   // PS4 Canvas2D caps the backing canvas to <= 1280x720.
   const canvasDims = await page.locator("#app canvas").evaluate((el) => {
@@ -425,15 +416,7 @@ test("Canvas2D home hero bounds redraw rate and wakes cleanly on navigation inpu
   page,
   baseURL,
 }) => {
-  await forceCanvasBackend(page);
-  await installRemoteBackend(page, baseURL!);
-  await page.goto("/tv/?focusdebug=1");
-  const html = page.locator("html");
-  await expect(html).toHaveAttribute("data-tv-startup", "ready");
-  await expect(html).toHaveAttribute("data-tv-ready", "true");
-
-  // Let initial hero transitions settle, then count canvas clearRect passes over 1s.
-  await page.waitForTimeout(500);
+  await openCanvasHome(page, baseURL!);
   const drawCalls = await page.evaluate(async () => {
     const canvas = document.querySelector("#app canvas") as HTMLCanvasElement;
     const ctx = canvas.getContext("2d")!;
@@ -450,9 +433,8 @@ test("Canvas2D home hero bounds redraw rate and wakes cleanly on navigation inpu
 
   expect(drawCalls).toBeLessThanOrEqual(12);
 
-  // Move focus away from the hero carousel into shelves and confirm loop wakes immediately.
   await page.keyboard.press("ArrowDown");
-  await expect(html).toHaveAttribute("data-tv-focus", /^rows:/);
+  await expect(page.locator("html")).toHaveAttribute("data-tv-focus", /^rows:/);
 });
 
 test("renderer loop sleeps during uninterrupted fullscreen playback", async ({ page, baseURL }) => {

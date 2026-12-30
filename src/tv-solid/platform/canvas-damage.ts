@@ -180,8 +180,7 @@ export class DamageCanvasRenderer extends CanvasRenderer {
     if (!dimensions || !Number.isInteger(width) || !Number.isInteger(height)) return false;
     const sourceW = dimensions.w * (coords ? coords.x2 - coords.x1 : 1);
     const sourceH = dimensions.h * (coords ? coords.y2 - coords.y1 : 1);
-    if (sourceW <= 0 || sourceH <= 0 ||
-        (Math.abs(sourceW - width) <= 1 && Math.abs(sourceH - height) <= 1)) return false;
+    if (!CanvasTexture.needsPrescaling(sourceW, sourceH, width, height)) return false;
     const bytes = width * height * 4;
     const limit = this.stage.options.textureMemory.criticalThreshold / 4;
     if (width * height <= CanvasTexture.prescalePixelLimit || bytes > limit) return false;

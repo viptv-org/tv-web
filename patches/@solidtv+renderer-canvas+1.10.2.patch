@@ -771,14 +771,15 @@ index 359b42f..9a738b3 100644
      }
      getTextureCoords(node) {
 diff --git a/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasTexture.d.ts b/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasTexture.d.ts
-index 18daae5..848b97c 100644
+index 18daae5..f2a7ae8 100644
 --- a/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasTexture.d.ts
 +++ b/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasTexture.d.ts
-@@ -1,6 +1,11 @@
+@@ -1,6 +1,12 @@
  import { type IParsedColor } from '../../lib/colorParser.js';
  import { CoreContextTexture } from '../CoreContextTexture.js';
  export declare class CanvasTexture extends CoreContextTexture {
 +    static readonly prescalePixelLimit: number;
++    static needsPrescaling(sw: number, sh: number, dstW: number, dstH: number): boolean;
 +    bakeDeferred: boolean;
 +    allowWideBake: boolean;
 +    readonly wideBakeBytes: number;
@@ -787,7 +788,7 @@ index 18daae5..848b97c 100644
      protected tintCache: {
          key: string;
 diff --git a/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasTexture.js b/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasTexture.js
-index 0e573b5..6bf803d 100644
+index 0e573b5..de0f960 100644
 --- a/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasTexture.js
 +++ b/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasTexture.js
 @@ -1,10 +1,18 @@
@@ -895,7 +896,7 @@ index 0e573b5..6bf803d 100644
          if (this.tintCache?.key === key) {
              return this.tintCache.image;
          }
-@@ -86,6 +134,151 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -86,6 +134,150 @@ export class CanvasTexture extends CoreContextTexture {
          this.updateMemSize();
          return tintedImage;
      }
@@ -947,7 +948,6 @@ index 0e573b5..6bf803d 100644
 +        if (this.roundedCache) {
 +            const variants = this.roundedVariants ?? (this.roundedVariants = []);
 +            variants.unshift(this.roundedCache);
-+            // Keep the shelf and thumbnail sizes within one full-size rounded bake.
 +            let pixels = cw * ch;
 +            let keep = 0;
 +            while (keep < 2 && keep < variants.length) {
@@ -966,6 +966,9 @@ index 0e573b5..6bf803d 100644
 +        this.updateMemSize();
 +        return canvas;
 +    }
++    static needsPrescaling(sw, sh, dstW, dstH) {
++        return sw > 0 && sh > 0 && (Math.abs(sw - dstW) > 1 || Math.abs(sh - dstH) > 1);
++    }
 +    getPrescaledImage(source, width, height, txCoords, pixelRatio, allowCreate = true) {
 +        const iw = source.width;
 +        const ih = source.height;
@@ -981,14 +984,11 @@ index 0e573b5..6bf803d 100644
 +            sy = txCoords.y1 * ih;
 +            sw = (txCoords.x2 - txCoords.x1) * iw;
 +            sh = (txCoords.y2 - txCoords.y1) * ih;
-+            if (sw <= 0 || sh <= 0)
-+                return undefined;
 +        }
 +        const dstW = Math.max(1, Math.round(width * pixelRatio));
 +        const dstH = Math.max(1, Math.round(height * pixelRatio));
-+        if (Math.abs(sw - dstW) <= 1 && Math.abs(sh - dstH) <= 1) {
++        if (!CanvasTexture.needsPrescaling(sw, sh, dstW, dstH))
 +            return undefined;
-+        }
 +        if (dstW * dstH > CanvasTexture.prescalePixelLimit && !this.allowWideBake) {
 +            return undefined;
 +        }
@@ -1047,7 +1047,7 @@ index 0e573b5..6bf803d 100644
      tintTexture(source, color) {
          const { width, height } = source;
          const canvas = document.createElement('canvas');
-@@ -129,7 +322,8 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -129,7 +321,8 @@ export class CanvasTexture extends CoreContextTexture {
              return { w: data.width, h: data.height };
          }
          else if ((typeof ImageBitmap !== 'undefined' && data instanceof ImageBitmap) ||
@@ -2133,7 +2133,7 @@ index ebdaea6..86ae642 100644
    }
  
 diff --git a/node_modules/@solidtv/renderer-canvas/src/core/renderers/canvas/CanvasTexture.ts b/node_modules/@solidtv/renderer-canvas/src/core/renderers/canvas/CanvasTexture.ts
-index b437807..b486d46 100644
+index b437807..875d7c0 100644
 --- a/node_modules/@solidtv/renderer-canvas/src/core/renderers/canvas/CanvasTexture.ts
 +++ b/node_modules/@solidtv/renderer-canvas/src/core/renderers/canvas/CanvasTexture.ts
 @@ -1,10 +1,13 @@
@@ -2320,7 +2320,6 @@ index b437807..b486d46 100644
 +    if (this.roundedCache) {
 +      const variants = this.roundedVariants ?? (this.roundedVariants = []);
 +      variants.unshift(this.roundedCache);
-+      // Keep the shelf and thumbnail sizes within one full-size rounded bake.
 +      let pixels = cw * ch;
 +      let keep = 0;
 +      while (keep < 2 && keep < variants.length) {
@@ -2337,6 +2336,10 @@ index b437807..b486d46 100644
 +    this.roundedCache = { key, image: canvas };
 +    this.updateMemSize();
 +    return canvas;
++  }
++
++  static needsPrescaling(sw: number, sh: number, dstW: number, dstH: number): boolean {
++    return sw > 0 && sh > 0 && (Math.abs(sw - dstW) > 1 || Math.abs(sh - dstH) > 1);
 +  }
 +
 +  getPrescaledImage(
@@ -2361,13 +2364,10 @@ index b437807..b486d46 100644
 +      sy = txCoords.y1 * ih;
 +      sw = (txCoords.x2 - txCoords.x1) * iw;
 +      sh = (txCoords.y2 - txCoords.y1) * ih;
-+      if (sw <= 0 || sh <= 0) return undefined;
 +    }
 +    const dstW = Math.max(1, Math.round(width * pixelRatio));
 +    const dstH = Math.max(1, Math.round(height * pixelRatio));
-+    if (Math.abs(sw - dstW) <= 1 && Math.abs(sh - dstH) <= 1) {
-+      return undefined;
-+    }
++    if (!CanvasTexture.needsPrescaling(sw, sh, dstW, dstH)) return undefined;
 +    if (dstW * dstH > CanvasTexture.prescalePixelLimit && !this.allowWideBake) {
 +      return undefined;
 +    }
