@@ -498,10 +498,10 @@ index 2eefef4..7f1ee85 100644
      }
      ////////////////////////
 diff --git a/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasRenderer.js b/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasRenderer.js
-index 359b42f..9a738b3 100644
+index 359b42f..e090eae 100644
 --- a/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasRenderer.js
 +++ b/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasRenderer.js
-@@ -5,12 +5,29 @@ import { parseColor } from '../../lib/colorParser.js';
+@@ -5,12 +5,30 @@ import { parseColor } from '../../lib/colorParser.js';
  import { resolveUvRect } from '../uvRect.js';
  import { CanvasShaderNode } from './CanvasShaderNode.js';
  import { normalizeCanvasColor } from '../../lib/colorCache.js';
@@ -526,12 +526,13 @@ index 359b42f..9a738b3 100644
 +    clipW = 0;
 +    clipH = 0;
 +    roundedBakesThisFrame = 0;
++    iconScratch;
 +    physicalSpace = false;
 +    hasNodeTransform = false;
      // Scratch state for the preallocated shader renderContext callback below —
      // valid only for the duration of the shader render() call in addQuad.
      shaderContextNode = null;
-@@ -24,14 +41,107 @@ export class CanvasRenderer extends CoreRenderer {
+@@ -24,14 +42,107 @@ export class CanvasRenderer extends CoreRenderer {
          const { canvas } = options;
          this.canvas = canvas;
          this.context = canvas.getContext('2d');
@@ -640,7 +641,7 @@ index 359b42f..9a738b3 100644
          // The frame's save/restore pairs are balanced, so resetting the transform
          // and clearing is equivalent to the `canvas.width = canvas.width` trick
          // without tearing down the backing store every frame.
-@@ -41,10 +151,11 @@ export class CanvasRenderer extends CoreRenderer {
+@@ -41,10 +152,11 @@ export class CanvasRenderer extends CoreRenderer {
              ctx.fillStyle = this.clearColor;
              ctx.fillRect(0, 0, w, h);
          }
@@ -654,7 +655,7 @@ index 359b42f..9a738b3 100644
      }
      addQuad(node, renderTexture) {
          const ctx = this.context;
-@@ -77,36 +188,100 @@ export class CanvasRenderer extends CoreRenderer {
+@@ -77,36 +189,100 @@ export class CanvasRenderer extends CoreRenderer {
              clippingRect.h === 0) {
              return;
          }
@@ -773,7 +774,7 @@ index 359b42f..9a738b3 100644
              this.shaderContextNode = node;
              this.shaderContextTexture = texture;
              shader.render(ctx, node, this.shaderRenderContext);
-@@ -116,7 +291,9 @@ export class CanvasRenderer extends CoreRenderer {
+@@ -116,10 +292,30 @@ export class CanvasRenderer extends CoreRenderer {
          else {
              this.renderContext(node, texture);
          }
@@ -783,7 +784,28 @@ index 359b42f..9a738b3 100644
              ctx.restore();
          }
      }
-@@ -128,6 +305,9 @@ export class CanvasRenderer extends CoreRenderer {
++    drawDeferredIcon(image, x, y, width, height) {
++        const pr = this.pixelRatio;
++        const w = Math.max(1, Math.round(width * pr));
++        const h = Math.max(1, Math.round(height * pr));
++        if (w > 64 || h > 64) return false;
++        if (this.iconScratch === undefined) {
++            const canvas = document.createElement('canvas');
++            canvas.width = canvas.height = 64;
++            this.iconScratch = canvas.getContext('2d');
++        }
++        const scratch = this.iconScratch;
++        if (!scratch) return false;
++        scratch.clearRect(0, 0, w, h);
++        scratch.drawImage(image, 0, 0, w, h);
++        this.enterPhysicalSpace();
++        this.context.drawImage(scratch.canvas, 0, 0, w, h, Math.round(x * pr), Math.round(y * pr), w, h);
++        return true;
++    }
+     renderContext(node, texture) {
+         const color = node.premultipliedColorTl;
+         const textureType = texture.type;
+@@ -128,6 +324,9 @@ export class CanvasRenderer extends CoreRenderer {
          const width = node.props.w;
          const height = node.props.h;
          if (textureType !== TextureType.color) {
@@ -793,7 +815,7 @@ index 359b42f..9a738b3 100644
              const tintColor = parseColor(color);
              let image;
              if (textureType === TextureType.subTexture) {
-@@ -151,6 +331,31 @@ export class CanvasRenderer extends CoreRenderer {
+@@ -151,6 +350,37 @@ export class CanvasRenderer extends CoreRenderer {
              }
              this.context.globalAlpha = tintColor.a ?? node.worldAlpha;
              const txCoords = node.textureCoords;
@@ -818,6 +840,12 @@ index 359b42f..9a738b3 100644
 +                    this.context.globalAlpha = 1;
 +                    return;
 +                }
++                if (ctxTex.bakeDeferred && texture.props.type === 'svg' &&
++                        (!txCoords || (txCoords.x1 === 0 && txCoords.y1 === 0 && txCoords.x2 === 1 && txCoords.y2 === 1)) &&
++                        this.drawDeferredIcon(image, tx, ty, width, height)) {
++                    this.context.globalAlpha = 1;
++                    return;
++                }
 +            }
 +            if (onMainUnrotated) {
 +                this.enterLogicalSpace();
@@ -825,7 +853,7 @@ index 359b42f..9a738b3 100644
              if (txCoords) {
                  const ix = imageWidth;
                  const iy = imageHeight;
-@@ -178,17 +383,27 @@ export class CanvasRenderer extends CoreRenderer {
+@@ -178,17 +408,27 @@ export class CanvasRenderer extends CoreRenderer {
                      this.context.restore();
                  }
                  else {
@@ -855,7 +883,7 @@ index 359b42f..9a738b3 100644
          if (hasGradient === true) {
              let endX = tx;
              let endY = ty;
-@@ -217,14 +432,12 @@ export class CanvasRenderer extends CoreRenderer {
+@@ -217,14 +457,12 @@ export class CanvasRenderer extends CoreRenderer {
              else if (endAlpha === 0 && startAlpha > 0) {
                  endColor = ((endColor & 0xff000000) | (startColor & 0x00ffffff)) >>> 0;
              }
@@ -872,7 +900,7 @@ index 359b42f..9a738b3 100644
              this.context.fillRect(tx, ty, width, height);
          }
      }
-@@ -287,7 +500,7 @@ export class CanvasRenderer extends CoreRenderer {
+@@ -287,7 +525,7 @@ export class CanvasRenderer extends CoreRenderer {
       * @param color - The color to set as the clear color.
       */
      updateClearColor(color) {
@@ -881,6 +909,13 @@ index 359b42f..9a738b3 100644
          this.clearColorAlpha = (color >>> 24) & 0xff;
      }
      getTextureCoords(node) {
+@@ -319,4 +557,4 @@ export class CanvasRenderer extends CoreRenderer {
+         return null;
+     }
+ }
+-//# sourceMappingURL=CanvasRenderer.js.map
+\ No newline at end of file
++//# sourceMappingURL=CanvasRenderer.js.map
 diff --git a/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasTexture.d.ts b/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasTexture.d.ts
 index 18daae5..693e157 100644
 --- a/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasTexture.d.ts
@@ -1888,10 +1923,16 @@ index a8059da..3e7189a 100644
    }
  
 diff --git a/node_modules/@solidtv/renderer-canvas/src/core/renderers/canvas/CanvasRenderer.ts b/node_modules/@solidtv/renderer-canvas/src/core/renderers/canvas/CanvasRenderer.ts
-index ebdaea6..86ae642 100644
+index ebdaea6..1f84272 100644
 --- a/node_modules/@solidtv/renderer-canvas/src/core/renderers/canvas/CanvasRenderer.ts
 +++ b/node_modules/@solidtv/renderer-canvas/src/core/renderers/canvas/CanvasRenderer.ts
-@@ -12,6 +12,8 @@ import { parseColor } from '../../lib/colorParser.js';
+@@ -1,4 +1,5 @@
+ import type { CoreNode } from '../../CoreNode.js';
++import type { ImageTexture } from '../../textures/ImageTexture.js';
+ import type { SubTexture } from '../../textures/SubTexture.js';
+ import { TextureType, type Texture } from '../../textures/Texture.js';
+ import type { CoreContextTexture } from '../CoreContextTexture.js';
+@@ -12,6 +13,8 @@ import { parseColor } from '../../lib/colorParser.js';
  import { resolveUvRect } from '../uvRect.js';
  import { CanvasShaderNode, type CanvasShaderType } from './CanvasShaderNode.js';
  import { normalizeCanvasColor } from '../../lib/colorCache.js';
@@ -1900,7 +1941,7 @@ index ebdaea6..86ae642 100644
  
  export class CanvasRenderer extends CoreRenderer {
    private context: CanvasRenderingContext2D;
-@@ -19,6 +21,22 @@ export class CanvasRenderer extends CoreRenderer {
+@@ -19,6 +22,23 @@ export class CanvasRenderer extends CoreRenderer {
    private readonly pixelRatio: number;
    private clearColor: string;
    private clearColorAlpha: number;
@@ -1918,12 +1959,13 @@ index ebdaea6..86ae642 100644
 +  private clipW = 0;
 +  private clipH = 0;
 +  private roundedBakesThisFrame = 0;
++  private iconScratch?: CanvasRenderingContext2D | null;
 +  private physicalSpace = false;
 +  private hasNodeTransform = false;
    // Scratch state for the preallocated shader renderContext callback below —
    // valid only for the duration of the shader render() call in addQuad.
    private shaderContextNode: CoreNode | null = null;
-@@ -34,15 +52,120 @@ export class CanvasRenderer extends CoreRenderer {
+@@ -34,15 +54,120 @@ export class CanvasRenderer extends CoreRenderer {
      const { canvas } = options;
      this.canvas = canvas as HTMLCanvasElement;
      this.context = canvas.getContext('2d') as CanvasRenderingContext2D;
@@ -2045,7 +2087,7 @@ index ebdaea6..86ae642 100644
  
      // The frame's save/restore pairs are balanced, so resetting the transform
      // and clearing is equivalent to the `canvas.width = canvas.width` trick
-@@ -55,11 +178,12 @@ export class CanvasRenderer extends CoreRenderer {
+@@ -55,11 +180,12 @@ export class CanvasRenderer extends CoreRenderer {
        ctx.fillRect(0, 0, w, h);
      }
  
@@ -2060,7 +2102,7 @@ index ebdaea6..86ae642 100644
    }
  
    addQuad(node: CoreNode, renderTexture?: Texture): void {
-@@ -102,42 +226,131 @@ export class CanvasRenderer extends CoreRenderer {
+@@ -102,42 +228,131 @@ export class CanvasRenderer extends CoreRenderer {
        return;
      }
  
@@ -2211,7 +2253,7 @@ index ebdaea6..86ae642 100644
        this.shaderContextNode = node;
        this.shaderContextTexture = texture;
        (shader as CanvasShaderNode).render(ctx, node, this.shaderRenderContext);
-@@ -146,8 +359,10 @@ export class CanvasRenderer extends CoreRenderer {
+@@ -146,12 +361,32 @@ export class CanvasRenderer extends CoreRenderer {
      } else {
        this.renderContext(node, texture);
      }
@@ -2222,7 +2264,30 @@ index ebdaea6..86ae642 100644
        ctx.restore();
      }
    }
-@@ -161,6 +376,9 @@ export class CanvasRenderer extends CoreRenderer {
+-
++
++  private drawDeferredIcon(image: CanvasImageSource, x: number, y: number, width: number, height: number) {
++    const pr = this.pixelRatio;
++    const w = Math.max(1, Math.round(width * pr));
++    const h = Math.max(1, Math.round(height * pr));
++    if (w > 64 || h > 64) return false;
++    if (this.iconScratch === undefined) {
++      const canvas = document.createElement('canvas');
++      canvas.width = canvas.height = 64;
++      this.iconScratch = canvas.getContext('2d');
++    }
++    const scratch = this.iconScratch;
++    if (!scratch) return false;
++    scratch.clearRect(0, 0, w, h);
++    scratch.drawImage(image, 0, 0, w, h);
++    this.enterPhysicalSpace();
++    this.context.drawImage(scratch.canvas, 0, 0, w, h, Math.round(x * pr), Math.round(y * pr), w, h);
++    return true;
++  }
+   renderContext(node: CoreNode, texture: Texture) {
+     const color = node.premultipliedColorTl;
+     const textureType = texture.type;
+@@ -161,6 +396,9 @@ export class CanvasRenderer extends CoreRenderer {
      const height = node.props.h;
  
      if (textureType !== TextureType.color) {
@@ -2232,7 +2297,7 @@ index ebdaea6..86ae642 100644
        const tintColor = parseColor(color);
        let image: ImageBitmap | HTMLCanvasElement | HTMLImageElement | null;
  
-@@ -192,6 +410,51 @@ export class CanvasRenderer extends CoreRenderer {
+@@ -192,6 +430,57 @@ export class CanvasRenderer extends CoreRenderer {
        this.context.globalAlpha = tintColor.a ?? node.worldAlpha;
  
        const txCoords = node.textureCoords;
@@ -2275,6 +2340,12 @@ index ebdaea6..86ae642 100644
 +          this.context.globalAlpha = 1;
 +          return;
 +        }
++        if (ctxTex.bakeDeferred && (texture as ImageTexture).props.type === 'svg' &&
++            (!txCoords || (txCoords.x1 === 0 && txCoords.y1 === 0 && txCoords.x2 === 1 && txCoords.y2 === 1)) &&
++            this.drawDeferredIcon(image, tx, ty, width, height)) {
++          this.context.globalAlpha = 1;
++          return;
++        }
 +      }
 +
 +      if (onMainUnrotated) {
@@ -2284,7 +2355,7 @@ index ebdaea6..86ae642 100644
        if (txCoords) {
          const ix = imageWidth;
          const iy = imageHeight;
-@@ -225,10 +488,14 @@ export class CanvasRenderer extends CoreRenderer {
+@@ -225,10 +514,14 @@ export class CanvasRenderer extends CoreRenderer {
            this.context.drawImage(image, sx, sy, sw, sh, 0, 0, width, height);
            this.context.restore();
          } else {
@@ -2301,7 +2372,7 @@ index ebdaea6..86ae642 100644
        }
        this.context.globalAlpha = 1;
        return;
-@@ -236,6 +503,12 @@ export class CanvasRenderer extends CoreRenderer {
+@@ -236,6 +529,12 @@ export class CanvasRenderer extends CoreRenderer {
      const hasGradient =
        node.premultipliedColorTl !== node.premultipliedColorTr ||
        node.premultipliedColorTl !== node.premultipliedColorBr;
@@ -2314,7 +2385,7 @@ index ebdaea6..86ae642 100644
      if (hasGradient === true) {
        let endX: number = tx;
        let endY: number = ty;
-@@ -265,13 +538,11 @@ export class CanvasRenderer extends CoreRenderer {
+@@ -265,13 +564,11 @@ export class CanvasRenderer extends CoreRenderer {
          endColor = ((endColor & 0xff000000) | (startColor & 0x00ffffff)) >>> 0;
        }
  
@@ -2330,7 +2401,7 @@ index ebdaea6..86ae642 100644
        this.context.fillRect(tx, ty, width, height);
      }
    }
-@@ -349,7 +620,7 @@ export class CanvasRenderer extends CoreRenderer {
+@@ -349,7 +646,7 @@ export class CanvasRenderer extends CoreRenderer {
     * @param color - The color to set as the clear color.
     */
    updateClearColor(color: number) {

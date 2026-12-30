@@ -360,6 +360,66 @@ test("Canvas2D settles the source checkmark on its first visible paint at fracti
   expect(result).toEqual({ visible: true, stable: true });
 });
 
+test("Canvas2D draws a full row of fractional SVGs identically before and after caching", async ({page, baseURL}) => {
+  await page.setViewportSize({ width: 1540, height: 754 });
+  await openCanvasHome(page, baseURL!);
+  const result = await page.evaluate(async () => {
+    const renderer = (window as any).__viptvRenderer;
+    const ctx = document.querySelector<HTMLCanvasElement>("#app canvas")!.getContext("2d")!;
+    const ratio = renderer.stage.pixelRatio;
+    for (const child of renderer.root.children) child.alpha = 0;
+    const create = document.createElement;
+    const surfaces: HTMLCanvasElement[] = [];
+    const frame = () => new Promise<void>(resolve => {
+      renderer.once("frameTick", () => { void Promise.resolve().then(resolve); });
+      renderer.requestRender();
+    });
+    const row = renderer.createNode({ parent: renderer.root, x: 160, y: 240, w: 256, h: 64,
+      alpha: 0, color: 0x111113ff, zIndex: 100000 });
+    try {
+      const icons = Array.from({length: 8}, (_, i) => {
+        const src = "data:image/svg+xml," + encodeURIComponent(
+          `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" id="mark-${i}"><path d="M2 8L9 16L18 3" fill="none" stroke="#f4f2ee" stroke-width="2"/></svg>`,
+        );
+        return renderer.createNode({ parent: row, x: 5 + i * 32, y: 20, w: 20, h: 20,
+          textureOptions: {preload: true}, texture: renderer.createTexture("ImageTexture", {src, type: "svg", w: 20, h: 20}) });
+      });
+      for (let i = 0; i < 90 && !icons.every(node => node.textureLoaded); i++) await frame();
+      if (!icons.every(node => node.textureLoaded)) throw Error("SVGs did not load");
+      const read = () => icons.map(node => ctx.getImageData(Math.round(node.absX * ratio), Math.round(node.absY * ratio),
+        Math.round(20 * ratio), Math.round(20 * ratio)).data);
+      document.createElement = function (tag: string, options?: ElementCreationOptions) {
+        const element = create.call(document, tag, options);
+        if (element instanceof HTMLCanvasElement) surfaces.push(element);
+        return element;
+      } as typeof document.createElement;
+      row.alpha = 1;
+      await frame();
+      const first = read();
+      document.createElement = create;
+      const size = Math.round(20 * ratio);
+      const iconCanvases = surfaces.filter(surface => surface.width === size && surface.height === size).length;
+      const samples = first.map(data => ({
+        visible: data.some((v, i) => i % 4 === 0 && v > 200),
+        stable: true,
+      }));
+      for (let i = 0; i < 4; i++) {
+        renderer.stage.setClearColor(0);
+        await frame();
+        read().forEach((data, index) => {
+          if (data.some((v, i) => v !== first[index][i])) samples[index].stable = false;
+        });
+      }
+      return { samples, iconCanvases };
+    } finally {
+      document.createElement = create;
+      row.destroy();
+    }
+  });
+  expect(result.samples).toEqual(Array(8).fill({ visible: true, stable: true }));
+  expect(result.iconCanvases).toBeLessThanOrEqual(3);
+});
+
 test("Canvas2D keeps fractional-scale artwork stable across a full repaint", async ({
   page,
   baseURL,

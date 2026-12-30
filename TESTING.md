@@ -93,6 +93,11 @@ Roku remain unqualified.
 
 ## Browser coverage for Home, collections and player controls
 
+At 1540×754 the source checkmark and eight simultaneous SVG icons retain
+identical RGBA samples from the first visible paint through four full repaints.
+Both current Chromium and Chromium 85 passed. The older playback fixture
+used CDP to read the browser's POST bodies.
+
 The Premiere checks read the 1760×990 image at (390,26), its visible gradient
 layers, the selected thumbnail and the rendered logo on Canvas and WebGL.
 Holding the packaged gradients tests both the immediate Premiere wash and
