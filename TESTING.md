@@ -330,6 +330,14 @@ CNI veth was removed on the host, so the shell reported
 `data-tv-startup="failed"`. `tests/remote/startup.spec.ts` is separately
 stale and is tracked in #295. Physical TV startup remains unverified.
 
+# Composited slide countdown
+
+The browser checks cover thumbnail placement, a partial Home refresh,
+letterboxing, crossfades and removal behind menus and screen savers. A
+Chromium 85 software-rendered sample at 6× CPU slowdown shows zero WebGL
+draw calls while only the fill moves. Fire TV WebView confirms the resting
+scene stays idle. Physical Vizio firmware remains unverified.
+
 # Hero browser spec clock readiness (#294, #293, #292)
 
 Browser specs that stop the page clock call `pauseClock` from

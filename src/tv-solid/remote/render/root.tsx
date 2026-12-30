@@ -295,7 +295,7 @@ export function RootScreen(props: { view: AppView }) {
                 presentation: { card: displayHero, mode: heroPresentation.mode, current: heroPresentation.current },
                 focus: { zone, row, column, action: heroAction },
                 billboard: { slide: () => Math.max(0, displayedFeatured()), started: heroCycle.started,
-                  active: () => heroCycle.active() && heroCycle.animated() },
+                  active: () => !screenSaver() && !profileEditor() && !overlayClosing() && heroCycle.active() && heroCycle.animated() },
                 shelfTop: shelfTitleY(), columnForRow: (shelf: any) => homeRowFocus.resolve(shelf), isSaved,
                 waiting: waiting() }} />
               <DetailView screen={screen()} content={{ detail: detailForDisplay(),

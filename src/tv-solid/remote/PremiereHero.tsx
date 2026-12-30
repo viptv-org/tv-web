@@ -27,6 +27,8 @@ type PremiereProps = {
   running: boolean;
 };
 
+const PREVIEW_PROGRESS_INSET = 7;
+
 function Preview(props: { card: Card; active: boolean; x: number; started: number; running: boolean }) {
   const [failed, setFailed] = createSignal<string>();
   const source = createMemo(() => imageSource(props.card.landscape ?? props.card.poster, imagePixels(164), imagePixels(92)));
@@ -42,7 +44,9 @@ function Preview(props: { card: Card; active: boolean; x: number; started: numbe
         decodeWidth={imagePixels(164)} decodeHeight={imagePixels(92)} onError={() => setFailed(url)} />}
     </Show>
     <Show when={props.active}>
-      <TvView x={7} y={86}><HeroProgress started={props.started} running={props.running} /></TvView>
+      <TvView x={PREVIEW_PROGRESS_INSET} y={86}>
+        <HeroProgress started={props.started} running={props.running} trackX={props.x + PREVIEW_PROGRESS_INSET} />
+      </TvView>
     </Show>
   </TvView>;
 }

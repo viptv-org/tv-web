@@ -143,6 +143,79 @@ async function title(page: Page,index: number) {
 }
 for(const canvas of [false,true]) {
   const mode=canvas?'Canvas':'WebGL';
+  test(`the fill follows an unchanged active index when more thumbnails arrive (${mode})`, async ({page, baseURL}) => {
+    await page.emulateMedia({reducedMotion: 'no-preference'});
+    if (canvas) await page.addInitScript(() => {
+      const get = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function(this: HTMLCanvasElement, type: string, ...args: any[]) {
+        return type.includes('webgl') ? null : get.apply(this, [type, ...args] as any);
+      } as typeof get;
+    });
+    const fixture = await installRemoteBackend(page, baseURL!);
+    const home = fixture.bootstrap().home!;
+    const featured = home.featured.slice(0, 3);
+    home.featured = featured.slice(0, 2);
+    home.complete = false;
+    let release!: () => void;
+    const refresh = new Promise<void>(resolve => release = resolve);
+    await page.route('**/api/profiles/*/home', async route => {
+      await refresh;
+      await route.fulfill({json: {...home, featured, complete: true, revision: 2}});
+    });
+    const fill = page.locator('#tv-hero-progress');
+    await page.goto('/tv/?focusdebug=1');
+    await expectTvReady(page);
+    try {
+      await expect(fill).toBeVisible();
+      expect((await fill.boundingBox())!.x).toBeCloseTo(1505, 0);
+    } finally { release(); }
+    await expect.poll(async () => (await fill.boundingBox())?.x).toBeCloseTo(1343, 0);
+  });
+
+  test(`featured countdown follows the active thumbnail and retires behind menus (${mode})`, async ({page, baseURL}) => {
+    await page.setViewportSize({width:1536, height:960});
+    const f = await setup(page, baseURL!, canvas);
+    const fill = page.locator('#tv-hero-progress');
+    try {
+      await page.clock.runFor(400);
+      for (const index of [0, 1]) {
+        if (index) {
+          await tick(page);
+          await title(page, index);
+          await page.clock.runFor(500);
+        }
+        await expect(fill).toHaveCount(1);
+        const rect = await page.locator('#app > canvas').boundingBox();
+        const geometry = await fill.evaluate(el => {
+          const motion = el.getAnimations()[0];
+          motion.pause();
+          const duration = Number(motion.effect!.getTiming().duration);
+          motion.currentTime = 0;
+          const {x, y, width, height} = el.getBoundingClientRect();
+          motion.currentTime = duration / 2;
+          const half = el.getBoundingClientRect().width;
+          motion.currentTime = duration;
+          const end = el.getBoundingClientRect().width;
+          motion.play();
+          return {x, y, width, height, half, end};
+        });
+        const active = (await scene(page)).tiles.find(tile => tile.w === 164);
+        expect(active).toMatchObject({index, x: 1012 + 162 * index, y: 651, h: 92});
+        const scale = rect!.width / 1920;
+        expect(Math.abs(geometry.x - rect!.x - (1019 + 162 * index) * scale)).toBeLessThan(.1);
+        expect(Math.abs(geometry.y - rect!.y - 737 * scale)).toBeLessThan(.1);
+        expect(geometry.height).toBeCloseTo(5 * scale, 1);
+        expect(geometry.width).toBeGreaterThan(geometry.half);
+        expect(geometry.half).toBeCloseTo((geometry.width + geometry.end) / 2, 1);
+        expect(geometry.end).toBeCloseTo(6 * scale, 1);
+      }
+      await page.keyboard.press('ContextMenu');
+      await page.clock.runFor(400);
+      await expect(html(page)).not.toHaveAttribute('data-tv-overlay','');
+      await expect(fill).toHaveCount(0);
+    } finally { f.release(); }
+  });
+
   test(`featured wraps without moving hero artwork (${mode})`,async({page,baseURL},info)=>{
     const f=await setup(page,baseURL!,canvas);
     try {
@@ -214,7 +287,9 @@ for(const canvas of [false,true]) {
   for(const reduced of [false,true]) test(`OLED saver stays pure black, moves its showcase and consumes wake input, reduced=${reduced} (${mode})`,async({page,baseURL},info)=>{
     const f=await setup(page, baseURL!, canvas, { saver: true, reduced });
     try {
+      if (reduced) await expect(page.locator('#tv-hero-progress')).toHaveCount(0);
       await page.clock.fastForward(60000);await expect(html(page)).toHaveAttribute('data-tv-saver','true');
+      await expect(page.locator('#tv-hero-progress')).toHaveCount(0);
       await page.clock.runFor(500);
       const pixels=await blackPixels(page);
       expect(pixels.ratio).toBeGreaterThan(.85);
