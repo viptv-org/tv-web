@@ -1,27 +1,32 @@
 import {test,expect,type Page} from '@playwright/test';
 import {createRequire} from 'node:module';
 import {installRemoteBackend} from '../preview/remote-backend';
+import { premiereBackdrop } from './hero-geometry';
 import {pauseClock} from '../preview/pause-clock';
 const {PNG}=createRequire(import.meta.url)('pngjs');
 type RemoteFixture=Awaited<ReturnType<typeof installRemoteBackend>>;
 const state=(page:Page)=>page.locator('html');
-const inspect=(page:Page)=>page.evaluate(()=>{
- const photos:{key:string;zoom:number;src:string;alpha:number}[]=[],texts:string[]=[];let cycle:number|undefined = document.documentElement.dataset.tvHeroCycle ? Number(document.documentElement.dataset.tvHeroCycle) : undefined;
+const inspect=(page:Page)=>page.evaluate(hero=>{
+ const photos:{id:number;x:number;y:number;w:number;h:number;src:string}[]=[],texts:string[]=[];let cycle:number|undefined = document.documentElement.dataset.tvHeroCycle ? Number(document.documentElement.dataset.tvHeroCycle) : undefined;
  function visit(n:any){
   if(n.isRenderable){
    if(n.viptvText)texts.push(n.viptvText);
-   if(n.props.w===1920&&(n.props.h===901||n.props.h===738||n.props.h===622)&&n.texture?.state==='loaded'&&typeof n.texture.props.src==='string'&&n.texture.props.src.includes('/fixture/'))photos.push({key:'static',zoom:1,src:n.texture.props.src,alpha:n.worldAlpha});
+   const src = n.texture?.props?.src;
+   const {w,h} = n.props;
+   if (w===hero.w && h===hero.h && n.texture?.state==='loaded' && typeof src==='string' && src.includes('/fixture/'))
+    photos.push({id:n.id,x:n.absX,y:n.absY,w,h,src});
   }
   n.children?.forEach(visit);
  }
  visit((window as any).__viptvRenderer.stage.root);
  let shaders=0;function count(n:any){if(n.shader)shaders++;n.children?.forEach(count);}count((window as any).__viptvRenderer.stage.root);
  return{photos,texts,cycle,now:performance.now(),cache:shaders};
-});
+}, premiereBackdrop);
 async function open(page:Page,baseURL:string,reduced:boolean,count=2){
  await page.emulateMedia({reducedMotion:reduced?'reduce':'no-preference'});await page.clock.install();
  const fixture=await installRemoteBackend(page,baseURL);
  const home=fixture.bootstrap().home!;
+ if (count === 1) home.rows = [];
  home.featured=[{...fixture.card,title:'First server choice',logo:null},{...fixture.cards[2],title:'Second server choice',logo:null},{...fixture.cards[3],title:'Third server choice',logo:null}].slice(0,count);home.hero=home.featured[0];
  await page.goto('/tv/?platform=vizio&focusdebug=1');await expect(state(page)).toHaveAttribute('data-tv-ready','true');
  await expect.poll(async()=>(await inspect(page)).photos.length).toBe(1);
@@ -99,7 +104,8 @@ for(const reduced of [false,true])test(`Home keeps artwork still with ${reduced?
  expect((await inspect(page)).cache).toBeLessThanOrEqual(first.cache);
  await page.clock.fastForward(7500);await page.clock.runFor(32);
  const settled=await inspect(page);expect(settled.photos).toHaveLength(1);
- expect(settled.photos[0].key).toBe('static');expect(settled.photos[0].zoom).toBe(1);
+ expect(settled.photos[0]).toMatchObject(premiereBackdrop);
+ expect(settled.photos).toEqual(first.photos);
  expect(settled.texts).toContain('First server choice');expect(settled.cycle).toBeUndefined();
  expect(settled.cache).toBeLessThanOrEqual(first.cache);
 });

@@ -1,19 +1,24 @@
 import { expect, test, type Page } from '@playwright/test';
 import { createRequire } from 'node:module';
 import { installRemoteBackend } from '../preview/remote-backend';
+import { premiereBackdrop } from './hero-geometry';
 import { focusPlayerTool } from './navigation-helpers';
 const { PNG } = createRequire(import.meta.url)('pngjs');
 const rendered = (page: Page) => page.evaluate(() => {
+  const images: { src?: string; x: number; y: number; w: number; h: number }[] = [];
   const texts: string[] = [], boxes: {x:number;y:number;w:number;h:number}[] = [];
   function walk(node: any) {
     if (node.isRenderable) {
       if (node.viptvText) texts.push(node.viptvText);
-      boxes.push({x:node.absX,y:node.absY,w:node.props.w,h:node.props.h});
+      const box = { x: node.absX, y: node.absY, w: node.props.w, h: node.props.h };
+      boxes.push(box);
+      const src = node.texture?.props?.src;
+      if (node.texture && !node.viptvText) images.push({ src: typeof src === 'string' ? src : undefined, ...box });
     }
     node.children?.forEach(walk);
   }
   walk((window as any).__viptvRenderer.stage.root);
-  return {texts,boxes};
+  return {texts,boxes,images};
 });
 
 for (const canvas of [false,true]) test(`sharp right artwork, selected indicator and shelf gutter (${canvas ? 'Canvas' : 'WebGL'})`, async ({page,baseURL},testInfo) => {
@@ -30,10 +35,13 @@ for (const canvas of [false,true]) test(`sharp right artwork, selected indicator
   home.hero=home.featured[0];
   await page.goto('/tv/?focusdebug=1');
   await expect(page.locator('html')).toHaveAttribute('data-tv-ready','true');
-  // The hero artwork is the ambient band: full width, ending on the carousel
-  // line (824) plus its 77px overhang = 901.
-  await expect.poll(async() => (await rendered(page)).boxes.some(box=>box.x===0 && box.y===0 && box.w===1920 && box.h===901)).toBe(true);
-  const pixels=PNG.sync.read(await page.screenshot({clip:{x:96,y:780,width:6,height:4}})).data;
+  await expect.poll(async () => (await rendered(page)).boxes).toContainEqual(premiereBackdrop);
+  const progress = page.locator('#tv-hero-progress');
+  await expect(progress).toBeVisible();
+  const { x, y } = (await progress.boundingBox())!;
+  expect(x).toBe(1505);
+  expect(y).toBe(737);
+  const pixels=PNG.sync.read(await page.screenshot({clip:{x,y,width:6,height:4}})).data;
   expect(Math.max(...pixels.filter((_:number,index:number)=>index%4!==3))).toBeGreaterThan(220);
   const homeMarker=(await rendered(page)).boxes.filter(box=>box.x===1848 && box.w===4);
   expect(homeMarker.length).toBeGreaterThan(0);
@@ -45,7 +53,7 @@ for (const canvas of [false,true]) test(`sharp right artwork, selected indicator
   await page.screenshot({path:testInfo.outputPath('continue-sharp.png')});
 });
 
-test('delayed detail holds the page ground and source opening uses centered title progress', async({page,baseURL},testInfo) => {
+test('delayed detail holds the page ground and source opening fills the centered fallback mark', async({page,baseURL},testInfo) => {
   const fixture=await installRemoteBackend(page,baseURL!,{media:true});
   fixture.card.logo=null;
   let releaseDetail!:()=>void;
@@ -56,18 +64,17 @@ test('delayed detail holds the page ground and source opening uses centered titl
   await expect(state).toHaveAttribute('data-tv-ready','true');
   await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');
   await expect(state).toHaveAttribute('data-tv-screen','detail');
-  // Nothing is invented while the title loads: no placeholder boxes, no copy.
-  await page.waitForTimeout(400);
+  await expect(state).toHaveAttribute('data-tv-ready','false');
   expect((await rendered(page)).texts).not.toContain(fixture.card.title);
   expect((await rendered(page)).texts).not.toContain('Loading title…');
   await page.screenshot({path:testInfo.outputPath('detail-ground.png')});
   releaseDetail();
-  // The body arrives once, as one fade, after the answer.
   await expect.poll(async()=>(await rendered(page)).texts).toContain(fixture.card.title);
   await page.keyboard.press('Escape');
   await expect(state).toHaveAttribute('data-tv-screen','home');
   await page.keyboard.press('ArrowUp');await page.keyboard.press('Enter');
   await expect(state).toHaveAttribute('data-tv-overlay','sources');
+  await expect(state).toHaveAttribute('data-tv-sources','8');
   await expect(state).toHaveAttribute('data-tv-ready','true');
   let releasePlayback!:()=>void;
   const heldPlayback=new Promise<void>(resolve=>releasePlayback=resolve);
@@ -75,38 +82,11 @@ test('delayed detail holds the page ground and source opening uses centered titl
   await page.keyboard.press('Enter');
   await expect.poll(async()=>(await rendered(page)).texts).toContain('Press Back to cancel');
   expect((await rendered(page)).texts).not.toContain('Opening stream…');
-  expect((await rendered(page)).texts).toContain(fixture.card.title);
   expect((await rendered(page)).texts).not.toContain('Choose a source');
-  const progressNodes=()=>page.evaluate(()=>{
-    const nodes:{text?:string;alpha:number;w:number;clipX:number;clipW:number;x:number;y:number}[]=[];
-    function walk(node:any){
-      if(node.isRenderable&&node.viptvText) {
-        let clip:any;
-        for(let parent=node.parent;parent;parent=parent.parent)
-          if(parent.props?.w!==undefined&&parent.props.w<node.props.w-0.5){clip=parent;break;}
-        nodes.push({text:node.viptvText,alpha:node.worldAlpha,w:node.props.w,x:node.absX,y:node.absY,
-          clipX:clip?.absX??-1,clipW:clip?.props?.w??-1});
-      }
-      node.children?.forEach(walk);
-    }
-    walk((window as any).__viptvRenderer.stage.root);return nodes;
-  });
-  let title:{text?:string;alpha:number;w:number;clipX:number;clipW:number;x:number;y:number}[]=[];
-  await expect.poll(async()=>{
-    title=(await progressNodes()).filter(node=>node.text===fixture.card.title);
-    const solid=title.find(node=>node.alpha>0.9);
-    const faded=title.find(node=>Math.abs(node.alpha-0.25)<0.01);
-    return title.length===2&&!!solid&&!!faded&&solid.clipW>0&&faded.clipW>0;
-  }).toBe(true);
-  expect(title).toHaveLength(2);
-  const solid=title.find(node=>node.alpha>0.9)!;
-  const faded=title.find(node=>Math.abs(node.alpha-0.25)<0.01)!;
-  expect(solid.clipX).toBeGreaterThanOrEqual(560);
-  expect(solid.clipW).toBeGreaterThan(0);
-  expect(solid.clipX+solid.clipW).toBe(faded.clipX);
-  expect(Math.abs(solid.clipW+faded.clipW-solid.w)).toBeLessThan(1);
-  expect((await rendered(page)).boxes.some(box=>box.x===480&&box.w===1440&&box.h===810)).toBe(false);
-  expect((await rendered(page)).boxes.some(box=>box.x===932&&box.y===476&&box.w===56&&box.h===56)).toBe(false);
+  expect((await rendered(page)).texts).not.toContain(fixture.card.title);
+  const mark = { x: 862, y: 336, w: 195, h: 167, src: expect.stringMatching(/\/assets\/viptv-mark\.png$/) };
+  await expect.poll(async () => (await rendered(page)).images.filter(image => image.src?.endsWith('/viptv-mark.png')))
+    .toEqual([mark, mark]);
   await page.screenshot({path:testInfo.outputPath('source-opening.png')});
   await page.keyboard.press('Escape');releasePlayback();
   await expect(state).toHaveAttribute('data-tv-screen','home');
@@ -132,7 +112,7 @@ for (const key of ['Escape','Back']) test(`${key} dismisses player menu, hides c
   await expect(state).toHaveAttribute('data-tv-player-controls','true');
   await page.keyboard.press('ArrowUp');await expect(state).toHaveAttribute('data-tv-player-controls','true');
   await back();await expect(state).toHaveAttribute('data-tv-player-controls','false');await expect(state).toHaveAttribute('data-tv-screen','player');
-  expect((await rendered(page)).texts).not.toContain('Audio & subtitles');
+  await expect(page.getByRole('toolbar', { name: 'Playback' })).toHaveCount(0);
   expect(await page.locator('video').evaluate(video=>(video as HTMLVideoElement).paused)).toBe(false);
   await page.evaluate(key=>document.dispatchEvent(new KeyboardEvent('keydown',{key,keyCode:key==='Back'?8:27,repeat:true,bubbles:true,cancelable:true})),key);
   await expect(state).toHaveAttribute('data-tv-screen','player');
@@ -142,6 +122,7 @@ for (const key of ['Escape','Back']) test(`${key} dismisses player menu, hides c
 
 test('Back hides rendered controls while a managed seek is still preparing',async({page,baseURL})=>{
   const fixture=await installRemoteBackend(page,baseURL!,{media:true,captionTracks:true});
+  fixture.card.logo = null;
   const state=page.locator('html');
   await page.goto('/tv/?focusdebug=1');await expect(state).toHaveAttribute('data-tv-ready','true');
   await page.keyboard.press('Enter');await expect(state).toHaveAttribute('data-tv-sources','8');await expect(state).toHaveAttribute('data-tv-ready','true');await page.keyboard.press('Enter');
@@ -180,11 +161,16 @@ test('decoder buffering can remain visible after Back dismisses player chrome',a
     (video as HTMLVideoElement).pause();
   });
   await expect(state).toHaveAttribute('data-tv-player-state','buffering');
-  expect((await rendered(page)).texts).toContain(fixture.card.title);
+  const hasLogo = async () => (await rendered(page)).images.some(image =>
+    image.x === 96 && image.y === 54 && image.h === 108 && Math.abs(image.w / image.h - 182 / 135) < .01);
+  await expect.poll(hasLogo).toBe(true);
+  const toolbar = page.getByRole('toolbar', { name: 'Playback' });
+  await expect(toolbar).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(state).toHaveAttribute('data-tv-player-controls','false');
   await expect(state).toHaveAttribute('data-tv-player-busy','true');
-  expect((await rendered(page)).texts).not.toContain(fixture.card.title);
+  await expect.poll(hasLogo).toBe(false);
+  await expect(toolbar).toHaveCount(0);
   expect((await rendered(page)).texts).toContain('Buffering…');
   await expect(state).toHaveAttribute('data-tv-screen','player');
   await page.keyboard.press('Escape');await expect(state).not.toHaveAttribute('data-tv-screen','player');

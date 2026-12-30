@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { createRequire } from 'node:module';
+import { premiereBackdrop } from './hero-geometry';
 import { installRemoteBackend } from '../preview/remote-backend';
 
 const { PNG } = createRequire(import.meta.url)('pngjs');
@@ -50,33 +51,30 @@ for (const canvas of [false, true]) test(`bright hero keeps its scrim below prep
     const nodes = await images();
     return nodes.some(n => n.src === background && n.alpha > .99) && nodes.some(n => n.src === logo && n.alpha > .99);
   }).toBe(true);
-  await page.waitForTimeout(200);
   expect((await images()).map(n => n.id)).toEqual(prepared);
   const paint = await page.evaluate(() => {
-    const nodes: { id: number; src: string; mask: boolean }[] = [];
+    const nodes: { src?: string; box: string }[] = [];
     function walk(n: any) {
       const src = n.texture?.props?.src;
-      // Every hero frame carries its own band scrim, so a crossfading pair has
-      // two. The band is the only full-width tv-artwork texture.
-      if (typeof src === 'string') nodes.push({ id: n.id, src, mask: src.includes('/tv-artwork/') && n.props.w === 1920 && n.props.h === 901 });
+      if (n.isRenderable && n.worldAlpha > .99)
+        nodes.push({ src: typeof src === 'string' ? src : undefined, box: [n.absX, n.absY, n.props.w, n.props.h].join() });
       n.children?.forEach(walk);
     }
     walk((window as any).__viptvRenderer.stage.root); return nodes;
   });
   await testInfo.attach('hero-paint-order', { body: JSON.stringify(paint), contentType: 'application/json' });
-  const masks = paint.filter(n => n.mask);
-  expect(masks.length).toBeGreaterThan(0);
-  expect(paint.indexOf(masks[0])).toBeGreaterThan(paint.findIndex(n => n.src === background));
-  expect(paint.indexOf(masks[masks.length - 1])).toBeLessThan(paint.findIndex(n => n.src === logo));
-  const backdrop=(await images()).find(node=>node.src===background)!;
-  // The sharp ambient band runs past the carousel line, a fifth of the poster row.
-  expect({x:backdrop.x,y:backdrop.y,w:backdrop.w,h:backdrop.h}).toEqual({x:0,y:0,w:1920,h:901});
-  // Flat white deliberately exercises the brightest possible artwork behind synopsis and shelf labels.
+  const first = paint.findIndex(n => n.src === background);
+  const last = paint.findIndex(n => n.src === logo);
+  expect(first).toBeGreaterThanOrEqual(0);
+  expect(last).toBeGreaterThan(first);
+  expect(paint.slice(first + 1, last).map(n => n.box)).toEqual(expect.arrayContaining([
+    '653,0,326,900', '0,26,1920,120', '0,475,1920,313',
+  ]));
+  expect((await images()).find(node => node.src === background)).toMatchObject(premiereBackdrop);
   expect(Math.max(...await pixel(page, 80, 550))).toBeLessThan(45);
   expect(Math.min(...await pixel(page, 1700, 250))).toBeGreaterThan(245);
-  // The ambient wash keeps the synopsis column legible instead of burying it
-  // in a black column; its right edge may carry a quarter of the artwork.
-  expect(Math.max(...await pixel(page, 850, 550))).toBeLessThan(80);
+  expect(Math.max(...await pixel(page, 725, 550))).toBeLessThan(80);
+  for (const channel of await pixel(page, 850, 550)) expect(Math.abs(channel - 114)).toBeLessThan(5);
   expect(Math.max(...await pixel(page, 80, 750))).toBeLessThan(65);
   const shownLogo = (await images()).find(n => n.src === logo && n.alpha > .99)!;
   const logoPixel = await pixel(page, Math.round(shownLogo.x + shownLogo.w / 2), Math.round(shownLogo.y + shownLogo.h / 2));

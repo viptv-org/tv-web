@@ -89,6 +89,12 @@ export function createCatalogCollection(options: {
     return list.length > 1 ? list.slice(0, 5) : [];
   });
   const active = () => options.zone() === "collection";
+  const gridScreen = createMemo<string | undefined>(previous => {
+    if (!layout()) return;
+    const zone = options.zone(), screen = options.screen();
+    if (zone === "content" || (zone === "nav" && previous === screen)) return screen;
+  });
+  const visible = () => cards().length > 0 && !gridScreen();
   const [selection, setSelection] = createSignal<{ scope: string; screen: string; key: string }>();
   const remembered = createMemo(() => {
     const value = selection();
@@ -96,7 +102,7 @@ export function createCatalogCollection(options: {
     return Math.max(0, cards().findIndex(item => cardKey(item) === value.key));
   });
   const selected = createMemo(() => active() ? options.column() : remembered());
-  const artwork = collectionArtwork(cards, selected, () => options.zone() !== "content", options);
+  const artwork = collectionArtwork(cards, selected, visible, options);
   const row = createCatalogCarousel({
     cards: artwork.cards, selected, focused: active,
     isSaved: options.saved,
@@ -107,7 +113,7 @@ export function createCatalogCollection(options: {
     },
   });
   function enter() {
-    if (!cards().length) return false;
+    if (!cards().length || (options.zone() === "nav" && gridScreen())) return false;
     batch(() => {
       row.focus("play");
       options.setColumn(remembered());
@@ -122,6 +128,6 @@ export function createCatalogCollection(options: {
       options.setZone("content");
     } else if (options.column() !== row.index()) options.setColumn(row.index());
   });
-  return { row, layout, enter, available: () => cards().length > 0 };
+  return { row, layout, enter, visible, available: () => cards().length > 0 };
 }
 export type CatalogCollection = ReturnType<typeof createCatalogCollection>;

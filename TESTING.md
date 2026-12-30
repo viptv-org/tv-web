@@ -72,8 +72,27 @@ An earlier Fire TV WebView comparison on a 60 Hz display used eight rows with
 12 items per row. The first header sweep at 92 ms between keys took 5.7 ms
 at p95 on WebGL and 5.4 ms on Canvas, down from 12.9 and 10.4 ms respectively.
 The device did not run the final composited focus path. Vizio and physical
-Roku remain unqualified. The separate bright-hero check in issue #379 expects
-the old 1920×901 image box and fails identically on the comparison build.
+Roku remain unqualified.
+
+## Browser coverage for Home, collections and player controls
+
+The Premiere checks read the 1760×990 image at (390,26), its visible gradient
+layers, the selected thumbnail and the rendered logo on Canvas and WebGL.
+Holding the packaged gradients tests both the immediate Premiere wash and
+the delayed shelf artwork. The player checks exercise the visible Playback
+toolbar, title logo or fallback, timeline thumb, source selection and Back.
+
+The Canvas tests sample every painted frame through cold label changes,
+focus reversals and occupied image decode slots. Allocation checks start
+after the navigation and action layers are ready. Caption recovery compares
+the same shelf pixels over an opaque background before and after a failed
+upload.
+
+The 720p and 1080p catalog checks compare the loading shapes with Double
+Feature, The Lineup and Filmstrip. Header navigation keeps the deep poster
+window stationary and restores the selected title after a server reorder.
+Chromium screenshots were reviewed at both sizes. These checks use local
+HTTPS fixtures and do not qualify a TV or a native decoder.
 
 # Transport positions and control timeout
 

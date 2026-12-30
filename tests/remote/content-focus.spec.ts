@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { installRemoteBackend } from '../preview/remote-backend';
-import { openNavigation } from './navigation-helpers';
+import { enterGridFromCollection, openNavigation } from './navigation-helpers';
 
 const state = (page: Page) => page.locator('html');
 async function press(page: Page, ...keys: string[]) {
@@ -14,7 +14,7 @@ const posters = (page: Page) => page.evaluate(() => {
     node.children?.forEach(walk);
   }
   walk((window as any).__viptvRenderer.stage.root);
-  return result;
+  return result.sort((a, b) => a.y - b.y || a.x - b.x);
 });
 
 for (const route of ['movie', 'series', 'anime', 'library']) test(`${route}: header navigation keeps the deep grid stationary and restores selection`, async ({ page, baseURL }) => {
@@ -25,9 +25,14 @@ for (const route of ['movie', 'series', 'anime', 'library']) test(`${route}: hea
   await expect(state(page)).toHaveAttribute('data-tv-ready', 'true');
   await openNavigation(page, route);
   await expect(state(page)).toHaveAttribute('data-tv-ready', 'true');
-  await press(page, 'ArrowDown', 'ArrowDown', 'ArrowDown');
+  await press(page, 'ArrowDown');
+  if (route !== 'anime') await enterGridFromCollection(page);
+  await press(page, 'ArrowDown', 'ArrowDown');
   await expect(state(page)).toHaveAttribute('data-tv-focus', /^content:14:/);
-  await expect.poll(() => posters(page)).not.toHaveLength(0);
+  const top = route === 'library' ? 208 : 212;
+  await expect.poll(() => posters(page)).toEqual(cards.slice(7, 21).map((card, i) => ({
+    src: card.poster, x: 96 + (i % 7) * 248, y: top + Math.floor(i / 7) * (route === 'library' ? 418 : 424),
+  })));
   const before = await posters(page);
   await press(page, 'Escape');
   await expect(state(page)).toHaveAttribute('data-tv-focus', /^nav:/);
@@ -35,9 +40,13 @@ for (const route of ['movie', 'series', 'anime', 'library']) test(`${route}: hea
   await press(page, 'ArrowLeft', 'ArrowRight');
   expect(await posters(page)).toEqual(before);
   await press(page, 'ArrowDown');
-  if (route === 'library') await press(page, 'ArrowDown');
+  if (route === 'library') {
+    await expect(state(page)).toHaveAttribute('data-tv-focus', /^library-controls:/);
+    await press(page, 'ArrowDown');
+    await enterGridFromCollection(page, 14);
+  }
   await expect(state(page)).toHaveAttribute('data-tv-focus', /^content:14:/);
-  expect(await posters(page)).toEqual(before);
+  await expect.poll(() => posters(page)).toEqual(before);
 });
 
 test('a catalog refresh under the header restores the remembered card identity after reordering', async ({ page, baseURL }) => {
@@ -50,7 +59,11 @@ test('a catalog refresh under the header restores the remembered card identity a
   await expect(state(page)).toHaveAttribute('data-tv-ready', 'true');
   await openNavigation(page, 'movie');
   await expect(state(page)).toHaveAttribute('data-tv-ready', 'true');
-  await press(page, 'ArrowDown', 'ArrowDown', 'ArrowDown', 'Escape');
+  await press(page, 'ArrowDown');
+  await enterGridFromCollection(page);
+  await press(page, 'ArrowDown', 'ArrowDown');
+  await expect(state(page)).toHaveAttribute('data-tv-focus', /^content:14:/);
+  await press(page, 'Escape');
   await expect(state(page)).toHaveAttribute('data-tv-focus', /^nav:2:/);
   cards = [all[14], ...all.filter((_, index) => index !== 14)];
   fixture.reviseCatalog([0]);
