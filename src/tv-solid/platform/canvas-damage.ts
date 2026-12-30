@@ -110,18 +110,19 @@ export class DamageCanvasRenderer extends CanvasRenderer {
   private count = 0;
   private lastWidth = 0;
   private lastHeight = 0;
+  private surfaceInvalid = true;
 
   constructor(options: ConstructorParameters<typeof CanvasRenderer>[0]) {
     super(options);
     this.surface.addEventListener("contextrestored", () => {
-      this.lastWidth = 0;
+      this.surfaceInvalid = true;
       this.stage.requestRender();
     });
   }
 
   override updateClearColor(color: number) {
     super.updateClearColor(color);
-    this.lastWidth = 0;
+    this.surfaceInvalid = true;
   }
 
   override reset() {
@@ -141,15 +142,16 @@ export class DamageCanvasRenderer extends CanvasRenderer {
     const { damage, paints, count, ctx, surface: { width, height } } = this;
     for (let i = count; i < paints.length; i++) damage.include(paints[i]);
     paints.length = count;
-    const resized = width !== this.lastWidth || height !== this.lastHeight;
+    const redrawAll = this.surfaceInvalid || width !== this.lastWidth || height !== this.lastHeight;
+    this.surfaceInvalid = false;
     this.lastWidth = width;
     this.lastHeight = height;
     const x = Math.max(0, damage.left);
     const y = Math.max(0, damage.top);
     const w = Math.min(width, damage.right) - x;
     const h = Math.min(height, damage.bottom) - y;
-    if (!resized && (w <= 0 || h <= 0)) return;
-    const partial = !resized && (w < width || h < height);
+    if (!redrawAll && (w <= 0 || h <= 0)) return;
+    const partial = !redrawAll && (w < width || h < height);
     if (partial) {
       ctx.save();
       ctx.setTransform(1, 0, 0, 1, 0, 0);

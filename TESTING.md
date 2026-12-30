@@ -706,6 +706,15 @@ matches the committed patch; the primary shared dependency graph is unchanged.
 Physical PS4 input/rendering, native Roku Search and other TV firmware remain
 unverified for this change.
 
+# Canvas 2D partial repaint
+
+The HTTPS Canvas performance tests cover moving and removing translucent tiles,
+retaining distant artwork, and completing deferred image work at fractional
+scale. Browser checks cover text, focus and clipping at 1920×1080 and 1540×754.
+Navigation timing uses Chromium 85 with software rendering, normal motion,
+4× CPU throttling and fixture artwork. Full backdrop transitions can still miss
+a refresh. Physical Vizio, PS4 and other TV frame times remain unverified.
+
 # Canvas presentation candidate
 
 The candidate retains the UI presentation branch at `a73e0d0`; hosted beta

@@ -119,7 +119,13 @@ test("Canvas2D moves and removes a translucent tile without repainting distant a
       const moved = [red(150), red(300)];
       tile.destroy();
       await paint();
-      return { initial, moved, removed: red(300), distantImages };
+      const removed = red(300);
+      const unrelated = distantImages;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      canvas.dispatchEvent(new Event("contextrestored"));
+      await paint();
+      const restored = ctx.getImageData(150, 980, 1, 1).data[3];
+      return { initial, moved, removed, unrelated, restored };
     } finally {
       ctx.drawImage = drawImage;
       ground.destroy();
@@ -129,7 +135,8 @@ test("Canvas2D moves and removes a translucent tile without repainting distant a
   expect(result.initial).toBeLessThan(135);
   expect(result.moved).toEqual([0, result.initial]);
   expect(result.removed).toBe(0);
-  expect(result.distantImages).toBe(0);
+  expect(result.unrelated).toBe(0);
+  expect(result.restored).toBe(255);
 });
 
 test("Canvas2D keeps fractional-scale artwork stable across a full repaint", async ({
