@@ -14,7 +14,13 @@ import { CONTENT_WIDTH, LAYOUT } from "./layout";
 
 export function CatalogGrid(props: { screen: Screen; cards: readonly Card[]; window: GridWindow; focus: GridFocus; search: GridSearch; loading: boolean }) {
   const cards = createMemo(() => uniqueCards(props.cards));
-  const visible = createMemo(() => cards().slice(props.window.start(), props.window.start() + props.window.count()));
+  const native = typeof (globalThis as any).__SolidTVRokuRenderer !== "undefined";
+  const start = createMemo(() => props.window.start());
+  const visible = createMemo(() => {
+    const first = start();
+    const count = Math.min(props.window.count(), cards().length - first);
+    return Array.from({ length: count }, (_, index) => first + index);
+  });
   return <>
     <TvView
       x={props.screen === "search" ? 700 : LAYOUT.inset}
@@ -38,11 +44,11 @@ export function CatalogGrid(props: { screen: Screen; cards: readonly Card[]; win
     >
       <KeyedFor
         each={visible()}
-        keyOf={cardKey}
+        keyOf={index => native ? cardKey(cards()[index]) : index % props.window.count()}
       >
-        {(card, i) => (
+        {(index, i) => (
           <Tile
-            card={card()}
+            card={cards()[index()]}
             x={
               (i() % props.window.columns()) *
               (props.screen === "search" ? 228 : 248)
@@ -58,7 +64,7 @@ export function CatalogGrid(props: { screen: Screen; cards: readonly Card[]; win
             w={props.screen === "search" ? 212 : 232}
             h={props.screen === "search" ? 318 : 324}
             focused={
-              props.focus.active() && i() + props.window.start() === props.focus.index()
+              props.focus.active() && index() === props.focus.index()
             }
             poster
             focusedCaptions={props.screen === "search"}
