@@ -32,6 +32,21 @@ The device did not run the final composited focus path. Vizio and physical
 Roku remain unqualified. The separate bright-hero check in issue #379 expects
 the old 1920×901 image box and fails identically on the comparison build.
 
+# Transport positions and control timeout
+
+The layout checks revisit each focus stop, including the non-expanding Next
+and Skip actions. They change aspect, episode and track availability, the skip
+label and live mode, then verify the selected action and pointer bounds. The
+timer checks include seeking, buffering, clock corrections and disposal.
+
+A twelve-key warm-up and another 1,200 simulated focus moves produced twelve
+distinct arrays of tools and pointer bounds, down from 2,020. Repeating input
+extended the existing five-second deadline without scheduling 1,200 replacement
+timeouts. Ten alternating JavaScript interpreter runs took a median of 38.52 ms
+for 6,000 warm model updates, compared with 88.21 ms. The harness substituted
+the host timers and used the production Solid reactivity library. These are
+isolated JavaScript costs, independent of display timing.
+
 # Playback clock and timeline updates
 
 The focused player tests compare the playing and paused timelines on WebGL
@@ -263,6 +278,24 @@ build on Chromium 85 with 6× CPU slowdown measured median input times of
 17.67 ms in Movies, 20.03 ms in Library and 6.87 ms in Search. Movies and
 Library screenshots matched exactly. Search differed by at most one colour
 level per channel. These are software-rendered browser measurements.
+
+# Home row restoration
+
+On WebGL the first idle callback binds the visible cards and the usual
+four-card preload range on either side of focus. Only hidden slots can wait
+for the next frame. Canvas binds every slot in the same callback to avoid
+an extra paint. The focused row always binds synchronously.
+The controlled test returns to column 11 after a two-card or twelve-card row
+and checks all seven visible poster URLs before releasing another frame. The
+fallback test verifies that an available poster skips the other artwork lookups.
+
+At 1080p with Chromium 85, 4× CPU slowdown, a desktop GPU and 1 GiB of process
+memory, two paired runs exercised 48 warm vertical moves per backend after
+the first long pass on the two-step prototype. The largest callback gaps fell from 33.3 to 25.3 ms
+on WebGL and from 49.2 to 25.9 ms on Canvas. One initial Canvas pass still
+reached 75.1 ms. A software-only follow-up showed slower vertical frames on
+Canvas, so only WebGL keeps the split. All 444 visible text and image records
+across 30 comparison screens matched. These were browser fixtures.
 
 # Home card preparation
 

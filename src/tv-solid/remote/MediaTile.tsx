@@ -22,6 +22,7 @@ export function MediaTile(props: {
   focusedCaptions?: boolean;
   focusBorder?: boolean;
   preload?: boolean;
+  visible?: boolean;
   fallbackArtwork?: string | null;
 }) {
   const progress = () =>
@@ -33,16 +34,6 @@ export function MediaTile(props: {
         props.card.landscape ??
         props.card.poster));
   const identity = createMemo(() => cardKey(props.card));
-  const artwork = createMemo(() => {
-    const { id, ids } = props.card.identity;
-    const imdb = [id, ...ids.filter(value => value.namespace === "imdb").map(value => value.value)]
-      .find(value => /^tt[0-9]{1,16}$/.test(value));
-    const width = imagePixels(props.w), height = imagePixels(props.h);
-    return [source(), props.poster ? props.card.landscape : undefined, props.fallbackArtwork,
-      props.poster && imdb ? `https://images.metahub.space/poster/medium/${imdb}/img` : undefined]
-      .map(url => imageSource(url, width, height))
-      .filter(Boolean);
-  });
   const captionVisible = () => !props.poster || props.focused || !!props.focusedCaptions;
   // Only a slot previously used for landscape cards needs both caption nodes on reversal.
   const reuseCaptions = createMemo(wasWide => !isRokuUi && (wasWide || !props.poster), false);
@@ -54,9 +45,24 @@ export function MediaTile(props: {
     setFailed(urls => urls.length ? [] : urls);
     setLoadedUri(undefined);
   });
-  const request = createMemo(() =>
-    artwork().find(url => !failed().includes(url) && (isRokuUi || !imageFailed(url, props.w, props.h))) ||
-      (props.poster ? missingPoster : ""));
+  const request = createMemo(() => {
+    const width = imagePixels(props.w), height = imagePixels(props.h);
+    const card = props.card;
+    function usable(raw?: string | null) {
+      if (!raw) return;
+      const url = imageSource(raw, width, height);
+      if (url && !failed().includes(url) && (isRokuUi || !imageFailed(url, props.w, props.h))) return url;
+    }
+    const primary = source();
+    const chosen = usable(primary) ||
+      (props.poster && card.landscape !== primary && usable(card.landscape)) || usable(props.fallbackArtwork);
+    if (chosen) return chosen;
+    if (!props.poster) return "";
+    const { id, ids } = card.identity;
+    const imdb = /^tt[0-9]{1,16}$/.test(id) ? id :
+      ids.find(value => value.namespace === "imdb" && /^tt[0-9]{1,16}$/.test(value.value))?.value;
+    return (imdb && usable(`https://images.metahub.space/poster/medium/${imdb}/img`)) || missingPoster;
+  });
   const ready = createMemo(() => {
     const uri = request();
     return !!uri && (loadedUri() === uri || !isRokuUi && imageLoaded(uri, props.w, props.h));
@@ -64,10 +70,10 @@ export function MediaTile(props: {
   // Roku delivers a queued load status to whichever request its Poster holds, so each URI needs its own Poster.
   const imageSlot = createMemo(() =>
     isRokuUi ? request() : request() && (request().startsWith("data:image/svg+xml") ? "svg" : "bitmap"));
-  const label = () =>
+  const label = createMemo(() =>
     props.card.view?.tile_badge?.label ??
     props.card.badges.find((badge) => !/simkl/i.test(badge)) ??
-    null;
+    null);
   const badgeWidth = createMemo(() => {
     const text = label();
     if (!text) return 0;
@@ -80,7 +86,7 @@ export function MediaTile(props: {
     );
   });
   return (
-    <TvView x={props.x} y={props.y} w={props.w} h={props.h + 80}>
+    <TvView x={props.x} y={props.y} w={props.w} h={props.h + 80} alpha={props.visible === false ? 0 : 1}>
       <TvView
         w={props.w}
         h={props.h}
@@ -210,20 +216,24 @@ export function MediaTile(props: {
 }
 
 export function TileCaption(props: { card: Card; x: number; w: number; h: number; focused: boolean; visible: boolean }) {
-  const meta = () =>
-    props.card.subtitle ||
-    props.card.view?.compact_metadata_parts?.join(" · ") ||
-    "";
+  // A former Continue slot can hold a poster for several pages before its captions are shown again.
+  const caption = createMemo<{ w: number; h: number; title: string; meta: string }>(previous => {
+    if (!props.visible && previous) return previous;
+    return {
+      w: props.w, h: props.h, title: props.card.title,
+      meta: props.card.subtitle || props.card.view?.compact_metadata_parts?.join(" · ") || "",
+    };
+  });
   return (
-    <TvView x={props.x} y={props.h + 14} w={props.w} h={66} alpha={props.visible ? 1 : 0}>
+    <TvView x={props.x} y={caption().h + 14} w={caption().w} h={66} alpha={props.visible ? 1 : 0}>
       <NameLabel
         x={0}
         y={0}
         size={24}
         lineheight={1.2}
         font="Onest600"
-        maxwidth={props.w}
-        content={props.card.title}
+        maxwidth={caption().w}
+        content={caption().title}
         color={palette.text}
         focused={props.focused}
       />
@@ -231,9 +241,9 @@ export function TileCaption(props: { card: Card; x: number; w: number; h: number
         y={33}
         size={20}
         lineheight={1.3}
-        maxwidth={props.w}
+        maxwidth={caption().w}
         maxlines={1}
-        content={meta()}
+        content={caption().meta}
         color={palette.muted}
       />
     </TvView>
