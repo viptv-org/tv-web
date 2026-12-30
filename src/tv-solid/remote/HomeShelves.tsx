@@ -31,8 +31,9 @@ function prepareNeighbour<T extends { row: Row }>(desired: Accessor<T>, selected
   const [filling, setFilling] = createSignal(false);
   createRenderEffect(() => {
     const value = desired(), prior = untrack(ready);
-    if (value.row.id === prior.row.id || selected()) {
-      setFilling(false);
+    const recycled = value.row.id !== prior.row.id;
+    if (!recycled || selected()) {
+      if (split || value !== prior) setFilling(!split && recycled);
       setReady(() => value);
       return;
     }
@@ -188,8 +189,9 @@ export function HomeShelves(props: {
             const next: Slot[] = [];
             const count = slotCount(), row = rowId();
             // Restore both the real viewport and its normal preloads on the first pass.
-            const first = filling() ? Math.min(index() - PRELOAD_RADIUS, Math.floor(layout().offset / step())) : start;
-            const end = filling() ? Math.max(index() + PRELOAD_RADIUS + 1, Math.ceil((layout().offset + CONTENT_WIDTH) / step())) : start + count;
+            const limited = filling() && (split || moving());
+            const first = limited ? Math.min(index() - PRELOAD_RADIUS, Math.floor(layout().offset / step())) : start;
+            const end = limited ? Math.max(index() + PRELOAD_RADIUS + 1, Math.ceil((layout().offset + CONTENT_WIDTH) / step())) : start + count;
             for (let i = 0; i < count && start + i < list.length; i++) {
               const idx = start + i;
               const card = list[idx];
@@ -228,8 +230,8 @@ export function HomeShelves(props: {
                   <KeyedFor each={rendered()} keyOf={entry => entry.index % CARD_SLOTS}>
                     {entry => {
                       const absolute = createMemo(() => entry().index);
-                      const tall = split ? createMemo(() => entry().portrait) : portrait;
-                      const current = split ? createMemo(() => entry().row === rowId()) : () => true;
+                      const tall = native ? portrait : createMemo(() => entry().portrait);
+                      const current = native ? () => true : createMemo(() => entry().row === rowId());
                       const size = () => homeCardSize(tall());
                       const preload = createMemo(() => current() && alpha() > 0 && Math.abs(absolute() - index()) <= PRELOAD_RADIUS);
                       return <MediaTile card={entry().card} x={absolute() * size().step} y={0}

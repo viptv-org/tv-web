@@ -537,3 +537,62 @@ for (const renderer of ["webgl", "canvas"]) for (const length of [2, 12])
   });
   expect(labels).toEqual(["Name 1.10"]);
 });
+
+test("Canvas binds the restored viewport and preloads on a vertical press that beats idle preparation", async ({page, baseURL}) => {
+  await page.emulateMedia({reducedMotion: "no-preference"});
+  await page.clock.install();
+  await useRenderer(page, "canvas");
+  const backend = await installRemoteBackend(page, baseURL!);
+  const home = backend.bootstrap().home!;
+  home.rows = Array.from({length: 4}, (_, row) => ({
+    ...home.rows[0], id: row ? "posters-" + row : "continue", title: "Shelf " + row,
+    cards: backend.cards.map((card, i) => {
+      const art = (card.poster ?? card.landscape) + `?shelf=${row}-${i}`;
+      return { ...card, title: `Name ${row}.${i}`, poster: art, landscape: art,
+        identity: { ...card.identity, id: `slot-${row}-${i}` } };
+    }),
+  }));
+  const bound = (row: number) => page.evaluate(row => {
+    const columns: number[] = [];
+    function walk(node: any) {
+      const src = node.texture?.props?.src;
+      const match = typeof src === "string" && /shelf=(\d+)-(\d+)/.exec(src);
+      if (match && Number(match[1]) === row && node.props.w === (row ? 256 : 424))
+        columns.push(Number(match[2]));
+      node.children?.forEach(walk);
+    }
+    walk((window as any).__viptvRenderer.stage.root);
+    return columns.sort((a, b) => a - b);
+  }, row);
+  const all = Array.from({length: 12}, (_, i) => i);
+  await page.goto("/tv/?focusdebug=1");
+  await expect(state(page)).toHaveAttribute("data-tv-ready", "true");
+  await expect.poll(() => bound(0)).toEqual(all);
+  await pauseClock(page);
+  await press(page, "ArrowDown", ...Array(11).fill("ArrowRight"));
+  await page.clock.runFor(420);
+  await page.evaluate(() => { window.requestIdleCallback = () => 1; });
+  const move = async (key: string) => {
+    for (let i = 0; i < 3; i++) {
+      await press(page, key);
+      await page.clock.runFor(64);
+    }
+  };
+  await move("ArrowDown");
+  await expect(state(page)).toHaveAttribute("data-tv-focus", /^rows:0:3:/);
+  expect(await bound(3)).toEqual([0, 1, 2, 3, 4, 5, 6]);
+  await press(page, ...Array(11).fill("ArrowRight"));
+  await page.clock.runFor(320);
+  await expect(state(page)).toHaveAttribute("data-tv-focus", /^rows:11:3:/);
+  expect(await bound(3)).toEqual(all);
+  await move("ArrowUp");
+  await expect(state(page)).toHaveAttribute("data-tv-focus", /^rows:11:0:/);
+  expect(await bound(0)).toEqual([7, 8, 9, 10, 11]);
+  await press(page, "ArrowLeft");
+  await page.clock.runFor(320);
+  await expect(state(page)).toHaveAttribute("data-tv-focus", /^rows:10:0:/);
+  expect(await bound(0)).toEqual(all);
+  await press(page, "Enter");
+  await expect.poll(() => backend.requests.find(request => request.path.startsWith("/api/meta/"))?.path)
+    .toBe("/api/meta/movie/slot-0-10");
+});
