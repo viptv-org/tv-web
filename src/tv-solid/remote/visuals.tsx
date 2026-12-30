@@ -145,6 +145,13 @@ export function Label(props: Record<string, any>) {
   const content = () => labelContent(props.content);
   return <TvText font="Onest" color={palette.text} {...props} content={content()} lineheight={labelLineheight(props.font, props.size, props.lineheight)} />;
 }
+export const buttonInk = "#111113";
+export const buttonShade = .16;
+export const buttonIconSize = 28;
+export function buttonIconX(width: number, size: number, glyph: string, labelled: boolean, pill: boolean) {
+  if (!labelled) return (width - size) / 2;
+  return pill && glyph === "play" ? 56 : 28;
+}
 export function Button(props: {
   x: number;
   y: number;
@@ -165,15 +172,15 @@ export function Button(props: {
     <TvView shape={props.pill ? "pill" : "button"}
       w={props.w ?? 72}
       h={props.h ?? 72}
-      color={props.focused ? palette.text : "rgba(255,255,255,.16)"}
+      color={props.focused ? palette.text : `rgba(255,255,255,${buttonShade})`}
       alpha={props.disabled ? 0.45 : 1}
     >
       <Show when={props.icon}>
         <TvView
-          x={props.label ? (props.pill && props.icon === "play" ? 56 : 28) : ((props.w ?? 72) - (props.iconSize ?? 28)) / 2}
-          y={((props.h ?? 72) - (props.iconSize ?? 28)) / 2}
-          w={props.iconSize ?? 28}
-          h={props.iconSize ?? 28}
+          x={buttonIconX(props.w ?? 72, props.iconSize ?? buttonIconSize, props.icon!, !!props.label, !!props.pill)}
+          y={((props.h ?? 72) - (props.iconSize ?? buttonIconSize)) / 2}
+          w={props.iconSize ?? buttonIconSize}
+          h={props.iconSize ?? buttonIconSize}
           src={icon(props.icon!, props.focused)}
         />
       </Show>
@@ -187,7 +194,7 @@ export function Button(props: {
           maxwidth={(props.w ?? 260) - (props.icon ? 82 : 48)}
           maxlines={1}
           content={props.label}
-          color={props.focused ? "#111113" : palette.text}
+          color={props.focused ? buttonInk : palette.text}
         />
       </Show>
     </TvView>

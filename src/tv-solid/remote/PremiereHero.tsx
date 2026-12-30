@@ -1,6 +1,6 @@
 /** @jsxImportSource @solidtv/solid */
 import { createEffect, createMemo, createSignal, Index, onCleanup, Show } from "solid-js";
-import { textScale, TvView } from "../runtime";
+import { textScale, tvColor, TvView } from "../runtime";
 import { createFocusLayer } from "../platform/navigation-layer";
 import type { ElementNode } from "@solidtv/solid";
 import { HeroProgress } from "./Billboard";
@@ -13,7 +13,7 @@ import { sdfTextWidth } from "./text-measure";
 import { bottomTitleY } from "./title-layout";
 import { TitleMetadata } from "./TitleMetadata";
 import type { Card } from "./types";
-import { Button, icon, Label, palette } from "./visuals";
+import { Button, buttonIconSize, buttonIconX, buttonInk, buttonShade, icon, Label, palette } from "./visuals";
 
 const copyMotion = { y: { duration: 220, easing: "cubic-bezier(.2,0,0,1)" } } as const;
 
@@ -31,6 +31,8 @@ type PremiereProps = {
 };
 
 const PREVIEW_PROGRESS_INSET = 7;
+const actionTop = 662, actionHeight = 76;
+const actionGap = 18, savedWidth = 174, infoWidth = 78;
 
 function Preview(props: { card: Card; active: boolean; x: number; started: number; running: boolean }) {
   const [failed, setFailed] = createSignal<string>();
@@ -70,6 +72,8 @@ export function PremiereHero(props: PremiereProps) {
   });
   const resume = () => hasSavedPosition(props.card);
   const playWidth = createMemo(() => resume() ? 248 : 208);
+  const savedX = () => playWidth() + actionGap;
+  const infoX = () => savedX() + savedWidth + actionGap;
   let playLabel: ElementNode, savedLabel: ElementNode;
   let hero: ElementNode;
   const [atRest, setAtRest] = createSignal(false);
@@ -79,27 +83,30 @@ export function PremiereHero(props: PremiereProps) {
     if (!rowVisible()) return;
     if (typeof document === "undefined" || document.documentElement?.dataset?.rendererBackend !== "webgl") return;
     let frame = 0;
+    const deadline = performance.now() + copyMotion.y.duration * 2;
     // A quick reversal keeps this component alive while the copy is still travelling.
     const reveal = () => {
       if (!hero?.rendered) return;
       if (hero.lng.y === 0) setAtRest(true);
-      else frame = requestAnimationFrame(reveal);
+      else if (performance.now() < deadline) frame = requestAnimationFrame(reveal);
     };
     const cancel = afterPreparedFrame(reveal);
     onCleanup(() => { cancel(); cancelAnimationFrame(frame); });
   });
   const savedIcon = createMemo(() => props.saved ? "check" : "plus");
-  const action = createFocusLayer("tv-action-layer", 662, 76, () => props.action, () => !atRest() || !props.visible || !props.ready || !!props.covered, () => {
-    const w = playWidth(), saved = savedIcon();
+  const action = createFocusLayer("tv-action-layer", actionTop, actionHeight, () => props.action, () => !atRest() || !props.visible || !props.ready || !!props.covered, () => {
+    const w = playWidth(), listX = savedX(), aboutX = infoX(), saved = savedIcon();
+    const size = buttonIconSize;
     textScale();
     return renderer => [
-      { x: 0, w, glyph: "play", text: playLabel, inset: 56 },
-      { x: w + 18, w: 174, glyph: saved, text: savedLabel, inset: 28 },
-      { x: w + 210, w: 78, glyph: "info", text: undefined, inset: 25 },
+      { x: 0, w, glyph: "play", text: playLabel },
+      { x: listX, w: savedWidth, glyph: saved, text: savedLabel },
+      { x: aboutX, w: infoWidth, glyph: "info" },
     ].map(button => ({
-      x: LAYOUT.inset + button.x, w: button.w, ink: 0x111113ff, text: button.text,
-      background: 0xf4f2eeff, radius: 38, icon: { x: button.inset, size: 28 },
-      texture: renderer.createTexture("ImageTexture", { src: icon(button.glyph, true), type: "svg", w: 28, h: 28 }),
+      x: LAYOUT.inset + button.x, w: button.w, ink: tvColor(buttonInk), text: button.text,
+      background: tvColor(palette.text), restingAlpha: buttonShade,
+      icon: { x: buttonIconX(button.w, size, button.glyph, !!button.text, true), size },
+      texture: renderer.createTexture("ImageTexture", { src: icon(button.glyph, true), type: "svg", w: size, h: size }),
     }));
   });
   return <TvView nodeRef={(node: ElementNode) => hero = node} w={1920} h={824} y={props.visible ? 0 : -700} show={props.visible}
@@ -112,11 +119,11 @@ export function PremiereHero(props: PremiereProps) {
       <TitleMetadata featured card={props.card} y={500} />
       <Label y={550} size={26} lineheight={1.45} maxwidth={synopsisWidth()} maxlines={2}
         color={palette.body} content={props.card.description ?? ""} />
-      <Button x={0} y={662} w={playWidth()} h={76} pill icon="play" iconSize={28}
+      <Button x={0} y={actionTop} w={playWidth()} h={actionHeight} pill icon="play"
         label={resume() ? "Resume" : "Play"} labelRef={node => playLabel = node} focused={!action() && props.action === 0} />
-      <Button x={playWidth() + 18} y={662} w={174} h={76} pill icon={props.saved ? "check" : "plus"}
+      <Button x={savedX()} y={actionTop} w={savedWidth} h={actionHeight} pill icon={savedIcon()}
         label="My List" labelRef={node => savedLabel = node} focused={!action() && props.action === 1} />
-      <Button x={playWidth() + 210} y={662} w={78} h={76} pill icon="info" focused={!action() && props.action === 2} />
+      <Button x={infoX()} y={actionTop} w={infoWidth} h={actionHeight} pill icon="info" focused={!action() && props.action === 2} />
     </TvView>
     <Index each={previews()}>{(card, i) => <Preview card={card()} active={i === active()}
       x={left() + i * 162 + (i > active() ? 16 : 0)} started={props.started} running={props.running} />}

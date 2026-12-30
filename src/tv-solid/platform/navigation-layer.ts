@@ -10,9 +10,9 @@ type Plate = {
   w: number;
   ink: number;
   background?: number;
-  radius?: number;
+  restingAlpha?: number;
   text?: ElementNode;
-  underline?: boolean;
+  underline?: { x: number; y: number; w: number; h: number };
   texture: Texture;
   icon?: { x: number; size: number };
 };
@@ -78,7 +78,7 @@ function tile(pixels: Uint8Array, source: Plate, height: number, stride: number,
       const alpha = row[i + 3];
       if (!alpha || alpha === 255) continue;
       // The translucent resting pill already contributes white at the antialiased edge.
-      const under = source.icon ? Math.round(alpha * 0.16) : 0;
+      const under = Math.round(alpha * (source.restingAlpha ?? 0));
       const over = Math.round((255 * (alpha - under)) / (255 - under));
       for (let c = 0; c < 3; c++) {
         const value = (row[i + c] * 255 - under * (255 - over)) / over;
@@ -100,9 +100,9 @@ function tile(pixels: Uint8Array, source: Plate, height: number, stride: number,
 }
 
 function paint(renderer: RendererMain, root: Node, entry: Plate, y: number, h: number) {
-  const { x, w, texture, text, underline, ink, background, radius, icon } = entry;
+  const { x, w, texture, text, underline, ink, background, icon } = entry;
   if (background !== undefined) {
-    const shader = renderer.createShader("rounded", { radius: radius ?? surfaceRadius("dense", w, h) });
+    const shader = renderer.createShader("rounded", { radius: surfaceRadius(icon ? "pill" : "dense", w, h) });
     if (!shader) throw Error("No rounded shader");
     renderer.createNode({ parent: root, x, y, w, h, color: background, shader });
   }
@@ -127,7 +127,9 @@ function paint(renderer: RendererMain, root: Node, entry: Plate, y: number, h: n
       wordBreak: node.wordBreak,
       overflowSuffix: node.overflowSuffix,
     });
-    if (underline) renderer.createNode({ parent: root, x: x + 18, y: y + 49, w: w - 36, h: 3, color: ink });
+    if (underline) renderer.createNode({
+      parent: root, x: x + underline.x, y: y + underline.y, w: underline.w, h: underline.h, color: ink,
+    });
   }
   const box = icon
     ? { x: x + icon.x, y: y + (h - icon.size) / 2, w: icon.size, h: icon.size }
