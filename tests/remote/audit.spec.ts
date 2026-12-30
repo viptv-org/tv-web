@@ -52,14 +52,12 @@ test("Back refetches a revision-invalidated catalog instead of reviving its cach
   await page.keyboard.press("Enter");
   await expect(screen(page)).toHaveAttribute("data-tv-screen", "detail");
   await expect(screen(page)).toHaveAttribute("data-tv-ready", "true");
+  const before = fixture.requests.length;
   fixture.reviseCatalog([0]);
   await page.clock.fastForward(16_000);
-  await expect
-    .poll(
-      () =>
-        fixture.requests.filter((r) => r.path.startsWith("/api/meta/")).length,
-    )
-    .toBe(2);
+  await expect.poll(() => fixture.requests.slice(before)
+    .filter(request => request.path.startsWith("/api/meta/")).map(request => request.path))
+    .toEqual(["/api/meta/movie/catalog-6"]);
   await page.keyboard.press("Escape");
   await expect(screen(page)).toHaveAttribute("data-tv-screen", "movie");
   await expect

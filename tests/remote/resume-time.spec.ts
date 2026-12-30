@@ -101,7 +101,7 @@ for (const canvas of [false, true]) {
           let glyphCount: number | undefined, expectedGlyphs: number | undefined, truncated: boolean;
           if (webgl) {
             const state = renderer.nodes.texts[node.id];
-            if (!state?.layout || !state.font?.ready) return;
+            if (!state?.layout || !state.font?.ready || state.stale || state.text !== label) return;
             const measured = renderer.measureText({ text: label, fontFamily, fontSize,
               lineHeight: node.lineHeight, letterSpacing: node.letterSpacing, maxWidth: 4096, maxLines: 1 });
             if (!measured) throw Error(`Rendered SDF font cannot be measured: ${fontFamily}`);
@@ -138,5 +138,6 @@ for (const canvas of [false, true]) {
     expect(geometry!.fontSize).toBe(26 * (large ? 1.25 : 1));
     expect(geometry!.textWidth).toBeLessThanOrEqual(geometry!.available);
     expect(geometry!.truncated).toBe(false);
+    if (!canvas) expect(geometry!.drawnWidth).toBeCloseTo(geometry!.textWidth, 1);
   });
 }
