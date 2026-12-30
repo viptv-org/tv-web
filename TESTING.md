@@ -8,6 +8,13 @@ observations stay fenced after pairing. An ordinary revision conflict rolls
 back the active appearance and can be retried from the same row. A pending
 provider response cannot send subtitle cleanup with the newly paired grant.
 
+# Playback focus on constrained web engines
+
+The motion check covers four focused labels, a single unrelated decoder
+drop, 135 ms transforms and zero button layouts. Fire TV WebView playback
+uses a local 1080p HLS fixture. Early buffering can miss frames. Actual
+Vizio firmware remains unverified.
+
 # Inspected TV playback
 
 Automatic starts on Tizen, webOS and browser TV request gateway inspection,

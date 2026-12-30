@@ -26,7 +26,7 @@ function chip(parent: HTMLElement) {
     if (id !== priorId) {
       const fixed = id === "next" || id === "skip";
       root.classList.toggle("tv-fixed", fixed);
-      root.style.width = expandedWidth(id) + "px";
+      root.style.setProperty("--tv-tool-width", expandedWidth(id) + "px");
       priorId = id;
     }
     if (priorX !== x) {
@@ -52,14 +52,6 @@ function chip(parent: HTMLElement) {
   return { root, update };
 }
 
-function droppedFrames(video: HTMLVideoElement | null) {
-  try {
-    return video?.getVideoPlaybackQuality?.().droppedVideoFrames ?? 0;
-  } catch {
-    return 0;
-  }
-}
-
 export function TransportLayer(props: {
   selected: number;
   playing: boolean;
@@ -67,11 +59,6 @@ export function TransportLayer(props: {
 }) {
   const host = document.getElementById("app");
   if (!host) return null;
-  const video = document.getElementById("tv-video") as HTMLVideoElement | null;
-  let drops = droppedFrames(video);
-  let lastMove = 0;
-  let lastChoice = props.selected;
-  let holdStill = false;
   const layer = document.createElement("div");
   layer.className = "tv-transport";
   layer.setAttribute("role", "toolbar");
@@ -91,15 +78,8 @@ export function TransportLayer(props: {
   createEffect(() => {
     const tools = props.tools;
     const selected = props.selected;
-    if (selected !== lastChoice) {
-      const now = performance.now();
-      const current = droppedFrames(video);
-      holdStill = now - lastMove < 400 && (holdStill || current > drops);
-      lastChoice = selected;
-      lastMove = now;
-      drops = current;
-    }
-    layer.classList.toggle("tv-still", reducedMotion() || holdStill);
+    // Switching off a transition mid-press snaps the whole row to its endpoint.
+    layer.classList.toggle("tv-still", reducedMotion());
     while (row.length < tools.length + 1) row.push(chip(layer));
     while (row.length > tools.length + 1) layer.removeChild(row.pop()!.root);
     row[0].update("primary", props.playing ? "Pause" : "Play", props.playing ? "pause" : "play", LAYOUT.inset, selected === 0);
