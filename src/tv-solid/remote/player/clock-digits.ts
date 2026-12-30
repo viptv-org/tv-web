@@ -7,6 +7,7 @@ import { SDF_METRICS } from "../sdf-metrics";
 import { palette } from "../visuals";
 
 export const CLOCK = { y: 970, size: 22, right: 1660, width: 164 } as const;
+export const THUMB = { w: 12, h: 20, top: 930 } as const;
 const DIGITS = "0123456789:−";
 const FACE = SDF_METRICS.Onest400;
 const PAD = 2;
@@ -24,7 +25,14 @@ function prepareDigits(renderer: RendererMain, size: number, height: number, top
   const pitch = Math.ceil(size * FACE.advance["0"] * ratio / FACE.size) + 2 * PAD + 1;
   const columns = Math.floor(canvas.width / (PHASES * pitch));
   if (!columns || stream.capacityQuads <= DIGITS.length * PHASES) return;
-  const lines = Math.ceil(DIGITS.length / columns) * height;
+  // The logical thumb moves in whole pixels, giving three horizontal phases at 720p.
+  let steps = 1;
+  while (steps <= PHASES && Math.abs(steps * ratio - Math.round(steps * ratio)) > .00001) steps++;
+  const thumb = {
+    count: steps <= PHASES ? steps : 0, width: Math.ceil(THUMB.w * ratio) + 3, height: Math.ceil(THUMB.h * ratio) + 3,
+  };
+  const clockRows = Math.ceil(DIGITS.length / columns) * height;
+  const lines = clockRows + (thumb.count ? thumb.height : 0);
   const stride = columns * pitch * PHASES;
   const { memUsed, targetThreshold } = renderer.memoryInfo();
   if (targetThreshold > 0 && memUsed + lines * stride * 9 + 160 * 1024 > targetThreshold) return;
@@ -49,6 +57,17 @@ function prepareDigits(renderer: RendererMain, size: number, height: number, top
       });
       cells.push({ start: (lines - y - 1) * stride + x, left, right, origin });
     }
+    if (thumb.count) {
+      const shader = renderer.createShader("rounded", { radius: THUMB.w / 2 });
+      if (!shader || thumb.count * thumb.width > stride) return;
+      for (let i = 0; i < thumb.count; i++) {
+        renderer.createNode({
+          parent: root, w: THUMB.w, h: THUMB.h, shader, color: tvColor(palette.text),
+          x: (i * thumb.width + 1 + i / thumb.count) / ratio,
+          y: THUMB.top + (clockRows + 1 - Math.floor(THUMB.top * ratio)) / ratio,
+        });
+      }
+    }
     const pixels = drawStrip(renderer, root, gl, 0, lines, stride);
     if (!pixels) return;
     const alpha = new Uint8Array(stride * lines);
@@ -68,7 +87,7 @@ function prepareDigits(renderer: RendererMain, size: number, height: number, top
         if (!visible) return;
       }
     }
-    return { alpha, cells, pitch, scale, ratio, size, subpixels, stride, canvasWidth: canvas.width };
+    return { alpha, cells, thumb, pitch, scale, ratio, size, subpixels, stride, canvasWidth: canvas.width };
   } finally {
     root.destroy();
   }

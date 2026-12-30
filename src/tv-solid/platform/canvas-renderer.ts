@@ -1,5 +1,6 @@
 import { RendererMain, type RendererMainSettings } from "@solidtv/renderer-canvas";
 import { CanvasRenderer, CanvasTextRenderer, CanvasTexture } from "@solidtv/renderer-canvas/canvas";
+import { roundRect } from "../../../node_modules/@solidtv/renderer-canvas/dist/src/core/shaders/canvas/utils/render.js";
 import { DamageCanvasRenderer } from "./canvas-damage";
 import * as shaders from "@solidtv/renderer-canvas/canvas/shaders";
 import { mapTextLayout, normalizeFontMetrics } from "../../../node_modules/@solidtv/renderer-canvas/dist/src/core/text-rendering/TextLayoutEngine.js";
@@ -85,6 +86,7 @@ export function createCanvasRenderer(settings: object, root: string | HTMLElemen
   };
   const adapter = renderer as RendererMain & {
     canvasFocus: ReturnType<typeof canvasFocus>;
+    clockPill: typeof roundRect;
     labelPixels(spec: Parameters<typeof renderer.stage.createTextNodeProps>[0]): HTMLCanvasElement | undefined;
     registerShaderType(name: string, type: unknown): void;
     requestRender(): void;
@@ -92,6 +94,7 @@ export function createCanvasRenderer(settings: object, root: string | HTMLElemen
     measureText(spec: TextSpec): { w: number; h: number };
   };
   adapter.canvasFocus = canvasFocus(renderer.stage);
+  adapter.clockPill = roundRect;
   adapter.labelPixels = spec => {
     const props = renderer.stage.createTextNodeProps(spec);
     const pixels = CanvasTextRenderer.renderText(props).imageData;

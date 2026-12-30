@@ -4,7 +4,7 @@ import { TvView, measureTvText } from "../runtime";
 import { Button, Label, icon, palette } from "./visuals";
 import { compactPlayer, transportSize } from "./player-chrome";
 import { PlaybackBrand } from "./PlaybackPreparation";
-import { CLOCK } from "./player/clock-digits";
+import { CLOCK, THUMB } from "./player/clock-digits";
 import { BAR, createClockLayer } from "./player/clock-layer";
 import { TransportLayer } from "./player/transport-layer";
 import { bufferedSegments, timelineSegments } from "./playerTimeline";
@@ -66,7 +66,8 @@ export function PlayerControlsView(props: { playback: PlaybackChrome; focus: Pla
   const markers = createMemo(() => seekable() ? timelineSegments(props.playback.segments?.(), duration()) : []);
   const clockLayer = createClockLayer({
     enabled: () => compactPlayer && playing() && seekable() &&
-      !props.focus.timeline() && props.focus.preview() === undefined && duration() > 0,
+      props.focus.preview() === undefined && duration() > 0,
+    focused: () => props.focus.timeline(),
     elapsed: elapsedSecond, remaining: remainingSecond, played, buffered: ranges, markers, markerColor: segmentColor,
   });
   const titleText = () => props.playback.card()?.title ?? "";
@@ -184,7 +185,7 @@ export function PlayerControlsView(props: { playback: PlaybackChrome; focus: Pla
           </Index>
         </TvView>
         <Show when={props.focus.timeline()}>
-          <TvView shape="pill" x={LAYOUT.inset + Math.round(CONTENT_WIDTH * timelineFraction()) - 6} y={930} w={12} h={20} color={palette.text} />
+          <TvView shape="pill" x={LAYOUT.inset + Math.round(CONTENT_WIDTH * timelineFraction()) - THUMB.w / 2} y={THUMB.top} w={THUMB.w} h={THUMB.h} color={palette.text} />
         </Show>
         <Show when={props.focus.preview() !== undefined}>
           <TvView shape="dense" x={Math.max(LAYOUT.inset, Math.min(LAYOUT.rightEdge - 120, LAYOUT.inset + CONTENT_WIDTH * timelineFraction() - 60))} y={878} w={120} h={44} color={palette.surface}>

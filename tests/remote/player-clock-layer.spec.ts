@@ -80,7 +80,8 @@ for (const canvas of [false, true]) {
         x: 0, y: Math.floor(926 * scale), width, height: Math.ceil(90 * scale),
       }})).data;
     };
-    for (const seconds of [70.25, 3599.99, 3600, 7901.5]) {
+    for (const seconds of [70.25, 3599.99, 3600, 7901.5, 7999.9]) {
+      if (seconds === 3599.99) await page.keyboard.press("ArrowDown");
       await page.evaluate(value => (window as any).present(value), seconds);
       await expect(layer).toHaveCount(1);
       const active = await snapshot();
@@ -95,9 +96,8 @@ for (const canvas of [false, true]) {
       await page.keyboard.press("Space");
       await expect(layer).toHaveCount(1);
     }
-    await page.keyboard.press("ArrowDown");
     await expect(page.locator("html")).toHaveAttribute("data-tv-player-timeline-focus", "true");
-    await expect(layer).toHaveCount(0);
+    await expect(layer).toHaveCount(1);
     await focusPlayerTool(page, "episodes");
     await expect(layer).toHaveCount(1);
     await page.keyboard.press("Enter");
@@ -130,10 +130,17 @@ for (const canvas of [false, true]) {
         for (let j = 3; j < bytes.length; j += 4) ink += bytes[j];
         samples.push(ink);
       }
+      const thumb = [];
+      for (const key of ["ArrowDown", "ArrowUp", "ArrowDown", "ArrowUp"]) {
+        for (const type of ["keydown","keyup"]) document.dispatchEvent(new KeyboardEvent(type,{key,bubbles:true}));
+        await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+        thumb.push(document.documentElement.dataset.tvPlayerTimelineFocus);
+      }
       ctx[method] = original;
-      return {calls, selected, distinct: new Set(samples).size};
+      return {calls, selected, thumb, distinct: new Set(samples).size};
     }, canvas);
     expect(activity.calls).toBe(0);
+    expect(activity.thumb).toEqual(["true", "false", "true", "false"]);
     expect(activity.selected).toEqual(Array.from({length: 20}, (_, i) => i % 2 ? "Episodes" : "Audio & subtitles"));
     expect(activity.distinct).toBeGreaterThan(10);
     await page.locator("#tv-clock-layer > canvas").first().dispatchEvent("contextlost");
@@ -168,9 +175,9 @@ test("large WebGL clocks share one bounded digit sheet across reveals", async ({
   expect(reads).toHaveLength(1);
   expect(reads[0][0]).toBeLessThan(1920);
   expect(reads[0][1]).toBeGreaterThan(160);
-  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Space");
   await expect(layer).toHaveCount(0);
-  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("Space");
   await expect(layer).toHaveCount(1);
   expect(await first()).toEqual(reads);
   await page.keyboard.press("ArrowDown");

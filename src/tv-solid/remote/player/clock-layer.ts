@@ -10,7 +10,7 @@ import { CONTENT_WIDTH, LAYOUT } from "../layout";
 import type { TimelineSegment, TimelineSkipMarker } from "../playerTimeline";
 import { clockTime } from "../time";
 import { palette } from "../visuals";
-import { CLOCK, clockDigits, paintDigits } from "./clock-digits";
+import { CLOCK, THUMB, clockDigits, paintDigits } from "./clock-digits";
 
 export const BAR = { height: 8, minimumMarker: 4 } as const;
 
@@ -19,11 +19,12 @@ type Timeline = {
   elapsed: Accessor<number>;
   remaining: Accessor<number>;
   played: Accessor<number>;
+  focused: Accessor<boolean>;
   buffered: Accessor<TimelineSegment[]>;
   markers: Accessor<TimelineSkipMarker[]>;
   markerColor: (kind: TimelineSkipMarker["kind"]) => string;
 };
-type Renderer = RendererMain & Partial<Pick<ReturnType<typeof createCanvasRenderer>, "canvasFocus" | "labelPixels">>;
+type Renderer = RendererMain & Partial<Pick<ReturnType<typeof createCanvasRenderer>, "canvasFocus" | "labelPixels" | "clockPill">>;
 
 function surface(panel: HTMLElement, left: number, top: number, width: number, height: number) {
   const canvas = document.createElement("canvas");
@@ -98,9 +99,10 @@ function mount(renderer: Renderer, model: Timeline, size: number, fail: () => vo
     };
   });
   // The original four-pixel minimum can extend past the last second of the track.
-  const left = Math.floor(LAYOUT.inset * ratio), y = Math.floor(LAYOUT.timeline * ratio);
-  const right = Math.ceil((LAYOUT.rightEdge + BAR.minimumMarker) * ratio);
-  const bottom = Math.ceil((LAYOUT.timeline + BAR.height) * ratio);
+  const left = sheet ? Math.floor(LAYOUT.inset * ratio) : 0;
+  const y = Math.floor((sheet ? LAYOUT.timeline : THUMB.top) * ratio);
+  const right = Math.ceil((LAYOUT.rightEdge + (sheet ? BAR.minimumMarker : THUMB.w / 2)) * ratio);
+  const bottom = Math.ceil((sheet ? LAYOUT.timeline + BAR.height : THUMB.top + THUMB.h) * ratio);
   const bar = surface(panel, left, y, right - left, bottom - y);
   const edge = (p: number) => sheet
     ? Math.ceil(Math.round(p * sheet.subpixels) / sheet.subpixels - .5) : p;
@@ -112,16 +114,60 @@ function mount(renderer: Renderer, model: Timeline, size: number, fail: () => vo
     const to = edge((LAYOUT.inset + x + w) * ratio);
     bar.fillRect(from - left, barY - y, to - from, barHeight);
   }
+  const thumbY = Math.floor(THUMB.top * ratio) - 1;
+  const thumb = sheet && surface(panel, 0, thumbY, sheet.thumb.width, sheet.thumb.height);
+  const stamp = thumb?.createImageData(thumb.canvas.width, thumb.canvas.height);
+  let lastPhase = -1;
+  function moveThumb(x: number) {
+    if (!sheet || !thumb || !stamp) return false;
+    const { count, width, height } = sheet.thumb;
+    if (count === 0) return false;
+    const phase = Math.round((x - Math.floor(x)) * count);
+    if (phase >= count) return false;
+    thumb.canvas.style.transform = "translateX(" + (Math.floor(x) - 1) + "px)";
+    if (phase === lastPhase) return true;
+    const data = stamp.data;
+    for (let y = 0; y < height; y++) {
+      const src = (height - y - 1) * sheet.stride + phase * width;
+      for (let i = 0; i < width; i++) {
+        const offset = 4 * (y * width + i);
+        data[offset] = color >>> 24;
+        data[offset + 1] = (color >>> 16) & 255;
+        data[offset + 2] = (color >>> 8) & 255;
+        data[offset + 3] = sheet.alpha[src + i];
+      }
+    }
+    if (!data[(Math.floor(height / 2) * width + Math.floor(width / 2)) * 4 + 3]) return false;
+    thumb.putImageData(stamp, 0, 0);
+    lastPhase = phase;
+    return true;
+  }
   return {
     attach() { host.parentElement?.insertBefore(panel, host.nextSibling); },
     detach() { panel.remove(); },
     renderClocks: () => labels[0](model.elapsed()) && labels[1](model.remaining()),
+    renderThumb() {
+      if (!thumb) return;
+      const focused = model.focused();
+      thumb.canvas.style.opacity = focused ? "1" : "0";
+      if (focused && !moveThumb((LAYOUT.inset + model.played() - THUMB.w / 2) * ratio)) fail();
+    },
     renderBar() {
       bar.clearRect(0, 0, bar.canvas.width, bar.canvas.height);
       for (const range of model.buffered()) section(range.left * CONTENT_WIDTH, range.width * CONTENT_WIDTH, palette.buffered);
       section(0, model.played(), palette.accent);
       for (const marker of model.markers())
         section(marker.left * CONTENT_WIDTH, Math.max(BAR.minimumMarker, marker.width * CONTENT_WIDTH), model.markerColor(marker.kind));
+      if (!sheet && model.focused()) {
+        if (!renderer.clockPill) return fail();
+        const r = THUMB.w / 2;
+        bar.setTransform(ratio, 0, 0, ratio, 0, -y);
+        bar.fillStyle = palette.text;
+        bar.beginPath();
+        renderer.clockPill(bar, LAYOUT.inset + model.played() - r, THUMB.top, THUMB.w, THUMB.h, [r, r, r, r]);
+        bar.fill();
+        bar.setTransform(1, 0, 0, 1, 0, 0);
+      }
     },
     dispose() {
       panel.removeEventListener("contextlost", fail, true);
@@ -176,6 +222,10 @@ export function createClockLayer(model: Timeline) {
     const layer = active();
     if (!layer) return;
     try { if (!layer.renderClocks()) stop(); }
+    catch { stop(); }
+  });
+  createEffect(() => {
+    try { active()?.renderThumb(); }
     catch { stop(); }
   });
   createEffect(() => {
