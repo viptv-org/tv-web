@@ -378,25 +378,38 @@ test("Canvas2D reuses backdrop and scrim pixels without changing crossfade color
   expect(result.released).toBeGreaterThan(8 * 1024 * 1024);
 });
 
-test("Canvas2D prepares an incoming backdrop without a full-size main-thread scale", async ({ page, baseURL }) => {
-  await openCanvasHome(page, baseURL!);
+async function openCanvasShelf(page: Page, origin: string) {
+  await openCanvasHome(page, origin);
   await page.keyboard.press("ArrowDown");
   await page.waitForFunction(() => {
     const { stage } = (window as any).__viptvRenderer;
     return !stage.hasSceneUpdates() && !stage.txManager.hasPendingLoads() &&
       stage.renderList.some((node: any) => node.props.w === 1920 && node.props.h === 738);
   });
-  const result = await page.evaluate(async () => {
+  return page.evaluateHandle(() => {
     const renderer = (window as any).__viptvRenderer;
     const list = renderer.stage.renderList;
     const original = list.find((n: any) => n.props.w === 1920 && n.props.h === 738);
     const next = list.find((n: any) => n.props.w === 424 && n.props.h === 238 &&
       n.texture?.dimensions?.w < 500 && n.texture !== original.texture);
     const ctx = document.querySelector<HTMLCanvasElement>("#app canvas")!.getContext("2d")!;
-    const input = renderer.createNode({
+    const frame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+    const pixels = () => ctx.getImageData(0, 0, 1920, 738).data;
+    const fade = () => renderer.createNode({
       parent: original.parent, w: 1920, h: 738, alpha: 0.5,
       texture: next.texture, textureOptions: { resizeMode: { type: "cover" } },
     });
+    return { renderer, original, next, ctx, frame, pixels, fade };
+  });
+}
+
+for (const worker of [true, false]) test(`Canvas2D finishes a backdrop fade ${worker ? "on the image worker" : "without workers"}`, async ({ page, baseURL }) => {
+  if (!worker) await page.addInitScript(() => {
+    Object.defineProperty(window, "Worker", { configurable: true, value: undefined });
+  });
+  const shelf = await openCanvasShelf(page, baseURL!);
+  const result = await shelf.evaluate(async ({ renderer, original, next, ctx, frame, pixels, fade }) => {
+    const input = fade();
     const draw = CanvasRenderingContext2D.prototype.drawImage;
     let mainScales = 0;
     CanvasRenderingContext2D.prototype.drawImage = function (
@@ -406,23 +419,22 @@ test("Canvas2D prepares an incoming backdrop without a full-size main-thread sca
           (image as ImageBitmap).width === next.texture.dimensions.w) mainScales++;
       draw.apply(this, [image, ...coords] as Parameters<typeof draw>);
     } as typeof draw;
-    const frame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
     try {
       original.alpha = 0.5;
       for (let i = 0; i < 12; i++) await frame();
-      const blend = ctx.getImageData(0, 0, 1920, 738).data;
+      const blend = pixels();
       original.alpha = 0;
       input.alpha = 1;
       await frame();
       await frame();
-      const settled = ctx.getImageData(0, 0, 1920, 738).data;
+      const settled = pixels();
       const scales = mainScales;
       renderer.setOptions({ textureMemory: { criticalThreshold: 20 * 1024 * 1024 } });
       renderer.stage.setClearColor(0);
       renderer.requestRender();
       await frame();
       await frame();
-      const direct = ctx.getImageData(0, 0, 1920, 738).data;
+      const direct = pixels();
       return { scales, changed: blend.some((v, i) => v !== settled[i]), same: direct.every((v, i) => v === settled[i]) };
     } finally {
       CanvasRenderingContext2D.prototype.drawImage = draw;
@@ -430,7 +442,46 @@ test("Canvas2D prepares an incoming backdrop without a full-size main-thread sca
       original.alpha = 1;
     }
   });
-  expect(result).toEqual({ scales: 0, changed: true, same: true });
+  expect(result).toEqual({ scales: worker ? 0 : 1, changed: true, same: true });
+});
+
+test("Canvas2D discards a prepared backdrop after focus reverses", async ({ page, baseURL }) => {
+  await page.addInitScript(() => {
+    const send = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (this: Worker, message: any, transfer: Transferable[]) {
+      if (!message?.wideSource) return send.call(this, message, transfer as any);
+      (window as any).finishPreparation = () => new Promise<void>(resolve => {
+        this.addEventListener("message", function ready(event) {
+          if (event.data.id !== message.id) return;
+          this.removeEventListener("message", ready);
+          resolve();
+        });
+        send.call(this, message, transfer as any);
+      });
+    } as typeof send;
+  });
+  const shelf = await openCanvasShelf(page, baseURL!);
+  const result = await shelf.evaluate(async ({ renderer, original, frame, pixels, fade }) => {
+    const before = pixels();
+    original.alpha = 0.5;
+    const input = fade();
+    for (let i = 0; i < 40 && !(window as any).finishPreparation; i++) await frame();
+    const faded = pixels();
+    input.destroy();
+    original.alpha = 1;
+    await frame();
+    await frame();
+    const bytes = renderer.memoryInfo().memUsed;
+    await (window as any).finishPreparation();
+    await frame();
+    const last = pixels();
+    return {
+      changed: faded.some((v, i) => v !== before[i]),
+      restored: last.every((v, i) => v === before[i]),
+      extraBytes: renderer.memoryInfo().memUsed - bytes,
+    };
+  });
+  expect(result).toEqual({ changed: true, restored: true, extraBytes: 0 });
 });
 
 test("native-size Canvas layers do not evict a prepared backdrop", async ({ page, baseURL }) => {

@@ -3,6 +3,7 @@ import { CanvasRenderer, CanvasTexture } from "@solidtv/renderer-canvas/canvas";
 
 type Quad = Parameters<CanvasRenderer["addQuad"]>[0];
 type Preparation = { image: CanvasTexture; node: Quad; bytes: number; cancelled: boolean };
+const MAX_PREPARATION_PIXELS = 384 * 1024;
 
 function hasMutablePixels(texture: Texture) {
   if (texture.type === TextureType.color) return false;
@@ -196,27 +197,32 @@ export class DamageCanvasRenderer extends CanvasRenderer {
     image.releaseWideBake();
   }
 
-  private prepareIncoming(image: CanvasTexture, paint: Paint, width: number, height: number,
-                          sw: number, sh: number, limit: number) {
+  private prepareIncoming(
+    image: CanvasTexture, paint: Paint, width: number, height: number,
+    sw: number, sh: number, limit: number,
+  ) {
     if (this.preparing || this.workerFailed || this.paints[0].w !== paint.w ||
         this.paints[0].h !== paint.h || typeof OffscreenCanvas === "undefined" ||
         typeof ImageBitmapRenderingContext === "undefined") return;
     const worker = this.stage.txManager.imageWorkerManager;
     const source = image.unscaledBitmap;
-    if (!worker?.worker || !source || source.width * source.height > 384 * 1024) return;
+    if (!worker?.worker || !source || source.width * source.height > MAX_PREPARATION_PIXELS) return;
     const bytes = width * height * 4;
     const reserve = bytes + source.width * source.height * 4;
     if (this.wideBytes + reserve > limit) return;
     const { memUsed, targetThreshold } = this.stage.txMemManager.getMemoryInfo();
     if (memUsed + reserve > targetThreshold) return;
-    const sx = (paint.coords?.x1 ?? 0) * source.width;
-    const sy = (paint.coords?.y1 ?? 0) * source.height;
+    const { coords } = paint;
+    const sx = (coords?.x1 ?? 0) * source.width;
+    const sy = (coords?.y1 ?? 0) * source.height;
     const job: Preparation = { image, node: paint.node, bytes: reserve, cancelled: false };
     this.preparing = job;
     worker.scaleBitmap(source, sx, sy, sw, sh, width, height).then(bitmap => {
       try {
-        if (job.cancelled || image.unscaledBitmap !== source || !image.textureSource.renderable ||
-            !this.byNode.has(job.node)) return;
+        const current = this.byNode.get(job.node);
+        if (job.cancelled || current?.texture.ctxTexture !== image || current.coords !== coords ||
+            current.w * this.stage.pixelRatio !== width || current.h * this.stage.pixelRatio !== height ||
+            image.unscaledBitmap !== source || !image.textureSource.renderable) return;
         const memory = this.stage.txMemManager.getMemoryInfo();
         if (memory.memUsed + bytes > memory.targetThreshold) return;
         image.installWideBitmap(bitmap, sx, sy, sw, sh);
