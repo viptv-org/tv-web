@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { boot, chooseHeldGroup, chooseHeldSeason, focused, hold, nextFrame, openLive, press, pressInOneFrame, ready, state } from './held-answers';
-import { openNavigation } from './navigation-helpers';
+import { enterGridFromCollection, openNavigation } from './navigation-helpers';
 
 const shows = (page: Page, screen: string) => expect(state(page)).toHaveAttribute('data-tv-screen', screen);
 const dialog = (page: Page, kind: string) => expect(state(page)).toHaveAttribute('data-tv-overlay', kind);
@@ -122,7 +122,7 @@ test.describe('the control that asked', () => {
     await dialog(page, '');
     titles.release();
     await press(page, 'ArrowDown');
-    await focused(page, 'content:0');
+    await enterGridFromCollection(page);
   });
 
   test('names the new season at once and goes back to the old one', async ({ page, baseURL }) => {

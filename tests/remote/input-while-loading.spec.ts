@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { SETTINGS_TABS } from '../../src/tv-solid/remote/settings/groups';
 import { installRemoteBackend } from '../preview/remote-backend';
 import { boot, CHANNELS, chooseHeldGroup, chooseHeldSeason, focused, hold, nextFrame, openLive, press, pressInOneFrame, ready, state } from './held-answers';
-import { openNavigation } from './navigation-helpers';
+import { enterGridFromCollection, openNavigation } from './navigation-helpers';
 
 test.describe('a Live group', () => {
   test('Down pressed before its channels arrive lands on the first one', async ({ page, baseURL }) => {
@@ -167,7 +167,7 @@ test('Movies keeps its filters in reach while it loads and Down lands on the fir
   await focused(page, 'filters:1');
   titles.release();
   await ready(page);
-  await focused(page, 'content:0');
+  await enterGridFromCollection(page);
 });
 
 test('a new genre opens on its first title', async ({ page, baseURL }) => {
@@ -175,8 +175,12 @@ test('a new genre opens on its first title', async ({ page, baseURL }) => {
   await openNavigation(page, 'movie');
   await ready(page);
   await focused(page, 'filters:0');
-  await press(page, 'ArrowDown', 'ArrowRight', 'ArrowRight');
+  await press(page, 'ArrowDown');
+  await enterGridFromCollection(page);
+  await press(page, 'ArrowRight', 'ArrowRight');
   await focused(page, 'content:2');
+  await press(page, 'ArrowUp');
+  await focused(page, 'collection:0');
   await press(page, 'ArrowUp', 'ArrowRight', 'ArrowRight');
   await focused(page, 'filters:2');
   const titles = await hold(page, '**/api/discover?**');
@@ -188,7 +192,7 @@ test('a new genre opens on its first title', async ({ page, baseURL }) => {
   await focused(page, 'filters:2');
   titles.release();
   await ready(page);
-  await focused(page, 'content:0');
+  await enterGridFromCollection(page);
 });
 
 test('My List lands Down on the first title, and its filters stay in reach once they are known', async ({ page, baseURL }) => {
@@ -203,7 +207,7 @@ test('My List lands Down on the first title, and its filters stay in reach once 
   await press(page, 'ArrowDown');
   titles.release();
   await ready(page);
-  await focused(page, 'content:0');
+  await enterGridFromCollection(page);
 
   await openNavigation(page, 'home');
   await ready(page);
@@ -216,7 +220,7 @@ test('My List lands Down on the first title, and its filters stay in reach once 
   await focused(page, 'library-controls:1');
   titles.release();
   await ready(page);
-  await focused(page, 'content:0');
+  await enterGridFromCollection(page);
 });
 
 test('Calendar lands Down on the first episode on arrival and after a month change', async ({ page, baseURL }) => {

@@ -144,7 +144,7 @@ const travel = { y: { duration, easing: "cubic-bezier(.2,0,0,1)" } } as const;
 
 function CollectionAndGrid(props: GridProps & { collection: CatalogCollection }) {
   const collection = props.collection;
-  const open = createMemo(() => collection.available() && !props.focus.active());
+  const open = createMemo(collection.visible);
   const height = () => collection.layout() === "lineup" ? 704 : 660;
   const top = () => props.screen === "library" ? 208 : 212;
   const [mounted, setMounted] = createSignal(open());

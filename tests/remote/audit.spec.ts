@@ -1,4 +1,4 @@
-import { openNavigation } from "./navigation-helpers";
+import { enterGridFromCollection, openNavigation } from "./navigation-helpers";
 import { test, expect, type Page } from "@playwright/test";
 import { installRemoteBackend } from "../preview/remote-backend";
 
@@ -12,6 +12,7 @@ async function movies(page: Page) {
   await expect(screen(page)).toHaveAttribute("data-tv-screen", "movie");
   await expect(screen(page)).toHaveAttribute("data-tv-ready", "true");
   await page.keyboard.press("ArrowDown");
+  await enterGridFromCollection(page);
   for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowRight");
   await expect(screen(page)).toHaveAttribute("data-tv-focus", /^content:6:/);
 }
