@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { installRemoteBackend } from "../preview/remote-backend";
+import { expectTvReady } from "./startup-ready";
 import { imagePixels } from "../../src/tv-solid/remote/image-source";
 
 async function forceCanvasBackend(page: Page, ps4 = false) {
@@ -23,15 +24,28 @@ async function forceCanvasBackend(page: Page, ps4 = false) {
   }, ps4);
 }
 
+async function openCanvasHome(page: Page, origin: string, ps4 = false) {
+  await forceCanvasBackend(page, ps4);
+  await installRemoteBackend(page, origin);
+  await page.goto("/tv/?focusdebug=1");
+  await expectTvReady(page);
+  const html = page.locator("html");
+  await expect(html).toHaveAttribute("data-tv-startup", "ready");
+  await expect(html).toHaveAttribute("data-renderer-backend", "canvas");
+  await page.waitForFunction(() => {
+    const { stage } = (window as any).__viptvRenderer;
+    return !stage.hasSceneUpdates() && !stage.txManager.hasPendingLoads() &&
+      stage.renderList.some((node: any) =>
+        node.viptvText === "Play" && node.textureLoaded && node.worldAlpha > 0,
+      );
+  });
+}
+
 test("Canvas2D alpha fades allocate zero offscreen canvases for white-RGB nodes", async ({
   page,
   baseURL,
 }) => {
-  await forceCanvasBackend(page);
-  await installRemoteBackend(page, baseURL!);
-  await page.goto("/tv/?focusdebug=1");
-  await expect(page.locator("html")).toHaveAttribute("data-tv-startup", "ready");
-  await expect(page.locator("html")).toHaveAttribute("data-renderer-backend", "canvas");
+  await openCanvasHome(page, baseURL!);
 
   const stats = await page.evaluate(async () => {
     const renderer = (window as any).__viptvRenderer;
@@ -75,19 +89,264 @@ test("Canvas2D alpha fades allocate zero offscreen canvases for white-RGB nodes"
   expect(stats.createdCanvases).toBe(0);
 });
 
+test("Canvas2D moves and removes a translucent tile without repainting distant artwork", async ({
+  page,
+  baseURL,
+}) => {
+  await openCanvasHome(page, baseURL!);
+  const result = await page.evaluate(async () => {
+    const renderer = (window as any).__viptvRenderer;
+    const canvas = document.querySelector("#app canvas") as HTMLCanvasElement;
+    const ctx = canvas.getContext("2d")!;
+    const paint = () => new Promise<void>(resolve =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+    );
+    for (let i = 0; i < 6; i++) {
+      renderer.requestRender();
+      await paint();
+    }
+    const ground = renderer.createNode({
+      parent: renderer.root, x: 100, y: 930, w: 300, h: 100, color: 0x000000ff, zIndex: 100000,
+    });
+    const tile = renderer.createNode({
+      parent: ground, x: 10, y: 10, w: 80, h: 80, color: 0xffffffff, alpha: 0.5,
+      shader: renderer.createShader("rounded", { radius: 20 }),
+    });
+    await paint();
+    const red = (x: number) => ctx.getImageData(x, 980, 1, 1).data[0];
+    const initial = red(150);
+    let distantImages = 0;
+    const drawImage = ctx.drawImage;
+    ctx.drawImage = function (image: CanvasImageSource, ...coords: number[]) {
+      const top = coords.length === 8 ? coords[5] : coords[1];
+      const h = coords.length === 2 ? (image as HTMLCanvasElement).height : coords[coords.length - 1];
+      if (top + h < 900) distantImages++;
+      drawImage.apply(ctx, [image, ...coords] as Parameters<typeof drawImage>);
+    } as typeof drawImage;
+    try {
+      tile.x = 160;
+      await paint();
+      const moved = [red(150), red(300)];
+      tile.destroy();
+      await paint();
+      const removed = red(300);
+      const unrelated = distantImages;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      canvas.dispatchEvent(new Event("contextrestored"));
+      await paint();
+      const restored = ctx.getImageData(150, 980, 1, 1).data[3];
+      return { initial, moved, removed, unrelated, restored };
+    } finally {
+      ctx.drawImage = drawImage;
+      ground.destroy();
+    }
+  });
+  expect(result.initial).toBeGreaterThan(120);
+  expect(result.initial).toBeLessThan(135);
+  expect(result.moved).toEqual([0, result.initial]);
+  expect(result.removed).toBe(0);
+  expect(result.unrelated).toBe(0);
+  expect(result.restored).toBe(255);
+});
+
+test("Canvas2D keeps fractional-scale artwork stable across a full repaint", async ({
+  page,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 1540, height: 754 });
+  await openCanvasHome(page, baseURL!);
+  const changed = await page.evaluate(async () => {
+    const renderer = (window as any).__viptvRenderer;
+    const canvas = document.querySelector("#app canvas") as HTMLCanvasElement;
+    const ctx = canvas.getContext("2d")!;
+    for (const child of renderer.root.children) child.alpha = 0;
+    const src = new ImageData(160, 100);
+    for (let i = 0; i < src.data.length; i += 4) {
+      src.data[i] = (i & 4) ? 255 : 0;
+      src.data[i + 3] = 255;
+    }
+    const tiles = Array.from({ length: 6 }, (_, i) => renderer.createNode({
+      parent: renderer.root, x: 200 + i * 120.5, y: 200.5, w: 98, h: 90, zIndex: 100000,
+      shader: renderer.createShader("rounded", { radius: 17 }),
+      texture: renderer.createTexture("ImageTexture", { src }),
+    }));
+    const sample = async (full: boolean) => {
+      for (let i = 0; i < 6; i++) {
+        if (full) renderer.stage.setClearColor(0);
+        renderer.requestRender();
+        await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+      }
+      return ctx.getImageData(140, 139, 490, 65).data;
+    };
+    const settled = await sample(false);
+    const repainted = await sample(true);
+    tiles.forEach(tile => tile.destroy());
+    return { painted: settled.some(value => value !== 0), mismatch: settled.some((value, i) => value !== repainted[i]) };
+  });
+  expect(changed.painted).toBe(true);
+  expect(changed.mismatch).toBe(false);
+});
+
+test("Canvas2D reuses the same Home artwork at shelf and thumbnail sizes", async ({
+  page,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 1540, height: 754 });
+  await openCanvasHome(page, baseURL!);
+  const result = await page.evaluate(async () => {
+    const renderer = (window as any).__viptvRenderer;
+    const canvas = document.querySelector("#app canvas") as HTMLCanvasElement;
+    const ctx = canvas.getContext("2d")!;
+    const frame = async (full: boolean) => {
+      if (full) renderer.stage.setClearColor(0);
+      renderer.requestRender();
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+    };
+    for (let i = 0; i < 10; i++) await frame(true);
+    const pixels = () => ctx.getImageData(690, 445, 600, 300).data;
+    const first = pixels();
+    const create = document.createElement.bind(document);
+    let allocated = 0;
+    document.createElement = function (tag: string, options?: ElementCreationOptions) {
+      if (tag === "canvas") allocated++;
+      return create(tag, options);
+    } as typeof document.createElement;
+    try {
+      for (const full of [true, false, true, false]) await frame(full);
+      const last = pixels();
+      return { allocated, mismatch: first.some((v, i) => v !== last[i]) };
+    } finally {
+      document.createElement = create;
+    }
+  });
+  expect(result).toEqual({ allocated: 0, mismatch: false });
+});
+
+test("Canvas2D reuses backdrop and scrim pixels without changing crossfade colors", async ({
+  page,
+  baseURL,
+}) => {
+  await openCanvasHome(page, baseURL!);
+  const result = await page.evaluate(async () => {
+    const renderer = (window as any).__viptvRenderer;
+    const canvas = document.querySelector("#app canvas") as HTMLCanvasElement;
+    const ctx = canvas.getContext("2d")!;
+    for (const child of renderer.root.children) child.alpha = 0;
+    const direct = document.createElement("canvas");
+    direct.width = 1920;
+    direct.height = 738;
+    const reference = direct.getContext("2d")!;
+    const layers = [192 / 255, 64 / 255, 1].map((alpha, layer) => {
+      const src = new ImageData(320, 123);
+      for (let i = 0; i < src.data.length; i += 4) {
+        src.data[i + layer] = (i / 4) % 256;
+        src.data[i + 3] = layer === 2 ? (i % 128) : 255;
+      }
+      const source = document.createElement("canvas");
+      source.width = src.width;
+      source.height = src.height;
+      source.getContext("2d")!.putImageData(src, 0, 0);
+      reference.globalAlpha = alpha;
+      reference.drawImage(source, 0, 0, direct.width, direct.height);
+      return renderer.createNode({
+        parent: renderer.root, w: 1920, h: 738, alpha,
+        texture: renderer.createTexture("ImageTexture", { src }),
+      });
+    });
+    const full = async () => {
+      renderer.stage.setClearColor(0);
+      renderer.requestRender();
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+    };
+    const first = reference.getImageData(0, 0, direct.width, direct.height).data;
+    for (let i = 0; i < 6; i++) await full();
+    let resampled = 0;
+    const drawImage = ctx.drawImage;
+    ctx.drawImage = function (image: CanvasImageSource, ...coords: number[]) {
+      if ((image as HTMLCanvasElement).width === 320 && coords[coords.length - 2] === 1920)
+        resampled++;
+      drawImage.apply(ctx, [image, ...coords] as Parameters<typeof drawImage>);
+    } as typeof drawImage;
+    try {
+      await full();
+      const last = ctx.getImageData(0, 0, direct.width, direct.height).data;
+      const normal = renderer.memoryInfo();
+      const cachedResamples = resampled;
+      renderer.setOptions({ textureMemory: {
+        criticalThreshold: 20 * 1024 * 1024, baselineMemoryAllocation: 0, targetThresholdLevel: 1,
+      } });
+      await full();
+      const limitedResamples = resampled - cachedResamples;
+      const limited = ctx.getImageData(0, 0, direct.width, direct.height).data;
+      renderer.setOptions({ textureMemory: {
+        criticalThreshold: normal.criticalThreshold, baselineMemoryAllocation: normal.baselineMemoryAllocation,
+        targetThresholdLevel: normal.targetThreshold / normal.criticalThreshold,
+      } });
+      await full();
+      const bytes = renderer.memoryInfo().memUsed;
+      for (const layer of layers) {
+        layer.w = 120;
+        layer.h = 48;
+        layer.shader = renderer.createShader("rounded", { radius: 5 });
+      }
+      for (let i = 0; i < 5; i++) {
+        await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+      }
+      const released = bytes - renderer.memoryInfo().memUsed;
+      return {
+        cachedResamples, limitedResamples, released,
+        mismatch: first.some((v, i) => v !== last[i] || v !== limited[i]),
+      };
+    } finally {
+      ctx.drawImage = drawImage;
+      layers.forEach(layer => layer.destroy());
+    }
+  });
+  expect(result.mismatch).toBe(false);
+  expect(result.cachedResamples).toBe(1);
+  expect(result.limitedResamples).toBe(3);
+  expect(result.released).toBeGreaterThan(8 * 1024 * 1024);
+});
+
+test("native-size Canvas layers do not evict a prepared backdrop", async ({ page, baseURL }) => {
+  await openCanvasHome(page, baseURL!);
+  const extra = await page.evaluate(async () => {
+    const renderer = (window as any).__viptvRenderer;
+    for (const child of renderer.root.children) child.alpha = 0;
+    renderer.setOptions({ textureMemory: {
+      criticalThreshold: 40 * 1024 * 1024, baselineMemoryAllocation: 0, targetThresholdLevel: 1,
+    } });
+    const add = (src: ImageData) => renderer.createNode({
+      parent: renderer.root, w: 1920, h: 738, texture: renderer.createTexture("ImageTexture", { src }),
+    });
+    const paint = async () => {
+      for (let i = 0; i < 3; i++) {
+        renderer.stage.setClearColor(0);
+        renderer.requestRender();
+        await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+      }
+      return renderer.memoryInfo().memUsed;
+    };
+    const backdrop = add(new ImageData(320, 123));
+    const before = await paint();
+    const native = add(new ImageData(1920, 738));
+    const after = await paint();
+    native.destroy();
+    backdrop.destroy();
+    return after - before;
+  });
+  expect(extra).toBe(1920 * 738 * 4);
+});
+
 test("PS4 roundRect fallback without native ctx.roundRect draws rounded corners cleanly", async ({
   page,
   baseURL,
 }) => {
-  await forceCanvasBackend(page, true);
   await page.addInitScript(() => {
     delete (CanvasRenderingContext2D.prototype as { roundRect?: unknown }).roundRect;
     delete (Path2D.prototype as { roundRect?: unknown }).roundRect;
   });
-  await installRemoteBackend(page, baseURL!);
-  await page.goto("/tv/?focusdebug=1");
-  await expect(page.locator("html")).toHaveAttribute("data-tv-startup", "ready");
-  await expect(page.locator("html")).toHaveAttribute("data-renderer-backend", "canvas");
+  await openCanvasHome(page, baseURL!, true);
 
   // PS4 Canvas2D caps the backing canvas to <= 1280x720.
   const canvasDims = await page.locator("#app canvas").evaluate((el) => {
@@ -157,15 +416,7 @@ test("Canvas2D home hero bounds redraw rate and wakes cleanly on navigation inpu
   page,
   baseURL,
 }) => {
-  await forceCanvasBackend(page);
-  await installRemoteBackend(page, baseURL!);
-  await page.goto("/tv/?focusdebug=1");
-  const html = page.locator("html");
-  await expect(html).toHaveAttribute("data-tv-startup", "ready");
-  await expect(html).toHaveAttribute("data-tv-ready", "true");
-
-  // Let initial hero transitions settle, then count canvas clearRect passes over 1s.
-  await page.waitForTimeout(500);
+  await openCanvasHome(page, baseURL!);
   const drawCalls = await page.evaluate(async () => {
     const canvas = document.querySelector("#app canvas") as HTMLCanvasElement;
     const ctx = canvas.getContext("2d")!;
@@ -182,9 +433,8 @@ test("Canvas2D home hero bounds redraw rate and wakes cleanly on navigation inpu
 
   expect(drawCalls).toBeLessThanOrEqual(12);
 
-  // Move focus away from the hero carousel into shelves and confirm loop wakes immediately.
   await page.keyboard.press("ArrowDown");
-  await expect(html).toHaveAttribute("data-tv-focus", /^rows:/);
+  await expect(page.locator("html")).toHaveAttribute("data-tv-focus", /^rows:/);
 });
 
 test("renderer loop sleeps during uninterrupted fullscreen playback", async ({ page, baseURL }) => {
