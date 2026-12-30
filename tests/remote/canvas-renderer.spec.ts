@@ -131,15 +131,20 @@ test('Canvas player controls keep their Source label node across timeupdates',as
  await expect.poll(()=>fixture.requests.some(request=>request.path.endsWith('/first-frame'))).toBe(true);
  await page.evaluate(()=>{for(const type of ['keydown','keyup'])document.dispatchEvent(new KeyboardEvent(type,{key:'MediaPause',keyCode:19,bubbles:true,cancelable:true}));});
  await expect(state).toHaveAttribute('data-tv-player-state','paused');await page.keyboard.press('ArrowDown');
- const stable=await page.evaluate(async()=>{
-  const renderer=(window as any).__viptvRenderer;
-  const find=()=>{let id:number|undefined;const walk=(n:any)=>{if(n.viptvText==='Source'&&n.isRenderable)id=n.id;n.children?.forEach(walk);};walk(renderer.stage.root);return id;};
-  for(let i=0;i<60&&find()===undefined;i++)await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
-  const before=find();for(let i=0;i<10;i++)document.querySelector('video')!.dispatchEvent(new Event('timeupdate'));
-  await new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));return {before,after:find()};
+ await focusPlayerTool(page,'sources');
+ const source = page.getByRole('toolbar', { name: 'Playback' }).getByRole('button', { name: 'Source' });
+ await expect(source).toHaveAttribute('aria-current', 'true');
+ const label = source.locator('span');
+ await expect(label).toHaveText('Source');
+ await expect(label).toHaveCSS('opacity', '1');
+ const stable = await label.evaluate(async node => {
+  const video = document.querySelector('video')!;
+  for (let i = 0; i < 10; i++) video.dispatchEvent(new Event('timeupdate'));
+  await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+  return node.isConnected && node.textContent === 'Source';
  });
- expect(stable.before).toBeDefined();expect(stable.after).toBe(stable.before);
- await focusPlayerTool(page,'sources');await page.keyboard.press('Enter');
+ expect(stable).toBe(true);
+ await page.keyboard.press('Enter');
  await expect(state).toHaveAttribute('data-tv-overlay','sources');
 });
 

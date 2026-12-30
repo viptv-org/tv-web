@@ -79,13 +79,22 @@ test('the player keeps its control row and timeline on the shared lines', async 
   await page.keyboard.press('Space');
   await page.keyboard.press('ArrowUp');
   await expect(state(page)).toHaveAttribute('data-tv-player-controls', 'true');
-  await expect.poll(async () => (await scene(page)).some(node => node.y === 846)).toBe(true);
-  const boxes = await scene(page);
-  const row = boxes.filter(node => node.y === 846 && (node.w === 160 || node.w === 228 || node.w === 240 || node.w === 304));
-  expect(row.length).toBeGreaterThan(0);
-  expect(Math.min(...row.map(node => node.x))).toBe(INSET);
-  expect(Math.max(...row.map(node => node.x + node.w))).toBeLessThanOrEqual(RIGHT_EDGE);
-  const timeline = boxes.filter(node => node.y === 936).map(node => node.w);
+  const toolbar = page.getByRole('toolbar', { name: 'Playback' });
+  await expect(toolbar).toBeVisible();
+  const buttons = await toolbar.getByRole('button').evaluateAll(nodes => nodes.map(node => {
+    const { x, y, height } = node.getBoundingClientRect();
+    const { right } = node.firstElementChild!.getBoundingClientRect();
+    return { x, y, height, right };
+  }));
+  expect(buttons.length).toBeGreaterThan(1);
+  expect(buttons[0].x).toBe(INSET);
+  buttons.forEach(({ x, y, height, right }, i) => {
+    expect(height).toBe(72);
+    expect(y + height / 2).toBe(874);
+    expect(right).toBeLessThanOrEqual(RIGHT_EDGE);
+    if (i > 0) expect(x - buttons[i - 1].right).toBe(12);
+  });
+  const timeline = (await scene(page)).filter(node => node.y === 936).map(node => node.w);
   expect(Math.max(...timeline)).toBe(RIGHT_EDGE - INSET);
 });
 

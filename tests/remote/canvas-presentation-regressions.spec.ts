@@ -176,7 +176,9 @@ test('Canvas buffering retains lease controls and paints a thumb only with timel
     return { texts, thumbs, bright };
   });
   const idle = await paint(); expect(idle.thumbs).toBe(0); await expect.poll(async () => (await paint()).bright).toBe(0);
-  expect(idle.texts).toContain('Source'); expect(idle.texts).toContain('Audio & subtitles');
+  expect(idle.texts).toContain('Buffering…');
+  const tools = page.getByRole('toolbar', { name: 'Playback' });
+  for (const name of ['Source', 'Audio & subtitles']) await expect(tools.getByRole('button', { name })).toBeVisible();
   await page.screenshot({ path: info.outputPath('buffering-tools.png') });
   await page.keyboard.press('ArrowDown'); await expect(state).toHaveAttribute('data-tv-player-timeline-focus', 'true');
   const focused = await paint(); expect(focused.thumbs).toBe(1); await expect.poll(async () => (await paint()).bright).toBeGreaterThan(10);
