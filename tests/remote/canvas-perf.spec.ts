@@ -164,6 +164,8 @@ const clippedShelf = (width: number) => test(`Canvas2D clips shelf motion withou
       texture: renderer.createTexture("ImageTexture", { src: pixels }) });
     const marker = renderer.createNode({ parent: ground, x: 332, y: 281, w: 8, h: 72, color: 0xf4f2eeff });
     const viewport = renderer.createNode({ parent: ground, x: 96.25, y: 250.5, w: 220, h: 161, color: 0, clipping: true });
+    const collapsed = renderer.createNode({ parent: ground, w: 0, h: 0, clipping: true, color: 0 });
+    const hidden = renderer.createNode({ parent: collapsed, x: -400, y: -100, w: 660, h: 500, color: 0xe00000ff });
     const card = renderer.createNode({ parent: viewport, x: -12, y: -180, w: 256, h: 260,
       color: 0xeeeebbcc, shader: renderer.createShader("rounded", { radius: 15 }) });
     for (let i = 0; i < 3; i++) {
@@ -189,6 +191,7 @@ const clippedShelf = (width: number) => test(`Canvas2D clips shelf motion withou
         viewport.y = top;
         card.y = y;
         marker.y = y === -420 ? 340 : 281;
+        hidden.x = y === -420 ? -420 : -400;
         await frame();
         ctx.drawImage = draw;
         values.push(sample());

@@ -192,6 +192,8 @@ export class DamageCanvasRenderer extends CanvasRenderer {
   }
 
   override addQuad(node: Quad, texture = node.renderTexture!) {
+    const clip = node.clippingRect;
+    if (clip.valid && clip.w === 0 && clip.h === 0) return;
     let paint = this.byNode.get(node);
     if (!paint) {
       paint = new Paint();
