@@ -1,5 +1,9 @@
 import type { PlaybackSegment } from "./types";
 
+export const CLOCK = { y: 970, size: 22, right: 1660, width: 164 } as const;
+export const THUMB = { w: 12, h: 20, top: 930 } as const;
+export const BAR = { height: 8, minimumMarker: 4 } as const;
+
 export type TimelineSegment = { left: number; width: number };
 export type TimelineSkipMarker = { kind: PlaybackSegment["kind"]; left: number; width: number };
 

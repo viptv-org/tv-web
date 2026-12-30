@@ -32,6 +32,29 @@ The device did not run the final composited focus path. Vizio and physical
 Roku remain unqualified. The separate bright-hero check in issue #379 expects
 the old 1920×901 image box and fails identically on the comparison build.
 
+# Playback clock and timeline updates
+
+The focused player tests compare the playing and paused timelines on WebGL
+and Canvas at widths of 1152, 1280, 1536 and 1920 pixels. They cross an hour,
+retain two buffered intervals and check a final one-second credits marker.
+Navigation between the tools and the thumb must leave the main canvas alone.
+A seek preview uses the original controls. Opaque readbacks and lost layers
+exercise the fallback. A large-text reveal captures the digit sheet once.
+The Roku package check excludes browser overlays from its JavaScript bundle.
+
+Three alternating pairs per backend on Chromium 85 used a 120 Hz frame driver,
+1080p software rendering, a 1 GiB memory limit, 4× CPU slowdown and a simulated
+player clock. During 90 tool moves on each backend, callback gaps over 34 ms
+fell from 31 to one on WebGL and 16 to one on Canvas. WebGL went from 30 scene
+clears to zero. The long run included 80 moves without refreshing the sheet.
+These measurements cover the running clock. Preparation and context recovery
+can take longer than one frame.
+
+A separate accelerated Chromium run played local 1080p HLS on a 119.93 Hz
+virtual display. Both paths advanced through 60 button moves without further
+decoder drops. One WebGL drop preceded measurement. The desktop GPU and
+synthetic TV timing do not qualify physical TV performance.
+
 # Playback focus on constrained web engines
 
 The motion check covers four focused labels, a single unrelated decoder
