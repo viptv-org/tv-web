@@ -8,6 +8,15 @@ observations stay fenced after pairing. An ordinary revision conflict rolls
 back the active appearance and can be retried from the same row. A pending
 provider response cannot send subtitle cleanup with the newly paired grant.
 
+# Playback focus on constrained web engines (#388)
+
+The motion regression introduces one unrelated decoder drop between focus
+changes. It verifies the four focused labels, 135 ms transforms and zero new
+page layouts. Compact toolbar checks exercise Skip intro, Skip recap, pause,
+and Next. The original Fire TV WebView paused sweeps triggered 12 and 16
+layouts. Pixel-based transforms needed none. Early buffering of a 1080p
+synthetic HLS clip can still cause long frames. A real Vizio was unavailable.
+
 # Inspected TV playback
 
 Automatic starts on Tizen, webOS and browser TV request gateway inspection,

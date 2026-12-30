@@ -42,7 +42,7 @@ for (const kind of ['intro', 'recap']) test(`server ${kind} shortcut respects it
   await expect.poll(() => texts(page)).toContain(label);
   await page.keyboard.press('ArrowUp');
   await expect(state(page)).toHaveAttribute('data-tv-player-controls', 'true');
-  await expect.poll(() => texts(page)).toContain(label);
+  await expect(page.getByRole('toolbar', { name: 'Playback' }).getByRole('button', { name: label })).toBeVisible();
   await page.keyboard.press('Escape');
   await position(page, 2);
   await expect.poll(() => texts(page)).not.toContain(label);
@@ -81,7 +81,7 @@ test('the offer withdraws after six seconds and returns with the controls', asyn
   expect(await texts(page)).not.toContain('Skip intro');
   await page.keyboard.press('ArrowUp');
   await expect(state(page)).toHaveAttribute('data-tv-player-controls', 'true');
-  await expect.poll(() => texts(page)).toContain('Skip intro');
+  await expect(page.getByRole('toolbar', { name: 'Playback' }).getByRole('button', { name: 'Skip intro' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(state(page)).toHaveAttribute('data-tv-player-controls', 'false');
   await page.keyboard.press('Enter');

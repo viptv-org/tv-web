@@ -31,5 +31,3 @@
 .tv-focused { color:#111113; }
 .tv-focused > div { background:#f4f2ee; }
 .tv-still .tv-tool, .tv-still .tv-tool > div, .tv-still .tv-tool span { transition:none; }
-.tv-still .tv-tool:not(.tv-fixed):not(.tv-focused) > div { width:72px; transform:none; }
-.tv-still .tv-tool:not(.tv-fixed):not(.tv-focused) span { transform:none; }

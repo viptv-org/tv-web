@@ -31,6 +31,15 @@ test("player buttons slide and reveal their labels without triggering page layou
   const before = await layouts();
   const moves = await toolbar.evaluate(async row => {
     const results = [];
+    // Decoder counters can rise independently while moving focus. Even a
+    // single dropped frame used to cancel all later transitions in a burst.
+    const video = document.querySelector("video")!;
+    const quality = video.getVideoPlaybackQuality();
+    let drops = quality.droppedVideoFrames;
+    Object.defineProperty(video, "getVideoPlaybackQuality", {
+      configurable: true,
+      value: () => ({ ...quality, droppedVideoFrames: drops }),
+    });
     for (const key of ["ArrowRight", "ArrowRight", "ArrowLeft", "ArrowLeft"]) {
       for (const type of ["keydown", "keyup"])
         document.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true, cancelable: true }));
@@ -40,12 +49,14 @@ test("player buttons slide and reveal their labels without triggering page layou
       const transforms = effects.flatMap(effect => effect.getKeyframes().map(frame => frame.transform));
       await Promise.all(animations.map(animation => animation.finished));
       await new Promise(requestAnimationFrame);
+      if (!results.length) drops++;
       results.push({
         transforms,
         label: row.querySelector('[aria-current="true"]')?.getAttribute("aria-label"),
         durations: [...new Set(durations)],
       });
     }
+    Reflect.deleteProperty(video, "getVideoPlaybackQuality");
     return results;
   });
   const after = await layouts();

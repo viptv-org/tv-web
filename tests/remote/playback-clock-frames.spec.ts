@@ -40,7 +40,7 @@ for(const canvas of [false,true])test(`sparse PS4 media clocks stay authoritativ
   expect(held.paused).toBe(true);expect(Math.abs(held.position-paused.position)).toBeLessThan(.08);
   expect(Math.abs(held.snapshot-held.position)).toBeLessThan(.08);
   expect(held.position,'owned intro must remain actionable after pause').toBeLessThan(introEnd);
-  await expect.poll(()=>page.evaluate(()=>{const labels:string[]=[];function walk(node:any){if(node.isRenderable&&node.viptvText)labels.push(node.viptvText);node.children?.forEach(walk);}walk((window as any).__viptvRenderer.stage.root);return labels;})).toContain('Skip intro');
+  await expect(page.getByRole('toolbar', { name: 'Playback' }).getByRole('button', { name: 'Skip intro' })).toBeVisible();
   await focusPlayerTool(page,'skip');
   await page.keyboard.press('Enter');
   await expect(state).toHaveAttribute('data-tv-player-state','paused');
