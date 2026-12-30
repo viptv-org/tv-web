@@ -235,7 +235,7 @@ test('a route-capable server draws the text title when the logo has no IMDb id',
   expect((await scene(page)).images.some(image => image.src.includes('/art.example/unnumbered-logo.png'))).toBe(false);
 });
 
-test('source preparation shows the text title when the logo route answers 404', async ({ page, baseURL }) => {
+test('source preparation keeps the brand mark when the logo route answers 404', async ({ page, baseURL }) => {
   const name = 'The Paper Observatory';
   const item = title(baseURL!, 'tt901030', name, 'https://images.metahub.space/logo/medium/tt901030/img');
   const fixture = await installRemoteBackend(page, baseURL!, { media: true });
@@ -268,7 +268,9 @@ test('source preparation shows the text title when the logo route answers 404', 
   await settled(page, async () => logoRequests.length === 1);
   await settled(page, async () => {
     const value = await scene(page);
-    return value.texts.some(text => text.text === name && text.y >= 250 && text.y <= 580) &&
+    return value.images.some(image => image.src.endsWith('/assets/viptv-mark.png') &&
+        image.x === 862 && image.y === 336 && image.w === 195 && image.h === 167 && image.alpha > 0) &&
+      !value.texts.some(text => text.text === name && text.y >= 250 && text.y <= 580) &&
       !value.images.some(image => image.src.includes('/api/images/clearlogo/v1/tt901030'));
   });
   await page.waitForTimeout(200);
