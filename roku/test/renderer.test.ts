@@ -77,6 +77,25 @@ it('cancels deferred scene writes when the renderer is destroyed', () => {
   expect(writes).toEqual([1]);
 });
 
+it('continues native overlay work after the last group consumes the budget', () => {
+  const deadlines: number[] = [];
+  let pending = 3;
+  sdk.onTranslation = () => { sdk.now += 8; };
+  vi.stubGlobal('__viptvHasNativeSync', () => pending > 0);
+  vi.stubGlobal('__viptvSyncOverlays', (deadline: number) => {
+    deadlines.push(deadline);
+    while (sdk.now < deadline && pending) {
+      sdk.now += 4;
+      pending--;
+    }
+    return pending > 0;
+  });
+  renderer.createNode({ x: 10, parent: renderer.root });
+  vi.runAllTimers();
+  expect(deadlines).toEqual([8, 16, 24]);
+  expect(pending).toBe(0);
+});
+
 it('commits updates triggered by the last animation frame without waiting for further input', () => {
   const card = renderer.createNode({ x: 1, parent: renderer.root });
   const ring = renderer.createNode({ x: 2, parent: renderer.root });
