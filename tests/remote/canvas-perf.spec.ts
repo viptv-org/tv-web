@@ -149,6 +149,76 @@ test("Canvas2D moves and removes a translucent tile without repainting distant a
   expect(result.restored).toBe(255);
 });
 
+test("Canvas2D inserts and retires a layer below stationary artwork during a reversal", async ({
+  page,
+  baseURL,
+}) => {
+  await openCanvasHome(page, baseURL!);
+  const result = await page.evaluate(async () => {
+    const renderer = (window as any).__viptvRenderer;
+    for (const child of renderer.root.children) child.alpha = 0;
+    const ctx = document.querySelector<HTMLCanvasElement>("#app canvas")!.getContext("2d")!;
+    const pixels = new ImageData(240, 120);
+    pixels.data.fill(255);
+    const ground = renderer.createNode({
+      parent: renderer.root, w: 1920, h: 1080, color: 0x112233ff,
+    });
+    const tile = renderer.createNode({
+      parent: ground, x: 48, y: 38, w: 90, h: 80, color: 0x44bbeeff, alpha: 0,
+    });
+    const badge = renderer.createNode({
+      parent: ground, x: 100, y: 38, w: 38, h: 80, color: 0xff0000ff, zIndex: 1,
+    });
+    renderer.createNode({
+      parent: ground, x: 1500, y: 840, w: 240, h: 120,
+      texture: renderer.createTexture("ImageTexture", { src: pixels }),
+    });
+    const frame = () => new Promise<void>(resolve =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+    );
+    await frame();
+    const initial = ctx.getImageData(0, 0, 1920, 1080).data;
+    const draw = ctx.drawImage;
+    let blits = 0;
+    ctx.drawImage = function (...args: Parameters<typeof draw>) {
+      blits++;
+      draw.apply(ctx, args);
+    } as typeof draw;
+    try {
+      tile.alpha = 1;
+      await frame();
+      const red = () => ctx.getImageData(120, 60, 1, 1).data[0];
+      const front = red();
+      badge.zIndex = -1;
+      await frame();
+      const back = red();
+      badge.zIndex = 1;
+      const samples = [];
+      for (const [x, alpha] of [[48, 1], [190, 0.5], [48, 1], [48, 0]]) {
+        tile.x = x;
+        tile.alpha = alpha;
+        await frame();
+        samples.push([ctx.getImageData(70, 60, 1, 1).data[0], ctx.getImageData(210, 60, 1, 1).data[0]]);
+      }
+      const last = ctx.getImageData(0, 0, 1920, 1080).data;
+      return { blits, samples, front, back, white: initial[(860 * 1920 + 1600) * 4], mismatch: last.some((v, i) => v !== initial[i]) };
+    } finally {
+      ctx.drawImage = draw;
+      ground.destroy();
+    }
+  });
+  expect(result.white).toBe(255);
+  expect(result.front).toBe(255);
+  expect(result.back).toBe(68);
+  expect(result.samples[0]).toEqual([68, 17]);
+  expect(result.samples[1][0]).toBe(17);
+  expect(result.samples[1][1]).toBeGreaterThan(17);
+  expect(result.samples[2]).toEqual(result.samples[0]);
+  expect(result.samples[3]).toEqual([17, 17]);
+  expect(result.mismatch).toBe(false);
+  expect(result.blits).toBe(0);
+});
+
 test("Canvas2D keeps fractional-scale artwork stable across a full repaint", async ({
   page,
   baseURL,

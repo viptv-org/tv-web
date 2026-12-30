@@ -32,6 +32,8 @@ class Bounds {
 }
 
 class Paint extends Bounds {
+  order = -1;
+  previousOrder = -1;
   node!: Quad;
   texture!: Texture;
   dimensions?: Texture["dimensions"];
@@ -106,10 +108,12 @@ export class DamageCanvasRenderer extends CanvasRenderer {
   private readonly surface = this.options.canvas as HTMLCanvasElement;
   private readonly ctx = this.surface.getContext("2d")!;
   private readonly damage = new Bounds();
-  private readonly paints: Paint[] = [];
+  private readonly byNode = new Map<Quad, Paint>();
+  private paints: Paint[] = [];
+  private previous: Paint[] = [];
+  private lastOrder = -1;
   private readonly wideImages = new Map<CanvasTexture, number>();
   private wideBytes = 0;
-  private count = 0;
   private lastWidth = 0;
   private lastHeight = 0;
   private surfaceInvalid = true;
@@ -139,6 +143,8 @@ export class DamageCanvasRenderer extends CanvasRenderer {
     this.surface.removeEventListener("contextrestored", this.restoreSurface);
     this.clearWideImages();
     this.paints.length = 0;
+    this.previous.length = 0;
+    this.byNode.clear();
   }
 
   override updateClearColor(color: number) {
@@ -150,15 +156,33 @@ export class DamageCanvasRenderer extends CanvasRenderer {
     for (const image of this.wideImages.keys()) {
       if (!image.textureSource.renderable) this.releaseWideImage(image);
     }
-    this.count = 0;
+    const spare = this.previous;
+    this.previous = this.paints;
+    this.paints = spare;
+    this.lastOrder = -1;
     this.damage.left = this.surface.width;
     this.damage.top = this.surface.height;
     this.damage.right = this.damage.bottom = 0;
   }
 
   override addQuad(node: Quad, texture = node.renderTexture!) {
-    const index = this.count++;
-    const paint = this.paints[index] ?? (this.paints[index] = new Paint());
+    let paint = this.byNode.get(node);
+    if (!paint) {
+      paint = new Paint();
+      this.byNode.set(node, paint);
+    } else if (paint.order < this.lastOrder) {
+      for (const earlier of this.paints) {
+        if (earlier.previousOrder > paint.order && earlier.intersects(paint)) {
+          this.damage.include(paint);
+          break;
+        }
+      }
+    } else {
+      this.lastOrder = paint.order;
+    }
+    paint.previousOrder = paint.order;
+    paint.order = this.paints.length;
+    this.paints.push(paint);
     paint.update(node, texture, this.stage.pixelRatio, this.damage);
   }
 
@@ -202,9 +226,13 @@ export class DamageCanvasRenderer extends CanvasRenderer {
   }
 
   override render() {
-    const { damage, paints, count, ctx, surface: { width, height } } = this;
-    for (let i = count; i < paints.length; i++) damage.include(paints[i]);
-    paints.length = count;
+    const { damage, paints, previous, ctx, surface: { width, height } } = this;
+    for (const paint of previous) {
+      if (paints[paint.order] === paint) continue;
+      damage.include(paint);
+      this.byNode.delete(paint.node);
+    }
+    previous.length = 0;
     const redrawAll = this.surfaceInvalid || width !== this.lastWidth || height !== this.lastHeight;
     this.surfaceInvalid = false;
     this.lastWidth = width;
@@ -224,7 +252,7 @@ export class DamageCanvasRenderer extends CanvasRenderer {
     }
     try {
       super.reset();
-      for (let i = 0; i < count; i++) {
+      for (let i = 0; i < paints.length; i++) {
         const paint = paints[i];
         if (partial && !paint.intersects(damage)) continue;
         const image = paint.texture.ctxTexture;
