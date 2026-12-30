@@ -86,7 +86,7 @@ async function start() {
       deviceLogicalPixelRatio: Math.min(window.innerWidth / 1920, window.innerHeight / 1080),
       devicePhysicalPixelRatio: window.devicePixelRatio || 1,
       clearColor: 0x00000000,
-      targetFPS: 60,
+      targetFPS: 0,
       textBaselineMode: "linebox",
       textureMemory: {
         criticalThreshold: 96 * 1024 * 1024,

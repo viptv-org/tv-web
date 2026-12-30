@@ -1,4 +1,4 @@
-import type { Accessor } from "solid-js";
+import { batch, type Accessor } from "solid-js";
 import { liveKeepsToday, liveNoSourceActions } from "./liveEmpty";
 import { isCatalogScreen, type Overlay } from "./app-types";
 import type { LiveScene } from "./live-scene";
@@ -223,7 +223,7 @@ export function createRootInput(options: {
   let directionalTimer: ReturnType<typeof setTimeout> | undefined;
   let directionalGesture = 0;
   const cancelDirection = () => { directionalGesture++; clearTimeout(directionalTimer); };
-  const arrow = (dx: number, dy: number) => (event?: KeyboardEvent) => {
+  const arrow = (dx: number, dy: number) => (event?: KeyboardEvent) => batch(() => {
     if (options.handleIdleInput()) return;
     options.passOverlay();
     const modal = options.overlay();
@@ -239,7 +239,7 @@ export function createRootInput(options: {
     };
     directionalTimer = setTimeout(repeat, 400);
     return () => { if (gesture === directionalGesture) cancelDirection(); };
-  };
+  });
   return {
     left: arrow(-1, 0),
     right: arrow(1, 0),

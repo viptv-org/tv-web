@@ -1,5 +1,5 @@
 /** @jsxImportSource @solidtv/solid */
-import { createEffect, createMemo, createSignal, onCleanup, onMount, Show, type Accessor, type JSX } from "solid-js";
+import { createEffect, createMemo, createRenderEffect, createSelector, createSignal, Index, untrack, onCleanup, onMount, Show, type Accessor, type JSX } from "solid-js";
 import type { ElementNode } from "@solidtv/solid";
 import { KeyedFor, TvView } from "../runtime";
 import { Button, cardOutline, icon, Label, palette } from "./visuals";
@@ -10,6 +10,7 @@ import type { Card, Row } from "./types";
 import { endsInSeeAll, rowStops } from "./home-see-all";
 import { CONTENT_WIDTH, LAYOUT } from "./layout";
 import { Loading } from "./Skeleton";
+import { TileCaption } from "./MediaTile";
 import { SeeAllCard } from "./SeeAllCard";
 import { homeCardsSkeleton } from "./skeleton-shapes";
 import { whenIdle } from "./idle";
@@ -23,7 +24,26 @@ const MOTION = {
   y: { duration: 200, easing: "ease-out" },
 };
 
-/** Three reusable shelves under one vertical transform; rails retain card slots. */
+
+function prepareNeighbour<T extends { row: Row }>(desired: Accessor<T>, selected: Accessor<boolean>) {
+  const [ready, setReady] = createSignal(desired());
+  createRenderEffect(() => {
+    const value = desired(), prior = untrack(ready);
+    if (value === prior) return;
+    if (value.row.id === prior.row.id || selected()) {
+      setReady(() => value);
+      return;
+    }
+    // A recycled neighbour lies outside both ends of this move. Reuse it before the next one.
+    let cancelled = false;
+    const frame = requestAnimationFrame(() => whenIdle(() => {
+      if (!cancelled) setReady(() => value);
+    }));
+    onCleanup(() => { cancelled = true; cancelAnimationFrame(frame); });
+  });
+  return ready;
+}
+
 export function HomeShelves(props: {
   rows: Row[];
   row: number;
@@ -79,31 +99,38 @@ export function HomeShelves(props: {
   });
   const active = createMemo(() => Math.max(0, models().findIndex(model => model.index === props.row)));
   const windowStart = createMemo(() => Math.max(0, Math.min(active() - 1, models().length - 3)));
-  const window = createMemo(() => models().slice(windowStart(), windowStart() + 3));
+  const window = createMemo(() => {
+    const rows = models().slice(windowStart(), windowStart() + 3);
+    // Position by offset and keep browser subtrees mounted in physical slot order.
+    return native ? rows : rows.sort((a, b) => a.slot - b.slot);
+  });
   const origin = createMemo(() => props.top - (models()[active()]?.offset ?? 0) - 530);
   const markers = createMemo(() => {
     const count = props.rows.length, gap = Math.min(8, 220 / (count * 2));
     const unit = Math.min(6, (220 - gap * (count - 1)) / (count + 2));
-    let y = (220 - (unit * (count + 2) + gap * (count - 1))) / 2;
+    const top = (220 - (unit * (count + 2) + gap * (count - 1))) / 2;
     return props.rows.map((_, index) => {
-      const height = index === props.row ? unit * 3 : unit;
-      const marker = { index, y, height };y += height + gap;return marker;
+      const y = top + index * (unit + gap);
+      return { y, below: y + unit * 2, height: unit, activeHeight: unit * 3 };
     });
   });
   return <>
     <TvView x={LAYOUT.inset} y={530} w={CONTENT_WIDTH} h={550} clipping>
       <TvView y={origin()} transition={motion}>
       <KeyedFor each={window()} keyOf={model => model.slot}>
-        {model => {
+        {desired => {
+          const selected = createMemo(() => desired().index === props.row);
+          const model = native ? desired : prepareNeighbour(desired, selected);
+          const focused = createSelector(() => selected() && props.focused ? props.column : -1);
           // Rendering must preserve the producer indices used by previews and playback.
           const cards = createMemo(() => model().row.cards);
           const stops = createMemo(() => rowStops(model().row));
-          const selected = createMemo(() => model().index === props.row);
           const portrait = createMemo(() => model().row.id !== "continue");
           const width = createMemo(() => homeCardSize(portrait()).width);
           const height = createMemo(() => homeCardSize(portrait()).height);
           const step = createMemo(() => homeCardSize(portrait()).step);
-          const index = createMemo(() => selected() && props.focused ? props.column : props.columnForRow(model().row));
+          const activeCard = createMemo(() => selected() && props.focused);
+          const index = createMemo(() => activeCard() ? props.column : props.columnForRow(model().row));
           const stop = createMemo<RailStop | undefined>(prior => railStop(prior, model().row.id, index(), stops()));
           const layout = createMemo(() => railLayout(stops(), index(), step(), width(), stop()!.count));
           const showsSeeAll = createMemo(() => endsInSeeAll(model().row) && layout().end > cards().length);
@@ -126,7 +153,7 @@ export function HomeShelves(props: {
               snap(railNode(), -layout().offset);snap(focusNode(), layout().focus);
             });
           });
-          const alpha = createMemo(() => selected() || moving() ? 1 : 0);
+          const alpha = createMemo(() => selected() || (moving() && model() === desired()) ? 1 : 0);
           const railStart = createMemo(() =>
             Math.min(layout().start, Math.max(0, cards().length - CARD_SLOTS)),
           );
@@ -157,6 +184,8 @@ export function HomeShelves(props: {
                 next.push(entry);
               }
             }
+            if (!native && next.length && next[0].index % CARD_SLOTS + next.length > CARD_SLOTS)
+              next.sort((a, b) => a.index % CARD_SLOTS - b.index % CARD_SLOTS);
             return next;
           });
           return <>
@@ -174,10 +203,14 @@ export function HomeShelves(props: {
                   <KeyedFor each={rendered()} keyOf={entry => entry.index % CARD_SLOTS}>
                     {entry => {
                       const absolute = createMemo(() => entry().index);
-                      const shouldPreload = createMemo(() => (selected() || moving()) && Math.abs(absolute() - index()) <= 4);
-                      return props.renderTile(() => entry().card, absolute, () => absolute() * step(), () => selected() && props.focused && absolute() === props.column, portrait, shouldPreload);
+                      const shouldPreload = createMemo(() => alpha() > 0 && Math.abs(absolute() - index()) <= 4);
+                      return props.renderTile(() => entry().card, absolute, () => absolute() * step(), () => (native || !portrait()) && focused(absolute()), portrait, shouldPreload);
                     }}
                   </KeyedFor>
+                  <Show when={!native && portrait() && cards()[index()]}>
+                    {card => <TileCaption card={card()} x={index() * step()} w={width()} h={height()}
+                      focused={activeCard()} visible={activeCard()} />}
+                  </Show>
                   <Show when={showsSeeAll()}>
                     <SeeAllCard title={model().row.title} x={cards().length * step()} w={width()} h={height()}
                       focused={selected() && props.focused && props.column === cards().length} />
@@ -202,9 +235,11 @@ export function HomeShelves(props: {
     </TvView>
       <Show when={props.rows.length > 1}>
         <TvView x={1848} y={Math.min(806, props.top + 90)} w={4} h={220} transition={motion}>
-          <KeyedFor each={markers()} keyOf={marker => marker.index}>
-            {marker => <TvView y={marker().y} w={4} h={marker().height} color={marker().index === props.row ? palette.text : "rgba(255,255,255,.3)"} />}
-          </KeyedFor>
+          <Index each={markers()}>
+            {(marker, index) => <TvView y={index > props.row ? marker().below : marker().y} w={4}
+              h={index === props.row ? marker().activeHeight : marker().height}
+              color={index === props.row ? palette.text : "rgba(255,255,255,.3)"} />}
+          </Index>
         </TvView>
       </Show>
   </>;

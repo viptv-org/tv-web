@@ -3,11 +3,12 @@ import { HERO_SLIDE_MS, advanceHeroRotation, clampHeroRotation, restartHeroRotat
 import { reducedMotion } from "./motion";
 
 export function createHeroCycle(options: {count: Accessor<number>; enabled: Accessor<boolean>}) {
-  const [rotation, setRotation] = createSignal(startHeroRotation(options.count()));
+  const [rotation, setRotation] = createSignal(startHeroRotation(options.count()), {
+    equals: (a, b) => a.slide === b.slide && a.shown === b.shown,
+  });
   const [started, setStarted] = createSignal(performance.now());
   const [visible, setVisible] = createSignal(document.visibilityState === "visible");
   const [ready, setReady] = createSignal(true);
-  const [version, setVersion] = createSignal(0);
   const [movement, setMovement] = createSignal(0);
   const [motionEpoch, setMotionEpoch] = createSignal(0);
   const media = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : undefined;
@@ -17,25 +18,31 @@ export function createHeroCycle(options: {count: Accessor<number>; enabled: Acce
   const animated = createMemo(() => { motionEpoch(); return !reducedMotion(); });
   const eligible = createMemo(() => options.enabled() && visible() && options.count() > 1);
   const active = createMemo(() => eligible() && ready());
-  const reset = () => batch(() => { setStarted(performance.now()); setVersion(value => (value + 1) % 1000000); });
-  const restart = () => batch(() => { setRotation(current => restartHeroRotation(current)); reset(); });
-  let wasActive = false, generation = 0;
+  const reset = () => { setStarted(performance.now()); };
+  const restart = () => batch(() => { setRotation(restartHeroRotation); reset(); });
+  const slide = createMemo(() => rotation().slide);
   createEffect(() => {
-    const enabled = active(); version();
-    let beginning = started();
-    if (!enabled) { wasActive = false; return; }
-    if (!wasActive) { wasActive = true; beginning = performance.now(); setStarted(beginning); }
-    const owner = ++generation;
-    const timer = setTimeout(() => {
-      if (owner !== generation || !active()) return;
+    if (!active()) return;
+    reset();
+    let stopped = false;
+    function advance() {
+      if (stopped || !active()) return;
+      // A key can extend the deadline without rescheduling this callback.
+      const remaining = HERO_SLIDE_MS - (performance.now() - started());
+      if (remaining > 0) {
+        timer = setTimeout(advance, remaining);
+        return;
+      }
       const next = advanceHeroRotation(rotation(), options.count());
       if (!next) return;
+      timer = setTimeout(advance, HERO_SLIDE_MS);
       batch(() => { setRotation(next); setMovement(value => (value + 1) % 1000000); reset(); });
-    }, Math.max(0, HERO_SLIDE_MS - (performance.now() - beginning)));
-    onCleanup(() => { generation++; clearTimeout(timer); });
+    }
+    let timer = setTimeout(advance, HERO_SLIDE_MS);
+    onCleanup(() => { stopped = true; clearTimeout(timer); });
   });
   return {
-    slide: () => rotation().slide, active, eligible, visible, animated, started, movement, setVisible, setReady, reset, restart,
+    slide, active, eligible, visible, animated, started, movement, setVisible, setReady, reset, restart,
     interrupt: (displayed?: number) => batch(() => {
       if (displayed !== undefined && displayed >= 0) setRotation(current => ({...restartHeroRotation(current), slide: Math.min(displayed, Math.max(0, options.count() - 1))}));
       reset();

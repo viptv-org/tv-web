@@ -1,6 +1,9 @@
 /** @jsxImportSource @solidtv/solid */
-import { createMemo, For, Show } from "solid-js";
-import { TvView } from "../runtime";
+import { createMemo, createSelector, For, Show } from "solid-js";
+import { textScale, tvColor, TvView } from "../runtime";
+import type { ElementNode } from "@solidtv/solid";
+import type { Node } from "@solidtv/renderer";
+import { createFocusLayer } from "../platform/navigation-layer";
 import { icon, Label, outline, palette, topBarGradient } from "./visuals";
 import { profileAvatar as resolveAvatar } from "./setup/avatar-catalog";
 import { imagePixels, imageSource } from "./image-source";
@@ -10,7 +13,14 @@ import { FRAME, LAYOUT } from "./layout";
 import type { Profile } from "./types";
 import type { Screen } from "./app-types";
 
-export function TopNavigation(props: { items: readonly NavigationItem[]; screen: Screen; selected?: number; profile?: Profile; fontReady: boolean }) {
+const navFocus = "#212124";
+const navMark = { x: 18, y: 49, h: 3 };
+const navTop = 38;
+const navHeight = 56;
+
+export function TopNavigation(props: { items: readonly NavigationItem[]; screen: Screen; selected?: number; profile?: Profile; fontReady: boolean; covered?: boolean }) {
+  const labels = new WeakMap<NavigationItem, ElementNode>();
+  const borders = new WeakMap<NavigationItem, ElementNode>();
   const profileAvatar = createMemo(() => props.profile ? resolveAvatar(props.profile) : undefined);
   const layout = createMemo(() => {
     props.fontReady;
@@ -25,11 +35,22 @@ export function TopNavigation(props: { items: readonly NavigationItem[]; screen:
       const context = sdfTextMetrics("26px Onest500");
       context.font = `26px ${props.screen === nav.id ? "Onest700" : "Onest500"}`;
       const text = Math.ceil(context.measureText(nav.label).width);
-      const box = { x, w: text + 36, text };
+      const box = { x, w: text + navMark.x * 2, text };
       x += box.w + 8;
       return box;
     });
   });
+  const projected = createFocusLayer("tv-nav-layer", navTop, navHeight, () => props.selected, () => !!props.covered, () => {
+    const boxes = layout(), items = props.items, screen = props.screen;
+    textScale();
+    return () => items.map((item, i) => ({
+      x: boxes[i].x, w: boxes[i].w, ink: tvColor(palette.text),
+      underline: item.id === screen ? { ...navMark, w: boxes[i].text } : undefined,
+      background: boxes[i].text ? tvColor(navFocus) : undefined, text: labels.get(item),
+      texture: (borders.get(item)!.lng as Node).texture!,
+    }));
+  });
+  const focused = createSelector(() => projected() ? undefined : props.selected);
   return <TvView w={FRAME.width} h={LAYOUT.topBand} atlasGroup="chrome">
     <TvView w={FRAME.width} h={LAYOUT.topBand} src={topBarGradient()} fit="cover" />
     <TvView shape="brand"
@@ -61,37 +82,17 @@ export function TopNavigation(props: { items: readonly NavigationItem[]; screen:
       {(nav, index) => (
         <TvView shape={nav.id === "search" || nav.id === "profiles" ? "pill" : "dense"}
           x={layout()[index()].x}
-          y={38}
+          y={navTop}
           w={layout()[index()].w}
-          h={56}
+          h={navHeight}
           color={
-            props.selected === index() &&
+            focused(index()) &&
             nav.id !== "search" &&
             nav.id !== "profiles"
-              ? "#212124"
+              ? navFocus
               : "rgba(0,0,0,0)"
           }
         >
-          <Show
-            when={
-              props.selected === index() &&
-              nav.id !== "profiles"
-            }
-          >
-            <TvView
-              w={layout()[index()].w}
-              h={56}
-              src={outline(
-                layout()[index()].w,
-                56,
-                nav.id === "search" || nav.id === "profiles"
-                  ? 28
-                  : 8,
-                3,
-                "#F4F2EE",
-              )}
-            />
-          </Show>
           <Show when={nav.id === "search"}>
             <TvView
               x={13}
@@ -114,7 +115,7 @@ export function TopNavigation(props: { items: readonly NavigationItem[]; screen:
               h={60}
               color="#212124"
             />
-            <TvView w={56} h={56}>
+            <TvView w={56} h={navHeight}>
               <Show when={profileAvatar()} fallback={<Label
                 w={56}
                 centerY={28}
@@ -132,7 +133,7 @@ export function TopNavigation(props: { items: readonly NavigationItem[]; screen:
                 {(src) => (
                   <TvView shape="pill"
                     w={56}
-                    h={56}
+                    h={navHeight}
                     src={imageSource(src(), imagePixels(56), imagePixels(56))}
                     fit="cover"
                   />
@@ -140,43 +141,39 @@ export function TopNavigation(props: { items: readonly NavigationItem[]; screen:
               </Show>
             </TvView>
           </Show>
-          <Show
-            when={
-              props.selected === index() &&
-              nav.id === "profiles"
-            }
-          >
-            <TvView
-              w={56}
-              h={56}
-              src={outline(56, 56, 28, 3, "#F4F2EE")}
-            />
-          </Show>
           <Show when={nav.id !== "search" && nav.id !== "profiles"}>
             <Label
-              x={18}
+              x={navMark.x}
               centerY={28}
               size={26}
+              nodeRef={(node: ElementNode) => labels.set(nav, node)}
               font={props.screen === nav.id ? "Onest700" : "Onest500"}
               maxwidth={layout()[index()].text}
               maxlines={1}
               content={nav.label}
               color={
                 props.screen === nav.id ||
-                (props.selected === index())
+                (focused(index()))
                   ? palette.text
                   : palette.body
               }
             />
             <TvView
               show={props.screen === nav.id}
-              x={18}
-              y={49}
+              x={navMark.x}
+              y={navMark.y}
               w={layout()[index()].text}
-              h={3}
+              h={navMark.h}
               color={palette.text}
             />
           </Show>
+          <TvView
+            show={focused(index())}
+            nodeRef={(node: ElementNode) => borders.set(nav, node)}
+            w={layout()[index()].w}
+            h={navHeight}
+            src={outline(layout()[index()].w, navHeight, nav.id === "search" || nav.id === "profiles" ? navHeight / 2 : 8, 3, palette.text)}
+          />
         </TvView>
       )}
     </For>

@@ -4,19 +4,22 @@ import { pauseClock } from '../preview/pause-clock';
 
 const state=(page:Page)=>page.locator('html');
 async function press(page:Page,...keys:string[]){for(const key of keys)await page.keyboard.press(key);}
-async function fixture(page:Page,baseURL:string,extraRows=0,renderer="webgl"){
-  if(renderer==='canvas')await page.addInitScript(()=>{
-    const original=HTMLCanvasElement.prototype.getContext;
-    HTMLCanvasElement.prototype.getContext=function(this:HTMLCanvasElement,type:string,...args:any[]){
-      return type.includes('webgl')?null:original.apply(this,[type,...args] as any);
+async function useRenderer(page: Page, renderer: string) {
+  if (renderer === "canvas") await page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function(this: HTMLCanvasElement, type: string, ...args: any[]) {
+      return type.includes("webgl") ? null : original.apply(this, [type, ...args] as any);
     } as typeof original;
   });
+}
+async function fixture(page:Page,baseURL:string,extraRows=0,renderer="webgl"){
+  await useRenderer(page, renderer);
   const backend=await installRemoteBackend(page,baseURL,{navigation:['home','movie','library','profiles']});
   const home=backend.bootstrap().home!;
   home.rows=[{...home.rows[0],id:'continue',cards:backend.cards},
     {...home.rows[0],id:'favorites',title:'My List',cards:backend.cards},
     {...home.rows[0],id:'short-row',title:'Short row',cards:backend.cards.slice(0,2)},
-    ...Array.from({length:extraRows},(_,i)=>({...home.rows[0],id:`extra-${i}`,cards:backend.cards}))];
+    ...Array.from({length:extraRows},(_,i)=>({...home.rows[0],id:`extra-${i}`,title:`extra-${i}`,cards:backend.cards}))];
   await page.goto('/tv/?focusdebug=1');await expect(state(page)).toHaveAttribute('data-tv-ready','true');
   await press(page,'ArrowDown');await expect(state(page)).toHaveAttribute('data-tv-focus',/^rows:0:0:/);
 }
@@ -122,4 +125,345 @@ for (const renderer of ['webgl','canvas']) test(`${renderer}: Home navigation ne
   await expect.poll(visible).toBeGreaterThanOrEqual(5);
   await press(page, 'ArrowUp', 'ArrowUp', 'ArrowUp');
   await expect(state(page)).toHaveAttribute('data-tv-focus', /^rows:0:0:/);
+});
+
+test("reuses rendered button states through a burst and hides them while a menu is open", async ({page, baseURL}) => {
+  await page.emulateMedia({reducedMotion: "no-preference"});
+  await page.addInitScript(() => {
+    const proto = WebGLRenderingContext.prototype;
+    const draw = proto.drawElements;
+    (window as any).sceneDraws = 0;
+    proto.drawElements = function(...args) {
+      (window as any).sceneDraws++;
+      return draw.apply(this, args);
+    };
+  });
+  await installRemoteBackend(page, baseURL!, {navigation: ["search","home","movie","series","live","profiles"]});
+  await page.goto("/tv/?platform=vizio&focusdebug=1");
+  await expect(state(page)).toHaveAttribute("data-tv-startup", "ready");
+  const nav = page.locator("#tv-nav-layer");
+  const hero = page.locator("#tv-action-layer");
+  const selected = (layer: typeof nav) => layer.evaluate(el =>
+    [...el.children].flatMap((child, index) => getComputedStyle(child).opacity === "1" ? [index] : []));
+  await expect(nav).toHaveCount(1);
+  await expect(hero).toHaveCount(1);
+  await expect.poll(() => selected(hero)).toEqual([0]);
+  await expect(page.locator("#app canvas")).toHaveCount(1);
+  await page.locator("#app").evaluate(el => el.style.transform = "scale(.96)");
+  await expect.poll(() => selected(hero)).toEqual([]);
+  await page.locator("#app").evaluate(el => el.style.transform = "");
+  await expect.poll(() => selected(hero)).toEqual([0]);
+  await press(page, "ArrowUp");
+  await expect.poll(() => selected(nav)).toEqual([1]);
+  expect(await selected(hero)).toEqual([]);
+  const frames = () => page.evaluate(() => new Promise<void>(resolve =>
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  await frames();
+  const before = await page.evaluate(() => (window as any).sceneDraws);
+  for (const index of [2, 3, 2, 1, 0, 1]) {
+    const current = (await selected(nav))[0];
+    await page.keyboard.press(index > current ? "ArrowRight" : "ArrowLeft");
+    await frames();
+    expect(await selected(nav)).toEqual([index]);
+  }
+  await press(page, "ArrowDown", "ArrowRight", "ArrowRight");
+  await frames();
+  expect(await selected(hero)).toEqual([2]);
+  expect(await selected(nav)).toEqual([]);
+  expect(await page.evaluate(() => (window as any).sceneDraws)).toBe(before);
+  await press(page, "ContextMenu");
+  await expect(state(page)).not.toHaveAttribute("data-tv-overlay", "");
+  expect(await selected(nav)).toEqual([]);
+  expect(await selected(hero)).toEqual([]);
+  await press(page, "Escape");
+  await expect.poll(() => selected(hero)).toEqual([2]);
+  await press(page, "ArrowDown");
+  await expect(state(page)).toHaveAttribute("data-tv-focus", /^rows:/);
+  await expect.poll(() => page.locator('#tv-action-layer canvas[style*="opacity: 1"]').count()).toBe(0);
+});
+
+test("unavailable focus textures leave the original WebGL controls usable", async ({page, baseURL}) => {
+  await page.addInitScript(() => {
+    const proto = WebGLRenderingContext.prototype;
+    const read = proto.readPixels;
+    (window as any).failedReads = 0;
+    proto.readPixels = function(...args: Parameters<typeof read>) {
+      if (args[2] === 1920 && (args[3] === 56 || args[3] === 76)) {
+        (window as any).failedReads++;
+        throw new Error("Readback unavailable");
+      }
+      return read.apply(this, args);
+    };
+  });
+  await installRemoteBackend(page, baseURL!);
+  await page.goto("/tv/?platform=vizio&focusdebug=1");
+  await expect.poll(() => page.evaluate(() => (window as any).failedReads)).toBeGreaterThanOrEqual(2);
+  await expect(page.locator("#tv-nav-layer, #tv-action-layer")).toHaveCount(0);
+  await press(page, "ArrowUp", "ArrowRight");
+  await expect(state(page)).toHaveAttribute("data-tv-focus", /^nav:2:/);
+  await expect.poll(() => page.evaluate(() => {
+    const gl = document.querySelector<HTMLCanvasElement>("#app > canvas")!.getContext("webgl")!;
+    return [gl.getParameter(gl.FRAMEBUFFER_BINDING), ...gl.getParameter(gl.VIEWPORT)];
+  })).toEqual([null, 0, 0, 1920, 1080]);
+  await press(page, "ArrowDown", "ArrowRight");
+  await expect(state(page)).toHaveAttribute("data-tv-focus", /^hero:0:0:1:/);
+});
+
+test("fractional letterboxing keeps focus on the original drawing surface", async ({page, baseURL}) => {
+  await page.setViewportSize({width:1540,height:754});
+  await installRemoteBackend(page, baseURL!);
+  await page.goto("/tv/?focusdebug=1");
+  await expect(state(page)).toHaveAttribute("data-tv-startup", "ready");
+  const menu = page.locator("#tv-nav-layer, #tv-action-layer");
+  await expect.poll(() => page.evaluate(() => performance.now())).toBeGreaterThan(1200);
+  await press(page, "ArrowUp", "ArrowRight");
+  await expect(state(page)).toHaveAttribute("data-tv-focus", /^nav:2:/);
+  await expect(menu).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => {
+    let count = 0;
+    const visit = (n:any) => {
+      if (n.absY === 38 && n.props.h === 56 && n.isRenderable && n.worldAlpha > 0 &&
+          n.texture?.props?.src?.includes("data-radius")) count++;
+      n.children?.forEach(visit);
+    };
+    visit((window as any).__viptvRenderer.stage.root);
+    return count;
+  })).toBe(1);
+});
+
+test("the prepared focus layer stays behind a pending best-source launch", async ({page, baseURL}) => {
+  const fixture = await installRemoteBackend(page, baseURL!, {media: true});
+  await page.route("**/api/profiles/*/viewing-action", route => route.fulfill({
+    json: {card: fixture.card, label:"Play", resume:false, source_selection:"best"},
+  }));
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/api/streams", async route => {
+    await held;
+    await route.fallback().catch(() => {});
+  });
+  await page.goto("/tv/?focusdebug=1");
+  const projected = page.locator('#tv-action-layer canvas[style*="opacity: 1"]');
+  await expect(projected).toHaveCount(1);
+  try {
+    const request = page.waitForRequest("**/api/streams");
+    await page.keyboard.press("Enter");
+    await request;
+    await expect(state(page)).toHaveAttribute("data-tv-source-preparing", "true");
+    await expect(projected).toHaveCount(0);
+    await page.keyboard.press("Escape");
+  } finally { release(); }
+  await expect(projected).toHaveCount(1);
+});
+
+test("a quick Down and Up keeps focus attached to the moving hero row", async ({page, baseURL}) => {
+  await page.emulateMedia({reducedMotion: "no-preference"});
+  await page.clock.install();
+  await installRemoteBackend(page, baseURL!);
+  await page.goto("/tv/?focusdebug=1");
+  const projected = page.locator('#tv-action-layer canvas[style*="opacity: 1"]');
+  await expect(projected).toHaveCount(1);
+  await pauseClock(page);
+  await press(page, "ArrowDown");
+  await page.clock.runFor(90);
+  await press(page, "ArrowUp");
+  const values: { y: number; projected: boolean }[] = [];
+  for (let step=0;step<24;step++) {
+    await page.clock.runFor(16);
+    values.push(await page.evaluate(() => {
+      let y: number | undefined;
+      function walk(n: any) {
+        if (n.props.w === 1920 && n.props.h === 824) y = n.absY;
+        n.children?.forEach(walk);
+      }
+      walk((window as any).__viptvRenderer.stage.root);
+      if (y === undefined) throw Error("Hero row missing");
+      return {y, projected: !!document.querySelector('#tv-action-layer canvas[style*="opacity: 1"]')};
+    }));
+  }
+  expect(values.some(sample => sample.y < -1)).toBe(true);
+  expect(values.filter(sample => sample.y < 0 && sample.projected)).toEqual([]);
+  expect(values[values.length-1]).toEqual({y:0, projected:true});
+});
+
+for (const renderer of ["webgl", "canvas"]) test(`${renderer}: crossing the wide rail reuses only three shelves`, async ({page, baseURL}) => {
+  await fixture(page, baseURL!, 4, renderer);
+  const labels = () => page.evaluate(() => {
+    const rows: { title: string; y: number }[] = [];
+    function walk(n: any) {
+      if (["Continue Watching", "My List", "Short row"].includes(n.viptvText) || /^extra-/.test(n.viptvText || "")) {
+        if (n.props.fontSize === 30) rows.push({title:n.viptvText, y:n.absY});
+      }
+      n.children?.forEach(walk);
+    }
+    walk((window as any).__viptvRenderer.stage.root);
+    return rows.sort((a,b) => a.y - b.y).map(row => row.title);
+  });
+  const wide = ["Continue Watching", "My List", "Short row"];
+  await expect.poll(labels).toEqual(wide);
+  for (let i = 0; i < 2; i++) {
+    await press(page, "ArrowDown", "ArrowDown", "ArrowDown");
+    await expect.poll(labels).toEqual(["Short row", "extra-0", "extra-1"]);
+    await press(page, "ArrowUp", "ArrowUp", "ArrowUp");
+    await expect.poll(labels).toEqual(wide);
+  }
+});
+
+for (const renderer of ["webgl", "canvas"]) test(`${renderer}: poster title and subtitle follow focus across repeated row changes`, async ({page, baseURL}) => {
+  await useRenderer(page, renderer);
+  const backend = await installRemoteBackend(page, baseURL!);
+  const home = backend.bootstrap().home!;
+  home.rows = Array.from({length: 6}, (_, row) => ({
+    ...home.rows[0], id: row ? `row-${row}` : "continue", title: `Shelf ${row}`,
+    cards: backend.cards.slice(0, 10).map((card, i) => ({
+      ...card, title: `Name ${row}.${i}`, subtitle: `Subtitle ${row}.${i}`,
+    })),
+  }));
+  await page.goto("/tv/?focusdebug=1");
+  await expect(state(page)).toHaveAttribute("data-tv-ready", "true");
+  const visible = () => page.evaluate(() => {
+    const labels: {text: string; x: number; y: number}[] = [];
+    const visit = (n: any) => {
+      if (n.worldAlpha > .99 && n.isRenderable && n.absY > 980 && n.absY < 1060 &&
+          /^(Name|Subtitle) /.test(n.viptvText ?? "")) {
+        labels.push({text: n.viptvText, x: Math.round(n.absX), y: Math.round(n.absY)});
+      }
+      n.children?.forEach(visit);
+    };
+    visit((window as any).__viptvRenderer.stage.root);
+    return labels.sort((a,b) => a.y - b.y);
+  });
+  const check = async (row: number, col: number) => {
+    await expect.poll(visible).toEqual([
+      {text: `Name ${row}.${col}`, x: 96, y: 994},
+      {text: `Subtitle ${row}.${col}`, x: 96, y: 1027},
+    ]);
+  };
+  await press(page, "ArrowDown", "ArrowDown", "ArrowRight", "ArrowRight");
+  await check(1, 2);
+  await press(page, "ArrowLeft");
+  await check(1, 1);
+  await press(page, "ArrowDown", "ArrowDown", "ArrowDown");
+  await check(4, 0);
+  await press(page, "ArrowUp", "ArrowUp", "ArrowUp");
+  await check(1, 1);
+});
+
+test("Canvas retries a failed caption upload without retaining the previous poster's pixels", async ({page, baseURL}) => {
+  await page.setViewportSize({width: 1920, height: 1080});
+  await page.emulateMedia({reducedMotion: "reduce"});
+  await useRenderer(page, "canvas");
+  const backend = await installRemoteBackend(page, baseURL!);
+  const home = backend.bootstrap().home!;
+  home.rows = [{
+    ...home.rows[0], id: "posts", cards: backend.cards.slice(0, 10).map((card, i) => ({
+      ...card, title: i === 0 ? "First title" : "Other " + i, subtitle: "Metadata",
+    })),
+  }];
+  await page.goto("/tv/?focusdebug=1");
+  await expect(state(page)).toHaveAttribute("data-tv-ready", "true");
+  await press(page, "ArrowDown");
+  const titlePixels = () => page.evaluate(() => {
+    const context = document.querySelector<HTMLCanvasElement>("#app > canvas")!.getContext("2d")!;
+    const rgba = context.getImageData(96, 991, 248, 34).data;
+    let hash = 0;
+    for (let i = 0; i < rgba.length; i += 4) hash = (hash + (i % 97 + 1) * Math.max(0, rgba[i] - 80)) >>> 0;
+    return hash;
+  });
+  await expect.poll(titlePixels).toBeGreaterThan(0);
+  const first = await titlePixels();
+  await page.evaluate(() => {
+    const manager = (window as any).__viptvRenderer.stage.txManager;
+    const upload = manager.uploadTexture;
+    manager.uploadTexture = function (texture: any) {
+      const src = texture.props?.src;
+      if (src?.__physPx && src.height === 29) {
+        manager.uploadTexture = upload;
+        (window as any).missedCaption = true;
+        texture.setState("failed", new Error("Caption allocation failed"));
+        return false;
+      }
+      return upload.apply(this, arguments);
+    };
+  });
+  await press(page, "ArrowRight");
+  await expect.poll(() => page.evaluate(() => (window as any).missedCaption)).toBe(true);
+  await expect.poll(async () => {
+    const value = await titlePixels();
+    return value > 0 && value !== first;
+  }).toBe(true);
+  const recovered = await titlePixels();
+  await press(page, "ArrowLeft");
+  await expect.poll(titlePixels).toBe(first);
+  await press(page, "ArrowRight");
+  await expect.poll(titlePixels).toBe(recovered);
+});
+
+test("a focus strip with solid fills but no glyphs leaves the live controls in place", async ({page, baseURL}) => {
+  await page.addInitScript(() => {
+    const proto = WebGLRenderingContext.prototype;
+    const read = proto.readPixels;
+    (window as any).blankStrips = 0;
+    proto.readPixels = function(...args: Parameters<typeof read>) {
+      read.apply(this, args);
+      if (args[2] !== 1920 || !(args[3] === 56 || args[3] === 76)) return;
+      (window as any).blankStrips++;
+      const pixels = args[6] as Uint8Array;
+      for (let i = 0; i < pixels.length; i += 4) {
+        pixels[i] = pixels[i + 1] = pixels[i + 2] = args[3] === 56 ? 33 : 244;
+        pixels[i + 3] = 255;
+      }
+    };
+  });
+  await installRemoteBackend(page, baseURL!);
+  await page.goto("/tv/?platform=vizio&focusdebug=1");
+  await expect.poll(() => page.evaluate(() => (window as any).blankStrips)).toBeGreaterThanOrEqual(2);
+  await expect(page.locator("#tv-nav-layer,#tv-action-layer")).toHaveCount(0);
+  await press(page, "ArrowRight");
+  await expect(state(page)).toHaveAttribute("data-tv-focus", /^hero:0:0:1:/);
+});
+
+for (const renderer of ["webgl", "canvas"]) test(`${renderer}: late texture pressure cancels a prepared focus strip`, async ({page, baseURL}) => {
+  await page.addInitScript(() => {
+    const pending: (() => void)[] = [];
+    (window as any).idleWork = pending;
+    window.requestIdleCallback = cb => pending.push(() => cb({didTimeout:false, timeRemaining:() => 50}));
+  });
+  await useRenderer(page, renderer);
+  await installRemoteBackend(page, baseURL!);
+  await page.goto("/tv/?platform=vizio&focusdebug=1");
+  await expect(state(page)).toHaveAttribute("data-tv-startup", "ready");
+  await page.evaluate(() => {
+    const r = (window as any).__viptvRenderer;
+    const raw = r.rawRenderer ?? r;
+    const create = raw.createNode;
+    const info = raw.memoryInfo;
+    const probe = (window as any).probe = {prepared: 0, checked: 0};
+    raw.createNode = function(props: any) {
+      if (!props.parent && props.w === 1920 && props.h === 1080 && props.color === 0) probe.prepared++;
+      return create.apply(this, arguments);
+    };
+    raw.memoryInfo = function() {
+      const stats = info.apply(this, arguments);
+      if (!probe.prepared) return stats;
+      probe.checked++;
+      return {...stats, memUsed: stats.targetThreshold - 1};
+    };
+  });
+  const spin = () => page.evaluate(() => {
+    (window as any).idleWork.splice(0).forEach((job: any) => job());
+    return (window as any).probe;
+  });
+  await expect.poll(async () => (await spin()).prepared).toBeGreaterThan(0);
+  // Run the queued draws too. A second preparation can see pressure before the first draw starts.
+  await page.evaluate(async () => {
+    for (let i = 0; i < 20; i++) {
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+      (window as any).idleWork.splice(0).forEach((job: any) => job());
+    }
+  });
+  expect((await spin()).checked).toBeGreaterThan(0);
+  await expect(page.locator("#tv-nav-layer,#tv-action-layer")).toHaveCount(0);
+  await press(page, "ArrowUp","ArrowRight");
+  await expect(state(page)).toHaveAttribute("data-tv-focus", /^nav:2:/);
 });

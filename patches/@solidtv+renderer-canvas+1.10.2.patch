@@ -49,18 +49,19 @@ index 5692494..613be0c 100644
          else {
              animations = this._animations = {};
 diff --git a/node_modules/@solidtv/renderer-canvas/dist/src/core/CoreTextNode.js b/node_modules/@solidtv/renderer-canvas/dist/src/core/CoreTextNode.js
-index 44e1cd5..3dc7ee2 100644
+index 44e1cd5..e6b995f 100644
 --- a/node_modules/@solidtv/renderer-canvas/dist/src/core/CoreTextNode.js
 +++ b/node_modules/@solidtv/renderer-canvas/dist/src/core/CoreTextNode.js
-@@ -11,6 +11,7 @@ export var TextConstraint;
+@@ -11,6 +11,8 @@ export var TextConstraint;
  export class CoreTextNode extends CoreNode {
      textRenderer;
      fontHandler;
 +    pendingCanvas;
++    canvasText;
      _layoutGenerated = false;
      _waitingForFont = false;
      _containType = TextConstraint.none;
-@@ -181,10 +182,9 @@ export class CoreTextNode extends CoreNode {
+@@ -181,10 +183,9 @@ export class CoreTextNode extends CoreNode {
       * Handle the result of text rendering for both Canvas and SDF renderers
       */
      handleRenderResult(result) {
@@ -72,7 +73,7 @@ index 44e1cd5..3dc7ee2 100644
          // Handle Canvas renderer (uses ImageData)
          if (textRendererType === 'canvas') {
              if (result.imageData === undefined) {
-@@ -195,10 +195,33 @@ export class CoreTextNode extends CoreNode {
+@@ -195,10 +196,33 @@ export class CoreTextNode extends CoreNode {
                  this.setRenderable(false);
              }
              else {
@@ -81,7 +82,7 @@ index 44e1cd5..3dc7ee2 100644
                      premultiplyAlpha: true,
                      src: result.imageData,
                  });
-+                if (this.textureLoaded && this.texture !== null && texture.state !== 'loaded') {
++                if (this.canvasText === this.textProps.text && this.textureLoaded && this.texture !== null && texture.state !== 'loaded') {
 +                    const pending = {
 +                        texture,
 +                        loaded: () => {
@@ -107,7 +108,7 @@ index 44e1cd5..3dc7ee2 100644
                  // It isn't renderable until the texture is loaded we have to set it to false here to avoid it
                  // being detected as a renderable default color node in the next frame
                  // it will be corrected once the texture is loaded
-@@ -210,14 +233,22 @@ export class CoreTextNode extends CoreNode {
+@@ -210,14 +234,23 @@ export class CoreTextNode extends CoreNode {
                  }
              }
          }
@@ -123,6 +124,7 @@ index 44e1cd5..3dc7ee2 100644
 +        pending.texture.setRenderableOwner('text-pending-' + this._id, false);
 +    }
 +    finishTextRender(result) {
++        this.canvasText = this.textProps.text;
          this._cachedLayout = result.layout || null;
 -        // Text dimensions may have changed: recalculate transforms, bounds and
 -        // shader uniforms.
@@ -136,7 +138,7 @@ index 44e1cd5..3dc7ee2 100644
          this._renderInfo = result;
          this.emitTextLoadedEvent();
      }
-@@ -274,6 +305,7 @@ export class CoreTextNode extends CoreNode {
+@@ -274,6 +307,7 @@ export class CoreTextNode extends CoreNode {
          });
      }
      destroy(isChild = false) {
@@ -144,7 +146,7 @@ index 44e1cd5..3dc7ee2 100644
          if (this._waitingForFont === true && this.fontHandler) {
              this.fontHandler.stopWaitingForFont(this.textProps.fontFamily, this);
          }
-@@ -464,4 +496,3 @@ export class CoreTextNode extends CoreNode {
+@@ -464,4 +498,3 @@ export class CoreTextNode extends CoreNode {
          return this._renderInfo;
      }
  }
@@ -1460,7 +1462,7 @@ index cf76a77..4bd4130 100644
        animations = this._animations = {};
      }
 diff --git a/node_modules/@solidtv/renderer-canvas/src/core/CoreTextNode.ts b/node_modules/@solidtv/renderer-canvas/src/core/CoreTextNode.ts
-index e9c264b..7884147 100644
+index e9c264b..e0849c8 100644
 --- a/node_modules/@solidtv/renderer-canvas/src/core/CoreTextNode.ts
 +++ b/node_modules/@solidtv/renderer-canvas/src/core/CoreTextNode.ts
 @@ -21,7 +21,7 @@ import type {
@@ -1472,15 +1474,16 @@ index e9c264b..7884147 100644
  import { Matrix3d } from './lib/Matrix3d.js';
  export interface CoreTextNodeProps extends CoreNodeProps, TrProps {
    /**
-@@ -42,6 +42,7 @@ export class CoreTextNode extends CoreNode implements CoreTextNodeProps {
+@@ -42,6 +42,8 @@ export class CoreTextNode extends CoreNode implements CoreTextNodeProps {
    private textRenderer: TextRenderer;
    private fontHandler: FontHandler;
  
 +  private pendingCanvas: { texture: Texture; loaded: () => void; failed: () => void } | undefined;
++  private canvasText: string | undefined;
    private _layoutGenerated = false;
    private _waitingForFont = false;
    private _containType: TextConstraint = TextConstraint.none;
-@@ -257,10 +258,9 @@ export class CoreTextNode extends CoreNode implements CoreTextNodeProps {
+@@ -257,10 +259,9 @@ export class CoreTextNode extends CoreNode implements CoreTextNodeProps {
     * Handle the result of text rendering for both Canvas and SDF renderers
     */
    private handleRenderResult(result: TextRenderInfo): void {
@@ -1492,7 +1495,7 @@ index e9c264b..7884147 100644
  
      // Handle Canvas renderer (uses ImageData)
      if (textRendererType === 'canvas') {
-@@ -271,10 +271,32 @@ export class CoreTextNode extends CoreNode implements CoreTextNodeProps {
+@@ -271,10 +272,32 @@ export class CoreTextNode extends CoreNode implements CoreTextNodeProps {
          this.texture = null;
          this.setRenderable(false);
        } else {
@@ -1501,7 +1504,7 @@ index e9c264b..7884147 100644
            premultiplyAlpha: true,
            src: result.imageData as ImageData,
          });
-+        if (this.textureLoaded && this.texture !== null && texture.state !== 'loaded') {
++        if (this.canvasText === this.textProps.text && this.textureLoaded && this.texture !== null && texture.state !== 'loaded') {
 +          const pending = {
 +            texture,
 +            loaded: () => {
@@ -1526,7 +1529,7 @@ index e9c264b..7884147 100644
          // It isn't renderable until the texture is loaded we have to set it to false here to avoid it
          // being detected as a renderable default color node in the next frame
          // it will be corrected once the texture is loaded
-@@ -288,16 +310,22 @@ export class CoreTextNode extends CoreNode implements CoreTextNodeProps {
+@@ -288,16 +311,23 @@ export class CoreTextNode extends CoreNode implements CoreTextNodeProps {
        }
      }
  
@@ -1551,13 +1554,14 @@ index e9c264b..7884147 100644
 +  }
  
 +  private finishTextRender(result: TextRenderInfo): void {
++    this.canvasText = this.textProps.text;
 +    this._cachedLayout = result.layout || null;
 +    this.applySize(result.width, result.height);
 +    if (this._type === 'sdf') this.setRenderable(true);
      this._renderInfo = result;
      this.emitTextLoadedEvent();
    }
-@@ -364,6 +392,7 @@ export class CoreTextNode extends CoreNode implements CoreTextNodeProps {
+@@ -364,6 +394,7 @@ export class CoreTextNode extends CoreNode implements CoreTextNodeProps {
    }
  
    override destroy(isChild: boolean = false): void {

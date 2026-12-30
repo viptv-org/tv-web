@@ -249,6 +249,25 @@ export function RootScreen(props: { view: AppView }) {
     preparationParent()?.item, home()));
   const playingTitle = createMemo(() => playbackParent(activeAction()?.card,
     preparationParent()?.item, home(), pickerCard()));
+  const focusCovered = createMemo(() => !!overlay() || overlayClosing() || !!profileEditor() || screenSaver() ||
+    !!error() || !!pending() || loading() || sourceLoading() || !!openingSource() || initialBuffering());
+  // Reading one field must not subscribe every Home tile to the active row and hero.
+  const homeContent = {
+    get covered() { return focusCovered(); },
+    get home() { return home(); },
+    get hasHero() { return !!hero(); },
+    presentation: { card: displayHero, mode: heroPresentation.mode, current: heroPresentation.current },
+    focus: { zone, row, column, action: heroAction },
+    billboard: {
+      slide: () => Math.max(0, displayedFeatured()),
+      started: heroCycle.started,
+      active: () => !screenSaver() && !profileEditor() && !overlayClosing() && heroCycle.active() && heroCycle.animated(),
+    },
+    get shelfTop() { return shelfTitleY(); },
+    columnForRow: (shelf) => homeRowFocus.resolve(shelf),
+    isSaved,
+    get waiting() { return waiting(); },
+  } satisfies Parameters<typeof HomeView>[0]["content"];
   const welcomeChoiceCount = () => 1 + (setup.registration() ? 1 : 0) + (serverConfigurable ? 1 : 0);
   return (
     <>
@@ -270,6 +289,7 @@ export function RootScreen(props: { view: AppView }) {
               <Show when={!["welcome", "pairing", "signed-in", "profiles", "setup", "player", "settings"].includes(screen()) &&
                 screen() !== "detail"}>
                 <TopNavigation items={navs()} screen={screen()} selected={zone() === "nav" ? column() : undefined}
+                  covered={focusCovered()}
                   profile={management()?.profiles.find((profile: any) => profile.id === (entering() ?? api.profile))} fontReady={fontsReady()} />
               </Show>
               <EntryScreensView screen={screen()} entry={{ loading: loading(), focused: !loading() && !error(),
@@ -283,21 +303,15 @@ export function RootScreen(props: { view: AppView }) {
               <Show when={screen() === "setup"}>
                 <SetupScreen setup={setup} />
               </Show>
-              <ProfilesView screen={screen()} profiles={{ profiles: management()?.profiles ?? [],
-                create: available(management()?.capabilities.create), manage: canManageProfiles(),
-                index: column(), zone: zone(), loading: loading() || waiting() }} />
+              <ProfilesView screen={screen()} profiles={management()?.profiles ?? []}
+                create={available(management()?.capabilities.create)} manage={canManageProfiles()}
+                index={column()} zone={zone()} loading={loading() || waiting()} />
               <CalendarView screen={screen()} board={{ entries: calendar()?.entries ?? [], days: calendarDaysList(),
                 month: calendarMonth(), headerFocus: calendarHeaderFocus(), sources: calendar()?.sources,
                 day: calendarDay(), active: calendarEntry(), dayFocused: zone() === "calendar-days",
                 listFocused: zone() === "calendar-list", watchFocused: zone() === "calendar-watch",
                 waiting: waiting() && !calendar(), error: error() }} />
-              <HomeView screen={screen()} content={{ home: home(), hasHero: !!hero(),
-                presentation: { card: displayHero, mode: heroPresentation.mode, current: heroPresentation.current },
-                focus: { zone, row, column, action: heroAction },
-                billboard: { slide: () => Math.max(0, displayedFeatured()), started: heroCycle.started,
-                  active: () => !screenSaver() && !profileEditor() && !overlayClosing() && heroCycle.active() && heroCycle.animated() },
-                shelfTop: shelfTitleY(), columnForRow: (shelf: any) => homeRowFocus.resolve(shelf), isSaved,
-                waiting: waiting() }} />
+              <HomeView screen={screen()} content={homeContent} />
               <DetailView screen={screen()} content={{ detail: detailForDisplay(),
                 loaded: !!detail(), waiting: waiting(), choosing: askedSeason() !== undefined,
                 hasEpisodes: detailShowsEpisodes(), episodes: detailEpisodes(), zone: zone(), column: column(),

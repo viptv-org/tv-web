@@ -9,7 +9,7 @@ const graphics = vi.hoisted(() => {
 });
 vi.mock("@solidtv/solid", async () => {
   const solid = await import("solid-js");
-  return { ...solid, memo: solid.createMemo, effect: solid.createRenderEffect };
+  return { ...solid, Config: { animationsEnabled: true }, memo: solid.createMemo, effect: solid.createRenderEffect };
 });
 vi.mock("../../src/tv-solid/runtime", async () => {
   const solid = await import("solid-js");

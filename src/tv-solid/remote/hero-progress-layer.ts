@@ -1,4 +1,5 @@
 import { FRAME } from "./layout";
+import { HERO_SLIDE_MS } from "./heroCycle";
 
 interface ProgressLayer {
   moveTo: (left: number) => void;
@@ -37,12 +38,17 @@ export function heroProgressLayer(x: number, y: number, width: number, height: n
       place();
     },
     play(from, to, duration, color) {
-      animation?.cancel();
       fill.style.backgroundColor = color;
-      animation = fill.animate(
-        [{ transform: `scaleX(${from / width})` }, { transform: `scaleX(${to / width})` }],
-        { duration, easing: "linear", fill: "both" },
+      animation ??= fill.animate(
+        [{ transform: "scaleX(1)" }, { transform: `scaleX(${to / width})` }],
+        { duration: HERO_SLIDE_MS, easing: "linear", fill: "both" },
       );
+      const remaining = HERO_SLIDE_MS * (from - to) / (width - to);
+      animation.currentTime = HERO_SLIDE_MS - remaining;
+      if (remaining <= 0) return;
+      const rate = remaining / duration;
+      if (Math.abs(animation.playbackRate - rate) > .0001) animation.playbackRate = rate;
+      if (animation.playState !== "running") animation.play();
     },
     dispose() {
       window.removeEventListener("resize", place);

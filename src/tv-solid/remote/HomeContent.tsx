@@ -19,6 +19,7 @@ interface Billboard { slide: Accessor<number>; started: Accessor<number>; active
 type HomeContentProps = {
   home?: Home;
   hasHero: boolean;
+  covered?: boolean;
   presentation: HomePresentation;
   focus: HomeFocus;
   billboard: Billboard;
@@ -56,7 +57,7 @@ export function HomeContent(props: HomeContentProps) {
     </Show>
     <Show when={props.presentation.mode() === "hero" ? props.presentation.card() : undefined}>
       {(card) => (
-        <PremiereHero card={card()} featured={props.home?.featured ?? []}
+        <PremiereHero covered={props.covered} card={card()} featured={props.home?.featured ?? []}
           ready={props.presentation.current() !== undefined} visible={props.focus.zone() !== "rows"}
           action={props.focus.zone() === "hero" ? props.focus.action() : -1}
           saved={props.isSaved(card())} slide={props.billboard.slide()}
