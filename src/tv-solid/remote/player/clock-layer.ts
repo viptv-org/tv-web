@@ -7,12 +7,10 @@ import type { createCanvasRenderer } from "../../platform/canvas-renderer";
 import { pixelAligned } from "../../platform/prepared-strip";
 import { whenIdle } from "../idle";
 import { CONTENT_WIDTH, LAYOUT } from "../layout";
-import type { TimelineSegment, TimelineSkipMarker } from "../playerTimeline";
+import { BAR, CLOCK, THUMB, type TimelineSegment, type TimelineSkipMarker } from "../playerTimeline";
 import { clockTime } from "../time";
 import { palette } from "../visuals";
-import { CLOCK, THUMB, clockDigits, paintDigits } from "./clock-digits";
-
-export const BAR = { height: 8, minimumMarker: 4 } as const;
+import { clockDigits, paintDigits } from "./clock-digits";
 
 type Timeline = {
   enabled: Accessor<boolean>;
@@ -211,7 +209,7 @@ export function createClockLayer(model: Timeline) {
     });
     onCleanup(() => { cancelled = true; });
   });
-  // Keep the three small canvases ready while the thumb or a paused frame owns the original scene.
+  // A pause or a seek preview can return to the same controls without another readback.
   createEffect(() => {
     const layer = active();
     if (!layer) return;

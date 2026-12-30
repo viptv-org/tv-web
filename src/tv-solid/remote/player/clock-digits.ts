@@ -5,9 +5,8 @@ import { tvColor } from "../../runtime";
 import { FRAME, LAYOUT } from "../layout";
 import { SDF_METRICS } from "../sdf-metrics";
 import { palette } from "../visuals";
+import { CLOCK, THUMB } from "../playerTimeline";
 
-export const CLOCK = { y: 970, size: 22, right: 1660, width: 164 } as const;
-export const THUMB = { w: 12, h: 20, top: 930 } as const;
 const DIGITS = "0123456789:−";
 const FACE = SDF_METRICS.Onest400;
 const PAD = 2;
