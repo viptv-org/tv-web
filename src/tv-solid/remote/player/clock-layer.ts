@@ -97,10 +97,11 @@ function mount(renderer: Renderer, model: Timeline, size: number, fail: () => vo
     };
   });
   // The original four-pixel minimum can extend past the last second of the track.
-  const left = sheet ? Math.floor(LAYOUT.inset * ratio) : 0;
-  const y = Math.floor((sheet ? LAYOUT.timeline : THUMB.top) * ratio);
-  const right = Math.ceil((LAYOUT.rightEdge + (sheet ? BAR.minimumMarker : THUMB.w / 2)) * ratio);
-  const bottom = Math.ceil((sheet ? LAYOUT.timeline + BAR.height : THUMB.top + THUMB.h) * ratio);
+  // A transparent pixel beyond the fill stops the compositor stretching its last sample.
+  const left = sheet ? Math.floor(LAYOUT.inset * ratio) - 1 : 0;
+  const y = Math.floor((sheet ? LAYOUT.timeline : THUMB.top) * ratio) - 1;
+  const right = Math.ceil((LAYOUT.rightEdge + (sheet ? BAR.minimumMarker : THUMB.w / 2)) * ratio) + 1;
+  const bottom = Math.ceil((sheet ? LAYOUT.timeline + BAR.height : THUMB.top + THUMB.h) * ratio) + 1;
   const bar = surface(panel, left, y, right - left, bottom - y);
   const edge = (p: number) => sheet
     ? Math.ceil(Math.round(p * sheet.subpixels) / sheet.subpixels - .5) : p;
@@ -152,6 +153,7 @@ function mount(renderer: Renderer, model: Timeline, size: number, fail: () => vo
     },
     renderBar() {
       bar.clearRect(0, 0, bar.canvas.width, bar.canvas.height);
+      section(0, CONTENT_WIDTH, BAR.track);
       for (const range of model.buffered()) section(range.left * CONTENT_WIDTH, range.width * CONTENT_WIDTH, palette.buffered);
       section(0, model.played(), palette.accent);
       for (const marker of model.markers())

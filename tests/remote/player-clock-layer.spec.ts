@@ -68,12 +68,15 @@ const painted = (page: Page) => page.evaluate(() => new Promise<void>(resolve =>
 
 for (const canvas of [false, true]) {
   const backend = canvas ? "Canvas" : "WebGL";
-  for (const width of [1920, 1280, 1152, 1536]) test(`${backend} playing clocks match the live timeline at ${width}`, async ({page, baseURL}) => {
+  const compare = (width: number) => test(`${backend} playing clocks match the live timeline at ${width}`, async ({page, baseURL}) => {
     const scale = width / 1920;
     await page.setViewportSize({width, height: 1080 * scale});
     await open(page, baseURL!, canvas);
     const layer = page.locator("#tv-clock-layer");
     await expect(layer).toHaveCount(1);
+    await expect(page.locator("html")).toHaveAttribute("data-renderer-backend", canvas ? "canvas" : "webgl");
+    if (width === 960) expect(await page.locator("#app > canvas").evaluate((el: HTMLCanvasElement) => [el.width, el.height]))
+      .toEqual([1920,1080]);
     const snapshot = async () => {
       await painted(page);
       return PNG.sync.read(await page.screenshot({clip: {
@@ -103,6 +106,12 @@ for (const canvas of [false, true]) {
     await page.keyboard.press("Enter");
     await expect(page.locator("html")).not.toHaveAttribute("data-tv-overlay", "");
     await expect(layer).toHaveCount(0);
+  });
+
+  for (const width of [1920, 1280, 1152, 1536]) compare(width);
+  test.describe(`${backend} 4K output with a 1080p backing canvas`, () => {
+    test.use({deviceScaleFactor:4});
+    compare(960);
   });
 
   test(`${backend} advancing time during tool navigation leaves the main surface alone`, async ({page, baseURL}) => {

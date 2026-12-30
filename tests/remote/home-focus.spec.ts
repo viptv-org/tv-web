@@ -188,7 +188,7 @@ test("unavailable focus textures leave the original WebGL controls usable", asyn
     const read = proto.readPixels;
     (window as any).failedReads = 0;
     proto.readPixels = function(...args: Parameters<typeof read>) {
-      if (args[2] === 1920 && (args[3] === 56 || args[3] === 76)) {
+      if (args[2] > 500 && (args[3] === 56 || args[3] === 76)) {
         (window as any).failedReads++;
         throw new Error("Readback unavailable");
       }
@@ -406,7 +406,7 @@ test("a focus strip with solid fills but no glyphs leaves the live controls in p
     (window as any).blankStrips = 0;
     proto.readPixels = function(...args: Parameters<typeof read>) {
       read.apply(this, args);
-      if (args[2] !== 1920 || !(args[3] === 56 || args[3] === 76)) return;
+      if (args[2] <= 500 || !(args[3] === 56 || args[3] === 76)) return;
       (window as any).blankStrips++;
       const pixels = args[6] as Uint8Array;
       for (let i = 0; i < pixels.length; i += 4) {

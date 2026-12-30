@@ -164,10 +164,11 @@ export function Button(props: {
   disabled?: boolean;
   shadow?: boolean;
   pill?: boolean;
+  hidden?: boolean;
   labelRef?: (node: import("@solidtv/solid").ElementNode) => void;
 }) {
   return (
-    <TvView x={props.x} y={props.y}>
+    <TvView x={props.x} y={props.y} alpha={props.hidden ? 0 : 1}>
     <Show when={props.shadow}><TvView x={-100} y={-100} w={(props.w??72)+200} h={(props.h??72)+200} src={buttonShadow(props.w??72,props.h??72,16)} show={props.focused}/></Show>
     <TvView shape={props.pill ? "pill" : "button"}
       w={props.w ?? 72}

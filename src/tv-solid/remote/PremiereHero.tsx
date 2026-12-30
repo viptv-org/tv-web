@@ -94,19 +94,19 @@ export function PremiereHero(props: PremiereProps) {
     onCleanup(() => { cancel(); cancelAnimationFrame(frame); });
   });
   const savedIcon = createMemo(() => props.saved ? "check" : "plus");
-  const action = createFocusLayer("tv-action-layer", actionTop, actionHeight, () => props.action, () => !atRest() || !props.visible || !props.ready || !!props.covered, () => {
+  const { projected: action, paired } = createFocusLayer("tv-action-layer", actionTop, actionHeight, () => props.action, () => !atRest() || !props.visible || !props.ready || !!props.covered, () => {
     const w = playWidth(), listX = savedX(), aboutX = infoX(), saved = savedIcon();
     const size = buttonIconSize;
     textScale();
-    return renderer => !playLabel || !savedLabel ? [] : [
+    return (renderer, focused) => !playLabel || !savedLabel ? [] : [
       { x: 0, w, glyph: "play", text: playLabel },
       { x: listX, w: savedWidth, glyph: saved, text: savedLabel },
       { x: aboutX, w: infoWidth, glyph: "info" },
     ].map(button => ({
-      x: LAYOUT.inset + button.x, w: button.w, ink: tvColor(buttonInk), text: button.text,
-      background: tvColor(palette.text), restingAlpha: buttonShade,
+      x: LAYOUT.inset + button.x, w: button.w, ink: tvColor(focused ? buttonInk : palette.text), text: button.text,
+      background: tvColor(focused ? palette.text : `rgba(255,255,255,${buttonShade})`), restingAlpha: focused ? buttonShade : 0,
       icon: { x: buttonIconX(button.w, size, button.glyph, !!button.text, true), size },
-      texture: renderer.createTexture("ImageTexture", { src: icon(button.glyph, true), type: "svg", w: size, h: size }),
+      texture: renderer.createTexture("ImageTexture", { src: icon(button.glyph, focused), type: "svg", w: size, h: size }),
     }));
   });
   return <TvView nodeRef={(node: ElementNode) => hero = node} w={1920} h={824} y={props.visible ? 0 : -700} show={props.visible}
@@ -119,11 +119,11 @@ export function PremiereHero(props: PremiereProps) {
       <TitleMetadata featured card={props.card} y={500} />
       <Label y={550} size={26} lineheight={1.45} maxwidth={synopsisWidth()} maxlines={2}
         color={palette.body} content={props.card.description ?? ""} />
-      <Button x={0} y={actionTop} w={playWidth()} h={actionHeight} pill icon="play"
+      <Button x={0} y={actionTop} w={playWidth()} h={actionHeight} hidden={paired()} pill icon="play"
         label={resume() ? "Resume" : "Play"} labelRef={node => playLabel = node} focused={!action() && props.action === 0} />
-      <Button x={savedX()} y={actionTop} w={savedWidth} h={actionHeight} pill icon={savedIcon()}
+      <Button x={savedX()} y={actionTop} w={savedWidth} h={actionHeight} hidden={paired()} pill icon={savedIcon()}
         label="My List" labelRef={node => savedLabel = node} focused={!action() && props.action === 1} />
-      <Button x={infoX()} y={actionTop} w={infoWidth} h={actionHeight} pill icon="info" focused={!action() && props.action === 2} />
+      <Button x={infoX()} y={actionTop} w={infoWidth} h={actionHeight} hidden={paired()} pill icon="info" focused={!action() && props.action === 2} />
     </TvView>
     <Index each={previews()}>{(card, i) => <Preview card={card()} active={i === active()}
       x={left() + i * 162 + (i > active() ? 16 : 0)} started={props.started} running={props.running} />}

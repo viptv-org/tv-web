@@ -39,9 +39,9 @@ function canvasFocus(stage: RendererMain["stage"]) {
       }
       return root.children.map(child => child.renderTexture!);
     },
-    draw(root: CanvasNode, height: number) {
+    draw(root: CanvasNode, width: number, height: number) {
       const strip = document.createElement("canvas");
-      strip.width = stage.renderer.options.canvas.width;
+      strip.width = width;
       strip.height = height;
       try {
         const target = new CanvasRenderer({ ...stage.renderer.options, canvas: strip });

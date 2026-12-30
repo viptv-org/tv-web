@@ -40,7 +40,7 @@ export function TopNavigation(props: { items: readonly NavigationItem[]; screen:
       return box;
     });
   });
-  const projected = createFocusLayer("tv-nav-layer", navTop, navHeight, () => props.selected, () => !!props.covered, () => {
+  const { projected } = createFocusLayer("tv-nav-layer", navTop, navHeight, () => props.selected, () => !!props.covered, () => {
     const boxes = layout(), items = props.items, screen = props.screen;
     textScale();
     return () => items.map((item, i) => ({
