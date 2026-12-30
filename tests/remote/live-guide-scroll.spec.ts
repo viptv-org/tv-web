@@ -133,3 +133,34 @@ test("scrolling moves retained channels with their artwork and programme cells",
   await expect(state(page)).toHaveAttribute("data-tv-channel-id", "channel-2");
   await expect.poll(channel).toEqual(before);
 });
+
+test("WebGL batches guide times without dropping titles or changing the selected programme", async ({ page, baseURL }) => {
+  await openLive(page, baseURL, { liveChannels: 8, liveGuideWindows: true });
+  await expect(state(page)).toHaveAttribute("data-renderer-backend", "webgl");
+  const measure = () => page.evaluate(() => {
+    const renderer = (window as any).__viptvRenderer;
+    const { ops, clips, backend } = renderer.rawRenderer;
+    let textDraws = 0;
+    for (let i = 0; i < ops.length; i++) {
+      if (backend.programs[ops.program[i]].name === "Sdf" && clips.sh[ops.clip[i]] === 60) textDraws++;
+    }
+    let titles = 0, times = 0, selected = "";
+    const visit = (node: any) => {
+      if (node.isRenderable && node.absY >= 478 && node.viptvText) {
+        if (/^channel-\d+ (now|next)$/.test(node.viptvText)) {
+          titles++;
+          if (node.props.color === 0x111113ff) selected = node.viptvText;
+        } else if (/^\d{1,2}:\d{2}$/.test(node.viptvText)) times++;
+      }
+      node.children?.forEach(visit);
+    };
+    visit(renderer.stage.root);
+    return { titles, times, selected, textDraws };
+  });
+  await expect.poll(measure).toMatchObject({ titles: 16, times: 16, selected: "channel-0 now" });
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(measure).toMatchObject({ titles: 16, times: 16, selected: "channel-0 next" });
+  const { textDraws } = await measure();
+  expect(textDraws).toBeGreaterThan(0);
+  expect(textDraws).toBeLessThanOrEqual(18);
+});

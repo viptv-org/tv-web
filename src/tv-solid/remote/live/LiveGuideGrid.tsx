@@ -21,6 +21,24 @@ const WINDOW_WIDTH = CONTENT_WIDTH - LIVE_GUIDE_CHANNEL_WIDTH - LIVE_GUIDE_COLUM
 const TIMELINE_X = LAYOUT.inset + LIVE_GUIDE_CHANNEL_WIDTH + LIVE_GUIDE_COLUMN_GAP;
 const HEADER_Y = 450;
 
+function layoutPrograms(programs: readonly Program[], start: number) {
+  const end = start + LIVE_GUIDE_SPAN_MILLIS;
+  return programs.filter(p => p.end_millis > start && p.start_millis < end).slice(0, 12).map(program => {
+    const begin = Math.max(start, program.start_millis);
+    const duration = Math.min(end, program.end_millis) - begin;
+    const width = Math.max(12, (duration / LIVE_GUIDE_SPAN_MILLIS) * WINDOW_WIDTH - 4);
+    return {
+      program,
+      x: Math.max(0, ((begin - start) / LIVE_GUIDE_SPAN_MILLIS) * WINDOW_WIDTH),
+      width,
+      textWidth: Math.max(0, width - 24),
+      time: timeOfDay(program.start_millis).replace(/\s?(AM|PM)/i, ""),
+    };
+  });
+}
+
+type GuideCell = ReturnType<typeof layoutPrograms>[number];
+
 export function LiveGuideGrid(props: { channels: readonly Channel[]; programs: Record<string, Program[]>; window: GuideWindow; selection: GuideSelection }) {
   const isRowSelected = createSelector(() => (props.selection.active() ? props.selection.index() : -1));
   const isProgramSelected = createSelector(() =>
@@ -70,13 +88,21 @@ export function LiveGuideGrid(props: { channels: readonly Channel[]; programs: R
         {(rowIndex, slot) => {
           const channel = createMemo(() => props.channels[rowIndex()]);
           const focusedRow = () => isRowSelected(rowIndex());
-          const visiblePrograms = createMemo(() => {
-            const winStart = props.window.start();
-            const winEnd = winStart + LIVE_GUIDE_SPAN_MILLIS;
-            return (props.programs[channel().id] ?? [])
-              .filter((p) => p.end_millis > winStart && p.start_millis < winEnd)
-              .slice(0, 12);
-          });
+          const programs = createMemo(() => props.programs[channel().id]);
+          const cells = createMemo(() => layoutPrograms(programs() ?? [], props.window.start()));
+          const selected = (cell: GuideCell) => isProgramSelected(`${rowIndex()}:${cell.program.id}`);
+          const timeLabel = (cell: Accessor<GuideCell>) => (
+            <Label
+              x={native ? 12 : cell().x + 12}
+              y={32}
+              size={14}
+              font="Onest500"
+              maxwidth={cell().textWidth}
+              maxlines={1}
+              content={cell().time}
+              color={selected(cell()) ? "#4A4945" : palette.muted}
+            />
+          );
           const channelTitle = () => liveTitle(channel().card.title);
           return (
           <TvView y={(native ? slot : rowIndex() - rowStart()) * GUIDE_PITCH}>
@@ -111,7 +137,7 @@ export function LiveGuideGrid(props: { channels: readonly Channel[]; programs: R
             </TvView>
             <TvView x={LIVE_GUIDE_CHANNEL_WIDTH + LIVE_GUIDE_COLUMN_GAP} w={WINDOW_WIDTH} h={LIVE_GUIDE_ROW_HEIGHT} clipping={true}>
               <Show
-                when={props.programs[channel().id]?.length}
+                when={programs()?.length}
                 fallback={
                   <TvView shape="dense"
                     w={WINDOW_WIDTH}
@@ -128,46 +154,34 @@ export function LiveGuideGrid(props: { channels: readonly Channel[]; programs: R
                   </TvView>
                 }
               >
-                <Index each={visiblePrograms()}>
-                  {(programItem) => {
-                    const program = () => programItem()!;
-                    const selectedCell = () => isProgramSelected(`${rowIndex()}:${program().id}`);
-                    const winStart = () => props.window.start();
-                    const begin = () => Math.max(winStart(), program().start_millis);
-                    const end = () => Math.min(winStart() + LIVE_GUIDE_SPAN_MILLIS, program().end_millis);
-                    const width = () => Math.max(12, ((end() - begin()) / LIVE_GUIDE_SPAN_MILLIS) * WINDOW_WIDTH - 4);
-                    const onNow = () => props.window.now() >= program().start_millis && props.window.now() < program().end_millis;
+                <Index each={cells()}>
+                  {cell => {
+                    const onNow = () => props.window.now() >= cell().program.start_millis &&
+                      props.window.now() < cell().program.end_millis;
                     return (
-                    <TvView shape="dense"
-                      x={Math.max(0, ((begin() - winStart()) / LIVE_GUIDE_SPAN_MILLIS) * WINDOW_WIDTH)}
-                      w={width()}
-                      h={LIVE_GUIDE_ROW_HEIGHT}
-                      color={selectedCell() ? palette.text : onNow() ? palette.surface : "#212124"}
-                    >
-                      <Label
-                        x={12}
-                        y={5}
-                        size={20}
-                        font={selectedCell() ? "Onest700" : "Onest600"}
-                        maxwidth={Math.max(0, width() - 24)}
-                        maxlines={1}
-                        content={program().title}
-                        color={selectedCell() ? "#111113" : palette.text}
-                      />
-                      <Label
-                        x={12}
-                        y={32}
-                        size={14}
-                        font="Onest500"
-                        maxwidth={Math.max(0, width() - 24)}
-                        maxlines={1}
-                        content={timeOfDay(program().start_millis).replace(/\s?(AM|PM)/i, "")}
-                        color={selectedCell() ? "#4A4945" : palette.muted}
-                      />
-                    </TvView>
+                      <TvView shape="dense"
+                        x={cell().x}
+                        w={cell().width}
+                        h={LIVE_GUIDE_ROW_HEIGHT}
+                        color={selected(cell()) ? palette.text : onNow() ? palette.surface : "#212124"}
+                      >
+                        <Label
+                          x={12}
+                          y={5}
+                          size={20}
+                          font={selected(cell()) ? "Onest700" : "Onest600"}
+                          maxwidth={cell().textWidth}
+                          maxlines={1}
+                          content={cell().program.title}
+                          color={selected(cell()) ? "#111113" : palette.text}
+                        />
+                        {native && timeLabel(cell)}
+                      </TvView>
                     );
                   }}
                 </Index>
+                {/* Adjacent times share a font atlas and one draw per row. */}
+                {!native && <Index each={cells()}>{timeLabel}</Index>}
               </Show>
             </TvView>
           </TvView>
