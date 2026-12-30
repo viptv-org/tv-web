@@ -82,6 +82,12 @@ Holding the packaged gradients tests both the immediate Premiere wash and
 the delayed shelf artwork. The player checks exercise the visible Playback
 toolbar, title logo or fallback, timeline thumb, source selection and Back.
 
+The Canvas tests sample every painted frame through cold label changes,
+focus reversals and occupied image decode slots. Allocation checks start
+after the navigation and action layers are ready. Caption recovery compares
+the same shelf pixels over an opaque background before and after a failed
+upload.
+
 The 720p and 1080p catalog checks compare the loading shapes with Double
 Feature, The Lineup and Filmstrip. Header navigation keeps the deep poster
 window stationary and restores the selected title after a server reorder.
