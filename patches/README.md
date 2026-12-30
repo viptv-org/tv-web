@@ -30,3 +30,9 @@ clips, draw Canvas text directly onto a right-sized canvas without a `getImageDa
 round-trip, release retired shaders and bitmap/canvas surfaces deterministically,
 keep bounded texture eviction enabled, and sleep when idle instead of polling at
 15ms.
+
+The WebGL 2.0.7 SDF reader accepts the browser build's precomputed kerning
+rows from `scripts/compact-font-data.ts`. It keeps typed layout tables and
+materializes the original public pair list and lookup table only on inspection.
+Unpacked atlas JSON still uses the upstream parser. The build test checks both
+copies of the parser against every shipped font and checks the TV asset list.

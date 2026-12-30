@@ -24,6 +24,47 @@ for (const entry of ['/tv/?platform=vizio', '/tv/?platform=tizen', '/tv/?platfor
   });
 }
 
+for (const reducedMotion of ['reduce', 'no-preference'] as const) {
+  test(`startup ring stays centred while the app loads (${reducedMotion})`, async ({ page, baseURL }) => {
+    await page.emulateMedia({ reducedMotion });
+    await installRemoteBackend(page, baseURL!);
+    let release!: () => void;
+    const held = new Promise<void>(resolve => release = resolve);
+    await page.route('**/api/bootstrap', async route => {
+      await held;
+      await route.fallback().catch(() => {});
+    });
+    try {
+      const requested = page.waitForRequest('**/api/bootstrap');
+      await page.goto('/tv/?platform=vizio', { waitUntil: 'commit' });
+      await requested;
+      const ring = page.locator('#solid-startup-spinner');
+      await expect(ring).toBeVisible();
+      const result = await ring.evaluate(element => {
+        const animation = element.getAnimations()[0];
+        animation.pause();
+        const duration = Number(animation.effect!.getTiming().duration);
+        const centres = [0, .125, .25, .625, .99, 1, 1.01].map(phase => {
+          animation.currentTime = phase * duration;
+          const box = element.getBoundingClientRect();
+          return [box.x + box.width / 2, box.y + box.height / 2];
+        });
+        animation.play();
+        return { duration, centres };
+      });
+      expect(result.duration).toBe(reducedMotion === 'reduce' ? 3000 : 1000);
+      for (const [x, y] of result.centres) {
+        expect(x).toBeCloseTo(result.centres[0][0], 2);
+        expect(y).toBeCloseTo(result.centres[0][1], 2);
+      }
+    } finally {
+      release();
+    }
+    await expectTvReady(page);
+    await expect(page.locator('#solid-startup')).toHaveCount(0);
+  });
+}
+
 for (const resource of ['**/assets/*.css', '**/*.ssdf*.json', '**/api/bootstrap']) {
   test(`startup loader stays visible through delayed ${resource}`, async ({ page, baseURL }) => {
     await installRemoteBackend(page, baseURL!);

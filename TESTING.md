@@ -5808,3 +5808,16 @@ Keep the controls below captions and clear them with the player.
 The isolated 4× CPU runs limited Chromium to four cores and 2 GiB. Focus
 remained responsive in the accelerated browser. Software WebGL still
 dropped video frames. These measurements do not qualify device playback.
+
+# Startup cover and WebGL font maps (#391)
+
+The startup browser checks exercise a held bootstrap at normal and reduced
+motion, delayed styles and fonts, a stuck or failed entry, and context loss.
+The SDF build checks compare glyphs, every kerning row and both inspection
+views for every shipped font, including a package built with a relative base.
+The ten maps total 821,629 bytes before HTTP compression, previously 5,142,111.
+
+Three alternating pairs in a temporary Fire TV WebView with isolated HTTPS
+fixture data reached Home at a median 2.04 s versus 2.66 s on the original
+build. This measures page navigation through the startup-ready event in a
+running process, not native launch time. A Vizio device was unavailable.

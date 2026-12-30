@@ -205,6 +205,8 @@ export function collectTvDistribution(
     const metadata = viteMetadata(chunk);
     for (const file of metadata.importedCss ?? []) files.add(file);
     for (const file of metadata.importedAssets ?? []) files.add(file);
+    // Assets emitted with Rollup file references, including compact SDF maps.
+    for (const file of chunk.referencedFiles ?? []) files.add(file);
   };
   /** The bootstrap selects between the TV and React entries at runtime; the
    * desktop bridge is gated on the Tauri host. Neither is TV-reachable. */
