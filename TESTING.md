@@ -8,6 +8,30 @@ observations stay fenced after pairing. An ordinary revision conflict rolls
 back the active appearance and can be retried from the same row. A pending
 provider response cannot send subtitle cleanup with the newly paired grant.
 
+# TV navigation and frame timing
+
+Home checks cover repeated and reversed input, selection with idle callbacks
+held, overlays, delayed playback preparation and the three-shelf window. The
+focus checks cover missing glyphs, texture pressure during preparation, failed
+readbacks, canvas loss, fractional letterboxing and screen inset changes. The
+caption test fails one local upload and compares the visible title on return.
+
+Chromium 85 at 1920×1080 used four CPU cores, 4× CPU throttling, a 256 MiB JS
+heap and a 1 GiB process-group limit with no swap. A 120 Hz driver on a software
+GPU measured a median 9.9 ms p95 callback gap for the WebGL header across two
+runs, down from 91.6 ms. The 14-key burst issued no full-scene draws after
+preparation. A software-only clear can take longer than 70 ms. Moving shelves
+still miss frames. On a separate 119.93 Hz virtual display with a desktop GPU,
+22 profile moves took 8.2 ms at p95 for the WebGL handler and 9.3 ms on Canvas.
+These are input and callback timings. Neither measures physical panel output.
+
+An earlier Fire TV WebView comparison on a 60 Hz display used eight rows with
+12 items per row. The first header sweep at 92 ms between keys took 5.7 ms
+at p95 on WebGL and 5.4 ms on Canvas, down from 12.9 and 10.4 ms respectively.
+The device did not run the final composited focus path. Vizio and physical
+Roku remain unqualified. The separate bright-hero check in issue #379 expects
+the old 1920×901 image box and fails identically on the comparison build.
+
 # Playback focus on constrained web engines
 
 The motion check covers four focused labels, a single unrelated decoder
