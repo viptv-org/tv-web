@@ -1,3 +1,4 @@
+import { premiereBackdrop } from './hero-geometry';
 import { expect, test, type Page } from '@playwright/test';
 import { createRequire } from 'node:module';
 import { writeFileSync } from 'node:fs';
@@ -55,14 +56,13 @@ async function blackPixels(page: Page) {
   };
 }
 const html = (page: Page) => page.locator('html');
-const scene = (page: Page) => page.evaluate(() => {
+const scene = (page: Page) => page.evaluate(backdrop => {
   const images: {id:number;index:number;x:number;y:number;alpha:number}[] = [], titles: string[] = [], copy: string[] = [];
   const tiles: {index:number;x:number;y:number;w:number;h:number}[] = [];
   const walls: {x:number;y:number;w:number;h:number}[] = [];
   function walk(node: any) {
     const src = node.texture?.props?.src;
-    // Premiere crops a fixed 1760 × 990 image inside the full-width band.
-    if (typeof src === 'string' && /\/carousel\/\d+\.png/.test(src) && node.props.w===1760 && node.props.h===990)
+    if (typeof src === 'string' && /\/carousel\/\d+\.png/.test(src) && node.props.w===backdrop.w && node.props.h===backdrop.h)
       images.push({id:node.id,index:Number(/\/carousel\/(\d+)\.png/.exec(src)![1]),x:node.absX,y:node.absY,alpha:node.worldAlpha});
     if (typeof src === 'string' && /\/carousel\/\d+\.png/.test(src) && ((node.props.w===164 && node.props.h===92) || (node.props.w===148 && node.props.h===84)))
       tiles.push({index:Number(/\/carousel\/(\d+)\.png/.exec(src)![1]),x:node.absX,y:node.absY,w:node.props.w,h:node.props.h});
@@ -77,8 +77,11 @@ const scene = (page: Page) => page.evaluate(() => {
   }
   walk((window as any).__viptvRenderer.stage.root);
   return {images,tiles,walls,titles,copy,started:document.documentElement.dataset.tvHeroCycle,now:performance.now(),saver:document.documentElement.dataset.tvSaver};
-});
-async function setup(page: Page, origin: string, canvas: boolean, saver=false, reduced=false, logos=false) {
+}, premiereBackdrop);
+async function setup(page: Page, origin: string, canvas: boolean, options: {
+  saver?: boolean; reduced?: boolean; logos?: boolean; holdIndex?: number;
+} = {}) {
+  const { saver = false, reduced = false, logos = false, holdIndex } = options;
   await page.emulateMedia({reducedMotion:'no-preference'}); await page.clock.install();
   if (canvas) await page.addInitScript(() => {
     const original=HTMLCanvasElement.prototype.getContext;
@@ -99,10 +102,13 @@ async function setup(page: Page, origin: string, canvas: boolean, saver=false, r
   await page.route('**/api/images/clearlogo/v1/tt1330*.png',route=>{
     return route.fulfill({body:png([255,0,255],192,108),contentType:'image/png'});
   });
-  const gates=new Map<number,{promise:Promise<void>;release:()=>void}>(),waiting=new Set<number>();
+  // A preview can request the next slide's URL before the first rotation.
+  const waiting = new Set<number>();
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => release = resolve);
   await page.route('**/carousel/*.png',async route=>{
     const index=Number(/\/carousel\/(\d+)\.png/.exec(route.request().url())![1]);
-    const gate=gates.get(index);if(gate){waiting.add(index);await gate.promise;}
+    if (index === holdIndex) { waiting.add(index); await gate; }
     await route.fulfill({body:png(colors[index]),contentType:'image/png'}).catch(()=>{});
   });
   const actions:{id:string;restart:boolean}[]=[],details:string[]=[],saved:string[]=[];
@@ -124,10 +130,8 @@ async function setup(page: Page, origin: string, canvas: boolean, saver=false, r
   await expect(html(page)).toHaveAttribute('data-renderer-backend',canvas?'canvas':'webgl');
   if(logos) await expect.poll(async()=>(await logoBounds(page))!==undefined).toBe(true);
   else await expect.poll(async()=>(await scene(page)).titles).toContain('Featured 0');
-  await pauseClock(page, { settle: 400 });
-  return {cards,actions,details,saved,waiting,requests:fixture.requests,
-    hold(index:number){let release!:()=>void;const promise=new Promise<void>(resolve=>{release=resolve;});gates.set(index,{promise,release});return release;},
-    release(){gates.forEach(gate=>gate.release());}};
+  await pauseClock(page, { settle: 400, exclude: holdIndex === undefined ? undefined : `/carousel/${holdIndex}.png` });
+  return {cards, actions, details, saved, waiting, requests: fixture.requests, release};
 }
 async function tick(page: Page) {
   await expect.poll(async()=>{await page.clock.runFor(16);return (await scene(page)).started;}).not.toBe('');
@@ -223,11 +227,11 @@ for(const canvas of [false,true]) {
         frames.push(moving);writeFileSync(info.outputPath('scroll-frames.json'),JSON.stringify(frames,null,2));
         expect(incoming).toBeTruthy();
         for (const image of moving.images) {
-          expect(image.x).toBeCloseTo(390, 0);
-          expect(image.y).toBeCloseTo(26, 0);
+          expect(image.x).toBeCloseTo(premiereBackdrop.x, 0);
+          expect(image.y).toBeCloseTo(premiereBackdrop.y, 0);
         }
         expect(moving.images).toHaveLength(2);
-        if(index===1){await page.keyboard.press('ArrowRight');await page.clock.runFor(16);expect((await scene(page)).images.find(image=>image.index===1&&image.alpha>.05)?.x).toBeCloseTo(390,0);}
+        if(index===1){await page.keyboard.press('ArrowRight');await page.clock.runFor(16);expect((await scene(page)).images.find(image=>image.index===1&&image.alpha>.05)?.x).toBeCloseTo(premiereBackdrop.x,0);}
         await page.clock.runFor(450);expect((await scene(page)).images).toHaveLength(1);
         await expect(html(page)).toHaveAttribute('data-tv-focus',/^hero:0:0:2:/);
       }
@@ -242,7 +246,7 @@ for(const canvas of [false,true]) {
     }finally{f.release();}
   });
   test(`Home clearlogo stays anchored while its featured image changes (${mode})`,async({page,baseURL},info)=>{
-    const f=await setup(page,baseURL!,canvas,false,false,true);
+    const f=await setup(page, baseURL!, canvas, { logos: true });
     try {
       await page.keyboard.press('ArrowRight');await page.keyboard.press('ArrowRight');
       const before=await logoBounds(page);expect(before).toBeDefined();
@@ -258,9 +262,15 @@ for(const canvas of [false,true]) {
     }finally{f.release();}
   });
   for(const action of ['play','save','info','hold','menu']) test(`pending incoming title cannot steal ${action} from the shown hero (${mode})`,async({page,baseURL})=>{
-    const f=await setup(page,baseURL!,canvas),release=f.hold(1);
+    const f = await setup(page, baseURL!, canvas, { holdIndex: 1 });
     try {
-      await tick(page);await expect.poll(async()=>{await page.clock.runFor(16);return f.waiting.has(1);}).toBe(true);expect((await scene(page)).titles).toContain('Featured 0');
+      await tick(page);
+      await expect.poll(async () => {
+        await page.clock.runFor(16);
+        const current = await scene(page);
+        return f.waiting.has(1) && current.images.some(image => image.index === 1 && image.alpha === 0) &&
+          current.images.some(image => image.index === 0 && image.alpha > .99) && current.titles.includes('Featured 0');
+      }).toBe(true);
       if(action==='save')await page.keyboard.press('ArrowRight');
       if(action==='info'){await page.keyboard.press('ArrowRight');await page.keyboard.press('ArrowRight');}
       if(action==='menu')await page.keyboard.press('ContextMenu');
@@ -271,11 +281,11 @@ for(const canvas of [false,true]) {
       else if(action==='info')await expect.poll(()=>f.details).toContain('carousel-0');
       else if(action==='menu'){await expect(html(page)).not.toHaveAttribute('data-tv-overlay','');expect((await scene(page)).titles).toContain('Featured 0');}
       else await expect.poll(()=>f.actions[0]?.id).toBe('carousel-0');
-      release();await page.clock.runFor(500);expect(f.actions.some(value=>value.id==='carousel-1')).toBe(false);expect(f.details).not.toContain('carousel-1');expect(f.saved).not.toContain('carousel-1');
+      f.release();await page.clock.runFor(500);expect(f.actions.some(value=>value.id==='carousel-1')).toBe(false);expect(f.details).not.toContain('carousel-1');expect(f.saved).not.toContain('carousel-1');
     }finally{f.release();}
   });
   for(const reduced of [false,true]) test(`OLED saver stays pure black, moves its showcase and consumes wake input, reduced=${reduced} (${mode})`,async({page,baseURL},info)=>{
-    const f=await setup(page,baseURL!,canvas,true,reduced);
+    const f=await setup(page, baseURL!, canvas, { saver: true, reduced });
     try {
       if (reduced) await expect(page.locator('#tv-hero-progress')).toHaveCount(0);
       await page.clock.fastForward(60000);await expect(html(page)).toHaveAttribute('data-tv-saver','true');

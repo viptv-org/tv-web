@@ -1,3 +1,4 @@
+import { premiereBackdrop } from './hero-geometry';
 import {test,expect,type Page} from "@playwright/test";
 import {crc32,deflateSync} from "node:zlib";
 import {installRemoteBackend,referenceRoot} from "../preview/remote-backend";
@@ -10,10 +11,19 @@ const texts=(page:Page)=>page.evaluate(()=>{
   function walk(node:any){if(node.isRenderable&&node.viptvText)result.push(node.viptvText);node.children?.forEach(walk);}
   walk((window as any).__viptvRenderer.stage.root);return result;
 });
-const backdrops=(page:Page)=>page.evaluate(()=>{
-  const src:string[]=[];function walk(n:any){if(n.isRenderable&&n.props.w===1920&&(n.props.h===901||n.props.h===738||n.props.h===622)&&typeof n.texture?.props?.src==='string'&&n.texture.props.src.includes('/fixture/'))src.push(n.texture.props.src);n.children?.forEach(walk);}
-  walk((window as any).__viptvRenderer.stage.root);return src;
-});
+const backdrops = (page: Page) => page.evaluate(hero => {
+  const sources: string[] = [];
+  function walk(node: any) {
+    const { w, h } = node.props;
+    const featured = w === hero.w && h === hero.h && node.absX === hero.x && node.absY === hero.y;
+    const shelf = w === 1920 && (h === 738 || h === 622);
+    const src = node.texture?.props?.src;
+    if (node.isRenderable && (featured || shelf) && typeof src === 'string' && src.includes('/fixture/')) sources.push(src);
+    node.children?.forEach(walk);
+  }
+  walk((window as any).__viptvRenderer.stage.root);
+  return sources;
+}, premiereBackdrop);
 
 test("hero waits for both replacement images while retaining its current synopsis",async({page,baseURL})=>{
   await page.emulateMedia({reducedMotion:"no-preference"});
@@ -125,17 +135,13 @@ test("entering Continue Watching fades from the displayed featured image directl
   const second={...fixture.cards[2],logo:null,description:"Second featured synopsis"};
   const target={...fixture.cards[4],logo:null,description:"Continue target synopsis"};
   home.hero=first;home.featured=[first,second];home.rows=[{...home.rows[0],id:"continue",cards:[target]}];
-  const photos=()=>page.evaluate(()=>{
-    const src:string[]=[];function walk(n:any){if(n.isRenderable&&n.props.w===1920&&(n.props.h===901||n.props.h===738||n.props.h===622)&&typeof n.texture?.props?.src==='string'&&n.texture.props.src.includes('/fixture/'))src.push(n.texture.props.src);n.children?.forEach(walk);}
-    walk((window as any).__viptvRenderer.stage.root);return src;
-  });
   await page.goto('/tv/?focusdebug=1');await expect.poll(()=>texts(page)).toContain(first.description);
   await expect.poll(()=>backdrops(page)).toContain(first.landscape);
   await page.clock.fastForward(9100);await expect.poll(async()=>{await page.clock.runFor(16);return texts(page);}).toContain(second.description);
   await expect.poll(()=>backdrops(page)).toContain(second.landscape);
   await pauseClock(page, { settle: 200 });await page.keyboard.press('ArrowDown');
   const seen=new Set<string>();
-  for(let i=0;i<28;i++){await page.clock.runFor(32);for(const src of await photos())seen.add(src);}
+  for(let i=0;i<28;i++){await page.clock.runFor(32);for(const src of await backdrops(page))seen.add(src);}
   await expect.poll(async()=>{await page.clock.runFor(32);return texts(page);}).toContain(target.description);
   expect([...seen]).not.toContain(first.landscape);
   expect([...seen]).toContain(second.landscape);expect([...seen]).toContain(target.landscape);

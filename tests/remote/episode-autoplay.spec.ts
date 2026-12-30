@@ -278,10 +278,10 @@ test('remembers the selected delivery language instead of every language in a bi
 test('Back hides ended-player controls and the next Select only reveals them',async({page,baseURL})=>{
  const fixture=await installRemoteBackend(page,baseURL!,{media:true,episodeFlow:true});await playFirst(page);
  const state=page.locator('html');await expect(state).toHaveAttribute('data-tv-overlay','next',{timeout:15000});
- const texts=()=>page.evaluate(()=>{const values:string[]=[];const visit=(node:any)=>{if(node.isRenderable&&node.viptvText)values.push(node.viptvText);node.children?.forEach(visit);};visit((window as any).__viptvRenderer.stage.root);return values;});
+ const play = page.getByRole('toolbar', {name: 'Playback'}).getByRole('button', {name:'Play', exact:true});
  await page.keyboard.press('Escape');await expect(state).toHaveAttribute('data-tv-overlay','');
- await expect.poll(texts).not.toContain('Play');
- await page.keyboard.press('Enter');await expect.poll(texts).toContain('Play');
+ await expect(play).toBeHidden();
+ await page.keyboard.press('Enter');await expect(play).toBeVisible();
  await expect(state).toHaveAttribute('data-tv-player-state','ended');
  expect(fixture.requests.filter(r=>r.path==='/api/playback'&&r.method==='POST')).toHaveLength(1);
 });
