@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, type Accessor, type Setter } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, type Accessor, type Setter } from "solid-js";
 import { SKIP_BUTTON } from "./player/skip-intro";
 import type { VideoAspectMode } from "./player/video-aspect";
 import { LAYOUT } from "./layout";
@@ -44,6 +44,54 @@ function reuseKeyed<T extends { id: string }>(previous: readonly T[] | undefined
   return previous.length === reused.length && reused.every((item, index) => item === previous[index])
     ? previous as T[]
     : reused;
+}
+
+interface ControlLayout {
+  tools: PlayerTool[];
+  bounds: PlayerButtonBounds[];
+}
+
+function controlLayout(buttons: PlayerButton[], live: boolean, focused: number, previous?: ControlLayout): ControlLayout {
+  let left = live ? LAYOUT.inset : LAYOUT.inset + primaryWidth(focused === 0) + LAYOUT.controlGap;
+  const laid = (live ? buttons : buttons.slice(1)).map((button, index) => {
+    if (button.id === "skip" || button.id === "next")
+      return { ...button, x: 0, width: expandedWidth(button.id), icon: "" };
+    const width = compactPlayer && !live
+      ? focused === index + 1 ? expandedWidth(button.id) : transportSize
+      : button.id === "tracks" ? 304 : button.id === "aspect" ? 148 : 228;
+    const icon = button.id === "episodes"
+      ? "episodes"
+      : button.id === "tracks"
+        ? "audio"
+        : button.id === "aspect"
+          ? (button.label === "Fill" ? "fill" : "fit")
+          : "settings";
+    const tool = { ...button, x: left, width, icon };
+    left += width + LAYOUT.controlGap;
+    return tool;
+  });
+  let edge = LAYOUT.rightEdge;
+  for (let index = laid.length - 1; index >= 0; index--) {
+    if (laid[index].id !== "skip" && laid[index].id !== "next") continue;
+    edge -= laid[index].width;
+    laid[index].x = edge;
+    edge -= LAYOUT.controlGap;
+  }
+  const tools = reuseKeyed(previous?.tools, laid, (a, b) =>
+    a.id === b.id && a.label === b.label && a.x === b.x && a.width === b.width && a.icon === b.icon);
+
+  const old = previous?.bounds;
+  const bounds = tools.map(({ x, width }) => ({ x, width }));
+  if (!live) bounds.unshift({ x: LAYOUT.inset, width: primaryWidth(focused === 0) });
+  if (old && old.length === bounds.length) {
+    let matches = true;
+    for (let i = 0; i < bounds.length; i++) {
+      if (old[i].x === bounds[i].x && old[i].width === bounds[i].width) bounds[i] = old[i];
+      else matches = false;
+    }
+    if (matches) return { tools, bounds: old };
+  }
+  return { tools, bounds };
 }
 
 /** The player's chrome: the control row's buttons, their geometry, and the
@@ -129,46 +177,21 @@ export function createPlayerChrome(options: {
         ];
     return reuseKeyed(previous, next, (a, b) => a.id === b.id && a.label === b.label);
   });
-  const tools = createMemo((previous: PlayerTool[] | undefined): PlayerTool[] => {
-    const live = controls().live;
-    const focused = compactPlayer && !live && !timelineFocused() ? options.choice() : -1;
-    let left = live ? LAYOUT.inset : LAYOUT.inset + primaryWidth(focused === 0) + LAYOUT.controlGap;
-    const laid = (live ? buttons() : buttons().slice(1)).map((button, index) => {
-      if (button.id === "skip" || button.id === "next")
-        return { ...button, x: 0, width: expandedWidth(button.id), icon: "" };
-      const width = compactPlayer && !live
-        ? focused === index + 1 ? expandedWidth(button.id) : transportSize
-        : button.id === "tracks" ? 304 : button.id === "aspect" ? 148 : 228;
-      const icon = button.id === "episodes"
-        ? "episodes"
-        : button.id === "tracks"
-          ? "audio"
-          : button.id === "aspect"
-            ? (button.label === "Fill" ? "fill" : "fit")
-            : "settings";
-      const tool = { ...button, x: left, width, icon };
-      left += width + LAYOUT.controlGap;
-      return tool;
-    });
-    let edge = LAYOUT.rightEdge;
-    for (let index = laid.length - 1; index >= 0; index--) {
-      if (laid[index].id !== "skip" && laid[index].id !== "next") continue;
-      edge -= laid[index].width;
-      laid[index].x = edge;
-      edge -= LAYOUT.controlGap;
-    }
-    return reuseKeyed(previous, laid, (a, b) =>
-      a.id === b.id && a.label === b.label && a.x === b.x && a.width === b.width && a.icon === b.icon);
+  const liveMode = createMemo(() => controls().live);
+  // The cache lives only as long as this list of buttons and their labels.
+  const states = createMemo(() => ({
+    row: buttons(), live: liveMode(), layouts: [] as ControlLayout[],
+  }));
+  const layout = createMemo<ControlLayout>(previous => {
+    const { row, live, layouts } = states();
+    const selected = compactPlayer && !live && !timelineFocused() ? options.choice() : -1;
+    const id = row[selected]?.id;
+    // Next, Skip and the timeline all leave the expandable buttons collapsed.
+    const focused = !id || id === "next" || id === "skip" ? -1 : selected;
+    return layouts[focused + 1] ??= controlLayout(row, live, focused, previous);
   });
-  const buttonBounds = createMemo((previous: PlayerButtonBounds[] | undefined): PlayerButtonBounds[] => {
-    const next = controls().live
-      ? tools().map(tool => ({ x: tool.x, width: tool.width }))
-      : [{ x: LAYOUT.inset, width: primaryWidth(!timelineFocused() && options.choice() === 0) }, ...tools().map(tool => ({ x: tool.x, width: tool.width }))];
-    if (!previous || previous.length !== next.length) return next;
-    const reused = next.map((bounds, index) =>
-      previous[index].x === bounds.x && previous[index].width === bounds.width ? previous[index] : bounds);
-    return reused.every((bounds, index) => bounds === previous[index]) ? previous : reused;
-  });
+  const tools = createMemo(() => layout().tools);
+  const buttonBounds = createMemo(() => layout().bounds);
   // Keep the selection inside the row: a segment ending removes Skip, and a
   // lease that cannot seek removes the timeline. Live streams never focus the
   // invisible seek bar: their first stop is Audio & subtitles.
@@ -183,16 +206,27 @@ export function createPlayerChrome(options: {
     }
   });
 
-  let hideAt = 0;
+  const idleMs = 5000;
+  let hideAt = 0, disposed = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  function cancelHide() {
+    if (timer !== undefined) clearTimeout(timer);
+    timer = undefined;
+  }
   function hideControls(activity = true) {
-    if (activity || !hideAt) hideAt = Date.now() + 5000;
-    clearTimeout(timer);
-    timer = setTimeout(() => {
-      if (!options.error() && !options.overlay() && !options.seekBusy() && !options.pauseRequested() &&
-        !options.loading() && options.playing())
-        options.setShowControls(false);
-    }, Math.max(0, hideAt - Date.now()));
+    if (disposed) return;
+    const now = performance.now();
+    if (activity || !hideAt) hideAt = now + idleMs;
+    if (timer !== undefined) return;
+    const pending = setTimeout(() => {
+      if (timer !== pending) return;
+      timer = undefined;
+      // Input can extend the deadline while this timeout is already running.
+      const remaining = hideAt - performance.now();
+      if (remaining > 0 && remaining <= idleMs) hideControls(false);
+      else if (canAutoHide()) options.setShowControls(false);
+    }, Math.min(idleMs, Math.max(0, Math.ceil(hideAt - now))));
+    timer = pending;
   }
   // A timer armed during buffering used to give up and never re-arm. Re-arm on
   // every transition back to playing so the chrome always clears itself.
@@ -202,9 +236,9 @@ export function createPlayerChrome(options: {
   createEffect(() => {
     // Memo equality keeps position/buffer snapshots from rearming this timer.
     if (canAutoHide()) hideControls(false);
-    else clearTimeout(timer);
+    else cancelHide();
   });
-  const cancelHide = () => clearTimeout(timer);
+  onCleanup(() => { disposed = true; cancelHide(); });
   return { buttons, tools, buttonBounds, timelineFocused, setTimelineFocused, hideControls, canAutoHide, cancelHide };
 }
 
