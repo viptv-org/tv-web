@@ -13,9 +13,7 @@ import type { Player } from "../../../vendor/video/src/types";
  * engine before the first session.
  */
 export function createHtmlHlsPlayer(video: HTMLVideoElement): Player {
-  // The ESM build does not embed a transmuxer. Give the adapter's Hls
-  // instances the matching local worker. Only MSE playback starts it. File
-  // packages keep inline parsing because many TV hosts deny file: workers.
+  // hls.mjs needs an explicit worker URL, and some TV hosts deny file: workers.
   if (typeof Worker === "function" && /^https?:$/.test(location.protocol) && !Hls.DefaultConfig.workerPath) {
     Hls.DefaultConfig = { ...Hls.DefaultConfig, workerPath: workerUrl };
   }

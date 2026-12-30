@@ -145,13 +145,12 @@ Every title logo surface uses one resolver and loader: `titleLogoRequest` in `sr
 
 Evidence: Vitest `title-logo` holds route selection order, no-IMDb text, the ten-minute expiry and retry, `online` clearing, bounded failures, slow replaced 404 and cached returns; `title-logo-roku` holds the Roku error, pending and expiry fallbacks. Playwright `title-logos.spec.ts` holds Home and Details 404 and cached return in WebGL and Canvas, provider-logo route 200, slow 404 after focus moved on, network failure, no-IMDb text and source-preparation 404. Browser and Roku-branch renders are review evidence only; physical Roku remains unverified.
 
-# HLS segment worker (#395)
+# HLS segment worker
 
-The Vizio browser fixture checks that the local hls.js worker starts on
-playback only, plus real video progress when worker creation is denied.
-The Fire TV WebView loaded the same-origin worker during a synthetic 1080p
-HLS clip. The page CPU profile no longer contained the PES and NAL parsing
-hot spots. File-based TV packages retain the previous inline path.
+The Vizio browser fixture checks on-demand worker startup and playback when
+worker creation is denied. The Fire TV WebView profile of a synthetic 1080p
+HLS clip shows no PES or NAL parsing on the page thread. File-based TV
+packages retain inline parsing.
 
 # Player state before the engine loads (#307)
 
