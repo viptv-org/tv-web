@@ -181,6 +181,45 @@ test("Canvas2D keeps fractional-scale artwork stable across a full repaint", asy
   expect(changed.mismatch).toBe(false);
 });
 
+test("Canvas2D reuses the same Home artwork at shelf and thumbnail sizes", async ({
+  page,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 1540, height: 754 });
+  await forceCanvasBackend(page);
+  await installRemoteBackend(page, baseURL!);
+  await page.goto("/tv/?focusdebug=1");
+  await expect(page.locator("html")).toHaveAttribute("data-tv-startup", "ready");
+  await page.waitForTimeout(500);
+  const result = await page.evaluate(async () => {
+    const renderer = (window as any).__viptvRenderer;
+    const canvas = document.querySelector("#app canvas") as HTMLCanvasElement;
+    const ctx = canvas.getContext("2d")!;
+    const frame = async (full: boolean) => {
+      if (full) renderer.stage.setClearColor(0);
+      renderer.requestRender();
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+    };
+    for (let i = 0; i < 10; i++) await frame(true);
+    const pixels = () => ctx.getImageData(690, 445, 600, 300).data;
+    const first = pixels();
+    const create = document.createElement.bind(document);
+    let allocated = 0;
+    document.createElement = function (tag: string, options?: ElementCreationOptions) {
+      if (tag === "canvas") allocated++;
+      return create(tag, options);
+    } as typeof document.createElement;
+    try {
+      for (const full of [true, false, true, false]) await frame(full);
+      const last = pixels();
+      return { allocated, mismatch: first.some((v, i) => v !== last[i]) };
+    } finally {
+      document.createElement = create;
+    }
+  });
+  expect(result).toEqual({ allocated: 0, mismatch: false });
+});
+
 test("PS4 roundRect fallback without native ctx.roundRect draws rounded corners cleanly", async ({
   page,
   baseURL,

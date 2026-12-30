@@ -783,10 +783,10 @@ index 18daae5..ae4ab03 100644
      protected tintCache: {
          key: string;
 diff --git a/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasTexture.js b/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasTexture.js
-index 0e573b5..6244146 100644
+index 0e573b5..7cd2a09 100644
 --- a/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasTexture.js
 +++ b/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasTexture.js
-@@ -1,10 +1,15 @@
+@@ -1,10 +1,16 @@
  import { assertTruthy } from '../../../utils.js';
 -import { formatRgba } from '../../lib/colorParser.js';
 +import { roundRect } from '../../shaders/canvas/utils/render.js';
@@ -796,6 +796,7 @@ index 0e573b5..6244146 100644
      image;
      tintCache;
 +    roundedCache;
++    roundedVariants;
 +    prescaledCache;
 +    prescalePendingKey = '';
 +    prescalePendingHits = 0;
@@ -803,7 +804,7 @@ index 0e573b5..6244146 100644
      load() {
          const textureData = this.textureSource.textureData;
          this.textureSource.setState('loading');
-@@ -39,8 +44,31 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -39,8 +45,36 @@ export class CanvasTexture extends CoreContextTexture {
          // This backend took ownership of the bitmap at load (see `load`), so it
          // closes it here to release the native pixel memory deterministically.
          closeImageBitmap(this.image);
@@ -821,6 +822,10 @@ index 0e573b5..6244146 100644
 +                this.roundedCache.image.width = 0;
 +                this.roundedCache.image.height = 0;
 +            }
++            if (this.roundedVariants) {
++                for (const { image } of this.roundedVariants)
++                    image.width = image.height = 0;
++            }
 +            if (this.prescaledCache) {
 +                this.prescaledCache.image.width = 0;
 +                this.prescaledCache.image.height = 0;
@@ -829,13 +834,14 @@ index 0e573b5..6244146 100644
          this.image = undefined;
          this.tintCache = undefined;
 +        this.roundedCache = undefined;
++        this.roundedVariants = undefined;
 +        this.prescaledCache = undefined;
 +        this.prescalePendingKey = '';
 +        this.prescalePendingHits = 0;
      }
      free() {
          this.release();
-@@ -49,14 +77,18 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -49,14 +83,22 @@ export class CanvasTexture extends CoreContextTexture {
          this.textureSource.freeTextureData();
      }
      updateMemSize() {
@@ -850,9 +856,13 @@ index 0e573b5..6244146 100644
 +        const base = this.textureSource.dimensions
 +            ? this.textureSource.dimensions.w * this.textureSource.dimensions.h * mult
 +            : 0;
-+        const rounded = this.roundedCache
++        let rounded = this.roundedCache
 +            ? this.roundedCache.image.width * this.roundedCache.image.height * 4
 +            : 0;
++        if (this.roundedVariants) {
++            for (const { image } of this.roundedVariants)
++                rounded += image.width * image.height * 4;
++        }
 +        const prescaled = this.prescaledCache
 +            ? this.prescaledCache.image.width * this.prescaledCache.image.height * 4
 +            : 0;
@@ -861,7 +871,7 @@ index 0e573b5..6244146 100644
          }
      }
      hasImage() {
-@@ -69,12 +101,16 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -69,12 +111,16 @@ export class CanvasTexture extends CoreContextTexture {
          }
          if (color.isWhite) {
              if (this.tintCache) {
@@ -879,7 +889,7 @@ index 0e573b5..6244146 100644
          if (this.tintCache?.key === key) {
              return this.tintCache.image;
          }
-@@ -86,6 +122,116 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -86,6 +132,136 @@ export class CanvasTexture extends CoreContextTexture {
          this.updateMemSize();
          return tintedImage;
      }
@@ -905,6 +915,12 @@ index 0e573b5..6244146 100644
 +        if (this.roundedCache?.key === key) {
 +            return this.roundedCache.image;
 +        }
++        if (this.roundedVariants) {
++            for (const variant of this.roundedVariants) {
++                if (variant.key === key)
++                    return variant.image;
++            }
++        }
 +        if (!allowCreate) {
 +            this.bakeDeferred = true;
 +            return undefined;
@@ -923,8 +939,22 @@ index 0e573b5..6244146 100644
 +        ctx.clip();
 +        ctx.drawImage(source, sx, sy, sw, sh, 0, 0, width, height);
 +        if (this.roundedCache) {
-+            this.roundedCache.image.width = 0;
-+            this.roundedCache.image.height = 0;
++            const variants = this.roundedVariants ?? (this.roundedVariants = []);
++            variants.unshift(this.roundedCache);
++            // Keep the shelf and thumbnail sizes within one full-size rounded bake.
++            let pixels = cw * ch;
++            let keep = 0;
++            while (keep < 2 && keep < variants.length) {
++                const previous = variants[keep].image;
++                pixels += previous.width * previous.height;
++                if (pixels > 640 * 400)
++                    break;
++                keep++;
++            }
++            while (variants.length > keep) {
++                const retired = variants.pop().image;
++                retired.width = retired.height = 0;
++            }
 +        }
 +        this.roundedCache = { key, image: canvas };
 +        this.updateMemSize();
@@ -996,7 +1026,7 @@ index 0e573b5..6244146 100644
      tintTexture(source, color) {
          const { width, height } = source;
          const canvas = document.createElement('canvas');
-@@ -129,7 +275,8 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -129,7 +305,8 @@ export class CanvasTexture extends CoreContextTexture {
              return { w: data.width, h: data.height };
          }
          else if ((typeof ImageBitmap !== 'undefined' && data instanceof ImageBitmap) ||
@@ -2082,7 +2112,7 @@ index ebdaea6..86ae642 100644
    }
  
 diff --git a/node_modules/@solidtv/renderer-canvas/src/core/renderers/canvas/CanvasTexture.ts b/node_modules/@solidtv/renderer-canvas/src/core/renderers/canvas/CanvasTexture.ts
-index b437807..36dd577 100644
+index b437807..eeb3cf6 100644
 --- a/node_modules/@solidtv/renderer-canvas/src/core/renderers/canvas/CanvasTexture.ts
 +++ b/node_modules/@solidtv/renderer-canvas/src/core/renderers/canvas/CanvasTexture.ts
 @@ -1,8 +1,10 @@
@@ -2098,7 +2128,7 @@ index b437807..36dd577 100644
  
  export class CanvasTexture extends CoreContextTexture {
    protected image:
-@@ -16,6 +18,21 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -16,6 +18,22 @@ export class CanvasTexture extends CoreContextTexture {
          image: HTMLCanvasElement;
        }
      | undefined;
@@ -2108,6 +2138,7 @@ index b437807..36dd577 100644
 +        image: HTMLCanvasElement;
 +      }
 +    | undefined;
++  private roundedVariants?: { key: string; image: HTMLCanvasElement }[];
 +  protected prescaledCache:
 +    | {
 +        key: string;
@@ -2120,7 +2151,7 @@ index b437807..36dd577 100644
  
    load(): void {
      const textureData = this.textureSource.textureData;
-@@ -55,8 +72,33 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -55,8 +73,37 @@ export class CanvasTexture extends CoreContextTexture {
      // This backend took ownership of the bitmap at load (see `load`), so it
      // closes it here to release the native pixel memory deterministically.
      closeImageBitmap(this.image);
@@ -2140,6 +2171,9 @@ index b437807..36dd577 100644
 +        this.roundedCache.image.width = 0;
 +        this.roundedCache.image.height = 0;
 +      }
++      if (this.roundedVariants) {
++        for (const { image } of this.roundedVariants) image.width = image.height = 0;
++      }
 +      if (this.prescaledCache) {
 +        this.prescaledCache.image.width = 0;
 +        this.prescaledCache.image.height = 0;
@@ -2148,13 +2182,14 @@ index b437807..36dd577 100644
      this.image = undefined;
      this.tintCache = undefined;
 +    this.roundedCache = undefined;
++    this.roundedVariants = undefined;
 +    this.prescaledCache = undefined;
 +    this.prescalePendingKey = '';
 +    this.prescalePendingHits = 0;
    }
  
    free(): void {
-@@ -67,16 +109,18 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -67,16 +114,21 @@ export class CanvasTexture extends CoreContextTexture {
    }
  
    updateMemSize(): void {
@@ -2171,9 +2206,12 @@ index b437807..36dd577 100644
 +    const base = this.textureSource.dimensions
 +      ? this.textureSource.dimensions.w * this.textureSource.dimensions.h * mult
 +      : 0;
-+    const rounded = this.roundedCache
++    let rounded = this.roundedCache
 +      ? this.roundedCache.image.width * this.roundedCache.image.height * 4
 +      : 0;
++    if (this.roundedVariants) {
++      for (const { image } of this.roundedVariants) rounded += image.width * image.height * 4;
++    }
 +    const prescaled = this.prescaledCache
 +      ? this.prescaledCache.image.width * this.prescaledCache.image.height * 4
 +      : 0;
@@ -2182,7 +2220,7 @@ index b437807..36dd577 100644
      }
    }
  
-@@ -94,12 +138,16 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -94,12 +146,16 @@ export class CanvasTexture extends CoreContextTexture {
  
      if (color.isWhite) {
        if (this.tintCache) {
@@ -2200,7 +2238,7 @@ index b437807..36dd577 100644
      if (this.tintCache?.key === key) {
        return this.tintCache.image;
      }
-@@ -113,6 +161,128 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -113,6 +169,146 @@ export class CanvasTexture extends CoreContextTexture {
      return tintedImage;
    }
  
@@ -2233,6 +2271,11 @@ index b437807..36dd577 100644
 +    if (this.roundedCache?.key === key) {
 +      return this.roundedCache.image;
 +    }
++    if (this.roundedVariants) {
++      for (const variant of this.roundedVariants) {
++        if (variant.key === key) return variant.image;
++      }
++    }
 +    if (!allowCreate) {
 +      this.bakeDeferred = true;
 +      return undefined;
@@ -2250,8 +2293,21 @@ index b437807..36dd577 100644
 +    ctx.clip();
 +    ctx.drawImage(source, sx, sy, sw, sh, 0, 0, width, height);
 +    if (this.roundedCache) {
-+      this.roundedCache.image.width = 0;
-+      this.roundedCache.image.height = 0;
++      const variants = this.roundedVariants ?? (this.roundedVariants = []);
++      variants.unshift(this.roundedCache);
++      // Keep the shelf and thumbnail sizes within one full-size rounded bake.
++      let pixels = cw * ch;
++      let keep = 0;
++      while (keep < 2 && keep < variants.length) {
++        const previous = variants[keep]!.image;
++        pixels += previous.width * previous.height;
++        if (pixels > 640 * 400) break;
++        keep++;
++      }
++      while (variants.length > keep) {
++        const retired = variants.pop()!.image;
++        retired.width = retired.height = 0;
++      }
 +    }
 +    this.roundedCache = { key, image: canvas };
 +    this.updateMemSize();
@@ -2329,7 +2385,7 @@ index b437807..36dd577 100644
    protected tintTexture(
      source: ImageBitmap | HTMLCanvasElement | HTMLImageElement,
      color: string,
-@@ -167,7 +337,8 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -167,7 +363,8 @@ export class CanvasTexture extends CoreContextTexture {
        return { w: data.width, h: data.height };
      } else if (
        (typeof ImageBitmap !== 'undefined' && data instanceof ImageBitmap) ||
