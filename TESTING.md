@@ -1,3 +1,20 @@
+# Canvas shelf repaint bounds
+
+The Canvas regression moves a rounded card through a moving, fractional
+clip, past its edge and back while a separate row marker moves. Each frame
+matches a full repaint and no draw touches the image above the clip.
+Six keys on a warmed Home produced 76 matching full-frame checksums per
+output in Chromium. The area inside the repaint rectangles fell by 3.7%
+at 720p, 1080p and 960×540 CSS pixels with DPR 4 and a 1080p backing canvas.
+
+Chromium 85 ran software Canvas on four cores at 4× CPU slowdown, a 256 MiB
+JS heap, 1 GiB group limit and 120 Hz frame requests. Four alternating pairs
+per output used four shelves of 12 cards, 110 ms between keys and 360 ms
+to settle. Over 12 vertical moves, median warm p95 animation callback gaps
+were 49.4 to 49.3 ms at 720p, 66.5 to 58.5 ms at 1080p and 67.0 to 50.1 ms
+at DPR 4. Long gaps remain. Time to the second callback increased by 2 to
+4 ms at the two higher densities. No physical display timing was measured.
+
 # Authorization during subtitle actions
 
 The HTTPS playback-authority and subtitle panel tests prove that inline
