@@ -76,3 +76,22 @@ it('cancels deferred scene writes when the renderer is destroyed', () => {
   expect(vi.getTimerCount()).toBe(0);
   expect(writes).toEqual([1]);
 });
+
+it('commits updates triggered by the last animation frame without waiting for further input', () => {
+  const card = renderer.createNode({ x: 1, parent: renderer.root });
+  const ring = renderer.createNode({ x: 2, parent: renderer.root });
+  vi.runAllTimers();
+  const writes: number[] = [];
+  sdk.onTranslation = x => {
+    writes.push(x);
+    if (x === 21) ring.x = 22;
+  };
+  card.animate({ x: 21 }, { duration: 33 }).start();
+  sdk.now = 17;
+  vi.advanceTimersToNextTimer();
+  expect(writes[0]).toBeGreaterThan(1);
+  expect(writes[0]).toBeLessThan(21);
+  sdk.now = 34;
+  vi.runAllTimers();
+  expect(writes.slice(1)).toEqual([21, 22]);
+});

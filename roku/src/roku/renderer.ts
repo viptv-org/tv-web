@@ -43,7 +43,9 @@ export class SceneGraphRenderer extends Events {
     } finally {
       this.inAnimationFrame = false;
     }
-    return this.animator.running;
+    const running = this.animator.running;
+    if (!running && this.dirty.size) this.scheduleFlush();
+    return running;
   }, nowMs);
   private shaderTypes = new Map<string, any>();
   private destroyed = false;
