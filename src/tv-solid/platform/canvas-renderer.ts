@@ -85,12 +85,18 @@ export function createCanvasRenderer(settings: object, root: string | HTMLElemen
   };
   const adapter = renderer as RendererMain & {
     canvasFocus: ReturnType<typeof canvasFocus>;
+    labelPixels(spec: Parameters<typeof renderer.stage.createTextNodeProps>[0]): HTMLCanvasElement | undefined;
     registerShaderType(name: string, type: unknown): void;
     requestRender(): void;
     memoryInfo(): ReturnType<typeof renderer.stage.txMemManager.getMemoryInfo>;
     measureText(spec: TextSpec): { w: number; h: number };
   };
   adapter.canvasFocus = canvasFocus(renderer.stage);
+  adapter.labelPixels = spec => {
+    const props = renderer.stage.createTextNodeProps(spec);
+    const pixels = CanvasTextRenderer.renderText(props).imageData;
+    return pixels instanceof HTMLCanvasElement ? pixels : undefined;
+  };
   adapter.registerShaderType = (name, type) => renderer.stage.shManager.registerShaderType(name, (shaderTypes[name] ?? type) as never);
   adapter.requestRender = () => renderer.stage.requestRender();
   adapter.memoryInfo = () => renderer.stage.txMemManager.getMemoryInfo();
