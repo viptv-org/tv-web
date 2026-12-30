@@ -176,7 +176,12 @@ export class DamageCanvasRenderer extends CanvasRenderer {
     if (paint.tl >>> 24 !== 255 && (index !== 0 || this.stage.clearColor !== 0)) return false;
     const width = paint.w * this.stage.pixelRatio;
     const height = paint.h * this.stage.pixelRatio;
-    if (!Number.isInteger(width) || !Number.isInteger(height)) return false;
+    const { dimensions, coords } = paint;
+    if (!dimensions || !Number.isInteger(width) || !Number.isInteger(height)) return false;
+    const sourceW = dimensions.w * (coords ? coords.x2 - coords.x1 : 1);
+    const sourceH = dimensions.h * (coords ? coords.y2 - coords.y1 : 1);
+    if (sourceW <= 0 || sourceH <= 0 ||
+        (Math.abs(sourceW - width) <= 1 && Math.abs(sourceH - height) <= 1)) return false;
     const bytes = width * height * 4;
     const limit = this.stage.options.textureMemory.criticalThreshold / 4;
     if (width * height <= CanvasTexture.prescalePixelLimit || bytes > limit) return false;
@@ -230,6 +235,9 @@ export class DamageCanvasRenderer extends CanvasRenderer {
         }
         super.addQuad(paint.node, paint.texture);
         paint.bakeDeferred = image instanceof CanvasTexture && image.bakeDeferred;
+        if (image instanceof CanvasTexture && image.allowWideBake && !image.wideBakeBytes) {
+          this.releaseWideImage(image);
+        }
       }
       super.render();
     } finally {

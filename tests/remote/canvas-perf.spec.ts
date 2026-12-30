@@ -309,6 +309,40 @@ test("Canvas2D reuses backdrop and scrim pixels without changing crossfade color
   expect(result.released).toBeGreaterThan(8 * 1024 * 1024);
 });
 
+test("native-size Canvas layers do not evict a prepared backdrop", async ({ page, baseURL }) => {
+  await forceCanvasBackend(page);
+  await installRemoteBackend(page, baseURL!);
+  await page.goto("/tv/?focusdebug=1");
+  await expect(page.locator("html")).toHaveAttribute("data-tv-startup", "ready");
+  await page.waitForTimeout(500);
+  const extra = await page.evaluate(async () => {
+    const renderer = (window as any).__viptvRenderer;
+    for (const child of renderer.root.children) child.alpha = 0;
+    renderer.setOptions({ textureMemory: {
+      criticalThreshold: 40 * 1024 * 1024, baselineMemoryAllocation: 0, targetThresholdLevel: 1,
+    } });
+    const add = (src: ImageData) => renderer.createNode({
+      parent: renderer.root, w: 1920, h: 738, texture: renderer.createTexture("ImageTexture", { src }),
+    });
+    const paint = async () => {
+      for (let i = 0; i < 3; i++) {
+        renderer.stage.setClearColor(0);
+        renderer.requestRender();
+        await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+      }
+      return renderer.memoryInfo().memUsed;
+    };
+    const backdrop = add(new ImageData(320, 123));
+    const before = await paint();
+    const native = add(new ImageData(1920, 738));
+    const after = await paint();
+    native.destroy();
+    backdrop.destroy();
+    return after - before;
+  });
+  expect(extra).toBe(1920 * 738 * 4);
+});
+
 test("PS4 roundRect fallback without native ctx.roundRect draws rounded corners cleanly", async ({
   page,
   baseURL,
