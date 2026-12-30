@@ -16,7 +16,7 @@ async function fixture(page:Page,baseURL:string,extraRows=0,renderer="webgl"){
   home.rows=[{...home.rows[0],id:'continue',cards:backend.cards},
     {...home.rows[0],id:'favorites',title:'My List',cards:backend.cards},
     {...home.rows[0],id:'short-row',title:'Short row',cards:backend.cards.slice(0,2)},
-    ...Array.from({length:extraRows},(_,i)=>({...home.rows[0],id:`extra-${i}`,cards:backend.cards}))];
+    ...Array.from({length:extraRows},(_,i)=>({...home.rows[0],id:`extra-${i}`,title:`extra-${i}`,cards:backend.cards}))];
   await page.goto('/tv/?focusdebug=1');await expect(state(page)).toHaveAttribute('data-tv-ready','true');
   await press(page,'ArrowDown');await expect(state(page)).toHaveAttribute('data-tv-focus',/^rows:0:0:/);
 }
@@ -221,4 +221,82 @@ test("fractional letterboxing keeps focus on the original drawing surface", asyn
     visit((window as any).__viptvRenderer.stage.root);
     return count;
   })).toBe(1);
+});
+
+test("the prepared focus layer stays behind a pending best-source launch", async ({page, baseURL}) => {
+  const fixture = await installRemoteBackend(page, baseURL!, {media: true});
+  await page.route("**/api/profiles/*/viewing-action", route => route.fulfill({
+    json: {card: fixture.card, label:"Play", resume:false, source_selection:"best"},
+  }));
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/api/streams", async route => {
+    await held;
+    await route.fallback().catch(() => {});
+  });
+  await page.goto("/tv/?focusdebug=1");
+  const projected = page.locator('#tv-action-layer canvas[style*="opacity: 1"]');
+  await expect(projected).toHaveCount(1);
+  try {
+    const request = page.waitForRequest("**/api/streams");
+    await page.keyboard.press("Enter");
+    await request;
+    await expect(state(page)).toHaveAttribute("data-tv-source-preparing", "true");
+    await expect(projected).toHaveCount(0);
+    await page.keyboard.press("Escape");
+  } finally { release(); }
+  await expect(projected).toHaveCount(1);
+});
+
+test("a quick Down and Up keeps focus attached to the moving hero row", async ({page, baseURL}) => {
+  await page.emulateMedia({reducedMotion: "no-preference"});
+  await page.clock.install();
+  await installRemoteBackend(page, baseURL!);
+  await page.goto("/tv/?focusdebug=1");
+  const projected = page.locator('#tv-action-layer canvas[style*="opacity: 1"]');
+  await expect(projected).toHaveCount(1);
+  await pauseClock(page);
+  await press(page, "ArrowDown");
+  await page.clock.runFor(90);
+  await press(page, "ArrowUp");
+  const values: { y: number; projected: boolean }[] = [];
+  for (let step=0;step<24;step++) {
+    await page.clock.runFor(16);
+    values.push(await page.evaluate(() => {
+      let y: number | undefined;
+      function walk(n: any) {
+        if (n.props.w === 1920 && n.props.h === 824) y = n.absY;
+        n.children?.forEach(walk);
+      }
+      walk((window as any).__viptvRenderer.stage.root);
+      if (y === undefined) throw Error("Hero row missing");
+      return {y, projected: !!document.querySelector('#tv-action-layer canvas[style*="opacity: 1"]')};
+    }));
+  }
+  expect(values.some(sample => sample.y < -1)).toBe(true);
+  expect(values.filter(sample => sample.y < 0 && sample.projected)).toEqual([]);
+  expect(values[values.length-1]).toEqual({y:0, projected:true});
+});
+
+for (const renderer of ["webgl", "canvas"]) test(`${renderer}: crossing the wide rail reuses only three shelves`, async ({page, baseURL}) => {
+  await fixture(page, baseURL!, 4, renderer);
+  const labels = () => page.evaluate(() => {
+    const rows: { title: string; y: number }[] = [];
+    function walk(n: any) {
+      if (["Continue Watching", "My List", "Short row"].includes(n.viptvText) || /^extra-/.test(n.viptvText || "")) {
+        if (n.props.fontSize === 30) rows.push({title:n.viptvText, y:n.absY});
+      }
+      n.children?.forEach(walk);
+    }
+    walk((window as any).__viptvRenderer.stage.root);
+    return rows.sort((a,b) => a.y - b.y).map(row => row.title);
+  });
+  const wide = ["Continue Watching", "My List", "Short row"];
+  await expect.poll(labels).toEqual(wide);
+  for (let i = 0; i < 2; i++) {
+    await press(page, "ArrowDown", "ArrowDown", "ArrowDown");
+    await expect.poll(labels).toEqual(["Short row", "extra-0", "extra-1"]);
+    await press(page, "ArrowUp", "ArrowUp", "ArrowUp");
+    await expect.poll(labels).toEqual(wide);
+  }
 });

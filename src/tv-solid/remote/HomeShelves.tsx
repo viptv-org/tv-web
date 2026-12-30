@@ -75,18 +75,11 @@ export function HomeShelves(props: {
         offset += (row.id === "continue" ? 237.6 : 382.8) + 156;
       return value;
     }).filter(model => shown(model.row, model.index))
-      .map((model, ordinal) => ({ ...model, ordinal,
-        slot: ordinal === 0 && model.row.id === "continue" ? -1 : ordinal % 3 }));
+      .map((model, ordinal) => ({ ...model, slot: ordinal % 3 }));
   });
   const active = createMemo(() => Math.max(0, models().findIndex(model => model.index === props.row)));
   const windowStart = createMemo(() => Math.max(0, Math.min(active() - 1, models().length - 3)));
-  // Recycling a landscape rail into posters destroys every caption on the input path.
-  const window = createMemo(() => {
-    const list = models(), start = windowStart();
-    if (list[0]?.slot !== -1) return list.slice(start, start + 3);
-    const posters = Math.max(1, start);
-    return [list[0], ...list.slice(posters, posters + 3)];
-  });
+  const window = createMemo(() => models().slice(windowStart(), windowStart() + 3));
   const origin = createMemo(() => props.top - (models()[active()]?.offset ?? 0) - 530);
   const markers = createMemo(() => {
     const count = props.rows.length, gap = Math.min(8, 220 / (count * 2));
@@ -133,8 +126,7 @@ export function HomeShelves(props: {
               snap(railNode(), -layout().offset);snap(focusNode(), layout().focus);
             });
           });
-          const inWindow = () => model().ordinal >= windowStart() && model().ordinal < windowStart() + 3;
-          const alpha = createMemo(() => selected() || (moving() && inWindow()) ? 1 : 0);
+          const alpha = createMemo(() => selected() || moving() ? 1 : 0);
           const railStart = createMemo(() =>
             Math.min(layout().start, Math.max(0, cards().length - CARD_SLOTS)),
           );

@@ -43,7 +43,9 @@ export function MediaTile(props: {
       .map(url => imageSource(url, width, height))
       .filter(Boolean);
   });
-  const captionVisible = () => !props.poster || props.focused || props.focusedCaptions;
+  const captionVisible = () => !props.poster || props.focused || !!props.focusedCaptions;
+  // Only a slot previously used for landscape cards needs both caption nodes on reversal.
+  const reuseCaptions = createMemo(wasWide => wasWide || !props.poster, false);
   const [failed, setFailed] = createSignal<string[]>([]);
   const [loadedUri, setLoadedUri] = createSignal<string>();
   createEffect(() => {
@@ -201,8 +203,8 @@ export function MediaTile(props: {
           </TvView>
         </Show>
       </TvView>
-      <Show when={captionVisible()}>
-        <TvView y={props.h + 14} w={props.w} h={66}>
+      <Show when={reuseCaptions() || captionVisible()}>
+        <TvView y={props.h + 14} w={props.w} h={66} show={captionVisible()}>
           <NameLabel
             x={0}
             y={0}

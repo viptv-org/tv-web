@@ -71,8 +71,25 @@ export function PremiereHero(props: PremiereProps) {
   const resume = () => hasSavedPosition(props.card);
   const playWidth = createMemo(() => resume() ? 248 : 208);
   let playLabel: ElementNode, savedLabel: ElementNode;
+  let hero: ElementNode;
+  const [atRest, setAtRest] = createSignal(false);
+  const rowVisible = createMemo(() => props.visible);
+  createEffect(() => {
+    setAtRest(false);
+    if (!rowVisible()) return;
+    if (typeof document === "undefined" || document.documentElement?.dataset?.rendererBackend !== "webgl") return;
+    let frame = 0;
+    // A quick reversal keeps this component alive while the copy is still travelling.
+    const reveal = () => {
+      if (!hero?.rendered) return;
+      if (hero.lng.y === 0) setAtRest(true);
+      else frame = requestAnimationFrame(reveal);
+    };
+    const cancel = afterPreparedFrame(reveal);
+    onCleanup(() => { cancel(); cancelAnimationFrame(frame); });
+  });
   const savedIcon = createMemo(() => props.saved ? "check" : "plus");
-  const action = createFocusLayer("tv-action-layer", 662, 76, () => props.action, () => !props.visible || !props.ready || !!props.covered, () => {
+  const action = createFocusLayer("tv-action-layer", 662, 76, () => props.action, () => !atRest() || !props.visible || !props.ready || !!props.covered, () => {
     const w = playWidth(), saved = savedIcon();
     textScale();
     return renderer => [
@@ -85,7 +102,7 @@ export function PremiereHero(props: PremiereProps) {
       texture: renderer.createTexture("ImageTexture", { src: icon(button.glyph, true), type: "svg", w: 28, h: 28 }),
     }));
   });
-  return <TvView w={1920} h={824} y={props.visible ? 0 : -700} show={props.visible}
+  return <TvView nodeRef={(node: ElementNode) => hero = node} w={1920} h={824} y={props.visible ? 0 : -700} show={props.visible}
     transition={reducedMotion() ? undefined : copyMotion}>
     <TvView x={LAYOUT.inset} w={820} h={740}>
       <Show when={!titleLogoRequest(props.card)}>

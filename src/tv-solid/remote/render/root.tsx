@@ -249,7 +249,8 @@ export function RootScreen(props: { view: AppView }) {
     preparationParent()?.item, home()));
   const playingTitle = createMemo(() => playbackParent(activeAction()?.card,
     preparationParent()?.item, home(), pickerCard()));
-  const focusCovered = () => !!overlay() || !!profileEditor() || screenSaver() || !!error() || !!pending() || overlayClosing();
+  const focusCovered = () => !!overlay() || overlayClosing() || !!profileEditor() || screenSaver() ||
+    !!error() || !!pending() || loading() || sourceLoading() || !!openingSource() || initialBuffering();
   const welcomeChoiceCount = () => 1 + (setup.registration() ? 1 : 0) + (serverConfigurable ? 1 : 0);
   return (
     <>
