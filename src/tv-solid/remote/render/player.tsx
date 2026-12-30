@@ -1,7 +1,7 @@
 /** @jsxImportSource @solidtv/solid */
 import { TIMING_PANEL } from "../player/timing-overlay";
 import { TRACK_PANEL } from "../player/track-panel-layout";
-import { For, Show, type Accessor } from "solid-js";
+import { createMemo, For, Show, type Accessor } from "solid-js";
 import { TvView } from "../../runtime";
 import { Label } from "../visuals";
 import { FRAME, LAYOUT } from "../layout";
@@ -57,7 +57,7 @@ export function PlayerChrome(props: {
 }) {
   const player = () => props.screen === "player" && !props.overlay;
   const preparing = () => props.openingSource || !!props.initialBuffering;
-  const cueStyle = () => overlayCaptionStyle(props.subtitleAppearance);
+  const cueStyle = createMemo(() => overlayCaptionStyle(props.subtitleAppearance));
   const cueFontSize = () => cueStyle().fontSize;
   const cueLines = () => {
     const text = props.subtitleCue?.trim() ?? "";

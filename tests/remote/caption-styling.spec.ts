@@ -48,5 +48,16 @@ for (const platform of ['web', 'webos', 'tizen']) {
     expect(style).toContain('color: rgba(255, 225, 107, 1)');
     expect(style).toContain('background-color: rgba(0, 0, 0, 0.749)');
     expect(style).toContain('text-shadow: 0.06em 0.06em 0.06em #000');
+    // Time and buffer updates must not recreate the entire ::cue stylesheet.
+    const stable = await page.evaluate(async () => {
+      const video = document.querySelector("video")!;
+      const original = document.querySelector("#tv-caption-style")!;
+      const rule = original.firstChild;
+      for (let i = 0; i < 2; i++) {
+        await new Promise(resolve => video.addEventListener("timeupdate", resolve, { once: true }));
+      }
+      return original === document.querySelector("#tv-caption-style") && original.firstChild === rule;
+    });
+    expect(stable).toBe(true);
   });
 }

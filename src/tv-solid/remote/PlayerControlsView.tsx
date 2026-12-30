@@ -47,8 +47,16 @@ const CHROME_SUBTITLE_Y = 110;
 const CHROME_RIGHT_WIDTH = 360;
 
 export function PlayerControlsView(props: { playback: PlaybackChrome; focus: PlayerFocus }) {
-  const timelineFraction = () => Math.max(0, Math.min(1,
-    (props.focus.preview() ?? props.playback.snapshot()?.time.positionSeconds ?? 0) / (props.playback.snapshot()?.time.durationSeconds || 1)));
+  const duration = createMemo(() => props.playback.snapshot()?.time.durationSeconds ?? 0);
+  const position = createMemo(() => props.playback.snapshot()?.time.positionSeconds ?? 0);
+  const elapsedSecond = createMemo(() => Math.floor(position()));
+  const remainingSecond = createMemo(() => Math.max(0, Math.floor(duration() - position())));
+  const fraction = (seconds: number) => Math.max(0, Math.min(1, seconds / (duration() || 1)));
+  const timelineFraction = () => fraction(props.focus.preview() ?? position());
+  const buffered = createMemo(() => props.playback.snapshot()?.time.bufferedRanges, undefined, {
+    equals: (a, b) => a === b || (!!a && !!b && a.length === b.length &&
+      a.every((range, i) => range.start === b[i].start && range.end === b[i].end)),
+  });
   const playing = createMemo(() => props.playback.snapshot()?.state === "playing");
   const titleText = () => props.playback.card()?.title ?? "";
   const titleX = () => (props.playback.live?.() ? LAYOUT.inset + 78 : LAYOUT.inset);
@@ -128,10 +136,7 @@ export function PlayerControlsView(props: { playback: PlaybackChrome; focus: Pla
           fill would append its quads over it. */}
       <TvView x={LAYOUT.inset} y={LAYOUT.timeline} w={CONTENT_WIDTH} h={8}>
         <Index
-          each={bufferedSegments(
-            props.playback.snapshot()?.time.bufferedRanges,
-            props.playback.snapshot()?.time.durationSeconds,
-          )}
+          each={bufferedSegments(buffered(), duration())}
         >
           {(segment) => (
             <TvView
@@ -147,20 +152,13 @@ export function PlayerControlsView(props: { playback: PlaybackChrome; focus: Pla
       <TvView
         x={LAYOUT.inset}
         y={LAYOUT.timeline}
-        w={
-          Math.round(CONTENT_WIDTH * Math.min(1, Math.max(0,
-            (props.playback.snapshot()?.time.positionSeconds ?? 0) /
-            (props.playback.snapshot()?.time.durationSeconds || 1))))
-        }
+        w={Math.round(CONTENT_WIDTH * fraction(position()))}
         h={8}
         color={palette.accent}
       />
       <TvView x={LAYOUT.inset} y={LAYOUT.timeline} w={CONTENT_WIDTH} h={8}>
         <Index
-          each={timelineSegments(
-            props.playback.segments?.(),
-            props.playback.snapshot()?.time.durationSeconds,
-          )}
+          each={timelineSegments(props.playback.segments?.(), duration())}
         >
           {(marker) => (
             <TvView
@@ -185,7 +183,7 @@ export function PlayerControlsView(props: { playback: PlaybackChrome; focus: Pla
         x={LAYOUT.inset}
         y={970}
         size={22}
-        content={clock(props.playback.snapshot()?.time.positionSeconds ?? 0)}
+        content={clock(elapsedSecond())}
       />
       <Label
         x={1660}
@@ -193,7 +191,7 @@ export function PlayerControlsView(props: { playback: PlaybackChrome; focus: Pla
         w={164}
         align="right"
         size={22}
-        content={`−${clock(Math.max(0, (props.playback.snapshot()?.time.durationSeconds ?? 0) - (props.playback.snapshot()?.time.positionSeconds ?? 0)))}`}
+        content={`−${clock(remainingSecond())}`}
       />
     </Show>
     <Show when={props.focus.preview() === undefined}>

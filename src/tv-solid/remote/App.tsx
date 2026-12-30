@@ -53,7 +53,7 @@ export function createRemoteTvApp(
     const {
       setError, playbackError, busy, loading,
       screen, zone, setZone, column, setColumn, row, setRow, choice, setChoice,
-      selected, snapshot, captionOverride,
+      selected, snapshot,
     } = tv;
     const model = createAppModel();
     const {
@@ -267,8 +267,8 @@ export function createRemoteTvApp(
 
     createAppEffects({
       api, signal: () => scopeSignal(), screen, home, busy, overlay: () => overlay(), selected, seasonIndex,
-      preferences, snapshot, showControls: tv.showControls, captionOverride, replaceHome: value => replaceHome(value, { partial: false }), fail: error => fail(error),
-      progressFreshness: shell.progressFreshness, progressRefresh: shell.progressRefresh, refreshDetail, player, cardKey,
+      preferences, snapshot, showControls: tv.showControls, captionSettings: scenes.captionSettings, replaceHome: value => replaceHome(value, { partial: false }), fail: error => fail(error),
+      progressFreshness: shell.progressFreshness, progressRefresh: shell.progressRefresh, refreshDetail, cardKey,
       start: () => start(), autoStart: options.autoStart !== false,
       // Sleep the render loop only when the viewer cannot see any UI at all:
       // no controls, overlay, Next offer/countdown, loading, buffering, error,

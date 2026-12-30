@@ -1,4 +1,4 @@
-import { onCleanup } from "solid-js";
+import { createMemo, createRenderEffect, onCleanup, type Accessor } from "solid-js";
 import type { RemotePlayback } from "../playback";
 import type { Preferences } from "../types";
 import {
@@ -144,19 +144,29 @@ export function placeBrowserCues(video: CueHost | null | undefined, line: number
   state.known = known;
 }
 
-export function applyCaptionAppearance(appearance: Appearance, preferencesValue: Preferences["preferences"] | undefined, covered = 0) {
+// Some TVs add tracks without firing addtrack, so check the list on playback ticks.
+export function bindCaptionAppearance(
+  appearance: Accessor<Appearance>,
+  preferences: Accessor<Preferences["preferences"] | undefined>,
+  covered: Accessor<number>,
+  playbackTick?: Accessor<unknown>,
+) {
   const nativeAppearance = (globalThis as any).__viptvApplyCaptionAppearance;
   if (typeof nativeAppearance === "function") {
-    nativeAppearance(appliedCaptionAppearance(appearance, preferencesValue));
+    createRenderEffect(() => nativeAppearance(appliedCaptionAppearance(appearance(), preferences())));
     return;
   }
-  let style = document.getElementById("tv-caption-style");
-  if (!style) {
-    style = document.createElement("style");
+  const style = document.getElementById("tv-caption-style") ?? document.createElement("style");
+  if (!style.parentNode) {
     style.id = "tv-caption-style";
     document.head.append(style);
   }
-  style.textContent = `#tv-video::cue { ${browserCaptionDeclarations(appearance, preferencesValue)}; }`;
-  placeBrowserCues(document.getElementById("tv-video") as unknown as { textTracks?: BrowserTracks } | null, browserCueLine(appearance as CaptionAppearanceInput | undefined, preferencesValue as CaptionPreferenceInput | undefined, covered));
-  onCleanup(() => style?.remove());
+  onCleanup(() => style.remove());
+  const rule = createMemo(() => `#tv-video::cue { ${browserCaptionDeclarations(appearance(), preferences())}; }`);
+  createRenderEffect(() => { style.textContent = rule(); });
+  const line = createMemo(() => browserCueLine(appearance(), preferences(), covered()));
+  createRenderEffect(() => {
+    playbackTick?.();
+    placeBrowserCues(document.getElementById("tv-video") as CueHost | null, line());
+  });
 }

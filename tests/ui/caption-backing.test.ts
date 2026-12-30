@@ -19,7 +19,7 @@ import {
 } from "../../src/tv-solid/remote/player/caption-backing";
 import {
   appliedCaptionAppearance,
-  applyCaptionAppearance,
+  bindCaptionAppearance,
   browserCaptionDeclarations,
   placeBrowserCues,
 } from "../../src/tv-solid/remote/player/caption-appearance";
@@ -166,7 +166,7 @@ describe("browser cue rule", () => {
 
   it("installs the same rule in the video style element", () => {
     createRoot(dispose => {
-      applyCaptionAppearance({ background_color: "#00000000" } as any, undefined);
+      bindCaptionAppearance(() => ({ background_color: "#00000000" } as any), () => undefined, () => 0);
       const style = document.getElementById("tv-caption-style");
       expect(style?.textContent).toBe(`#tv-video::cue { ${browserCaptionDeclarations({ background_color: "#00000000" } as any, undefined)}; }`);
       expect(style?.textContent).toContain("text-shadow:");
@@ -314,7 +314,7 @@ describe("browser cue position", () => {
     Object.defineProperty(video, "textTracks", { value: Object.assign([track] as any, { addEventListener: () => {} }) });
     document.body.append(video);
     createRoot(dispose => {
-      applyCaptionAppearance({ edge_style: "shadow", lift: 20 } as any, undefined, 0);
+      bindCaptionAppearance(() => ({ edge_style: "shadow", lift: 20 } as any), () => undefined, () => 0);
       expect(auto.line).toBe(-5);
       dispose();
     });
@@ -341,7 +341,7 @@ describe("native caption appearance", () => {
   it("hands the resolved appearance to the native host instead of a css rule", () => {
     const host = vi.fn();
     (globalThis as any).__viptvApplyCaptionAppearance = host;
-    applyCaptionAppearance({ background_color: "#00000000", text_color: "#FFFF00", font_scale: 0.8 } as any, undefined);
+    bindCaptionAppearance(() => ({ background_color: "#00000000", text_color: "#FFFF00", font_scale: 0.8 }), () => undefined, () => 0);
     expect(host).toHaveBeenCalledWith({
       font_scale: 0.8,
       text_color: "rgba(255, 255, 0, 1)",
