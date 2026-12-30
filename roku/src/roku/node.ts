@@ -24,6 +24,7 @@ export { ShaderHandle } from './shader-handle';
 const APP_W = 1920;
 const APP_H = 1080;
 let nextUid = 1;
+let geometryEpoch = 0;
 
 function weightOf(family: string, weight: any): { family: string; weight: number } {
   let fam = String(family || 'Roboto');
@@ -64,7 +65,8 @@ export class RokuNode extends Events {
 
   private _parent: RokuNode | null = null;
   private _children: RokuNode[] = [];
-  private _worldValid = false;
+  private _worldEpoch = -1;
+  private _worldChangedAt = -1;
   private _worldX = 0;
   private _worldY = 0;
   private _worldRtl = false;
@@ -466,22 +468,26 @@ export class RokuNode extends Events {
   }
 
   private invalidateWorld() {
-    // A cached descendant always has a cached path to the root.
-    if (!this._worldValid) return;
-    this._worldValid = false;
-    for (let i = 0; i < this._children.length; i++) this._children[i].invalidateWorld();
+    if (this._worldEpoch === -1) return;
+    this._worldEpoch = -1;
+    if (this._children.length) geometryEpoch++;
   }
 
   private updateWorld() {
-    if (this._worldValid) return;
+    if (this._worldEpoch === geometryEpoch) return;
     const parent = this._parent;
     if (parent) parent.updateWorld();
+    // Validating an unchanged parent must not invalidate its descendants.
+    if (this._worldEpoch !== -1 && (!parent || parent._worldChangedAt <= this._worldEpoch)) {
+      this._worldEpoch = geometryEpoch;
+      return;
+    }
     this._worldRtl = this._rtl ?? parent?._worldRtl ?? false;
-    const width = this.boxW;
+    const width = this._mountX || (parent && this._worldRtl) ? this.boxW : 0;
     const localX = parent && this._worldRtl ? parent.boxW - this._x - width : this._x;
     this._worldX = (parent?._worldX ?? 0) + localX - this._mountX * width;
-    this._worldY = (parent?._worldY ?? 0) + this._y - this._mountY * this.boxH;
-    this._worldValid = true;
+    this._worldY = (parent?._worldY ?? 0) + this._y - (this._mountY ? this._mountY * this.boxH : 0);
+    this._worldChangedAt = this._worldEpoch = geometryEpoch;
   }
 
   get absX(): number { this.updateWorld(); return this._worldX; }

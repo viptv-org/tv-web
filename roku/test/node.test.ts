@@ -139,12 +139,13 @@ it("keeps sibling shelves cached while one shelf scrolls and cards move between 
     new RokuNode(renderer, { __viptvVirtual: true, parent: scene, y: index * 300 }));
   let stationaryReads = 0;
   const cards = shelves.map((shelf, row) => Array.from({ length: 12 }, (_, index) => {
-    const card = new RokuNode(renderer, { __viptvVirtual: true, parent: shelf, x: index * 240, w: 220 });
+    const card = new RokuNode(renderer, { __viptvVirtual: true, parent: shelf, x: index * 240, w: 220, mountX: row === 1 ? 0 : 0.5 });
     if (row !== 1) Object.defineProperty(card, "boxW", { get() { stationaryReads++; return 220; } });
     return card;
   }));
   const positions = () => cards.map(row => row.map(card => card.absX));
   const initial = positions();
+  expect(stationaryReads).toBe(24);
   stationaryReads = 0;
   for (let frame = 1; frame <= 60; frame++) {
     shelves[1].x = -frame * 4;
