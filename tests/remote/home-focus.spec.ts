@@ -363,15 +363,24 @@ test("Canvas retries a failed caption upload without retaining the previous post
   await page.goto("/tv/?focusdebug=1");
   await expect(state(page)).toHaveAttribute("data-tv-ready", "true");
   await press(page, "ArrowDown");
-  const titlePixels = () => page.evaluate(() => {
+  const titlePixels = (title: string) => page.evaluate(title => {
+    const { renderList } = (window as any).__viptvRenderer.stage;
+    if (!renderList.some((node: any) => node.viptvText === title && node.textureLoaded &&
+      Math.round(node.absX) === 96 && Math.round(node.absY) === 994)) return 0;
     const context = document.querySelector<HTMLCanvasElement>("#app > canvas")!.getContext("2d")!;
     const rgba = context.getImageData(96, 991, 248, 34).data;
     let hash = 0;
-    for (let i = 0; i < rgba.length; i += 4) hash = (hash + (i % 97 + 1) * Math.max(0, rgba[i] - 80)) >>> 0;
+    for (let i = 0; i < rgba.length; i += 4) {
+      // Transparent pixels expose the unblended glyph edges until the shelf background arrives.
+      if (rgba[i + 3] !== 255) return 0;
+      hash = (hash + (i % 97 + 1) * Math.max(0, rgba[i] - 80)) >>> 0;
+    }
     return hash;
-  });
-  await expect.poll(titlePixels).toBeGreaterThan(0);
-  const first = await titlePixels();
+  }, title);
+  const original = () => titlePixels("First title");
+  const other = () => titlePixels("Other 1");
+  await expect.poll(original).toBeGreaterThan(0);
+  const first = await original();
   await page.evaluate(() => {
     const manager = (window as any).__viptvRenderer.stage.txManager;
     const upload = manager.uploadTexture;
@@ -389,14 +398,14 @@ test("Canvas retries a failed caption upload without retaining the previous post
   await press(page, "ArrowRight");
   await expect.poll(() => page.evaluate(() => (window as any).missedCaption)).toBe(true);
   await expect.poll(async () => {
-    const value = await titlePixels();
+    const value = await other();
     return value > 0 && value !== first;
   }).toBe(true);
-  const recovered = await titlePixels();
+  const recovered = await other();
   await press(page, "ArrowLeft");
-  await expect.poll(titlePixels).toBe(first);
+  await expect.poll(original).toBe(first);
   await press(page, "ArrowRight");
-  await expect.poll(titlePixels).toBe(recovered);
+  await expect.poll(other).toBe(recovered);
 });
 
 test("a focus strip with solid fills but no glyphs leaves the live controls in place", async ({page, baseURL}) => {

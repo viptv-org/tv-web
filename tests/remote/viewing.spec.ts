@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { installRemoteBackend } from "../preview/remote-backend";
+import { hold } from "./held-answers";
 import { pauseClock } from "../preview/pause-clock";
 import { focusPlayerTool, openNavigation } from "./navigation-helpers";
 import { SETTINGS_TABS } from "../../src/tv-solid/remote/settings/groups";
@@ -643,20 +644,25 @@ test("loading My List cannot activate stale cards from the previous catalog", as
   page,
   baseURL,
 }) => {
-  const fixture = await installRemoteBackend(page, baseURL!, {
-    delayLibrary: true,
-  });
+  const fixture = await installRemoteBackend(page, baseURL!);
   await page.goto("/tv/?platform=vizio");
   await expect(screen(page)).toHaveAttribute("data-tv-screen", "home");
   await navigate(page, "movie");
   await expect(screen(page)).toHaveAttribute("data-tv-ready", "true");
+  const library = await hold(page, "**/library?**");
   await navigate(page, "library");
+  await library.asked();
   await expect(screen(page)).toHaveAttribute("data-tv-screen", "library");
+  await expect(screen(page)).toHaveAttribute("data-tv-ready", "false");
+  const before = fixture.requests.length;
   await page.keyboard.press("Enter");
+  library.release();
   await expect(screen(page)).toHaveAttribute("data-tv-ready", "true");
-  expect(fixture.requests.some((r) => r.path.startsWith("/api/meta/"))).toBe(
-    false,
-  );
+  await expect(screen(page)).toHaveAttribute("data-tv-screen", "library");
+  await expect(screen(page)).toHaveAttribute("data-tv-overlay", "");
+  expect(fixture.requests.slice(before).filter(({ path }) =>
+    path.startsWith("/api/meta/") || path.endsWith("/viewing-action") || path === "/api/playback",
+  )).toEqual([]);
 });
 test("the 700ms hold opens the menu before release and cannot activate twice", async ({
   page,

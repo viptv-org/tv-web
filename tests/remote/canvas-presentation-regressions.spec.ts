@@ -108,31 +108,40 @@ for (const viewport of [{ width: 1920, height: 1080 }, { width: 1540, height: 75
 }
 
 for (const viewport of [{ width: 1920, height: 1080 }, { width: 1540, height: 754 }]) {
-  test(`Canvas bright artwork waits for its gradient (${viewport.width})`, async ({ page, baseURL }, info) => {
+  test(`Canvas protects bright Premiere artwork and waits for the shelf gradient (${viewport.width})`, async ({ page, baseURL }, info) => {
     await page.setViewportSize(viewport);
     await forceCanvas(page);
     const fixture = await installRemoteBackend(page, baseURL!);
     const home = fixture.bootstrap().home!;
     const card = { ...fixture.card, logo: null, landscape: `${baseURL}/white-art.svg` };
     home.hero = card; home.featured = [card];
+    home.rows[0].cards = [card];
     await page.route('**/white-art.svg', route => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080"><path fill="white" d="M0 0h1920v1080H0z"/></svg>' }));
     let release!: () => void;
     const held = new Promise<void>(resolve => { release = resolve; });
     await page.route('**/tv-artwork/*.png', async route => { await held; await route.continue().catch(() => {}); });
     await page.goto('/tv/?focusdebug=1');
     await expect(page.locator('html')).toHaveAttribute('data-tv-ready', 'true');
-    const sample = () => page.evaluate(() => {
+    const sample = (left: number) => page.evaluate(left => {
       const canvas = document.querySelector('#app canvas') as HTMLCanvasElement;
       const ctx = canvas.getContext('2d')!, scale = canvas.width / 1920;
-      return [850, 1700].map(x => [...ctx.getImageData(Math.round(x * scale), Math.round(550 * scale), 1, 1).data].slice(0, 3));
-    });
-    await expect.poll(async () => Math.max(...(await sample())[1])).toBeLessThan(50);
+      return [left, 1700].map(x => [...ctx.getImageData(Math.round(x * scale), Math.round(550 * scale), 1, 1).data].slice(0, 3));
+    }, left);
+    await expect.poll(async () => Math.min(...(await sample(725))[1])).toBeGreaterThan(150);
+    expect(Math.max(...(await sample(725))[0])).toBeLessThan(80);
+    await page.keyboard.press('ArrowDown');
+    await expect(page.locator('html')).toHaveAttribute('data-tv-focus', /^rows:/);
+    await page.waitForFunction(src => {
+      const loaded = (node: any): boolean =>
+        (node.texture?.props?.src === src && node.props.w === 1920 && node.textureLoaded) ||
+        node.children?.some(loaded);
+      return loaded((window as any).__viptvRenderer.stage.root);
+    }, card.landscape);
+    await expect.poll(async () => Math.max(...(await sample(850))[1])).toBeLessThan(50);
     await page.screenshot({ path: info.outputPath('gradient-preparing.png') });
     release();
-    await expect.poll(async () => Math.min(...(await sample())[1])).toBeGreaterThan(150);
-    // The ambient band's wash keeps the synopsis column at most ~30% of the
-    // artwork's brightness; the old design kept it black.
-    expect(Math.max(...(await sample())[0])).toBeLessThan(80);
+    await expect.poll(async () => Math.min(...(await sample(850))[1])).toBeGreaterThan(150);
+    expect(Math.max(...(await sample(850))[0])).toBeLessThan(80);
     await page.screenshot({ path: info.outputPath('gradient-ready.png') });
   });
 }
@@ -167,7 +176,9 @@ test('Canvas buffering retains lease controls and paints a thumb only with timel
     return { texts, thumbs, bright };
   });
   const idle = await paint(); expect(idle.thumbs).toBe(0); await expect.poll(async () => (await paint()).bright).toBe(0);
-  expect(idle.texts).toContain('Source'); expect(idle.texts).toContain('Audio & subtitles');
+  expect(idle.texts).toContain('Buffering…');
+  const tools = page.getByRole('toolbar', { name: 'Playback' });
+  for (const name of ['Source', 'Audio & subtitles']) await expect(tools.getByRole('button', { name })).toBeVisible();
   await page.screenshot({ path: info.outputPath('buffering-tools.png') });
   await page.keyboard.press('ArrowDown'); await expect(state).toHaveAttribute('data-tv-player-timeline-focus', 'true');
   const focused = await paint(); expect(focused.thumbs).toBe(1); await expect.poll(async () => (await paint()).bright).toBeGreaterThan(10);

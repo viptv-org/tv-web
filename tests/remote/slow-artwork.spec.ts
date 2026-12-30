@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { premiereBackdrop } from './hero-geometry';
 import { installRemoteBackend, referenceRoot } from '../preview/remote-backend';
 
 const texts = (page: Page) => page.evaluate(() => {
@@ -7,17 +8,17 @@ const texts = (page: Page) => page.evaluate(() => {
   walk((window as any).__viptvRenderer.stage.root);
   return values;
 });
-const artwork = (page: Page) => page.evaluate(() => {
+const artwork = (page: Page) => page.evaluate(hero => {
   const nodes: { id: number; src: string; visible: boolean }[] = [];
   function walk(node: any) {
     const src = node.texture?.props?.src;
-    if (typeof src === 'string' && (src.includes('/slow-') || src.includes('/api/images/clearlogo/v1/tt999.png')))
+    if (typeof src === 'string' && ((src.includes('/slow-') && node.props.w === hero.w && node.props.h === hero.h) || src.includes('/api/images/clearlogo/v1/tt999.png')))
       nodes.push({ id: node.id, src, visible: node.isRenderable });
     node.children?.forEach(walk);
   }
   walk((window as any).__viptvRenderer.stage.root);
   return nodes;
-});
+}, premiereBackdrop);
 
 for (const first of [true, false]) test(`slow ${first ? 'first' : 'replacement'} artwork stays mounted and recovers after the former deadline`, async ({ page, baseURL }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -49,11 +50,11 @@ for (const first of [true, false]) test(`slow ${first ? 'first' : 'replacement'}
   if (!first) {
     await expect.poll(async () => {
       await page.clock.runFor(32);
-      return page.evaluate(src => {
+      return page.evaluate(({ src, hero }) => {
         let painted = false;
-        function walk(node:any) { if (node.isRenderable && node.props.w === 1920 && (node.props.h === 901 || node.props.h === 738 || node.props.h === 622) && node.texture?.props?.src === src) painted = true; node.children?.forEach(walk); }
+        function walk(node:any) { if (node.isRenderable && node.props.w === hero.w && node.props.h === hero.h && node.texture?.props?.src === src) painted = true; node.children?.forEach(walk); }
         walk((window as any).__viptvRenderer.stage.root); return painted;
-      }, initial.landscape);
+      }, { src: initial.landscape, hero: premiereBackdrop });
     }).toBe(true);
     await page.clock.fastForward(9100);
   }

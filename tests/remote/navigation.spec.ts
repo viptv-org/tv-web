@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { installRemoteBackend } from '../preview/remote-backend';
-import { openNavigation } from './navigation-helpers';
+import { enterGridFromCollection, openNavigation } from './navigation-helpers';
 const state = (page: Page) => page.locator('html');
 async function keys(page: Page, ...keys: string[]) { for(const key of keys) await page.keyboard.press(key); }
 async function ready(page: Page, screen='home') {
@@ -59,7 +59,8 @@ test('Back cannot revive a now-unavailable catalog from detail history', async (
   const fixture=await installRemoteBackend(page,baseURL!);
   await page.goto('/tv/?platform=vizio');await ready(page);
   await keys(page,'ArrowUp','ArrowRight','Enter');await ready(page,'movie');
-  await keys(page,'ArrowDown','Enter');await ready(page,'detail');
+  await keys(page,'ArrowDown');await enterGridFromCollection(page);
+  await keys(page,'Enter');await ready(page,'detail');
   fixture.setNavigation(['home','library','profiles']);
   await page.clock.fastForward(16000);
   await expect(state(page)).toHaveAttribute('data-tv-navigation','home,library,profiles');

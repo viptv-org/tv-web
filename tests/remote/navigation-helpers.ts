@@ -15,6 +15,15 @@ export async function focusPlayerTool(page: Page, id: string) {
   await expect(state).toHaveAttribute('data-tv-source-choice', String(target));
 }
 
+export async function enterGridFromCollection(page: Page, index = 0) {
+  const state = page.locator('html');
+  await expect(state).toHaveAttribute('data-tv-focus', /^collection:0:/);
+  await page.keyboard.press('ArrowDown');
+  await expect(state).toHaveAttribute('data-tv-focus', /^collection:0:/);
+  await page.keyboard.press('ArrowDown');
+  await expect(state).toHaveAttribute('data-tv-focus', new RegExp(`^content:${index}:`));
+}
+
 export async function focusSettingsRow(page: Page, row: number) {
   const state = page.locator('html');
   const focus = await state.getAttribute('data-tv-focus');

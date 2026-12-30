@@ -33,3 +33,10 @@ export const LAYOUT = {
 
 /** The width of the content area between the insets. */
 export const CONTENT_WIDTH = LAYOUT.rightEdge - LAYOUT.inset;
+
+export const DOUBLE_FEATURE = { width: 1488, height: 578, nextX: 1610, nextWidth: 302 } as const;
+export const LINEUP = { x: 60, width: 1350, height: 680 } as const;
+export const FILMSTRIP = { step: 161, width: 145, height: 470 } as const;
+export const catalogTop = (library: boolean) => library ? 208 : 212;
+export const collectionHeight = (layout: "double" | "lineup" | "filmstrip" | undefined) =>
+  layout === "lineup" ? 704 : 660;

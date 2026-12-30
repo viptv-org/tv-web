@@ -46,6 +46,7 @@ test("Canvas2D alpha fades allocate zero offscreen canvases for white-RGB nodes"
   baseURL,
 }) => {
   await openCanvasHome(page, baseURL!);
+  await expect(page.locator("#tv-nav-layer,#tv-action-layer")).toHaveCount(2);
 
   const stats = await page.evaluate(async () => {
     const renderer = (window as any).__viptvRenderer;

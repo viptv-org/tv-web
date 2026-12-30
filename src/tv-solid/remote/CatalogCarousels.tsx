@@ -3,7 +3,7 @@ import { createMemo, createSignal, Index, Show } from "solid-js";
 import { TvView } from "../runtime";
 import type { CatalogAction, CatalogCarousel } from "./catalog-carousel";
 import { imagePixels, imageSource } from "./image-source";
-import { CONTENT_WIDTH, LAYOUT } from "./layout";
+import { CONTENT_WIDTH, DOUBLE_FEATURE, FILMSTRIP, LAYOUT, LINEUP } from "./layout";
 import { reducedMotion } from "./motion";
 import { hasSavedPosition } from "./resume-position";
 import { sdfTextWidth } from "./text-measure";
@@ -88,23 +88,23 @@ function FeatureCopy(props: CarouselProps & { card: Card; compact?: boolean }) {
 
 export function DoubleFeature(props: CarouselProps) {
   const c = props.carousel;
-  const panelWidth = () => c.cards().length > 1 ? 1488 : CONTENT_WIDTH;
+  const panelWidth = () => c.cards().length > 1 ? DOUBLE_FEATURE.width : CONTENT_WIDTH;
   const next = () => c.cards().length > 1 && c.cards()[(c.index() + 1) % c.cards().length];
   return <Show when={c.current()}>{card =>
     <TvView w={1920} h={636}>
-      <TvView x={LAYOUT.inset} w={panelWidth()} h={578} color={palette.surface} shape="panel">
-        <TvView x={348}><Art card={card()} width={panelWidth() - 348} height={578} /></TvView>
-        <TvView x={348} w={625} h={578} colorLeft={palette.surface} colorRight="rgba(22,22,24,0)" />
+      <TvView x={LAYOUT.inset} w={panelWidth()} h={DOUBLE_FEATURE.height} color={palette.surface} shape="panel">
+        <TvView x={348}><Art card={card()} width={panelWidth() - 348} height={DOUBLE_FEATURE.height} /></TvView>
+        <TvView x={348} w={625} h={DOUBLE_FEATURE.height} colorLeft={palette.surface} colorRight="rgba(22,22,24,0)" />
         <TvView y={288} w={panelWidth()} h={290} colorTop={clear} colorBottom="rgba(11,11,12,.75)" />
         <FeatureCopy carousel={c} card={card()} compact />
       </TvView>
       <Show when={next()}>{later =>
-        <TvView x={1610} w={302} h={578}>
-          <TvView w={302} h={578} clipping>
-            <TvView x={-488}><Art card={later()} width={1028} height={578} limit={640} /></TvView>
+        <TvView x={DOUBLE_FEATURE.nextX} w={DOUBLE_FEATURE.nextWidth} h={DOUBLE_FEATURE.height}>
+          <TvView w={DOUBLE_FEATURE.nextWidth} h={DOUBLE_FEATURE.height} clipping>
+            <TvView x={-488}><Art card={later()} width={1028} height={DOUBLE_FEATURE.height} limit={640} /></TvView>
           </TvView>
-          <TvView w={302} h={200} colorTop="rgba(11,11,12,.7)" colorBottom={clear} />
-          <TvView y={220} w={302} h={358} colorTop={clear} colorBottom="rgba(11,11,12,.94)" />
+          <TvView w={DOUBLE_FEATURE.nextWidth} h={200} colorTop="rgba(11,11,12,.7)" colorBottom={clear} />
+          <TvView y={220} w={DOUBLE_FEATURE.nextWidth} h={358} colorTop={clear} colorBottom="rgba(11,11,12,.94)" />
           <Label x={32} y={32} size={18} letterspacing={2.5} font="Onest700" content="UP NEXT" />
           <TvView x={38} y={430}><Logo card={later()} maxWidth={226} h={108} centered title={later().title} size={24} /></TvView>
         </TvView>
@@ -124,10 +124,10 @@ export function DoubleFeature(props: CarouselProps) {
 export function Lineup(props: CarouselProps & { heading?: string }) {
   const c = props.carousel;
   return <Show when={c.current()}>{card =>
-    <TvView w={1920} h={680}>
-      <TvView x={60}><Art card={card()} width={1350} height={680} /></TvView>
-      <TvView x={60} w={860} h={680} colorLeft={palette.bg} colorRight={clear} />
-      <TvView x={900} w={510} h={680} colorLeft={clear} colorRight={palette.bg} />
+    <TvView w={1920} h={LINEUP.height}>
+      <TvView x={LINEUP.x}><Art card={card()} width={LINEUP.width} height={LINEUP.height} /></TvView>
+      <TvView x={LINEUP.x} w={860} h={LINEUP.height} colorLeft={palette.bg} colorRight={clear} />
+      <TvView x={900} w={510} h={LINEUP.height} colorLeft={clear} colorRight={palette.bg} />
       <TvView w={1410} h={115} colorTop={palette.bg} colorBottom={clear} />
       <TvView y={200} w={1410} h={480} colorTop={clear} colorBottom={palette.bg} />
       <FeatureCopy carousel={c} card={card()} />
@@ -155,18 +155,18 @@ export function Lineup(props: CarouselProps & { heading?: string }) {
 
 export function Filmstrip(props: CarouselProps) {
   const c = props.carousel;
-  const expanded = () => CONTENT_WIDTH - (c.visible().length - 1) * 161;
+  const expanded = () => CONTENT_WIDTH - (c.visible().length - 1) * FILMSTRIP.step;
   return <Show when={c.current()}>{card =>
     <TvView x={LAYOUT.inset} w={CONTENT_WIDTH} h={620}>
       <Index each={c.visible()}>{(item, i) => {
         const selected = () => i + c.first() === c.index();
-        const width = () => selected() ? expanded() : 145;
-        return <TvView x={i * 161 + (i + c.first() > c.index() ? expanded() - 145 : 0)} w={width()} h={470}
+        const width = () => selected() ? expanded() : FILMSTRIP.width;
+        return <TvView x={i * FILMSTRIP.step + (i + c.first() > c.index() ? expanded() - FILMSTRIP.width : 0)} w={width()} h={FILMSTRIP.height}
           clipping shape="panel" color={palette.surface} transition={reducedMotion() ? undefined : stripMotion}>
-          <Art card={item()} width={width()} height={470} poster={!selected()} />
+          <Art card={item()} width={width()} height={FILMSTRIP.height} poster={!selected()} />
           <TvView y={190} w={width()} h={280} colorTop={clear} colorBottom="rgba(11,11,12,.92)" />
           <Show when={selected()} fallback={
-            <Label centerY={426} align="center" maxwidth={145} font="Onest700" size={39} content={number(i + c.first())} />
+            <Label centerY={426} align="center" maxwidth={FILMSTRIP.width} font="Onest700" size={39} content={number(i + c.first())} />
           }>
             <TvView x={44} y={308}><Logo card={item()} maxWidth={580} h={120} title={item().title} size={42} /></TvView>
           </Show>

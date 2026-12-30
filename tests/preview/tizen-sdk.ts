@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 export async function installTizenSdkBoundary(page: Page) {
   await page.addInitScript(() => {
     let state = 'NONE', clock = 0, listener: any = {};
-    const calls: { play: number; pause: number; subtitles: number[]; silent: boolean[]; keys: string[] } = { play: 0, pause: 0, subtitles: [], silent: [], keys: [] };
+    const calls: { prepared: number; play: number; pause: number; subtitles: number[]; silent: boolean[]; keys: string[] } = { prepared: 0, play: 0, pause: 0, subtitles: [], silent: [], keys: [] };
     const avplay = {
       open() {
         if (!document.querySelector('#video-layer object[type="application/avplayer"]')) throw Error('Native surface missing');
@@ -11,7 +11,9 @@ export async function installTizenSdkBoundary(page: Page) {
       },
       close() { state = 'NONE'; }, stop() { state = 'IDLE'; },
       setListener(value: any) { listener = value; },
-      prepareAsync(ready: () => void) { state = 'READY'; setTimeout(ready, 0); },
+      prepareAsync(ready: () => void) {
+        setTimeout(() => { state = 'READY'; ready(); calls.prepared++; }, 0);
+      },
       play() {
         if (!['READY', 'PAUSED'].includes(state)) throw Error(`Invalid SDK play in ${state}`);
         state = 'PLAYING'; calls.play++; clock = 1000;

@@ -58,7 +58,9 @@ test('a catalog row stops at sixty titles, then a card opens its list with its f
   await press(page, 'Enter');
   await expect(state(page)).toHaveAttribute('data-tv-screen', 'movie');
   await focus(page, /^filters:0:/);
-  await expect.poll(() => drawn(page, 'Listed 0')).toBe(false);
+  await expect(state(page)).toHaveAttribute('data-tv-ready', 'true');
+  await expect.poll(() => drawn(page, 'See all')).toBe(false);
+  await expect.poll(() => drawn(page, 'Listed 0')).toBe(true);
   await expect.poll(() => asked.at(-1)).toEqual({ skip: asked.at(-1)!.skip, catalog: 'popular', values: [{ id: 'genre', values: ['action'] }] });
   for (const chosen of ['Catalog: Popular', 'Genre: Action']) await expect.poll(() => drawn(page, chosen)).toBe(true);
   await press(page, 'Escape');
@@ -77,10 +79,13 @@ test('Back returns to the card after the library changed while Browse was open',
   await toTheCard(page);
   await press(page, 'Enter');
   await focus(page, /^filters:0:/);
+  await expect(state(page)).toHaveAttribute('data-tv-ready', 'true');
   const before = backend.requests.length;
   backend.reviseCatalog([0]);
   await page.clock.fastForward(16_000);
-  await expect.poll(() => backend.requests.slice(before).some((request: any) => String(request.path ?? request).includes('/bootstrap'))).toBe(true);
+  await expect.poll(() => backend.requests.slice(before)
+    .map(request => request.path).filter(path => path.endsWith('/revisions') || path === '/api/bootstrap'))
+    .toEqual([expect.stringMatching(/\/revisions$/), '/api/bootstrap']);
   await press(page, 'Escape');
   await expect(state(page)).toHaveAttribute('data-tv-screen', 'home');
   await focus(page, /^rows:60:1:/);
