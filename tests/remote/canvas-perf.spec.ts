@@ -150,6 +150,81 @@ test("Canvas2D moves and removes a translucent tile without repainting distant a
   expect(result.restored).toBe(255);
 });
 
+const clippedShelf = (width: number) => test(`Canvas2D clips shelf motion without repainting artwork above it at ${width}`, async ({page, baseURL}) => {
+  await page.setViewportSize({ width, height: width * 9 / 16 });
+  await openCanvasHome(page, baseURL!);
+  const result = await page.evaluate(async () => {
+    const renderer = (window as any).__viptvRenderer;
+    for (const child of renderer.root.children) child.alpha = 0;
+    const ctx = document.querySelector<HTMLCanvasElement>("#app canvas")!.getContext("2d")!;
+    const frame = () => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    const ground = renderer.createNode({ parent: renderer.root, w: 1920, h: 1080, color: 0x112233ff });
+    const pixels = new ImageData(104, 80);
+    pixels.data.fill(255);
+    renderer.createNode({ parent: ground, x: 116, y: 120, w: 104, h: 80,
+      texture: renderer.createTexture("ImageTexture", { src: pixels }) });
+    const marker = renderer.createNode({ parent: ground, x: 332, y: 281, w: 8, h: 72, color: 0xf4f2eeff });
+    const viewport = renderer.createNode({ parent: ground, x: 96.25, y: 250.5, w: 220, h: 161, color: 0, clipping: true });
+    const collapsed = renderer.createNode({ parent: ground, w: 0, h: 0, clipping: true, color: 0 });
+    const hidden = renderer.createNode({ parent: collapsed, x: -400, y: -100, w: 660, h: 500, color: 0xe00000ff });
+    const card = renderer.createNode({ parent: viewport, x: -12, y: -180, w: 256, h: 260,
+      color: 0xeeeebbcc, shader: renderer.createShader("rounded", { radius: 15 }) });
+    for (let i = 0; i < 3; i++) {
+      renderer.requestRender();
+      await frame();
+    }
+    const draw = ctx.drawImage;
+    const ratio = ctx.canvas.width / 1920;
+    const w = Math.ceil(360 * ratio);
+    const read = () => ctx.getImageData(0, 0, w, Math.ceil(450 * ratio)).data;
+    let unrelated = 0;
+    const sample = () => ctx.getImageData(Math.floor(130 * ratio), Math.floor(353 * ratio), 1, 1).data[0];
+    const before = sample();
+    const initial = read();
+    const values: number[] = [];
+    let mismatch = false;
+    try {
+      for (const [top, y] of [[250.5, -118], [275.25, 100], [275.25, -420], [250.5, -180]]) {
+        ctx.drawImage = function (...args: Parameters<typeof draw>) {
+          unrelated++;
+          draw.apply(ctx, args);
+        } as typeof draw;
+        viewport.y = top;
+        card.y = y;
+        marker.y = y === -420 ? 340 : 281;
+        hidden.x = y === -420 ? -420 : -400;
+        await frame();
+        ctx.drawImage = draw;
+        values.push(sample());
+        const partial = read();
+        renderer.stage.setClearColor(0);
+        renderer.requestRender();
+        await frame();
+        const full = read();
+        mismatch ||= partial.some((value, i) => value !== full[i]);
+      }
+      const last = read();
+      const white = Math.floor(150 * ratio) * w + Math.floor(150 * ratio);
+      return { before, values, mismatch, unrelated, white: initial[white * 4], restored: last.every((v,i) => v === initial[i]) };
+    } finally {
+      ctx.drawImage = draw;
+      ground.destroy();
+    }
+  });
+  expect(result.white).toBe(255);
+  expect(result.values[0]).toBeGreaterThan(result.before);
+  expect(result.values.slice(1)).toEqual([result.before, result.before, result.before]);
+  expect(result.restored).toBe(true);
+  expect(result.mismatch).toBe(false);
+  expect(result.unrelated).toBe(0);
+});
+
+for (const width of [1280, 1920, 3840]) clippedShelf(width);
+test.describe("high-density shelves", () => {
+  test.use({ deviceScaleFactor: 4 });
+  clippedShelf(960);
+});
+
 test("Canvas2D inserts and retires a layer below stationary artwork during a reversal", async ({
   page,
   baseURL,
