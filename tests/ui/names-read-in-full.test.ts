@@ -680,7 +680,8 @@ describe("player title and signed-in splash stay inside the safe area", () => {
     const badge = labelNodes().find(node => node.props.content === "Gateway")!;
     expect(badge, "delivery badge").toBeTruthy();
     expect(Number(badge.props.x) + Number(badge.props.w)).toBe(1824);
-    expect(Number(badge.props.y)).toBeGreaterThanOrEqual(148);
+    expect(Number(badge.props.y)).toBe(64);
+    expect(Number(brand.props.x) + Number(brand.props.w)).toBeLessThanOrEqual(Number(badge.props.x));
   });
 
   it("wraps the signed-in welcome inside the safe area and keeps the progress bar below it", () => {
