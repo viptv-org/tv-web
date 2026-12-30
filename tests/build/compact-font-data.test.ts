@@ -24,8 +24,7 @@ it('round-trips all TV glyphs and spacing, including absent pairs and both rende
       const actual = renderer.parseSdfFont(name, JSON.parse(packed), undefined);
       deepStrictEqual(actual.metrics, expected.metrics);
       deepStrictEqual(actual.glyphs, expected.glyphs);
-      // Compare the actual typed lookups used by line layout, before asking
-      // for either of the lazily reconstructed inspection tables.
+      // Reading the inspection tables expands the original pair list.
       for (const { id } of expected.data.chars) {
         const record = actual.pages[id >> 8][id & 255]!;
         const original = expected.pages[id >> 8][id & 255]!;

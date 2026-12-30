@@ -25,9 +25,7 @@ export function EntryScreensView(props: {
   signedIn: Bootstrap | undefined;
   onSignedIn: SignedInProps["onComplete"];
 }) {
-  // The browser already animates an opaque startup cover until the first
-  // usable frame. Avoid running a second, invisible splash on the GPU.
-  // Native hosts and later returns to the welcome screen keep their splash.
+  // The opaque browser startup cover already animates above this scene.
   const covered = () => props.entry.loading && typeof document !== "undefined" &&
     document.documentElement?.dataset?.tvStartup === "loading";
   return <>

@@ -4,9 +4,7 @@ import type { Plugin } from 'vite';
 
 type Pair = { first: number; second: number; amount: number };
 
-/** Compile the renderer's kerning rows once, instead of allocating an object
- * per pair on the TV. Index 0 means no adjustment. Preserve the generator's
- * unmodified format for unusual input the packed representation can't round-trip. */
+// Kerning index zero is reserved for missing pairs.
 export function compactAtlas(source: string): string {
   const data = JSON.parse(source);
   const pairs: Pair[] = data.kernings;
@@ -39,7 +37,6 @@ export function compactAtlas(source: string): string {
   return JSON.stringify(data);
 }
 
-/** Build only. Raw SDF files still work in dev and on non-browser targets. */
 export function compactFontData(): Plugin {
   return {
     name: 'compact-tv-font-data',

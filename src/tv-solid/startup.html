@@ -3,8 +3,7 @@
 html[data-tv-startup] #solid-startup{display:flex}
 #solid-startup-brand{display:flex;align-items:center;gap:1.1vw;font-weight:800;font-size:clamp(24px,3.2vw,58px);letter-spacing:-.04em;line-height:1}
 #solid-startup-mark{display:grid;place-items:center;width:1.55em;height:1.55em;border-radius:30%;background:#F5C542;color:#15130F;font-size:.72em;font-weight:800}
-/* Keep the ring on a small, independent layer through script and font loading.
-   Explicit dimensions also work on older firmware without clamp(). */
+/* Older firmware can ignore clamp() and shrink an unsized ring. */
 #solid-startup-spinner{flex:none;width:1.7vw;height:1.7vw;min-width:20px;min-height:20px;max-width:34px;max-height:34px;border:3px solid rgba(255,255,255,.18);border-top-color:#F5C542;border-radius:50%;animation:solid-startup-spin 1s linear infinite}
 #solid-startup-spinner,#solid-startup-recovery-progress{will-change:transform;transform-origin:50% 50%}
 @keyframes solid-startup-spin{from{transform:translateZ(0) rotate(0deg)}to{transform:translateZ(0) rotate(360deg)}}
