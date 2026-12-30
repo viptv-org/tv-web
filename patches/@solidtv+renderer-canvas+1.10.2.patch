@@ -770,11 +770,23 @@ index 359b42f..9a738b3 100644
          this.clearColorAlpha = (color >>> 24) & 0xff;
      }
      getTextureCoords(node) {
+diff --git a/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasTexture.d.ts b/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasTexture.d.ts
+index 18daae5..ae4ab03 100644
+--- a/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasTexture.d.ts
++++ b/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasTexture.d.ts
+@@ -1,6 +1,7 @@
+ import { type IParsedColor } from '../../lib/colorParser.js';
+ import { CoreContextTexture } from '../CoreContextTexture.js';
+ export declare class CanvasTexture extends CoreContextTexture {
++    bakeDeferred: boolean;
+     protected image: ImageBitmap | HTMLCanvasElement | HTMLImageElement | undefined;
+     protected tintCache: {
+         key: string;
 diff --git a/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasTexture.js b/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasTexture.js
-index 0e573b5..6244ffe 100644
+index 0e573b5..6244146 100644
 --- a/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasTexture.js
 +++ b/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasTexture.js
-@@ -1,10 +1,14 @@
+@@ -1,10 +1,15 @@
  import { assertTruthy } from '../../../utils.js';
 -import { formatRgba } from '../../lib/colorParser.js';
 +import { roundRect } from '../../shaders/canvas/utils/render.js';
@@ -787,10 +799,11 @@ index 0e573b5..6244ffe 100644
 +    prescaledCache;
 +    prescalePendingKey = '';
 +    prescalePendingHits = 0;
++    bakeDeferred = false;
      load() {
          const textureData = this.textureSource.textureData;
          this.textureSource.setState('loading');
-@@ -39,8 +43,31 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -39,8 +44,31 @@ export class CanvasTexture extends CoreContextTexture {
          // This backend took ownership of the bitmap at load (see `load`), so it
          // closes it here to release the native pixel memory deterministically.
          closeImageBitmap(this.image);
@@ -822,7 +835,7 @@ index 0e573b5..6244ffe 100644
      }
      free() {
          this.release();
-@@ -49,14 +76,18 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -49,14 +77,18 @@ export class CanvasTexture extends CoreContextTexture {
          this.textureSource.freeTextureData();
      }
      updateMemSize() {
@@ -848,7 +861,7 @@ index 0e573b5..6244ffe 100644
          }
      }
      hasImage() {
-@@ -69,12 +100,16 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -69,12 +101,16 @@ export class CanvasTexture extends CoreContextTexture {
          }
          if (color.isWhite) {
              if (this.tintCache) {
@@ -866,7 +879,7 @@ index 0e573b5..6244ffe 100644
          if (this.tintCache?.key === key) {
              return this.tintCache.image;
          }
-@@ -86,6 +121,110 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -86,6 +122,116 @@ export class CanvasTexture extends CoreContextTexture {
          this.updateMemSize();
          return tintedImage;
      }
@@ -892,8 +905,10 @@ index 0e573b5..6244ffe 100644
 +        if (this.roundedCache?.key === key) {
 +            return this.roundedCache.image;
 +        }
-+        if (!allowCreate)
++        if (!allowCreate) {
++            this.bakeDeferred = true;
 +            return undefined;
++        }
 +        const cw = Math.max(1, Math.round(width * pixelRatio));
 +        const ch = Math.max(1, Math.round(height * pixelRatio));
 +        const canvas = document.createElement('canvas');
@@ -948,14 +963,18 @@ index 0e573b5..6244ffe 100644
 +        if (this.prescalePendingKey !== key) {
 +            this.prescalePendingKey = key;
 +            this.prescalePendingHits = 1;
++            this.bakeDeferred = true;
 +            return undefined;
 +        }
 +        if (this.prescalePendingHits < 2) {
 +            this.prescalePendingHits++;
++            this.bakeDeferred = true;
 +            return undefined;
 +        }
-+        if (!allowCreate)
++        if (!allowCreate) {
++            this.bakeDeferred = true;
 +            return undefined;
++        }
 +        const canvas = document.createElement('canvas');
 +        canvas.width = dstW;
 +        canvas.height = dstH;
@@ -977,7 +996,7 @@ index 0e573b5..6244ffe 100644
      tintTexture(source, color) {
          const { width, height } = source;
          const canvas = document.createElement('canvas');
-@@ -129,7 +268,8 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -129,7 +275,8 @@ export class CanvasTexture extends CoreContextTexture {
              return { w: data.width, h: data.height };
          }
          else if ((typeof ImageBitmap !== 'undefined' && data instanceof ImageBitmap) ||
@@ -2063,7 +2082,7 @@ index ebdaea6..86ae642 100644
    }
  
 diff --git a/node_modules/@solidtv/renderer-canvas/src/core/renderers/canvas/CanvasTexture.ts b/node_modules/@solidtv/renderer-canvas/src/core/renderers/canvas/CanvasTexture.ts
-index b437807..2c03e32 100644
+index b437807..36dd577 100644
 --- a/node_modules/@solidtv/renderer-canvas/src/core/renderers/canvas/CanvasTexture.ts
 +++ b/node_modules/@solidtv/renderer-canvas/src/core/renderers/canvas/CanvasTexture.ts
 @@ -1,8 +1,10 @@
@@ -2079,7 +2098,7 @@ index b437807..2c03e32 100644
  
  export class CanvasTexture extends CoreContextTexture {
    protected image:
-@@ -16,6 +18,20 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -16,6 +18,21 @@ export class CanvasTexture extends CoreContextTexture {
          image: HTMLCanvasElement;
        }
      | undefined;
@@ -2097,10 +2116,11 @@ index b437807..2c03e32 100644
 +    | undefined;
 +  protected prescalePendingKey = '';
 +  protected prescalePendingHits = 0;
++  bakeDeferred = false;
  
    load(): void {
      const textureData = this.textureSource.textureData;
-@@ -55,8 +71,33 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -55,8 +72,33 @@ export class CanvasTexture extends CoreContextTexture {
      // This backend took ownership of the bitmap at load (see `load`), so it
      // closes it here to release the native pixel memory deterministically.
      closeImageBitmap(this.image);
@@ -2134,7 +2154,7 @@ index b437807..2c03e32 100644
    }
  
    free(): void {
-@@ -67,16 +108,18 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -67,16 +109,18 @@ export class CanvasTexture extends CoreContextTexture {
    }
  
    updateMemSize(): void {
@@ -2162,7 +2182,7 @@ index b437807..2c03e32 100644
      }
    }
  
-@@ -94,12 +137,16 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -94,12 +138,16 @@ export class CanvasTexture extends CoreContextTexture {
  
      if (color.isWhite) {
        if (this.tintCache) {
@@ -2180,7 +2200,7 @@ index b437807..2c03e32 100644
      if (this.tintCache?.key === key) {
        return this.tintCache.image;
      }
-@@ -113,6 +160,120 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -113,6 +161,128 @@ export class CanvasTexture extends CoreContextTexture {
      return tintedImage;
    }
  
@@ -2213,7 +2233,10 @@ index b437807..2c03e32 100644
 +    if (this.roundedCache?.key === key) {
 +      return this.roundedCache.image;
 +    }
-+    if (!allowCreate) return undefined;
++    if (!allowCreate) {
++      this.bakeDeferred = true;
++      return undefined;
++    }
 +    const cw = Math.max(1, Math.round(width * pixelRatio));
 +    const ch = Math.max(1, Math.round(height * pixelRatio));
 +    const canvas = document.createElement('canvas');
@@ -2274,13 +2297,18 @@ index b437807..2c03e32 100644
 +    if (this.prescalePendingKey !== key) {
 +      this.prescalePendingKey = key;
 +      this.prescalePendingHits = 1;
++      this.bakeDeferred = true;
 +      return undefined;
 +    }
 +    if (this.prescalePendingHits < 2) {
 +      this.prescalePendingHits++;
++      this.bakeDeferred = true;
 +      return undefined;
 +    }
-+    if (!allowCreate) return undefined;
++    if (!allowCreate) {
++      this.bakeDeferred = true;
++      return undefined;
++    }
 +    const canvas = document.createElement('canvas');
 +    canvas.width = dstW;
 +    canvas.height = dstH;
@@ -2301,7 +2329,7 @@ index b437807..2c03e32 100644
    protected tintTexture(
      source: ImageBitmap | HTMLCanvasElement | HTMLImageElement,
      color: string,
-@@ -167,7 +328,8 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -167,7 +337,8 @@ export class CanvasTexture extends CoreContextTexture {
        return { w: data.width, h: data.height };
      } else if (
        (typeof ImageBitmap !== 'undefined' && data instanceof ImageBitmap) ||

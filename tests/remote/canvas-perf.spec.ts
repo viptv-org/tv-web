@@ -91,6 +91,10 @@ test("Canvas2D moves and removes a translucent tile without repainting distant a
     const paint = () => new Promise<void>(resolve =>
       requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
     );
+    for (let i = 0; i < 6; i++) {
+      renderer.requestRender();
+      await paint();
+    }
     const ground = renderer.createNode({
       parent: renderer.root, x: 100, y: 930, w: 300, h: 100, color: 0x000000ff, zIndex: 100000,
     });
@@ -126,6 +130,48 @@ test("Canvas2D moves and removes a translucent tile without repainting distant a
   expect(result.moved).toEqual([0, result.initial]);
   expect(result.removed).toBe(0);
   expect(result.distantImages).toBe(0);
+});
+
+test("Canvas2D keeps fractional-scale artwork stable across a full repaint", async ({
+  page,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 1540, height: 754 });
+  await forceCanvasBackend(page);
+  await installRemoteBackend(page, baseURL!);
+  await page.goto("/tv/?focusdebug=1");
+  await expect(page.locator("html")).toHaveAttribute("data-tv-startup", "ready");
+  await page.waitForTimeout(500);
+  const changed = await page.evaluate(async () => {
+    const renderer = (window as any).__viptvRenderer;
+    const canvas = document.querySelector("#app canvas") as HTMLCanvasElement;
+    const ctx = canvas.getContext("2d")!;
+    for (const child of renderer.root.children) child.alpha = 0;
+    const src = new ImageData(160, 100);
+    for (let i = 0; i < src.data.length; i += 4) {
+      src.data[i] = (i & 4) ? 255 : 0;
+      src.data[i + 3] = 255;
+    }
+    const tiles = Array.from({ length: 6 }, (_, i) => renderer.createNode({
+      parent: renderer.root, x: 200 + i * 120.5, y: 200.5, w: 98, h: 90, zIndex: 100000,
+      shader: renderer.createShader("rounded", { radius: 17 }),
+      texture: renderer.createTexture("ImageTexture", { src }),
+    }));
+    const sample = async (full: boolean) => {
+      for (let i = 0; i < 6; i++) {
+        if (full) renderer.stage.setClearColor(0);
+        renderer.requestRender();
+        await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+      }
+      return ctx.getImageData(140, 139, 490, 65).data;
+    };
+    const settled = await sample(false);
+    const repainted = await sample(true);
+    tiles.forEach(tile => tile.destroy());
+    return { painted: settled.some(value => value !== 0), mismatch: settled.some((value, i) => value !== repainted[i]) };
+  });
+  expect(changed.painted).toBe(true);
+  expect(changed.mismatch).toBe(false);
 });
 
 test("PS4 roundRect fallback without native ctx.roundRect draws rounded corners cleanly", async ({

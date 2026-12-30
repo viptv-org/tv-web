@@ -1,5 +1,5 @@
 import { ImageTexture, TextureType, type Texture } from "@solidtv/renderer-canvas";
-import { CanvasRenderer } from "@solidtv/renderer-canvas/canvas";
+import { CanvasRenderer, CanvasTexture } from "@solidtv/renderer-canvas/canvas";
 
 type Quad = Parameters<CanvasRenderer["addQuad"]>[0];
 
@@ -51,13 +51,14 @@ class Paint extends Bounds {
   bl = 0;
   br = 0;
   transformed = false;
+  bakeDeferred = false;
 
   update(node: Quad, texture: Texture, ratio: number, damage: Bounds) {
     const { props, clippingRect: clip, renderBound: bound } = node;
     const { tx, ty, ta, tb, tc, td } = node.globalTransform!;
     const transformed = ta !== 1 || tb !== 0 || tc !== 0 || td !== 1;
     const unbounded = !bound || (props.shader !== null && props.shader.shaderKey !== "rounded");
-    if (!unbounded && !hasMutablePixels(texture) && !transformed && !this.transformed &&
+    if (!unbounded && !this.bakeDeferred && !hasMutablePixels(texture) && !transformed && !this.transformed &&
         this.node === node && this.texture === texture && this.dimensions === texture.dimensions &&
         this.coords === node.textureCoords && this.shaderKey === props.shader?.valueKey &&
         this.x === tx && this.y === ty && this.w === props.w && this.h === props.h &&
@@ -160,7 +161,11 @@ export class DamageCanvasRenderer extends CanvasRenderer {
       super.reset();
       for (let i = 0; i < count; i++) {
         const paint = paints[i];
-        if (!partial || paint.intersects(damage)) super.addQuad(paint.node, paint.texture);
+        if (partial && !paint.intersects(damage)) continue;
+        const image = paint.texture.ctxTexture;
+        if (image instanceof CanvasTexture) image.bakeDeferred = false;
+        super.addQuad(paint.node, paint.texture);
+        paint.bakeDeferred = image instanceof CanvasTexture && image.bakeDeferred;
       }
       super.render();
     } finally {
