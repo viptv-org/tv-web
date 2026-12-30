@@ -2,6 +2,23 @@ import { nativeClip, localNativeClip, type ClipNode } from './native-clipping';
 import { opacityWithin } from './native-sync';
 
 type MotionNode = ClipNode & { alpha?: number; parentNode?: MotionNode | null };
+type MotionLayer = { root: MotionNode; parent?: { root: MotionNode } };
+
+export function visitMotionLayers<T extends MotionLayer>(
+  layers: readonly T[] | ReadonlyMap<unknown, T>,
+  visit: (layer: T, geometry: ReturnType<typeof motionGroupGeometry>) => void,
+) {
+  let previous: MotionLayer | undefined;
+  let geometry: ReturnType<typeof motionGroupGeometry>;
+  layers.forEach(layer => {
+    if (!previous || previous.root !== layer.root || previous.parent?.root !== layer.parent?.root) {
+      geometry = motionGroupGeometry(layer.root, layer.parent?.root);
+    }
+    previous = layer;
+    visit(layer, geometry);
+  });
+}
+
 export function motionGroupGeometry(root: MotionNode, parent?: MotionNode) {
   const parentX = parent?.absX ?? 0, parentY = parent?.absY ?? 0;
   const clip = nativeClip(root.parentNode, parent);

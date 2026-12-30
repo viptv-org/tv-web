@@ -24,7 +24,7 @@ import { localNativeClip } from "./platform/native-clipping";
 import { logoLayout } from "./platform/logo-layout";
 import { imageSource, configureImageApiOrigin } from "./remote/image-source";
 import { CompositorAnimation, compositorEasing, type MotionKey, type MotionFeedback } from "../../roku/src/roku/compositor-animation";
-import { motionGroupGeometry } from "./platform/native-motion-geometry";
+import { motionGroupGeometry, visitMotionLayers } from "./platform/native-motion-geometry";
 import { nativeVisualLayer } from "./platform/native-visual-layer";
 import { nativePaintInsertionIndex } from "./platform/native-paint-order";
 import { rokuTextPlacement } from "./platform/roku-text-placement";
@@ -181,7 +181,6 @@ function sizeHolder(record: NativeRecord, width: number, height: number) {
   record.holderH = height;
   holder.w = width;
   holder.h = height;
-  holder.markTransform();
   holder.flush();
 }
 
@@ -200,9 +199,8 @@ function applyNativeClip(holder: any, clip: number[] | false) {
   holder.flush();
 }
 
-function syncMotion(group: MotionGroup) {
+function syncMotion(group: MotionGroup, geometry = motionGroupGeometry(group.root, group.parent?.root)) {
   const holder = group.holder, clipper = group.clipper;
-  const geometry = motionGroupGeometry(group.root, group.parent?.root);
   if (clipper.x !== geometry.clipX || clipper.y !== geometry.clipY || clipper.w !== geometry.width || clipper.h !== geometry.height || clipper.alpha !== geometry.inheritedAlpha) {
     clipper.x = geometry.clipX;clipper.y = geometry.clipY;clipper.w = geometry.width;clipper.h = geometry.height;clipper.alpha = geometry.inheritedAlpha;
     clipper.flush();
@@ -216,7 +214,8 @@ function syncMotion(group: MotionGroup) {
 
 function registerSync(node: any) {
   nativeSync.register(node, inherited => {
-    motionGroups.get(node)?.forEach(group => syncMotion(group));
+    const layers = motionGroups.get(node);
+    if (layers) visitMotionLayers(layers, syncMotion);
     const record = nativeRecords.get(node);
     if (record) syncHolder(record, inherited);
   });
@@ -319,14 +318,14 @@ function adoptMotion(record: NativeRecord, root: any, key = record.layer) {
       const waiting = new Set(groups);
       let answered = false, anyPaused = false;
       const modelValue = Number(node[property]);
-      groups.forEach(group => {
+      const factor = property === 'x' && node.rtlResolved ? -1 : 1;
+      visitMotionLayers(groups, (group, geometry) => {
         if (group.holder.destroyed) {
           waiting.delete(group);
           return;
         }
-        syncMotion(group);
+        syncMotion(group, geometry);
         const nativeTarget = Number(group.holder[property]);
-        const factor = property === 'x' && node.rtlResolved ? -1 : 1;
         const event = 'on' + property[0].toUpperCase() + property.slice(1) + 'State';
         const completeIfDone = (feedback: MotionFeedback) => {
           if (waiting.size || answered) return;
@@ -464,7 +463,6 @@ function syncHolder(record: NativeRecord, inherited?: number) {
   if (holder.x !== x || holder.y !== y) {
     holder.x = x;
     holder.y = y;
-    holder.markTransform();
     holder.flush();
   }
   const ownAlpha = Number(node.alpha);
@@ -473,7 +471,6 @@ function syncHolder(record: NativeRecord, inherited?: number) {
   if (record.alpha !== alpha || holder.alpha !== alpha) {
     record.alpha = alpha;
     holder.alpha = alpha;
-    holder.markTransform();
     holder.flush();
   }
 }
