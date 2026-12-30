@@ -1,5 +1,5 @@
 /** @jsxImportSource @solidtv/solid */
-import { createMemo, For, Show } from "solid-js";
+import { createMemo, createSelector, For, Show } from "solid-js";
 import { TvView } from "../runtime";
 import { icon, Label, outline, palette, topBarGradient } from "./visuals";
 import { profileAvatar as resolveAvatar } from "./setup/avatar-catalog";
@@ -11,6 +11,7 @@ import type { Profile } from "./types";
 import type { Screen } from "./app-types";
 
 export function TopNavigation(props: { items: readonly NavigationItem[]; screen: Screen; selected?: number; profile?: Profile; fontReady: boolean }) {
+  const focused = createSelector(() => props.selected);
   const profileAvatar = createMemo(() => props.profile ? resolveAvatar(props.profile) : undefined);
   const layout = createMemo(() => {
     props.fontReady;
@@ -65,33 +66,13 @@ export function TopNavigation(props: { items: readonly NavigationItem[]; screen:
           w={layout()[index()].w}
           h={56}
           color={
-            props.selected === index() &&
+            focused(index()) &&
             nav.id !== "search" &&
             nav.id !== "profiles"
               ? "#212124"
               : "rgba(0,0,0,0)"
           }
         >
-          <Show
-            when={
-              props.selected === index() &&
-              nav.id !== "profiles"
-            }
-          >
-            <TvView
-              w={layout()[index()].w}
-              h={56}
-              src={outline(
-                layout()[index()].w,
-                56,
-                nav.id === "search" || nav.id === "profiles"
-                  ? 28
-                  : 8,
-                3,
-                "#F4F2EE",
-              )}
-            />
-          </Show>
           <Show when={nav.id === "search"}>
             <TvView
               x={13}
@@ -140,18 +121,6 @@ export function TopNavigation(props: { items: readonly NavigationItem[]; screen:
               </Show>
             </TvView>
           </Show>
-          <Show
-            when={
-              props.selected === index() &&
-              nav.id === "profiles"
-            }
-          >
-            <TvView
-              w={56}
-              h={56}
-              src={outline(56, 56, 28, 3, "#F4F2EE")}
-            />
-          </Show>
           <Show when={nav.id !== "search" && nav.id !== "profiles"}>
             <Label
               x={18}
@@ -163,7 +132,7 @@ export function TopNavigation(props: { items: readonly NavigationItem[]; screen:
               content={nav.label}
               color={
                 props.screen === nav.id ||
-                (props.selected === index())
+                (focused(index()))
                   ? palette.text
                   : palette.body
               }
@@ -177,6 +146,12 @@ export function TopNavigation(props: { items: readonly NavigationItem[]; screen:
               color={palette.text}
             />
           </Show>
+          <TvView
+            show={focused(index())}
+            w={layout()[index()].w}
+            h={56}
+            src={outline(layout()[index()].w, 56, nav.id === "search" || nav.id === "profiles" ? 28 : 8, 3, "#F4F2EE")}
+          />
         </TvView>
       )}
     </For>

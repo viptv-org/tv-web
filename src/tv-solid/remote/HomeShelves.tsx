@@ -1,5 +1,5 @@
 /** @jsxImportSource @solidtv/solid */
-import { createEffect, createMemo, createSignal, onCleanup, onMount, Show, type Accessor, type JSX } from "solid-js";
+import { createEffect, createMemo, createSignal, Index, onCleanup, onMount, Show, type Accessor, type JSX } from "solid-js";
 import type { ElementNode } from "@solidtv/solid";
 import { KeyedFor, TvView } from "../runtime";
 import { Button, cardOutline, icon, Label, palette } from "./visuals";
@@ -23,7 +23,7 @@ const MOTION = {
   y: { duration: 200, easing: "ease-out" },
 };
 
-/** Three reusable shelves under one vertical transform; rails retain card slots. */
+
 export function HomeShelves(props: {
   rows: Row[];
   row: number;
@@ -75,19 +75,26 @@ export function HomeShelves(props: {
         offset += (row.id === "continue" ? 237.6 : 382.8) + 156;
       return value;
     }).filter(model => shown(model.row, model.index))
-      .map((model, ordinal) => ({ ...model, slot: ordinal % 3 }));
+      .map((model, ordinal) => ({ ...model, ordinal,
+        slot: ordinal === 0 && model.row.id === "continue" ? -1 : ordinal % 3 }));
   });
   const active = createMemo(() => Math.max(0, models().findIndex(model => model.index === props.row)));
   const windowStart = createMemo(() => Math.max(0, Math.min(active() - 1, models().length - 3)));
-  const window = createMemo(() => models().slice(windowStart(), windowStart() + 3));
+  // Recycling a landscape rail into posters destroys every caption on the input path.
+  const window = createMemo(() => {
+    const list = models(), start = windowStart();
+    if (list[0]?.slot !== -1) return list.slice(start, start + 3);
+    const posters = Math.max(1, start);
+    return [list[0], ...list.slice(posters, posters + 3)];
+  });
   const origin = createMemo(() => props.top - (models()[active()]?.offset ?? 0) - 530);
   const markers = createMemo(() => {
     const count = props.rows.length, gap = Math.min(8, 220 / (count * 2));
     const unit = Math.min(6, (220 - gap * (count - 1)) / (count + 2));
-    let y = (220 - (unit * (count + 2) + gap * (count - 1))) / 2;
+    const top = (220 - (unit * (count + 2) + gap * (count - 1))) / 2;
     return props.rows.map((_, index) => {
-      const height = index === props.row ? unit * 3 : unit;
-      const marker = { index, y, height };y += height + gap;return marker;
+      const y = top + index * (unit + gap);
+      return { y, below: y + unit * 2, height: unit, activeHeight: unit * 3 };
     });
   });
   return <>
@@ -126,7 +133,8 @@ export function HomeShelves(props: {
               snap(railNode(), -layout().offset);snap(focusNode(), layout().focus);
             });
           });
-          const alpha = createMemo(() => selected() || moving() ? 1 : 0);
+          const inWindow = () => model().ordinal >= windowStart() && model().ordinal < windowStart() + 3;
+          const alpha = createMemo(() => selected() || (moving() && inWindow()) ? 1 : 0);
           const railStart = createMemo(() =>
             Math.min(layout().start, Math.max(0, cards().length - CARD_SLOTS)),
           );
@@ -174,7 +182,7 @@ export function HomeShelves(props: {
                   <KeyedFor each={rendered()} keyOf={entry => entry.index % CARD_SLOTS}>
                     {entry => {
                       const absolute = createMemo(() => entry().index);
-                      const shouldPreload = createMemo(() => (selected() || moving()) && Math.abs(absolute() - index()) <= 4);
+                      const shouldPreload = createMemo(() => alpha() > 0 && Math.abs(absolute() - index()) <= 4);
                       return props.renderTile(() => entry().card, absolute, () => absolute() * step(), () => selected() && props.focused && absolute() === props.column, portrait, shouldPreload);
                     }}
                   </KeyedFor>
@@ -202,9 +210,11 @@ export function HomeShelves(props: {
     </TvView>
       <Show when={props.rows.length > 1}>
         <TvView x={1848} y={Math.min(806, props.top + 90)} w={4} h={220} transition={motion}>
-          <KeyedFor each={markers()} keyOf={marker => marker.index}>
-            {marker => <TvView y={marker().y} w={4} h={marker().height} color={marker().index === props.row ? palette.text : "rgba(255,255,255,.3)"} />}
-          </KeyedFor>
+          <Index each={markers()}>
+            {(marker, index) => <TvView y={index > props.row ? marker().below : marker().y} w={4}
+              h={index === props.row ? marker().activeHeight : marker().height}
+              color={index === props.row ? palette.text : "rgba(255,255,255,.3)"} />}
+          </Index>
         </TvView>
       </Show>
   </>;
