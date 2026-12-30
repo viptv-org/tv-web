@@ -37,9 +37,10 @@ export function MediaTile(props: {
     const { id, ids } = props.card.identity;
     const imdb = [id, ...ids.filter(value => value.namespace === "imdb").map(value => value.value)]
       .find(value => /^tt[0-9]{1,16}$/.test(value));
+    const width = imagePixels(props.w), height = imagePixels(props.h);
     return [source(), props.poster ? props.card.landscape : undefined, props.fallbackArtwork,
       props.poster && imdb ? `https://images.metahub.space/poster/medium/${imdb}/img` : undefined]
-      .map(url => imageSource(url, imagePixels(props.w), imagePixels(props.h)))
+      .map(url => imageSource(url, width, height))
       .filter(Boolean);
   });
   const captionVisible = () => !props.poster || props.focused || props.focusedCaptions;
@@ -63,11 +64,13 @@ export function MediaTile(props: {
     props.card.badges.find((badge) => !/simkl/i.test(badge)) ??
     null;
   const badgeWidth = createMemo(() => {
+    const text = label();
+    if (!text) return 0;
     const context = sdfTextMetrics("18px Onest700");
     return Math.min(
       props.w - 20,
       Math.ceil(
-        context.measureText(label() ?? "").width,
+        context.measureText(text).width,
       ) + 20,
     );
   });
@@ -173,28 +176,30 @@ export function MediaTile(props: {
             />
           </TvView>
         </TvView>
-        <TvView w={props.w} h={props.h} show={props.focused && props.focusBorder !== false}>
-          <TvView
-            w={props.w}
-            h={props.h}
-            focusRing src={cardOutline(props.w, props.h, true, 12)}
-          />
-          <Show when={!isRokuUi}><TvView shape="pill"
-            x={(props.w - 72) / 2}
-            y={(props.h - 72) / 2}
-            w={72}
-            h={72}
-            color="rgba(255,255,255,.16)"
-          >
+        <Show when={props.focusBorder !== false}>
+          <TvView w={props.w} h={props.h} show={props.focused}>
             <TvView
-              x={22}
-              y={21}
-              w={28}
-              h={30}
-              src={icon("play", false, 0, "#F4F2EE")}
+              w={props.w}
+              h={props.h}
+              focusRing src={cardOutline(props.w, props.h, true, 12)}
             />
-          </TvView></Show>
-        </TvView>
+            <Show when={!isRokuUi}><TvView shape="pill"
+              x={(props.w - 72) / 2}
+              y={(props.h - 72) / 2}
+              w={72}
+              h={72}
+              color="rgba(255,255,255,.16)"
+            >
+              <TvView
+                x={22}
+                y={21}
+                w={28}
+                h={30}
+                src={icon("play", false, 0, "#F4F2EE")}
+              />
+            </TvView></Show>
+          </TvView>
+        </Show>
       </TvView>
       <Show when={captionVisible()}>
         <TvView y={props.h + 14} w={props.w} h={66}>

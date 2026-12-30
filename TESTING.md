@@ -198,6 +198,20 @@ Browser simulation only; no physical TV was used.
 The report job runs `scripts/ci/remote-suite-issues.py` to file or comment on one open `bug` + `needs-triage` issue titled "Remote browser suite failed"; `issues: write` is limited to that job.
 Run locally with `REMOTE_PREVIEW_ORIGIN=https://127.0.0.1:<port> npx playwright test --config playwright.complete.config.ts [--shard N/4]` after building and starting `tests/preview/https-static.mjs`.
 
+# Home card preparation
+
+Use a four-shelf, 48-title fixture with immediate directional input. The
+Home focus checks block idle callbacks and exercise recycled shelf positions
+in both renderers. Measured page-to-Home medians on a Fire TV WebView over
+local HTTPS for the combined TV build, three alternating pairs per backend:
+
+| Renderer | Baseline | Combined |
+| --- | ---: | ---: |
+| WebGL | 3194 ms | 2180 ms |
+| Canvas | 2152 ms | 1951 ms |
+
+Native startup and remote server latency are outside this measurement.
+
 # Names read in full on TV (#298, #299)
 
 `NameLabel` draws a single-line name in a clipped box: a name that fits draws

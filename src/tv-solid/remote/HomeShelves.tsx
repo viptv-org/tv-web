@@ -1,5 +1,5 @@
 /** @jsxImportSource @solidtv/solid */
-import { createEffect, createMemo, createSignal, onCleanup, Show, type Accessor, type JSX } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, onMount, Show, type Accessor, type JSX } from "solid-js";
 import type { ElementNode } from "@solidtv/solid";
 import { KeyedFor, TvView } from "../runtime";
 import { Button, cardOutline, icon, Label, palette } from "./visuals";
@@ -12,6 +12,7 @@ import { CONTENT_WIDTH, LAYOUT } from "./layout";
 import { Loading } from "./Skeleton";
 import { SeeAllCard } from "./SeeAllCard";
 import { homeCardsSkeleton } from "./skeleton-shapes";
+import { whenIdle } from "./idle";
 
 const CARD_SLOTS = 12;
 
@@ -32,6 +33,23 @@ export function HomeShelves(props: {
   top: number;
   renderTile: (card: Accessor<Card>, index: Accessor<number>, x: Accessor<number>, focused: Accessor<boolean>, portrait: Accessor<boolean>, preload: Accessor<boolean>) => JSX.Element;
 }) {
+  const native = typeof (globalThis as any).__SolidTVRokuRenderer !== "undefined";
+  const [prepared, setPrepared] = createSignal(native ? CARD_SLOTS : 0);
+  if (!native) onMount(() => {
+    let alive = true;
+    let frame = 0;
+    const prepare = () => {
+      if (!alive) return;
+      whenIdle(() => {
+        if (!alive) return;
+        const count = setPrepared(n => n + 2);
+        if (count < CARD_SLOTS) frame = requestAnimationFrame(prepare);
+      });
+    };
+    frame = requestAnimationFrame(prepare);
+    onCleanup(() => { alive = false; cancelAnimationFrame(frame); });
+  });
+
   const [moving, setMoving] = createSignal(false);
   const motion = reducedMotion() ? undefined : MOTION;
   let priorRow = props.row;
@@ -112,12 +130,21 @@ export function HomeShelves(props: {
           const railStart = createMemo(() =>
             Math.min(layout().start, Math.max(0, cards().length - CARD_SLOTS)),
           );
+          // Keep mounted slots when focus leaves a row, including its extra Right-press buffer.
+          const visibleSlots = () => Math.min(CARD_SLOTS, layout().end - railStart());
+          const distance = Math.abs(props.row - model().index);
+          const initialSlots = distance > 1 ? 0 : Math.min(CARD_SLOTS, visibleSlots() + (distance === 0 ? 1 : 0));
+          const slotCount = createMemo((count: number) => {
+            if (count === CARD_SLOTS) return count;
+            return Math.max(count, prepared(), selected() ? visibleSlots() : 0);
+          }, initialSlots);
           const slotCache = new Map<number, { card: Card; index: number }>();
           const rendered = createMemo(() => {
             const list = cards();
             const start = railStart();
             const next: { card: Card; index: number }[] = [];
-            for (let i = 0; i < CARD_SLOTS && start + i < list.length; i++) {
+            const count = slotCount();
+            for (let i = 0; i < count && start + i < list.length; i++) {
               const idx = start + i;
               const card = list[idx];
               const slot = idx % CARD_SLOTS;
