@@ -3,13 +3,13 @@ import { installRemoteBackend, referenceRoot } from '../preview/remote-backend';
 
 type PrepNode = {
   x: number; y: number; w: number; h: number; alpha: number;
-  text?: string; image: boolean; clip?: { x: number; y: number; w: number; h: number };
+  text?: string; image: boolean; src?: string; clip?: { x: number; y: number; w: number; h: number };
 };
 
 const preparation = (page: Page) => page.evaluate(() => {
   const nodes: {
     x: number; y: number; w: number; h: number; alpha: number;
-    text?: string; image: boolean; clip?: { x: number; y: number; w: number; h: number };
+    text?: string; image: boolean; src?: string; clip?: { x: number; y: number; w: number; h: number };
   }[] = [];
   function walk(node: any) {
     if (node.isRenderable) {
@@ -23,6 +23,7 @@ const preparation = (page: Page) => page.evaluate(() => {
       }
       nodes.push({
         x: node.absX, y: node.absY, w, h, alpha: node.worldAlpha,
+        src: typeof node.texture?.props?.src === 'string' ? node.texture.props.src : undefined,
         text: node.viptvText, image: !!node.texture && !node.viptvText, clip,
       });
     }
@@ -79,7 +80,11 @@ for (const canvas of [false, true]) for (const logo of ['available', 'absent', '
     });
     await page.emulateMedia({ reducedMotion: reduced ? 'reduce' : 'no-preference' });
     const fixture = await installRemoteBackend(page, baseURL!, { media: true });
-    if (logo === 'absent') fixture.card.logo = null;
+    if (logo === 'absent') {
+      fixture.card.logo = null;
+      fixture.card.identity = { kind: 'series', id: 'episode-1', ids: [], episode: { order: 'aired', season: 1, episode: 1 } };
+      fixture.card.title = 'Episode one';
+    }
     if (logo === 'failed') {
       fixture.card.logo = `${baseURL}/failed-preparation-logo.png`;
       await page.route('**/failed-preparation-logo.png', route => route.fulfill({ status: 503, body: 'Unavailable' }));
@@ -115,24 +120,15 @@ for (const canvas of [false, true]) for (const logo of ['available', 'absent', '
       expect((await view()).texts).not.toContain(fixture.card.title);
       expect(Math.abs(image.x + image.w / 2 - 960)).toBeLessThan(1);
     } else {
-      let settled: PrepNode[] = [];
-      await expect.poll(async () => {
-        settled = (await view()).nodes.filter(node => node.text === fixture.card.title);
-        const { solid, faded } = opacityPair(settled, () => true, () => true);
-        const titles = settled.filter(node => node.alpha > 0.2);
-        return titles.length === 2 && solid.length === 1 && faded.length === 1 &&
-          !!solid[0].clip && !!faded[0].clip && solid[0].w === faded[0].w;
-      }).toBe(true);
-      const titleNodes = settled.filter(node => node.alpha > 0.2);
-      expect(titleNodes).toHaveLength(2);
-      const solid = titleNodes.find(node => node.alpha > 0.9)!;
-      const faded = titleNodes.find(node => Math.abs(node.alpha - 0.25) < 0.01)!;
-      expect(solid.w).toBe(faded.w);
-      expect(solid.clip).toBeTruthy();
-      expect(faded.clip).toBeTruthy();
-      expect(solid.clip!.x + solid.clip!.w).toBe(faded.clip!.x);
-      expect(Math.abs(solid.clip!.w + faded.clip!.w - solid.w)).toBeLessThan(1);
-      expect((await view()).nodes.filter(node => inArt(node) && node.image)).toHaveLength(0);
+      const mark = (node: PrepNode) => !!node.src?.endsWith('/assets/viptv-mark.png');
+      await expect.poll(async () => (await view()).nodes.filter(mark).length).toBe(2);
+      const nodes = (await view()).nodes;
+      const { left, right } = clippedProgress(nodes.filter(mark));
+      for (const part of [left, right]) expect(part).toMatchObject({x: 862, y: 336, w: 195, h: 167});
+      expect(nodes.some(node => node.text && node.y >= 310 && node.y < 530)).toBe(false);
+      if (logo === 'absent') {
+        expect(nodes.some(node => node.text === fixture.card.title && node.y === 544)).toBe(true);
+      }
     }
 
     const current = await view();
