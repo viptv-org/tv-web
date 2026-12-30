@@ -25,6 +25,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   renderer.destroy();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
@@ -33,21 +34,21 @@ it('drains a route change over budgeted turns without scanning unfinished nodes 
   const writes: number[] = [], deadlines: number[] = [];
   sdk.onTranslation = x => { writes.push(x); sdk.now++; };
   vi.stubGlobal('__viptvSyncOverlays', (deadline: number) => { deadlines.push(deadline); });
-  let checks = 0;
-  for (let i = 0; i < 320; i++) {
+  const checks = Array.from({ length: 320 }, (_, i) => {
     const node = renderer.createNode({ x: i, parent: renderer.root });
-    Object.defineProperty(node, 'destroyed', { get() { checks++; return false; } });
     node.requestRender();
-  }
+    return vi.spyOn(node, 'destroyed', 'get');
+  });
   vi.runAllTimers();
   expect(deadlines).toEqual(Array.from({ length: 40 }, (_, i) => (i + 1) * 8));
   expect(writes).toEqual(Array.from({ length: 320 }, (_, i) => i));
-  expect(checks).toBeLessThanOrEqual(320);
+  for (const check of checks) expect(check).toHaveBeenCalledOnce();
 });
 
 it('puts changes from a native write before the unfinished tail and coalesces repeat requests', () => {
   const writes: number[] = [];
   const [first, second, removed, last] = [1, 2, 3, 4].map(x => renderer.createNode({ x, parent: renderer.root }));
+  const checkRemoved = vi.spyOn(removed, 'destroyed', 'get');
   sdk.onTranslation = x => {
     writes.push(x);
     sdk.now += 8;
@@ -64,6 +65,7 @@ it('puts changes from a native write before the unfinished tail and coalesces re
   renderer.createNode({ x: 5, parent: renderer.root });
   vi.runAllTimers();
   expect(writes).toEqual([1, 40, 10, 20, 5]);
+  expect(checkRemoved).toHaveReturnedWith(true);
 });
 
 it('cancels deferred scene writes when the renderer is destroyed', () => {

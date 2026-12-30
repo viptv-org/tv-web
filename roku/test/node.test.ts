@@ -26,7 +26,10 @@ import { RokuNode } from "../src/roku/node";
 
 const renderer = { markDirty: vi.fn(), animator: { removeFor: vi.fn() } };
 beforeEach(() => { graphics.nodes.length = 0; graphics.writes.length = 0; graphics.deferRemovals=false;graphics.transactionOpen=false;graphics.removals.length=0; });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
 
 it("keeps transparent layout containers as groups without allocating painted rectangles", () => {
   const node=new RokuNode(renderer,{w:1920,h:1080,color:0});node.flush();
@@ -101,10 +104,9 @@ it.each([undefined, false, true])("reads ancestor geometry only linearly with ro
     const child = new RokuNode(renderer, { x: 10, w: 100 });
     child.parent = node; nodes.push(child); node = child;
   }
-  let reads = 0;
-  for (const item of nodes) Object.defineProperty(item, "boxW", { get: () => { reads++; return 100; } });
+  const reads = nodes.map(item => vi.spyOn(item, "boxW", "get"));
   expect(node.absX).toBe(rtl ? -100 : 120);
-  expect(reads).toBeLessThanOrEqual(nodes.length * 2);
+  expect(reads.reduce((sum, read) => sum + read.mock.calls.length, 0)).toBeLessThanOrEqual(nodes.length * 2);
 });
 
 
@@ -113,19 +115,19 @@ it("reuses world coordinates between geometry changes, including detached holder
   const child = new RokuNode(renderer, { x: 5, y: 7, w: 30, h: 10, mountX: 0.5, mountY: 0.5 });
   child.parent = root;
   const holder = new RokuNode(renderer, { w: 10, h: 10 });holder.detachedVisualHolder = true;
-  let reads = 0;
-  Object.defineProperty(root, "boxW", { get: () => { reads++; return root.w; } });
+  const readWidth = vi.spyOn(root, "boxW", "get");
   expect([child.absX, child.absY, child.rtlResolved]).toEqual([60, 22, true]);
-  const measured = reads;
+  readWidth.mockClear();
   for (let i = 0; i < 20; i++) {
     holder.x = i;holder.y = i;root.alpha = i / 20;
     expect([child.absX, child.absY, child.rtlResolved]).toEqual([60, 22, true]);
   }
-  expect(reads).toBe(measured);
+  expect(readWidth).not.toHaveBeenCalled();
   root.mountX = 0.25;root.mountY = 0.5;
   expect([child.absX, child.absY]).toEqual([35, -18]);
   root.w = 200;root.h = 100;root.y = 40;
   expect([child.absX, child.absY]).toEqual([110, -8]);
+  expect(readWidth).toHaveReturnedWith(200);
   child.parent = null;
   expect([child.absX, child.absY, child.rtlResolved]).toEqual([-10, 2, false]);
   const other = new RokuNode(renderer, { x: 1000, y: 100 });
@@ -137,16 +139,15 @@ it("keeps sibling shelves cached while one shelf scrolls and cards move between 
   const scene = new RokuNode(renderer, { __viptvVirtual: true, x: 40 });
   const shelves = Array.from({ length: 3 }, (_, index) =>
     new RokuNode(renderer, { __viptvVirtual: true, parent: scene, y: index * 300 }));
-  let stationaryReads = 0;
-  const cards = shelves.map((shelf, row) => Array.from({ length: 12 }, (_, index) => {
-    const card = new RokuNode(renderer, { __viptvVirtual: true, parent: shelf, x: index * 240, w: 220, mountX: row === 1 ? 0 : 0.5 });
-    if (row !== 1) Object.defineProperty(card, "boxW", { get() { stationaryReads++; return 220; } });
-    return card;
-  }));
+  const cards = shelves.map((shelf, row) => Array.from({ length: 12 }, (_, index) =>
+    new RokuNode(renderer, { __viptvVirtual: true, parent: shelf, x: index * 240, w: 220, mountX: row === 1 ? 0 : 0.5 })));
+  const stationaryReads = [...cards[0], ...cards[2]].map(card => vi.spyOn(card, "boxW", "get"));
   const positions = () => cards.map(row => row.map(card => card.absX));
   const initial = positions();
-  expect(stationaryReads).toBe(24);
-  stationaryReads = 0;
+  for (const read of stationaryReads) {
+    expect(read).toHaveBeenCalledOnce();
+    read.mockClear();
+  }
   for (let frame = 1; frame <= 60; frame++) {
     shelves[1].x = -frame * 4;
     const [above, moving, below] = positions();
@@ -159,15 +160,17 @@ it("keeps sibling shelves cached while one shelf scrolls and cards move between 
   shelves[1].insertBefore(card, cards[1][1]);
   expect([card.absX, card.absY]).toEqual([-200, 300]);
   positions();
-  expect(stationaryReads).toBe(0);
+  for (const read of stationaryReads) expect(read).not.toHaveBeenCalled();
+  cards[0][0].w = 240;
+  expect(cards[0][0].absX).toBe(-80);
+  expect(stationaryReads[0]).toHaveReturnedWith(240);
   scene.destroy();
 });
 
 it("keeps mounted descendants cached during native scale and rotation changes", () => {
   const card = new RokuNode(renderer, { x: 60, y: 30, w: 240, h: 120 });
   const label = new RokuNode(renderer, { parent: card, x: 120, w: 160, mountX: 0.5 });
-  let reads = 0;
-  Object.defineProperty(label, "boxW", { get() { reads++; return label.w; } });
+  const readWidth = vi.spyOn(label, "boxW", "get");
   expect(label.absX).toBe(100);
   for (let i = 1; i <= 30; i++) {
     card.scale = 1 + i / 300;
@@ -175,11 +178,14 @@ it("keeps mounted descendants cached during native scale and rotation changes", 
     card.flush();
     expect(label.absX).toBe(100);
   }
-  expect(reads).toBe(1);
+  expect(readWidth).toHaveBeenCalledOnce();
   expect(card.dom.scale).toEqual([1.1, 1.1]);
   expect(card.dom.rotation).toBe(1);
   card.x = 80;
   expect(label.absX).toBe(120);
+  label.w = 180;
+  expect(label.absX).toBe(110);
+  expect(readWidth).toHaveReturnedWith(180);
   card.destroy();
 });
 
@@ -202,23 +208,26 @@ it("moves and fades an unmounted holder without measuring unchanged scale and ro
   holder.detachedVisualHolder = true;
   holder.flush();
   graphics.writes.length = 0;
-  let reads = 0;
-  Object.defineProperty(holder, "boxW", { get() { reads++; return holder.w; } });
-  Object.defineProperty(holder, "boxH", { get() { reads++; return holder.h; } });
+  const readWidth = vi.spyOn(holder, "boxW", "get");
+  const readHeight = vi.spyOn(holder, "boxH", "get");
   for (let i = 1; i <= 60; i++) {
     holder.x = i;
     holder.y = -i;
     holder.alpha = 1 - i / 60;
     holder.flush();
   }
-  expect(reads).toBe(0);
+  expect(readWidth).not.toHaveBeenCalled();
+  expect(readHeight).not.toHaveBeenCalled();
   const translations = graphics.writes.filter(write => write.name === "translation");
   expect(translations.map(write => write.value)).toEqual(Array.from({ length: 60 }, (_, i) => [i + 1, -i - 1]));
   expect(graphics.writes.filter(write => write.name === "opacity")).toHaveLength(60);
   holder.w = 300;
+  holder.h = 140;
   holder.pivotX = 0.25;
   holder.flush();
-  expect(holder.dom.scaleRotateCenter).toEqual([75, 60]);
+  expect(holder.dom.scaleRotateCenter).toEqual([75, 70]);
+  expect(readWidth).toHaveReturnedWith(300);
+  expect(readHeight).toHaveReturnedWith(140);
   holder.destroy();
 });
 
