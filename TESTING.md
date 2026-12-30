@@ -198,6 +198,15 @@ Browser simulation only; no physical TV was used.
 The report job runs `scripts/ci/remote-suite-issues.py` to file or comment on one open `bug` + `needs-triage` issue titled "Remote browser suite failed"; `issues: write` is limited to that job.
 Run locally with `REMOTE_PREVIEW_ORIGIN=https://127.0.0.1:<port> npx playwright test --config playwright.complete.config.ts [--shard N/4]` after building and starting `tests/preview/https-static.mjs`.
 
+# Catalog and Search poster reuse
+
+The grid navigation fixture checks delayed and failed artwork, recycling,
+catalog reordering, result shrinkage and action identity. Three runs per
+build on Chromium 85 with 6× CPU slowdown measured median input times of
+17.67 ms in Movies, 20.03 ms in Library and 6.87 ms in Search. Movies and
+Library screenshots matched exactly. Search differed by at most one colour
+level per channel. These are software-rendered browser measurements.
+
 # Home card preparation
 
 Use a four-shelf, 48-title fixture with immediate directional input. The
