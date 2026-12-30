@@ -1,3 +1,25 @@
+# Canvas shelf input
+
+When a vertical press reaches a recycled shelf ahead of the browser’s idle
+callback, the visible cards and normal preload range bind immediately.
+The remaining slots fill when the existing motion settles. The Home test
+withholds idle callbacks, checks the 36 slot identities, crosses a long
+row, reverses and opens the remembered card.
+
+On Chromium 85 software Canvas at 1080p, three alternating pairs per
+cadence used four CPU cores at 4× slowdown, a 1 GiB process limit and
+256 MiB V8 heap. Each warmed pass dispatched 12 vertical key pairs with a
+110 ms repeat delay. Median per-pass p95 dispatch time fell from 22.8 to
+17.3 ms at 60 Hz and 20.4 to 15.5 ms at 120 Hz. With browser-delivered
+keys, two pairs per cadence measured 20.9 to 20.8 ms at 60 Hz and 21.5
+to 17.3 ms at 120 Hz inside the page. Driver round trips are separate.
+Clock-aligned reversals matched 93 full-frame checksums each at 720p,
+1080p and DPR 4. After four 1080p reversal loops the renderer still held
+41 active textures using 47,441,464 bytes, with no idle paints. The first
+loop left six additional inactive text images in the existing cache
+(73,924 bytes). That difference did not grow on later loops. These are
+browser measurements. Physical devices were not used.
+
 # Canvas shelf repaint bounds
 
 The Canvas regression moves a rounded card through a moving, fractional

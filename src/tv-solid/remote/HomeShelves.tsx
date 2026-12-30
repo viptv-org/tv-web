@@ -26,13 +26,18 @@ const MOTION = {
 };
 
 
-function prepareNeighbour<T extends { row: Row }>(desired: Accessor<T>, selected: Accessor<boolean>, split: boolean) {
+function prepareNeighbour<T extends { row: Row }>(desired: Accessor<T>, selected: Accessor<boolean>, split: boolean, moving: Accessor<boolean>) {
   const [ready, setReady] = createSignal(desired());
   const [filling, setFilling] = createSignal(false);
   createRenderEffect(() => {
     const value = desired(), prior = untrack(ready);
-    if (value.row.id === prior.row.id || selected()) {
-      setFilling(false);
+    if (!split && value === prior) {
+      if (untrack(filling) && !moving()) setFilling(false);
+      return;
+    }
+    const recycled = value.row.id !== prior.row.id;
+    if (!recycled || selected()) {
+      setFilling(!split && recycled && moving());
       setReady(() => value);
       return;
     }
@@ -66,6 +71,7 @@ export function HomeShelves(props: {
   const native = typeof (globalThis as any).__SolidTVRokuRenderer !== "undefined";
   // A second Canvas pass can cost a full slow frame even when only an offscreen slot changed.
   const split = !native && typeof document !== "undefined" && document.documentElement.dataset.rendererBackend === "webgl";
+  const slotFlag = (read: Accessor<boolean>) => split ? createMemo(read) : read;
   const isCurrent = createSelector(() => props.row);
   const afterCurrent = createSelector(() => props.row, (index: number, row) => index > row);
   const [prepared, setPrepared] = createSignal(native ? CARD_SLOTS : 0);
@@ -134,7 +140,7 @@ export function HomeShelves(props: {
       <KeyedFor each={window()} keyOf={model => model.slot}>
         {desired => {
           const selected = createMemo(() => desired().index === props.row);
-          const { model, filling } = native ? { model: desired, filling: () => false } : prepareNeighbour(desired, selected, split);
+          const { model, filling } = native ? { model: desired, filling: () => false } : prepareNeighbour(desired, selected, split, moving);
           const focused = createSelector(() => selected() && props.focused ? props.column : -1);
           // Rendering must preserve the producer indices used by previews and playback.
           const rowId = createMemo(() => model().row.id);
@@ -188,8 +194,9 @@ export function HomeShelves(props: {
             const next: Slot[] = [];
             const count = slotCount(), row = rowId();
             // Restore both the real viewport and its normal preloads on the first pass.
-            const first = filling() ? Math.min(index() - PRELOAD_RADIUS, Math.floor(layout().offset / step())) : start;
-            const end = filling() ? Math.max(index() + PRELOAD_RADIUS + 1, Math.ceil((layout().offset + CONTENT_WIDTH) / step())) : start + count;
+            const limited = filling();
+            const first = limited ? Math.min(index() - PRELOAD_RADIUS, Math.floor(layout().offset / step())) : start;
+            const end = limited ? Math.max(index() + PRELOAD_RADIUS + 1, Math.ceil((layout().offset + CONTENT_WIDTH) / step())) : start + count;
             for (let i = 0; i < count && start + i < list.length; i++) {
               const idx = start + i;
               const card = list[idx];
@@ -197,7 +204,7 @@ export function HomeShelves(props: {
               const prev = slotCache.get(slot);
               if (prev && prev.card === card && prev.index === idx && prev.row === row) {
                 next.push(prev);
-              } else if (idx < first || idx >= end) {
+              } else if ((idx < first || idx >= end) && (split || prev?.row !== row)) {
                 if (prev && prev.row !== row) next.push(prev);
               } else {
                 const entry = { card, index: idx, portrait: portrait(), row };
@@ -228,8 +235,8 @@ export function HomeShelves(props: {
                   <KeyedFor each={rendered()} keyOf={entry => entry.index % CARD_SLOTS}>
                     {entry => {
                       const absolute = createMemo(() => entry().index);
-                      const tall = split ? createMemo(() => entry().portrait) : portrait;
-                      const current = split ? createMemo(() => entry().row === rowId()) : () => true;
+                      const tall = native ? portrait : slotFlag(() => entry().portrait);
+                      const current = native ? () => true : slotFlag(() => entry().row === rowId());
                       const size = () => homeCardSize(tall());
                       const preload = createMemo(() => current() && alpha() > 0 && Math.abs(absolute() - index()) <= PRELOAD_RADIUS);
                       return <MediaTile card={entry().card} x={absolute() * size().step} y={0}
