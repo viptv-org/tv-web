@@ -552,22 +552,26 @@ test("Canvas binds the restored viewport and preloads on a vertical press that b
         identity: { ...card.identity, id: `slot-${row}-${i}` } };
     }),
   }));
-  const bound = (row: number) => page.evaluate(row => {
-    const columns: number[] = [];
+  const slots = () => page.evaluate(() => {
+    const cards: { id: number; row: number; column: number; visible: boolean }[] = [];
     function walk(node: any) {
       const src = node.texture?.props?.src;
       const match = typeof src === "string" && /shelf=(\d+)-(\d+)/.exec(src);
-      if (match && Number(match[1]) === row && node.props.w === (row ? 256 : 424))
-        columns.push(Number(match[2]));
+      if (match && node.props.w === (match[1] === "0" ? 424 : 256))
+        cards.push({ id: node.id, row: Number(match[1]), column: Number(match[2]), visible: node.isRenderable && node.worldAlpha > 0 });
       node.children?.forEach(walk);
     }
     walk((window as any).__viptvRenderer.stage.root);
-    return columns.sort((a, b) => a - b);
-  }, row);
+    return cards;
+  });
+  const bound = async (row: number) => (await slots()).filter(card => card.row === row)
+    .map(card => card.column).sort((a,b) => a - b);
+  const ids = async () => (await slots()).map(card => card.id).sort((a,b) => a - b);
   const all = Array.from({length: 12}, (_, i) => i);
   await page.goto("/tv/?focusdebug=1");
   await expect(state(page)).toHaveAttribute("data-tv-ready", "true");
-  await expect.poll(() => bound(0)).toEqual(all);
+  await expect.poll(ids).toHaveLength(36);
+  const initial = await ids();
   await pauseClock(page);
   await press(page, "ArrowDown", ...Array(11).fill("ArrowRight"));
   await page.clock.runFor(420);
@@ -581,6 +585,8 @@ test("Canvas binds the restored viewport and preloads on a vertical press that b
   await move("ArrowDown");
   await expect(state(page)).toHaveAttribute("data-tv-focus", /^rows:0:3:/);
   expect(await bound(3)).toEqual([0, 1, 2, 3, 4, 5, 6]);
+  expect(await ids()).toEqual(initial);
+  expect((await slots()).some(card => card.row === 0 && card.visible)).toBe(false);
   await press(page, ...Array(11).fill("ArrowRight"));
   await page.clock.runFor(320);
   await expect(state(page)).toHaveAttribute("data-tv-focus", /^rows:11:3:/);
@@ -588,10 +594,29 @@ test("Canvas binds the restored viewport and preloads on a vertical press that b
   await move("ArrowUp");
   await expect(state(page)).toHaveAttribute("data-tv-focus", /^rows:11:0:/);
   expect(await bound(0)).toEqual([7, 8, 9, 10, 11]);
+  expect(await ids()).toEqual(initial);
+  expect((await slots()).some(card => card.row === 3 && card.visible)).toBe(false);
   await press(page, "ArrowLeft");
   await page.clock.runFor(320);
   await expect(state(page)).toHaveAttribute("data-tv-focus", /^rows:10:0:/);
   expect(await bound(0)).toEqual(all);
+  expect(await ids()).toEqual(initial);
+  await expect.poll(async () => {
+    await page.clock.runFor(64);
+    return page.evaluate(() => {
+      const { stage } = (window as any).__viptvRenderer;
+      return !stage.hasSceneUpdates() && !stage.txManager.hasPendingLoads();
+    });
+  }).toBe(true);
+  const idle = await page.evaluateHandle(() => {
+    const ctx = document.querySelector<HTMLCanvasElement>("#app > canvas")!.getContext("2d")!;
+    const clear = ctx.clearRect;
+    let paints = 0;
+    ctx.clearRect = (...args) => { paints++; clear.apply(ctx, args); };
+    return () => { ctx.clearRect = clear; return paints; };
+  });
+  await page.clock.runFor(750);
+  expect(await idle.evaluate(stop => stop())).toBe(0);
   await press(page, "Enter");
   await expect.poll(() => backend.requests.find(request => request.path.startsWith("/api/meta/"))?.path)
     .toBe("/api/meta/movie/slot-0-10");
