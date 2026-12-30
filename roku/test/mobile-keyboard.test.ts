@@ -25,6 +25,45 @@ function fixture() {
     overlay: (value: Overlay | undefined) => {overlay = value;}};
 }
 
+it("preserves capture snapshots, aliases and release state across repeated direction keys", () => {
+  const events: string[] = [];
+  const previous = () => events.push("previous");
+  const next = () => events.push("next");
+  const capture = () => {
+    document.removeEventListener("keydown", previous, true);
+    document.addEventListener("keydown", next, true);
+  };
+  const take = (event: KeyboardEvent) => {
+    events.push([event.type, event.key, event.code, event.keyCode, event.which, event.repeat].join("/"));
+    Object.defineProperty(event, "repeat", { value: true });
+    event.preventDefault();
+  };
+  document.addEventListener("keydown", capture, true);
+  document.addEventListener("keydown", previous, true);
+  document.addEventListener("keydown", take);
+  document.addEventListener("keyup", take);
+  try {
+    expect(dispatchNativeKey("Right", true)).toBe(true);
+    expect(dispatchNativeKey("right", true)).toBe(true);
+    expect(dispatchNativeKey("ArrowRight", false)).toBe(true);
+    expect(dispatchNativeKey("right", true)).toBe(true);
+    dispatchNativeKey("right", false);
+    expect(events).toEqual([
+      "previous", "keydown/ArrowRight/ArrowRight/39/39/false",
+      "next", "keydown/ArrowRight/ArrowRight/39/39/true",
+      "keyup/ArrowRight/ArrowRight/39/39/false",
+      "next", "keydown/ArrowRight/ArrowRight/39/39/false",
+      "keyup/ArrowRight/ArrowRight/39/39/false",
+    ]);
+  } finally {
+    document.removeEventListener("keydown", capture, true);
+    document.removeEventListener("keydown", previous, true);
+    document.removeEventListener("keydown", next, true);
+    document.removeEventListener("keydown", take);
+    document.removeEventListener("keyup", take);
+  }
+});
+
 it("inserts native phone literal keys once, preserving case, spaces, percent and Unicode", () => {
   const f = fixture();
   for (const key of ["Lit_A", "Lit_ ", "Lit_%", "Lit_é", "Lit_🦊"]) f.key(key);

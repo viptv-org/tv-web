@@ -1,15 +1,38 @@
 type PaintNode = { parentNode?: PaintNode | null; children?: PaintNode[] };
 
+function compareTo(node: PaintNode) {
+  const path = new Map<PaintNode, { child?: PaintNode; index?: number }>();
+  let child: PaintNode | undefined;
+  for (let parent: PaintNode | null | undefined = node; parent; parent = parent.parentNode) {
+    path.set(parent, { child });
+    child = parent;
+  }
+  return (other: PaintNode) => {
+    let branch: PaintNode | undefined;
+    for (let parent: PaintNode | null | undefined = other; parent; parent = parent.parentNode) {
+      const shared = path.get(parent);
+      if (shared) {
+        if (!branch) return other === node ? 0 : -1;
+        if (!shared.child) return 1;
+        const siblings = parent.children;
+        if (!siblings) return 0;
+        shared.index ??= siblings.indexOf(shared.child);
+        return siblings.indexOf(branch) - shared.index;
+      }
+      branch = parent;
+    }
+    return 0;
+  };
+}
+
+export function nativePaintInsertionIndex(members: { node: PaintNode }[], node: PaintNode): number {
+  if (!members.length) return 0;
+  const compare = compareTo(node);
+  let index = 0;
+  while (index < members.length && compare(members[index].node) <= 0) index++;
+  return index;
+}
+
 export function nativePaintOrder(a: PaintNode, b: PaintNode): number {
-  if (a === b) return 0;
-  const left: PaintNode[] = [], right: PaintNode[] = [];
-  for (let node: PaintNode | null | undefined = a; node; node = node.parentNode) left.push(node);
-  for (let node: PaintNode | null | undefined = b; node; node = node.parentNode) right.push(node);
-  let i = left.length - 1, j = right.length - 1;
-  while (i >= 0 && j >= 0 && left[i] === right[j]) { i--; j--; }
-  if (i < 0) return -1;
-  if (j < 0) return 1;
-  const siblings = left[i].parentNode?.children;
-  if (!siblings || left[i].parentNode !== right[j].parentNode) return 0;
-  return siblings.indexOf(left[i]) - siblings.indexOf(right[j]);
+  return compareTo(b)(a);
 }

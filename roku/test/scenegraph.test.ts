@@ -1,7 +1,8 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterAll, expect, it, vi } from 'vitest';
 import { createElement } from '@roku-sdk/solid';
 import { render } from '@roku-sdk/testing-library';
 import { SceneGraphRenderer, type RokuNode } from '../src/roku/renderer';
+import { MotionBindings } from '../src/roku/motion-bindings';
 
 vi.hoisted(() => {
   vi.stubGlobal('__BASE_LOG_LEVEL__', 'INFO');
@@ -13,7 +14,34 @@ vi.hoisted(() => {
   });
 });
 vi.mock('@roku-sdk/rsg-ts/runtime', () => ({ getAppMemoryMonitor: async () => null }));
-afterEach(() => vi.unstubAllGlobals());
+afterAll(() => vi.unstubAllGlobals());
+
+it('delivers successive native completions through the same SDK motion observer', async () => {
+  let bindings!: MotionBindings;
+  const reply = vi.fn();
+  const command = { serial: 1, action: 'start' as const, to: 120, duration: 0.15, easing: 'outQuad' };
+  const scene = await render(() => {
+    const dom = createElement('SolidMotionGroup');
+    bindings = new MotionBindings({ dom, destroyed: false });
+    bindings.send('x', command, reply);
+    return dom;
+  });
+  try {
+    const group = scene.getByTag('SolidMotionGroup');
+    await scene.fireEvent(group, 'onXState', { serial: 1, state: 'stopped', value: 120 });
+    bindings.send('x', { ...command, serial: 2, to: 320 }, reply);
+    await scene.transaction();
+    await scene.fireEvent(group, 'onXState', { serial: 1, state: 'stopped', value: 120 });
+    await scene.fireEvent(group, 'onXState', { serial: 2, state: 'stopped', value: 320 });
+    expect(reply.mock.calls).toEqual([
+      [{ serial: 1, state: 'stopped', value: 120 }],
+      [{ serial: 2, state: 'stopped', value: 320 }],
+    ]);
+  } finally {
+    bindings.destroy();
+    await scene.dispose();
+  }
+});
 
 it('commits mounted motion, clipping and opacity through the Roku SDK scene tree', async () => {
   let renderer!: SceneGraphRenderer, card!: RokuNode;

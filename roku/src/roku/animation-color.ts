@@ -22,12 +22,18 @@ export function isColorKey(key: string): boolean {
 }
 
 /** Per-channel RGBA interpolation (0xRRGGBBAA). */
+export function colorInterpolator(from: number, to: number) {
+  const red = from >>> 24, green = (from >>> 16) & 255, blue = (from >>> 8) & 255, alpha = from & 255;
+  const dr = (to >>> 24) - red, dg = ((to >>> 16) & 255) - green;
+  const db = ((to >>> 8) & 255) - blue, da = (to & 255) - alpha;
+  return (t: number) => (
+    ((Math.round(red + dr * t) & 255) << 24) |
+    ((Math.round(green + dg * t) & 255) << 16) |
+    ((Math.round(blue + db * t) & 255) << 8) |
+    (Math.round(alpha + da * t) & 255)
+  ) >>> 0;
+}
+
 export function lerpColor(from: number, to: number, t: number): number {
-  const a = from >>> 0;
-  const b = to >>> 0;
-  const r = Math.round(((a >>> 24) & 255) + (((b >>> 24) & 255) - ((a >>> 24) & 255)) * t);
-  const g = Math.round(((a >>> 16) & 255) + (((b >>> 16) & 255) - ((a >>> 16) & 255)) * t);
-  const bl = Math.round(((a >>> 8) & 255) + (((b >>> 8) & 255) - ((a >>> 8) & 255)) * t);
-  const al = Math.round((a & 255) + ((b & 255) - (a & 255)) * t);
-  return (((r & 255) << 24) | ((g & 255) << 16) | ((bl & 255) << 8) | (al & 255)) >>> 0;
+  return colorInterpolator(from, to)(t);
 }
