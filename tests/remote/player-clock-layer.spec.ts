@@ -7,7 +7,7 @@ import { expectTvReady } from "./startup-ready";
 
 const { PNG } = createRequire(import.meta.url)("pngjs");
 
-async function open(page: Page, origin: string, canvas: boolean) {
+async function open(page: Page, origin: string, canvas: boolean, size: "default" | "large" = "default") {
   await page.addInitScript(useCanvas => {
     if (useCanvas) {
       const get = HTMLCanvasElement.prototype.getContext;
@@ -44,7 +44,8 @@ async function open(page: Page, origin: string, canvas: boolean) {
       dispose: async () => {},
     });
   }, canvas);
-  await installRemoteBackend(page, origin, {media: true, episodeFlow: true, mediaDurationSeconds: 8000});
+  const fixture = await installRemoteBackend(page, origin, {media: true, episodeFlow: true, mediaDurationSeconds: 8000});
+  fixture.bootstrap().preferences!.display!.text_size = size;
   await page.route("**/api/playback/*/segments", route => route.fulfill({json: {segments: [
     {kind: "intro", start_ms: 50000, end_ms: 93000},
     {kind: "recap", start_ms: 180250, end_ms: 200800},
@@ -116,12 +117,13 @@ for (const canvas of [false, true]) {
       const original = ctx[method];
       let calls = 0;
       ctx[method] = function (...args: any[]) { calls++; return original.apply(ctx,args); };
-      const samples = [];
+      const samples = [], selected = [];
       for (let i = 0; i < 20; i++) {
         const key = i % 2 ? "ArrowLeft" : "ArrowRight";
         for (const type of ["keydown","keyup"]) document.dispatchEvent(new KeyboardEvent(type,{key,bubbles:true}));
         (window as any).present(103 + i);
         await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+        selected.push(document.querySelector('.tv-tool[aria-current="true"]')?.getAttribute("aria-label"));
         const layer = document.querySelector<HTMLCanvasElement>("#tv-clock-layer > canvas")!;
         const bytes = layer.getContext("2d")!.getImageData(0,0,layer.width,layer.height).data;
         let ink = 0;
@@ -129,9 +131,10 @@ for (const canvas of [false, true]) {
         samples.push(ink);
       }
       ctx[method] = original;
-      return {calls, distinct: new Set(samples).size};
+      return {calls, selected, distinct: new Set(samples).size};
     }, canvas);
     expect(activity.calls).toBe(0);
+    expect(activity.selected).toEqual(Array.from({length: 20}, (_, i) => i % 2 ? "Episodes" : "Audio & subtitles"));
     expect(activity.distinct).toBeGreaterThan(10);
     await page.locator("#tv-clock-layer > canvas").first().dispatchEvent("contextlost");
     await expect(page.locator("#tv-clock-layer")).toHaveCount(0);
@@ -146,3 +149,57 @@ for (const canvas of [false, true]) {
     })).toContain("2:02");
   });
 }
+
+test("large WebGL clocks share one bounded digit sheet across reveals", async ({page, baseURL}) => {
+  await page.addInitScript(() => {
+    const proto = WebGLRenderingContext.prototype;
+    const read = proto.readPixels;
+    (window as any).clockReads = [];
+    proto.readPixels = function (...args: Parameters<typeof read>) {
+      if (document.documentElement.dataset.tvScreen === "player") (window as any).clockReads.push([args[2],args[3]]);
+      read.apply(this, args);
+    };
+  });
+  await open(page, baseURL!, false, "large");
+  const layer = page.locator("#tv-clock-layer");
+  await expect(layer).toHaveCount(1);
+  const first = () => page.evaluate(() => (window as any).clockReads as number[][]);
+  const reads = await first();
+  expect(reads).toHaveLength(1);
+  expect(reads[0][0]).toBeLessThan(1920);
+  expect(reads[0][1]).toBeGreaterThan(160);
+  await page.keyboard.press("ArrowDown");
+  await expect(layer).toHaveCount(0);
+  await page.keyboard.press("ArrowUp");
+  await expect(layer).toHaveCount(1);
+  expect(await first()).toEqual(reads);
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator("html")).toHaveAttribute("data-tv-player-timeline-focus","true");
+  await expect(layer).toHaveCount(0);
+});
+
+test("an opaque WebGL readback falls back to the original player clocks", async ({page, baseURL}) => {
+  await page.addInitScript(() => {
+    const proto = WebGLRenderingContext.prototype;
+    const read = proto.readPixels;
+    proto.readPixels = function (...args: Parameters<typeof read>) {
+      if (document.documentElement.dataset.tvScreen !== "player") return read.apply(this, args);
+      (args[6] as Uint8Array).fill(255);
+      (window as any).opaqueClock = true;
+    };
+  });
+  await open(page, baseURL!, false);
+  await expect.poll(() => page.evaluate(() => (window as any).opaqueClock)).toBe(true);
+  await expect(page.locator("#tv-clock-layer")).toHaveCount(0);
+  await page.evaluate(() => (window as any).present(3601));
+  await expect.poll(() => page.evaluate(() => {
+    const labels: string[] = [];
+    const walk = (node: any) => {
+      if (node.isRenderable && node.absY === 970 && node.viptvText) labels.push(node.viptvText);
+      node.children?.forEach(walk);
+    };
+    walk((window as any).__viptvRenderer.stage.root);
+    return labels;
+  })).toContain("1:00:01");
+});

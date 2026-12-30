@@ -125,7 +125,8 @@ function mount(renderer: Renderer, model: Timeline, size: number, fail: () => vo
     dispose() {
       panel.removeEventListener("contextlost", fail, true);
       panel.remove();
-      for (const surface of panel.querySelectorAll("canvas")) surface.width = 0;
+      const surfaces = panel.querySelectorAll("canvas");
+      for (let i = 0; i < surfaces.length; i++) surfaces[i].width = 0;
     },
   };
 }

@@ -25,8 +25,9 @@ function prepareDigits(renderer: RendererMain, size: number, height: number, top
   const columns = Math.floor(canvas.width / (PHASES * pitch));
   if (!columns || stream.capacityQuads <= DIGITS.length * PHASES) return;
   const lines = Math.ceil(DIGITS.length / columns) * height;
+  const stride = columns * pitch * PHASES;
   const { memUsed, targetThreshold } = renderer.memoryInfo();
-  if (targetThreshold > 0 && memUsed + lines * canvas.width * 9 > targetThreshold) return;
+  if (targetThreshold > 0 && memUsed + lines * stride * 9 + 160 * 1024 > targetThreshold) return;
   const subpixels = 1 << Math.min(12, gl.getParameter(gl.SUBPIXEL_BITS));
   const root = renderer.createNode({ w: FRAME.width, h: FRAME.height, color: 0 });
   const cells: Cell[] = [];
@@ -46,19 +47,20 @@ function prepareDigits(renderer: RendererMain, size: number, height: number, top
         letterSpacing: (pitch + 1 / PHASES) / ratio - advance,
         x: (x + PAD + origin) / ratio, y: CLOCK.y + (y - top) / ratio,
       });
-      cells.push({ start: (lines - y - 1) * canvas.width + x, left, right, origin });
+      cells.push({ start: (lines - y - 1) * stride + x, left, right, origin });
     }
-    const pixels = drawStrip(renderer, root, gl, 0, lines);
+    const pixels = drawStrip(renderer, root, gl, 0, lines, stride);
     if (!pixels) return;
-    const alpha = new Uint8Array(canvas.width * lines);
+    const alpha = new Uint8Array(stride * lines);
     for (let i = 0; i < alpha.length; i++) alpha[i] = pixels[4 * i + 3];
     // Reject partial atlas reads before they can replace a live label.
     for (const cell of cells) {
       for (let phase = 0; phase < PHASES; phase++) {
         const x = cell.start + phase * pitch;
+        if (alpha[x] || alpha[x - (height - 1) * stride]) return;
         let visible = false;
         for (let y = 0; !visible && y < height; y++) {
-          const row = x - y * canvas.width;
+          const row = x - y * stride;
           for (let dx = 0; dx < pitch; dx++) {
             if (alpha[row + dx] > 32) { visible = true; break; }
           }
@@ -66,7 +68,7 @@ function prepareDigits(renderer: RendererMain, size: number, height: number, top
         if (!visible) return;
       }
     }
-    return { alpha, cells, pitch, scale, ratio, size, subpixels, stride: canvas.width };
+    return { alpha, cells, pitch, scale, ratio, size, subpixels, stride, canvasWidth: canvas.width };
   } finally {
     root.destroy();
   }
@@ -75,7 +77,7 @@ function prepareDigits(renderer: RendererMain, size: number, height: number, top
 export function clockDigits(renderer: RendererMain, size: number, height: number, top: number) {
   const previous = cache.get(renderer);
   if (previous && previous.size === size && previous.ratio === renderer.view.pixelRatio &&
-      previous.stride === renderer.canvas.width) return previous;
+      previous.canvasWidth === renderer.canvas.width) return previous;
   const next = prepareDigits(renderer, size, height, top);
   if (next) cache.set(renderer, next);
   return next;

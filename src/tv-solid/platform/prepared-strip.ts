@@ -6,6 +6,7 @@ export function drawStrip(
   gl: WebGLRenderingContext,
   top: number,
   height: number,
+  width = renderer.canvas.width,
 ) {
   const canvas = renderer.canvas;
   if (gl.getParameter(gl.FRAMEBUFFER_BINDING)) return;
@@ -20,7 +21,7 @@ export function drawStrip(
     gl.bindTexture(gl.TEXTURE_2D, target);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, canvas.width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, target, 0);
     gl.bindTexture(gl.TEXTURE_2D, prior);
     restored = true;
@@ -32,8 +33,8 @@ export function drawStrip(
     scene.run(root.id);
     backend.beginFrame();
     backend.draw(stream, ops, renderer.clips);
-    const pixels = new Uint8Array(canvas.width * height * 4);
-    gl.readPixels(0, 0, canvas.width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    const pixels = new Uint8Array(width * height * 4);
+    gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
     if (!gl.isContextLost()) return pixels;
   } finally {
     if (!restored) gl.bindTexture(gl.TEXTURE_2D, prior);
