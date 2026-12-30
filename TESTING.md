@@ -8,6 +8,29 @@ observations stay fenced after pairing. An ordinary revision conflict rolls
 back the active appearance and can be retried from the same row. A pending
 provider response cannot send subtitle cleanup with the newly paired grant.
 
+# Integer-scaled TV surfaces
+
+The 4K checks use a 960×540 CSS viewport, DPR 4 and a 1920×1080 stage. Both
+renderers compare the running clock and seek bar to the live, paused controls.
+The focus checks cover the two separately rendered pill states, a lost resting
+tile and a 1.5× output that must retain the unpaired WebGL path. A 2× Play
+row reads 592×152 pixels. Resume reads 632×152. The stage keeps its original
+resolution and shows the live controls whenever preparation fails.
+
+A temporary Android WebView on a physical Fire TV exposed the scale mismatch.
+In a 98-key WebGL replay the worst Home callback gap fell from 100 to 16.9 ms
+and vertical input p95 fell from 97.1 to 8.7 ms. In a different 50-key run
+with local 1080p HLS, full-surface WebGL clears fell from 25 to zero. Both
+runs of that playback comparison had no decoder drops during the key sweeps.
+The updated playback callback rate was 56.2/s, down from 58.2/s. A forced
+Canvas pass lost 8 of 278 video frames. Results varied across runs. Test-only
+input filtering excluded unsolicited Right events from the remote.
+
+Hardware covered the combined changes through the timeline edge fix. The
+subsequent paired pill rendering, cropped readbacks and lost-tile safeguards
+were checked in Chromium. They still need physical qualification. The probe
+was removed. Production and the installed native application were unchanged.
+
 # TV navigation and frame timing
 
 Home checks cover repeated and reversed input, selection with idle callbacks
