@@ -26,7 +26,7 @@ import { imageSource, configureImageApiOrigin } from "./remote/image-source";
 import { CompositorAnimation, compositorEasing, type MotionKey, type MotionFeedback } from "../../roku/src/roku/compositor-animation";
 import { motionGroupGeometry } from "./platform/native-motion-geometry";
 import { nativeVisualLayer } from "./platform/native-visual-layer";
-import { nativePaintOrder } from "./platform/native-paint-order";
+import { nativePaintInsertionIndex } from "./platform/native-paint-order";
 import { rokuTextPlacement } from "./platform/roku-text-placement";
 import { wrapRokuText } from "./platform/roku-text-wrap";
 import { modalPaintStack } from "./platform/modal-paint-stack";
@@ -225,8 +225,7 @@ function registerSync(node: any) {
 function insertMotionMember(group: MotionGroup, member: { node: any; holder: any }, kind?: string) {
   if (group.paint && kind) group.paint(kind, member.holder.dom);
   else {
-    let index = 0;
-    while (index < group.members.length && nativePaintOrder(group.members[index].node, member.node) <= 0) index++;
+    const index = nativePaintInsertionIndex(group.members, member.node);
     insertNode(group.holder.dom, member.holder.dom, group.members[index]?.holder.dom);
     group.members.splice(index, 0, member);
   }
