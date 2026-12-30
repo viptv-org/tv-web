@@ -61,3 +61,22 @@ it("releases its only deadline when disposed", () => {
   stops.splice(0).forEach(stop => stop()); expect(vi.getTimerCount()).toBe(0);
   vi.advanceTimersByTime(60000); expect(cycle.slide()).toBe(0);
 });
+
+it("extends one idle deadline through a burst without rebuilding timers per press", () => {
+  const calls = vi.spyOn(globalThis, "setTimeout");
+  try {
+    const { cycle } = setup();
+    const initial = calls.mock.calls.length;
+    for (let i = 0; i < 40; i++) {
+      vi.advanceTimersByTime(100);
+      cycle.interrupt(0);
+      cycle.restart();
+    }
+    expect(calls.mock.calls).toHaveLength(initial);
+    vi.advanceTimersByTime(8999);
+    expect(cycle.slide()).toBe(0);
+    vi.advanceTimersByTime(1);
+    expect(cycle.slide()).toBe(1);
+    expect(vi.getTimerCount()).toBe(1);
+  } finally { calls.mockRestore(); }
+});

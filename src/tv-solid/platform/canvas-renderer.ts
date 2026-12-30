@@ -1,5 +1,5 @@
 import { RendererMain, type RendererMainSettings } from "@solidtv/renderer-canvas";
-import { CanvasTextRenderer } from "@solidtv/renderer-canvas/canvas";
+import { CanvasRenderer, CanvasTextRenderer, CanvasTexture } from "@solidtv/renderer-canvas/canvas";
 import { DamageCanvasRenderer } from "./canvas-damage";
 import * as shaders from "@solidtv/renderer-canvas/canvas/shaders";
 import { mapTextLayout, normalizeFontMetrics } from "../../../node_modules/@solidtv/renderer-canvas/dist/src/core/text-rendering/TextLayoutEngine.js";
@@ -24,6 +24,47 @@ const shaderTypes: Record<string, unknown> = {
 const MEASURE_CACHE_LIMIT = 256;
 const measureCache = new Map<string, { w: number; h: number }>();
 
+type CanvasNode = Parameters<CanvasRenderer["addQuad"]>[0];
+
+function canvasFocus(stage: RendererMain["stage"]) {
+  return {
+    pixelRatio: stage.pixelRatio,
+    prepare(root: CanvasNode) {
+      // Calling update on a detached Canvas root would dereference its missing parent.
+      root.updateRenderState(stage.root.renderState);
+      for (const child of root.children) {
+        child.update(0, root.clippingRect);
+        if ("text" in child && !child.texture) return;
+      }
+      return root.children.map(child => child.renderTexture!);
+    },
+    draw(root: CanvasNode, height: number) {
+      const strip = document.createElement("canvas");
+      strip.width = stage.renderer.options.canvas.width;
+      strip.height = height;
+      try {
+        const target = new CanvasRenderer({ ...stage.renderer.options, canvas: strip });
+        target.updateClearColor(0);
+        target.reset();
+        let deferred = false;
+        for (const child of root.children) {
+          child.update(0, root.clippingRect);
+          if (!child.isRenderable || child.renderTexture?.state !== "loaded" || (child.texture && !child.textureLoaded)) return;
+          const image = child.renderTexture.ctxTexture;
+          if (image instanceof CanvasTexture) image.bakeDeferred = false;
+          child.renderQuads(target);
+          if (image instanceof CanvasTexture && image.bakeDeferred) deferred = true;
+        }
+        target.render();
+        if (deferred) return "deferred" as const;
+        return strip.getContext("2d")!.getImageData(0, 0, strip.width, height).data;
+      } finally {
+        strip.width = 0;
+      }
+    },
+  };
+}
+
 export function createCanvasRenderer(settings: object, root: string | HTMLElement) {
   const renderer = new RendererMain({ ...settings, renderEngine: DamageCanvasRenderer, fontEngines: [CanvasTextRenderer] } as Partial<RendererMainSettings>, root);
   const engine = renderer.stage.renderer as DamageCanvasRenderer;
@@ -43,11 +84,13 @@ export function createCanvasRenderer(settings: object, root: string | HTMLElemen
     registerAnimation(animation);
   };
   const adapter = renderer as RendererMain & {
+    canvasFocus: ReturnType<typeof canvasFocus>;
     registerShaderType(name: string, type: unknown): void;
     requestRender(): void;
     memoryInfo(): ReturnType<typeof renderer.stage.txMemManager.getMemoryInfo>;
     measureText(spec: TextSpec): { w: number; h: number };
   };
+  adapter.canvasFocus = canvasFocus(renderer.stage);
   adapter.registerShaderType = (name, type) => renderer.stage.shManager.registerShaderType(name, (shaderTypes[name] ?? type) as never);
   adapter.requestRender = () => renderer.stage.requestRender();
   adapter.memoryInfo = () => renderer.stage.txMemManager.getMemoryInfo();

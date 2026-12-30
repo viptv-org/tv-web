@@ -324,7 +324,7 @@ const internalKeys = new Set([
   "shape", "children", "show", "alpha", "fit", "preload", "decodeWidth", "decodeHeight",
   "focusRing", "centeredLogo", "nativePaintBand", "nodeRef", "onError", "onLoad", "cssLineBox",
 ]);
-function tvColor(value: string | number): number {
+export function tvColor(value: string | number): number {
   if (!value) return 0;
   if (typeof value === "number") return value >>> 0;
   if (typeof value !== "string") return 0;

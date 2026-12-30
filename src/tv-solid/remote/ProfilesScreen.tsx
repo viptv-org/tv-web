@@ -1,5 +1,5 @@
 /** @jsxImportSource @solidtv/solid */
-import { createMemo, createSignal, Index, onCleanup, onMount, Show } from "solid-js";
+import { createMemo, createSelector, createSignal, Index, onCleanup, onMount, Show } from "solid-js";
 import { KeyedFor, TvView } from "../runtime";
 import { icon, Label, outline, palette } from "./visuals";
 import { NameLabel } from "./NameLabel";
@@ -18,6 +18,8 @@ const VIEW_W = 1440;
 const VIEW_H = 292;
 const VIEW_X = 240;
 const VIEW_Y = 360;
+const TILE_ENTER = { alpha: { duration: 150, timingFunction: "cubic-bezier(.2,0,0,1)" } };
+const DOT = 8, ACTIVE_DOT = 24, DOT_GAP = 10, LABEL_GAP = 24;
 const RAIL_MOTION = { x: { duration: 180, easing: "ease-out" } };
 
 /** Six tiles overflow the 1440px rail; five keep the original centered row. */
@@ -51,15 +53,16 @@ function railEdgeScrim(left: boolean) {
   const cached = left ? leftRailScrim : rightRailScrim;
   if (cached) return cached;
   const image = new ImageData(120, VIEW_H);
-  for (let y = 0; y < VIEW_H; y++)
-    for (let x = 0; x < 120; x++) {
-      const alpha = left ? 1 - x / 119 : x / 119;
-      const i = (y * 120 + x) * 4;
-      image.data[i] = 11;
-      image.data[i + 1] = 11;
-      image.data[i + 2] = 12;
-      image.data[i + 3] = Math.round(alpha * 255);
-    }
+  const row = image.data.subarray(0, image.width * 4);
+  for (let x = 0; x < image.width; x++) {
+    const alpha = x / (image.width - 1);
+    const i = x * 4;
+    row[i] = 11;
+    row[i + 1] = 11;
+    row[i + 2] = 12;
+    row[i + 3] = Math.round((left ? 1 - alpha : alpha) * 255);
+  }
+  for (let y = 1; y < VIEW_H; y++) image.data.set(row, y * row.length);
   if (left) leftRailScrim = image;
   else rightRailScrim = image;
   return image;
@@ -83,31 +86,21 @@ function ProfileTile(props: {
     });
     onCleanup(() => cancelAnimationFrame(frame));
   });
-  const nameWidth = createMemo(() => {
-    const context = sdfTextMetrics(
-      `28px ${props.focused ? "Onest700" : "Onest500"}`,
-    );
-    return Math.min(
-      props.profile.locked ? 168 : 200,
-      context.measureText(props.profile.name).width,
-    );
+  const nameOffsets = createMemo(() => {
+    const { locked, name } = props.profile;
+    const center = (face: string) => {
+      const width = sdfTextMetrics(face).measureText(name).width;
+      return 100 - (Math.min(locked ? 168 : 200, width) + (locked ? 32 : 0)) / 2;
+    };
+    return { normal: center("28px Onest500"), focused: center("28px Onest700") };
   });
-  const nameX = () => 100 - (nameWidth() + (props.profile.locked ? 32 : 0)) / 2;
+  const nameX = () => props.focused ? nameOffsets().focused : nameOffsets().normal;
   return (
     <TvView
       x={props.x}
       y={props.y}
       alpha={entered() ? 1 : 0}
-      transition={
-        reduced
-          ? undefined
-          : {
-              alpha: {
-                duration: 150,
-                timingFunction: "cubic-bezier(.2,0,0,1)",
-              },
-            }
-      }
+      transition={reduced ? undefined : TILE_ENTER}
     >
       <TvView shape="avatar"
         w={200}
@@ -164,16 +157,9 @@ function ProfileTile(props: {
           src={outline(200, 200, 40, 2, "#FFFFFF", 0.18)}
         />
       </Show>
-      <Show when={props.focused}>
-        <TvView w={200} h={200} src={outline(200, 200, 40, 4, "#FFFFFF")} />
-        <TvView
-          x={4}
-          y={4}
-          w={192}
-          h={192}
-          src={outline(192, 192, 36, 1, "#000000", 0.35)}
-        />
-      </Show>
+      <TvView show={props.focused} w={200} h={200} src={outline(200, 200, 40, 4, "#FFFFFF")} />
+      <TvView show={props.focused} x={4} y={4} w={192} h={192}
+        src={outline(192, 192, 36, 1, "#000000", 0.35)} />
       <Show when={props.profile.locked}>
         <TvView
           x={nameX()}
@@ -215,34 +201,26 @@ export function ProfilesScreen(props: {
       ? [{ id: "add", name: "Add profile", locked: false }]
       : []),
   ]);
-  const layout = () => profileRailLayout(items().length, props.index);
+  const count = createMemo(() => items().length);
+  const geometry = createMemo(() => profileRailLayout(count(), 0));
+  const clampedIndex = createMemo(() => Math.max(0, Math.min(count() - 1, props.index)));
+  const focused = createSelector(() => props.zone === "profiles" ? clampedIndex() : -1);
+  const activeDot = createSelector(clampedIndex);
+  const afterActive = createSelector(clampedIndex, (key: number, index) => key > index);
   const motion = () => (reducedMotion() ? undefined : RAIL_MOTION);
-  const clampedIndex = () => {
-    const total = items().length;
-    return total ? Math.max(0, Math.min(total - 1, props.index)) : 0;
-  };
-  const indicator = createMemo(() => {
-    const total = items().length;
-    const widths = Array.from(
-      { length: total },
-      (_, i) => (i === clampedIndex() ? 24 : 8),
-    );
-    const dotsW = widths.reduce((sum, width) => sum + width, 0) +
-      Math.max(0, total - 1) * 10;
-    const label = `${clampedIndex() + 1} / ${total}`;
-    const gap = 24;
-    const left = (
-      1920 - (dotsW + gap +
-        sdfTextMetrics("18px Onest500").measureText(label).width)
-    ) / 2;
-    let x = left;
-    const dots = widths.map((width, i) => {
-      const dot = { x, width, active: i === clampedIndex() };
-      x += width + 10;
-      return dot;
+  const stops = createMemo(() => {
+    const total = count();
+    if (!geometry().overflow) return [];
+    const context = sdfTextMetrics("18px Onest500");
+    const span = ACTIVE_DOT + (total - 1) * (DOT + DOT_GAP) + LABEL_GAP;
+    return items().map((_, index) => {
+      const label = `${index + 1} / ${total}`;
+      const left = (1920 - span - context.measureText(label).width) / 2;
+      const { stripX, canScrollLeft, canScrollRight } = profileRailLayout(total, index);
+      return { stripX, canScrollLeft, canScrollRight, label, left, labelX: left + span };
     });
-    return { dots, label, labelX: left + dotsW + gap };
   });
+  const selectedStop = createMemo(() => stops()[clampedIndex()]);
   const manageWidth = createMemo(() => {
     const ctx = sdfTextMetrics("26px Onest700");
     return ctx.measureText("Manage profiles").width + 40;
@@ -282,47 +260,43 @@ export function ProfilesScreen(props: {
           </TvView>
         </Show>
         <Show
-          when={layout().overflow}
+          when={geometry().overflow}
           fallback={
             <KeyedFor each={items()} keyOf={(profile) => profile.id}>
               {(profile, i) => (
                 <ProfileTile
                   profile={profile()}
-                  x={layout().tileX(i())}
+                  x={geometry().tileX(i())}
                   y={380}
-                  focused={props.zone === "profiles" && props.index === i()}
+                  focused={focused(i())}
                 />
               )}
             </KeyedFor>
           }
         >
           <TvView
-            x={layout().viewportX}
+            x={geometry().viewportX}
             y={VIEW_Y}
-            w={layout().viewportW}
+            w={geometry().viewportW}
             h={VIEW_H}
             clipping={true}
           >
-            <TvView x={layout().stripX} transition={motion()}>
+            <TvView x={selectedStop().stripX} transition={motion()}>
               <KeyedFor each={items()} keyOf={(profile) => profile.id}>
                 {(profile, i) => (
                   <ProfileTile
                     profile={profile()}
-                    x={layout().tileX(i())}
+                    x={geometry().tileX(i())}
                     y={20}
-                    focused={props.zone === "profiles" && clampedIndex() === i()}
+                    focused={focused(i())}
                   />
                 )}
               </KeyedFor>
             </TvView>
-            <Show when={layout().canScrollLeft}>
-              <TvView w={120} h={VIEW_H} src={railEdgeScrim(true)} />
-            </Show>
-            <Show when={layout().canScrollRight}>
-              <TvView x={VIEW_W - 120} w={120} h={VIEW_H} src={railEdgeScrim(false)} />
-            </Show>
+            <TvView w={120} h={VIEW_H} src={railEdgeScrim(true)} show={selectedStop().canScrollLeft} />
+            <TvView x={VIEW_W - 120} w={120} h={VIEW_H} src={railEdgeScrim(false)} show={selectedStop().canScrollRight} />
           </TvView>
-          <Show when={layout().canScrollLeft}>
+          <Show when={selectedStop().canScrollLeft}>
             <TvView
               shape="pill"
               x={152}
@@ -334,7 +308,7 @@ export function ProfilesScreen(props: {
               <TvView x={14} y={14} w={28} h={28} src={icon("back", false, 2.4, palette.text)} />
             </TvView>
           </Show>
-          <Show when={layout().canScrollRight}>
+          <Show when={selectedStop().canScrollRight}>
             <TvView
               shape="pill"
               x={1712}
@@ -346,24 +320,25 @@ export function ProfilesScreen(props: {
               <TvView x={14} y={14} w={28} h={28} src={icon("chevron", false, 2.4, palette.text)} />
             </TvView>
           </Show>
-          <Index each={indicator().dots}>
-            {(dot) => (
-              <TvView
-                shape="pill"
-                x={dot().x}
-                y={664}
-                w={dot().width}
-                h={8}
-                color={dot().active ? palette.text : "rgba(255,255,255,.28)"}
-              />
-            )}
-          </Index>
+          <TvView x={selectedStop().left} y={664}>
+            <Index each={items()}>
+              {(_, index) => (
+                <TvView
+                  shape="pill"
+                  x={index * (DOT + DOT_GAP) + (afterActive(index) ? ACTIVE_DOT - DOT : 0)}
+                  w={activeDot(index) ? ACTIVE_DOT : DOT}
+                  h={DOT}
+                  color={activeDot(index) ? palette.text : "rgba(255,255,255,.28)"}
+                />
+              )}
+            </Index>
+          </TvView>
           <Label
-            x={indicator().labelX}
+            x={selectedStop().labelX}
             centerY={668}
             size={18}
             color={palette.muted}
-            content={indicator().label}
+            content={selectedStop().label}
           />
         </Show>
       </Loading>
