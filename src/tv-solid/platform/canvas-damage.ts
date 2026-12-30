@@ -3,6 +3,15 @@ import { CanvasRenderer } from "@solidtv/renderer-canvas/canvas";
 
 type Quad = Parameters<CanvasRenderer["addQuad"]>[0];
 
+function hasMutablePixels(texture: Texture) {
+  if (texture.type === TextureType.color) return false;
+  if (!(texture instanceof ImageTexture)) return true;
+  const source = texture.props.src;
+  if (!(source instanceof HTMLCanvasElement)) return false;
+  const canvas = source as HTMLCanvasElement & { __sharedCanvas?: boolean; __physPx?: boolean };
+  return !canvas.__sharedCanvas && !canvas.__physPx;
+}
+
 class Bounds {
   left = 0;
   top = 0;
@@ -48,11 +57,7 @@ class Paint extends Bounds {
     const { tx, ty, ta, tb, tc, td } = node.globalTransform!;
     const transformed = ta !== 1 || tb !== 0 || tc !== 0 || td !== 1;
     const unbounded = !bound || (props.shader !== null && props.shader.shaderKey !== "rounded");
-    const dynamic = texture.type !== TextureType.color && (
-      !(texture instanceof ImageTexture) ||
-      (texture.props.src instanceof HTMLCanvasElement && !("textProps" in node))
-    );
-    if (!unbounded && !dynamic && !transformed && !this.transformed &&
+    if (!unbounded && !hasMutablePixels(texture) && !transformed && !this.transformed &&
         this.node === node && this.texture === texture && this.dimensions === texture.dimensions &&
         this.coords === node.textureCoords && this.shaderKey === props.shader?.valueKey &&
         this.x === tx && this.y === ty && this.w === props.w && this.h === props.h &&

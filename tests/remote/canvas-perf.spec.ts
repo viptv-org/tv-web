@@ -83,6 +83,7 @@ test("Canvas2D moves and removes a translucent tile without repainting distant a
   await installRemoteBackend(page, baseURL!);
   await page.goto("/tv/?focusdebug=1");
   await expect(page.locator("html")).toHaveAttribute("data-tv-startup", "ready");
+  await page.waitForTimeout(500);
   const result = await page.evaluate(async () => {
     const renderer = (window as any).__viptvRenderer;
     const canvas = document.querySelector("#app canvas") as HTMLCanvasElement;
@@ -105,7 +106,7 @@ test("Canvas2D moves and removes a translucent tile without repainting distant a
     ctx.drawImage = function (image: CanvasImageSource, ...coords: number[]) {
       const top = coords.length === 8 ? coords[5] : coords[1];
       const h = coords.length === 2 ? (image as HTMLCanvasElement).height : coords[coords.length - 1];
-      if (top + h < 200) distantImages++;
+      if (top + h < 900) distantImages++;
       drawImage.apply(ctx, [image, ...coords] as Parameters<typeof drawImage>);
     } as typeof drawImage;
     try {
