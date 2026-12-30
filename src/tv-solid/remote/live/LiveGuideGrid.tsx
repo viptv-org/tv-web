@@ -15,6 +15,7 @@ import { CONTENT_WIDTH, LAYOUT } from "../layout";
 interface GuideWindow { row: Accessor<number>; start: Accessor<number>; now: Accessor<number> }
 interface GuideSelection { index: Accessor<number>; active: Accessor<boolean>; program: Accessor<string | undefined> }
 
+const native = typeof (globalThis as any).__SolidTVRokuRenderer !== "undefined";
 const GUIDE_PITCH = LIVE_GUIDE_ROW_HEIGHT + LIVE_GUIDE_ROW_GAP;
 const WINDOW_WIDTH = CONTENT_WIDTH - LIVE_GUIDE_CHANNEL_WIDTH - LIVE_GUIDE_COLUMN_GAP;
 const TIMELINE_X = LAYOUT.inset + LIVE_GUIDE_CHANNEL_WIDTH + LIVE_GUIDE_COLUMN_GAP;
@@ -25,10 +26,16 @@ export function LiveGuideGrid(props: { channels: readonly Channel[]; programs: R
   const isProgramSelected = createSelector(() =>
     props.selection.active() ? `${props.selection.index()}:${props.selection.program() ?? ""}` : "",
   );
-  const rowStart = () => Math.max(0, props.window.row());
-  const visibleChannels = createMemo(() => {
-    const start = rowStart();
-    return props.channels.slice(start, start + LIVE_GUIDE_ROWS);
+  const rowStart = createMemo(() => Math.max(0, props.window.row()));
+  const visibleRows = createMemo(() => {
+    const first = rowStart();
+    const count = Math.min(LIVE_GUIDE_ROWS, props.channels.length - first);
+    const rows: number[] = [];
+    for (let i = 0; i < count; i++) {
+      const index = first + i;
+      rows[native ? i : index % count] = index;
+    }
+    return rows;
   });
   const headerTimes = createMemo(() => Array.from({ length: 5 }, (_, i) => props.window.start() + i * 1_800_000));
   const nowX = () =>
@@ -58,14 +65,10 @@ export function LiveGuideGrid(props: { channels: readonly Channel[]; programs: R
       </Index>
     </Show>
     <TvView x={LAYOUT.inset} y={LIVE_GUIDE_TOP} w={CONTENT_WIDTH} h={LIVE_GUIDE_ROWS * GUIDE_PITCH - LIVE_GUIDE_ROW_GAP} clipping={true}>
-      {/* Fixed slots, keyed by row position rather than channel identity: fast
-          D-pad scrolling updates slot contents in place. Moving keyed channel
-          nodes on every scroll thrashed the renderer (and left native text
-          nodes overlapping on Roku). */}
-      <Index each={visibleChannels()}>
-        {(channelItem, i) => {
-          const channel = () => channelItem()!;
-          const rowIndex = () => rowStart() + i;
+      {/* Roku keeps fixed screen positions to avoid overlapping native labels. */}
+      <Index each={visibleRows()}>
+        {(rowIndex, slot) => {
+          const channel = createMemo(() => props.channels[rowIndex()]);
           const focusedRow = () => isRowSelected(rowIndex());
           const visiblePrograms = createMemo(() => {
             const winStart = props.window.start();
@@ -76,7 +79,7 @@ export function LiveGuideGrid(props: { channels: readonly Channel[]; programs: R
           });
           const channelTitle = () => liveTitle(channel().card.title);
           return (
-          <TvView y={i * GUIDE_PITCH}>
+          <TvView y={(native ? slot : rowIndex() - rowStart()) * GUIDE_PITCH}>
             <TvView shape="dense" w={LIVE_GUIDE_CHANNEL_WIDTH} h={LIVE_GUIDE_ROW_HEIGHT} color={focusedRow() ? "#2A2A2E" : palette.surface}>
               <Show when={focusedRow()}>
                 <TvView w={LIVE_GUIDE_CHANNEL_WIDTH} h={LIVE_GUIDE_ROW_HEIGHT} src={outline(LIVE_GUIDE_CHANNEL_WIDTH, LIVE_GUIDE_ROW_HEIGHT, 10, 2, palette.text)} />
