@@ -305,8 +305,7 @@ export function createAppScenes(options: {
       snapshot();
       return player.soundOnly;
     });
-    // A decoder publication tells us that the lease *may* have changed.
-    // Keep the same appearance through ordinary position and buffer updates.
+    // The lease is not reactive and may change on any decoder publication.
     const captionSettings = createMemo(() => {
       snapshot();
       const leaseId = player.leaseId;

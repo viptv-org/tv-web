@@ -102,13 +102,14 @@ cancellation, late release, retained position and track choice. Chromium
 1920×1080. Physical decoder output, audio audibility, lip-sync, and HDMI and
 private-listening transitions remain unverified.
 
-# Caption lifetime during playback (#396)
+# Caption lifetime during playback
 
-The Web, webOS and Tizen fixtures verify a real HLS cue, its line above the
-controls and the identity of its stylesheet through two time updates. The
-track-list check remains active for browsers that add tracks silently. The
-clock tests cover both renderers with sparse time updates. Platform fixtures
-do not establish device-specific caption support.
+The Web, webOS and Tizen fixtures check a real HLS cue, its line above
+the controls and stylesheet identity through playback updates. The clock
+checks exercise both renderers with sparse time updates. The Fire TV
+WebView 1080p fixture records zero caption stylesheet mutations in 16
+eight-key sweeps with unchanged settings. Browser profiles do not
+establish device-specific caption support.
 
 # Subtitle edge style, position and box opacity (#356)
 

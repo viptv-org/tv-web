@@ -144,9 +144,7 @@ export function placeBrowserCues(video: CueHost | null | undefined, line: number
   state.known = known;
 }
 
-/** The stylesheet lives as long as the player host. Its contents, cue
- * position and track list change independently. A TV may add tracks without
- * firing addtrack, so keep the cheap list check on decoder publications. */
+// Some TVs add tracks without firing addtrack, so check the list on playback ticks.
 export function bindCaptionAppearance(
   appearance: Accessor<Appearance>,
   preferences: Accessor<Preferences["preferences"] | undefined>,

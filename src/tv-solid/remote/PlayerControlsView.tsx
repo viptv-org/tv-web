@@ -47,8 +47,6 @@ const CHROME_SUBTITLE_Y = 110;
 const CHROME_RIGHT_WIDTH = 360;
 
 export function PlayerControlsView(props: { playback: PlaybackChrome; focus: PlayerFocus }) {
-  // A position tick rarely changes the duration, buffered ranges or clock
-  // labels. Keep subsecond precision for the played fill and seek preview.
   const duration = createMemo(() => props.playback.snapshot()?.time.durationSeconds ?? 0);
   const position = createMemo(() => props.playback.snapshot()?.time.positionSeconds ?? 0);
   const elapsedSecond = createMemo(() => Math.floor(position()));
