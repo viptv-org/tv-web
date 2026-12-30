@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { createRequire } from 'node:module';
 import { installRemoteBackend } from '../preview/remote-backend';
+import { premiereBackdrop } from './hero-geometry';
 import { focusPlayerTool } from './navigation-helpers';
 const { PNG } = createRequire(import.meta.url)('pngjs');
 const rendered = (page: Page) => page.evaluate(() => {
@@ -30,10 +31,13 @@ for (const canvas of [false,true]) test(`sharp right artwork, selected indicator
   home.hero=home.featured[0];
   await page.goto('/tv/?focusdebug=1');
   await expect(page.locator('html')).toHaveAttribute('data-tv-ready','true');
-  // The hero artwork is the ambient band: full width, ending on the carousel
-  // line (824) plus its 77px overhang = 901.
-  await expect.poll(async() => (await rendered(page)).boxes.some(box=>box.x===0 && box.y===0 && box.w===1920 && box.h===901)).toBe(true);
-  const pixels=PNG.sync.read(await page.screenshot({clip:{x:96,y:780,width:6,height:4}})).data;
+  await expect.poll(async () => (await rendered(page)).boxes).toContainEqual(premiereBackdrop);
+  const progress = page.locator('#tv-hero-progress');
+  await expect(progress).toBeVisible();
+  const { x, y } = (await progress.boundingBox())!;
+  expect(x).toBe(1505);
+  expect(y).toBe(737);
+  const pixels=PNG.sync.read(await page.screenshot({clip:{x,y,width:6,height:4}})).data;
   expect(Math.max(...pixels.filter((_:number,index:number)=>index%4!==3))).toBeGreaterThan(220);
   const homeMarker=(await rendered(page)).boxes.filter(box=>box.x===1848 && box.w===4);
   expect(homeMarker.length).toBeGreaterThan(0);
