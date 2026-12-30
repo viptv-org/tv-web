@@ -26,7 +26,7 @@ function chip(parent: HTMLElement) {
     if (id !== priorId) {
       const fixed = id === "next" || id === "skip";
       root.classList.toggle("tv-fixed", fixed);
-      root.style.width = expandedWidth(id) + "px";
+      root.style.setProperty("--tv-tool-width", expandedWidth(id) + "px");
       priorId = id;
     }
     if (priorX !== x) {
