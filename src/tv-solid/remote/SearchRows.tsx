@@ -1,7 +1,7 @@
 /** @jsxImportSource @solidtv/solid */
-import { For, Show } from "solid-js";
+import { createMemo, For, Show } from "solid-js";
 import { TvView } from "../runtime";
-import { mountWindow } from "./search/mount-window";
+import { PosterWindow } from "./PosterWindow";
 import { MediaTile } from "./MediaTile";
 import { Button, Label, palette } from "./visuals";
 import type { SearchRow } from "./types";
@@ -24,9 +24,7 @@ export function SearchRows(props: {
       </Show>
       <For each={visible()}>{(shelf, index) => {
         const selected = () => index() === 0 ? props.column : props.remembered(shelf.id);
-        const start = () => Math.max(0, selected() - 4);
-        const cards = mountWindow(() => shelf.cards.slice(start(), start() + 5),
-          typeof (globalThis as any).__SolidTVRokuRenderer !== "undefined");
+        const start = createMemo(() => Math.max(0, selected() - 4));
         const retry = () => shelf.state === "Failed" || !!shelf.message || (index() === 0 && !!props.error);
         return <TvView y={index() ? rowHeight(props.rows[props.row]) : 0} w={1128} h={rowHeight(shelf)}>
           <Label y={12} size={30} font="Onest600" maxwidth={retry() ? 900 : 1124} maxlines={1} content={shelf.title} />
@@ -40,10 +38,10 @@ export function SearchRows(props: {
               <Skeleton blocks={searchCardsSkeleton()} />
             </Show>
           </Show>
-          <For each={cards()}>{(card, cardIndex) =>
-            <MediaTile card={card} x={cardIndex() * 228} y={68} w={212} h={318}
+          <PosterWindow cards={shelf.cards} start={start()} count={5} incrementalOnRoku>{(card, cardIndex) =>
+            <MediaTile card={card()} x={cardIndex() * 228} y={68} w={212} h={318}
               focused={props.focused && index() === 0 && cardIndex() + start() === props.column} poster focusedCaptions />
-          }</For>
+          }</PosterWindow>
         </TvView>;
       }}</For>
     </Loading>
