@@ -68,13 +68,11 @@ qualification requirement. Browser fixtures and the Roku SDK release build
 establish client behavior separately from physical decoder, remote and audio
 tests. Physical Roku, webOS, Samsung Tizen and Vizio qualification is pending.
 
-# Roku scene update costs (#390)
+# Roku scene update costs
 
-The Roku build, native typecheck and focused scene, node and renderer checks
-passed. In ten local Hermes pairs, 100 batches of 320 nodes in simulated 8 ms
-slices took a median 54 ms versus 126.5 ms. A seeded comparison matched 27,044
-ordered native writes. The timing runtime used Hermes 1.0, the SDK compiler
-uses 0.12, and a physical Roku was unavailable. These are workload times.
+Local Hermes 1.0 checks cover 320-node updates, 8 ms scheduling slices and
+27,044 ordered native writes. The SDK compiler targets Hermes 0.12.
+Physical device frame times remain unverified.
 
 # Roku sound recovery
 
