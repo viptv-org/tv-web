@@ -104,8 +104,6 @@ test('a page that partly repeats a Home row leaves the focus, the scroll and the
 });
 
 for (const renderer of ['webgl','canvas']) test(`${renderer}: Home navigation never waits for idle card preparation`, async ({page, baseURL}) => {
-  // A busy TV can go several frames without idle time. Move beyond both the
-  // initial neighbours and the first horizontal viewport before allowing any.
   await page.addInitScript(() => { window.requestIdleCallback = () => 1; });
   await fixture(page, baseURL!, 3, renderer);
   await expect(state(page)).toHaveAttribute('data-renderer-backend', renderer);

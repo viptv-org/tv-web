@@ -33,8 +33,6 @@ export function HomeShelves(props: {
   top: number;
   renderTile: (card: Accessor<Card>, index: Accessor<number>, x: Accessor<number>, focused: Accessor<boolean>, portrait: Accessor<boolean>, preload: Accessor<boolean>) => JSX.Element;
 }) {
-  // Present Home before constructing the off-screen card buffers. Use
-  // idle time after a frame, leaving the native host on its own scheduler.
   const native = typeof (globalThis as any).__SolidTVRokuRenderer !== "undefined";
   const [prepared, setPrepared] = createSignal(native ? CARD_SLOTS : 0);
   if (!native) onMount(() => {
@@ -132,9 +130,7 @@ export function HomeShelves(props: {
           const railStart = createMemo(() =>
             Math.min(layout().start, Math.max(0, cards().length - CARD_SLOTS)),
           );
-          // The initial row has one Right press in reserve and its neighbours
-          // are ready for Down or Up. Later presses prepare only the destination.
-          // Once a card is mounted, keep its slot when the row loses focus.
+          // Keep mounted slots when focus leaves a row, including its extra Right-press buffer.
           const visibleSlots = () => Math.min(CARD_SLOTS, layout().end - railStart());
           const distance = Math.abs(props.row - model().index);
           const initialSlots = distance > 1 ? 0 : Math.min(CARD_SLOTS, visibleSlots() + (distance === 0 ? 1 : 0));

@@ -603,8 +603,7 @@ function visualNode(
     }
   }
   props.nodeRef?.(node);
-  // A leaf has no subtree to insert and needs no visibility computation.
-  // Keep the parent in its original sibling position even while invisible.
+  // Deferring the parent itself can change sibling paint order.
   if ("children" in props) {
     if ("show" in props) {
       const mounted = createMemo(wasMounted => wasMounted || props.show !== false, false);
