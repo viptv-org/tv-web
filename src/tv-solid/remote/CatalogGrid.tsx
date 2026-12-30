@@ -11,7 +11,7 @@ interface GridWindow { start: Accessor<number>; count: Accessor<number>; columns
 interface GridFocus { active: Accessor<boolean>; index: Accessor<number> }
 interface GridSearch { channels: Accessor<boolean>; pending: Accessor<boolean>; retry: Accessor<boolean>; query: Accessor<string> }
 import { uniqueCards } from "./card-collection";
-import { CONTENT_WIDTH, LAYOUT } from "./layout";
+import { catalogTop, CONTENT_WIDTH, LAYOUT } from "./layout";
 
 export function CatalogGrid(props: { screen: Screen; cards: readonly Card[]; window: GridWindow; focus: GridFocus; search: GridSearch; loading: boolean }) {
   const cards = createMemo(() => uniqueCards(props.cards));
@@ -19,13 +19,7 @@ export function CatalogGrid(props: { screen: Screen; cards: readonly Card[]; win
   return <>
     <TvView
       x={props.screen === "search" ? 700 : LAYOUT.inset}
-      y={
-        props.screen === "search"
-          ? 196
-          : props.screen === "library"
-            ? 208
-            : 212
-      }
+      y={props.screen === "search" ? 196 : catalogTop(props.screen === "library")}
       w={props.screen === "search" ? 1124 : CONTENT_WIDTH - 8}
       h={
         props.screen === "search"

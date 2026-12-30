@@ -1,7 +1,7 @@
 import type { SurfaceShape } from "../surface-shape";
 import { homeCardSize } from "./focus-frame";
 import { detailEpisodeLayout } from "./hero-layout";
-import { CONTENT_WIDTH, LAYOUT } from "./layout";
+import { catalogTop, collectionHeight, CONTENT_WIDTH, DOUBLE_FEATURE, FILMSTRIP, LAYOUT, LINEUP } from "./layout";
 import {
   LIVE_GUIDE_CHANNEL_WIDTH, LIVE_GUIDE_COLUMN_GAP, LIVE_GUIDE_ROW_GAP, LIVE_GUIDE_ROW_HEIGHT, LIVE_GUIDE_TOP,
 } from "./live/guide-geometry";
@@ -21,8 +21,29 @@ export const libraryControlsSkeleton = (): SkeletonBlock[] => [
   line(LAYOUT.inset, 140, 176, 64), line(LAYOUT.inset + 176 + LAYOUT.controlGap, 140, 300, 64),
 ];
 
-export const gridSkeleton = (library: boolean): SkeletonBlock[] => repeat(2, row =>
-  repeat(7, index => art(LAYOUT.inset + index * 248, library ? 208 + row * 418 : 212 + row * 424, 232, 324))).flat();
+export function gridSkeleton(library: boolean, layout: Parameters<typeof collectionHeight>[0]): SkeletonBlock[] {
+  const y = catalogTop(library);
+  const row = (top: number) => repeat(7, i => art(LAYOUT.inset + i * 248, top, 232, 324));
+  if (!layout) return [...row(y), ...row(y + (library ? 418 : 424))];
+  const panel = (x: number, w: number, h: number): SkeletonBlock => ({ x, y, w, h, shape: "panel" });
+  const cards = row(y + collectionHeight(layout));
+  if (layout === "double") return [
+    panel(LAYOUT.inset, DOUBLE_FEATURE.width, DOUBLE_FEATURE.height),
+    panel(DOUBLE_FEATURE.nextX, DOUBLE_FEATURE.nextWidth, DOUBLE_FEATURE.height),
+    ...cards,
+  ];
+  if (layout === "lineup") return [
+    panel(LINEUP.x, LINEUP.width, LINEUP.height),
+    ...repeat(5, i => ({ x: 1346, y: y + 50 + i * 118, w: 478, h: 112, shape: "button" as const })),
+    ...cards,
+  ];
+  const end = LAYOUT.rightEdge - 4 * FILMSTRIP.step;
+  return [
+    panel(LAYOUT.inset, end - LAYOUT.inset, FILMSTRIP.height),
+    ...repeat(4, i => panel(end + (i + 1) * FILMSTRIP.step - FILMSTRIP.width, FILMSTRIP.width, FILMSTRIP.height)),
+    ...cards,
+  ];
+}
 
 const LIVE_ROWS = 6;
 

@@ -49,7 +49,7 @@ const firstFrame = (page: Page) => page.evaluate(() => new Promise<void>(done =>
   requestAnimationFrame(() => requestAnimationFrame(() => done()));
 }));
 
-const NAVIGATION = ['home', 'movie', 'live', 'calendar', 'search', 'library', 'profiles'];
+const NAVIGATION = ['home', 'movie', 'series', 'live', 'calendar', 'search', 'library', 'profiles'];
 const start = (page: Page, baseURL: string, options: Parameters<typeof boot>[2] = {}) =>
   boot(page, baseURL, { liveChannels: 6, liveGroups: 2, addons: 2, navigation: NAVIGATION, ...options });
 const from = (screen: string, url: string): Load => ({
@@ -111,6 +111,7 @@ async function choose(page: Page, down: number) {
 
 const LOADS: Record<string, Load> = {
   'Movies': from('movie', '**/api/discover?**'),
+  'Series': from('series', '**/api/discover?**'),
   'Movies before its filters are known': from('movie', '**/api/discovery-controls**'),
   'My List': { screen: 'library', arrange: async (page, baseURL) => {
     await myList(page, baseURL);
@@ -262,7 +263,11 @@ for (const viewport of [{ width: 1920, height: 1080 }, { width: 1280, height: 72
     expect([waiting.texts, waiting.skeleton], 'the page while it waits').toEqual([loading.texts, loading.skeleton]);
     const arrived = [...loaded.texts, ...loaded.images].filter(item => !loading.texts.includes(item) && !loading.images.includes(item));
     expect(arrived.length, 'arrived').toBeGreaterThan(0);
-    expect(loaded.boxes, 'content in the place its shape held').toContain(shapeOf(loading));
+    const shape = shapeOf(loading);
+    if (screen === 'movie') expect(shape).toBe('96,212,1488,578');
+    if (screen === 'series') expect(shape).toBe('60,212,1350,680');
+    if (screen === 'library') expect(shape).toBe('96,208,1084,470');
+    expect(loaded.boxes, 'content in the place its shape held').toContain(shape);
   });
 });
 

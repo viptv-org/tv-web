@@ -14,6 +14,7 @@ import type { Catalog, Control, LibraryPage, Page, SearchRow } from "../types";
 import { isCatalogScreen, type Screen } from "../app-types";
 import type { DiscoverToolbarItem } from "../discovery-types";
 import { Loading } from "../Skeleton";
+import { catalogTop, collectionHeight } from "../layout";
 import { gridSkeleton } from "../skeleton-shapes";
 
 type GridProps = Parameters<typeof CatalogGrid>[0];
@@ -104,7 +105,7 @@ export function BrowseScreen(props: {
         />
       </Show>
       <Show when={(isCatalog() || props.screen === "library") && (props.screen !== "search" || props.searchCapabilities.media)}>
-        <Loading when={props.waiting()} blocks={gridSkeleton(props.screen === "library")}>
+        <Loading when={props.waiting()} blocks={gridSkeleton(props.screen === "library", props.collection.layout())}>
           <CollectionAndGrid screen={props.screen} cards={props.page.cards} collection={props.collection}
             window={props.grid} focus={props.gridFocus} loading={props.loading()} search={props.gridSearch} />
         </Loading>
@@ -145,8 +146,8 @@ const travel = { y: { duration, easing: "cubic-bezier(.2,0,0,1)" } } as const;
 function CollectionAndGrid(props: GridProps & { collection: CatalogCollection }) {
   const collection = props.collection;
   const open = createMemo(collection.visible);
-  const height = () => collection.layout() === "lineup" ? 704 : 660;
-  const top = () => props.screen === "library" ? 208 : 212;
+  const height = () => collectionHeight(collection.layout());
+  const top = () => catalogTop(props.screen === "library");
   const [mounted, setMounted] = createSignal(open());
   createEffect(() => {
     if (open() || reducedMotion() || !collection.available()) {
