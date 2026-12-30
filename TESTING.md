@@ -264,6 +264,22 @@ build on Chromium 85 with 6× CPU slowdown measured median input times of
 Library screenshots matched exactly. Search differed by at most one colour
 level per channel. These are software-rendered browser measurements.
 
+# Home row restoration
+
+When recycling a shelf, the first idle callback binds the actual visible cards
+and the usual four-card preload range on either side of focus. The remaining
+slots can wait for the next frame. The focused row always binds synchronously.
+The controlled test returns to column 11 after a two-card or twelve-card row
+and checks all seven visible poster URLs before releasing another frame. The
+fallback test verifies that an available poster skips the other artwork lookups.
+
+At 1080p with Chromium 85, 4× CPU slowdown, a desktop GPU and 1 GiB of process
+memory, two paired runs exercised 48 warm vertical moves per backend after
+the first long pass. The largest callback gaps fell from 33.3 to 25.3 ms
+on WebGL and from 49.2 to 25.9 ms on Canvas. One initial Canvas pass still
+reached 75.1 ms. All 444 visible text and image records across 30 comparison
+screens matched. These observations cover browser fixtures only.
+
 # Home card preparation
 
 Use a four-shelf, 48-title fixture with immediate directional input. The
