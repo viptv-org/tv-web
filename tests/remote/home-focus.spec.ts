@@ -102,3 +102,26 @@ test('a page that partly repeats a Home row leaves the focus, the scroll and the
   await press(page,'ArrowRight');await expect(state(page)).toHaveAttribute('data-tv-focus',/^rows:29:0:/);
   expect(asked).toEqual(['12','20']);
 });
+
+for (const renderer of ['webgl','canvas']) test(`${renderer}: Home navigation never waits for idle card preparation`, async ({page, baseURL}) => {
+  // A busy TV can go several frames without idle time. Move beyond both the
+  // initial neighbours and the first horizontal viewport before allowing any.
+  await page.addInitScript(() => { window.requestIdleCallback = () => 1; });
+  await fixture(page, baseURL!, 3, renderer);
+  await expect(state(page)).toHaveAttribute('data-renderer-backend', renderer);
+  await press(page, 'ArrowDown', 'ArrowDown', 'ArrowDown', ...Array(5).fill('ArrowRight'));
+  await expect(state(page)).toHaveAttribute('data-tv-focus', /^rows:5:3:/);
+  const visible = () => page.evaluate(() => {
+    const posters: number[] = [];
+    function walk(n: any) {
+      if (n.worldAlpha > .9 && n.props.w === 256 && n.props.h === 383 &&
+          n.texture?.props?.src && n.absX >= 95 && n.absX < 1824) posters.push(n.absX);
+      n.children?.forEach(walk);
+    }
+    walk((window as any).__viptvRenderer.stage.root);
+    return new Set(posters).size;
+  });
+  await expect.poll(visible).toBeGreaterThanOrEqual(5);
+  await press(page, 'ArrowUp', 'ArrowUp', 'ArrowUp');
+  await expect(state(page)).toHaveAttribute('data-tv-focus', /^rows:0:0:/);
+});

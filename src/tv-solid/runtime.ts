@@ -318,20 +318,28 @@ const names: Record<string, string> = {
   content: "text",
 };
 const ROKU = typeof (globalThis as any).__SolidTVRokuRenderer !== "undefined";
+const focusDebug = typeof location !== "undefined" && new URLSearchParams(location.search).get("focusdebug") === "1";
 const colorCache = new Map<string, number>();
+const internalKeys = new Set([
+  "shape", "children", "show", "alpha", "fit", "preload", "decodeWidth", "decodeHeight",
+  "focusRing", "centeredLogo", "nativePaintBand", "nodeRef", "onError", "onLoad", "cssLineBox",
+]);
 function tvColor(value: string | number): number {
   if (!value) return 0;
   if (typeof value === "number") return value >>> 0;
   if (typeof value !== "string") return 0;
-  if (value.startsWith("#"))
-    return parseInt(value.slice(1) + (value.length === 7 ? "ff" : ""), 16);
   const cached = colorCache.get(value);
-  if (cached) return cached;
+  if (cached !== undefined) return cached;
+  if (value.startsWith("#")) {
+    const color = parseInt(value.slice(1) + (value.length === 7 ? "ff" : ""), 16);
+    if (colorCache.size < 256) colorCache.set(value, color);
+    return color;
+  }
   const match = /^rgba?\(([^)]+)\)$/.exec(value);
   if (!match) throw new Error(`Unsupported TV color: ${value}`);
   const [r, g, b, a = 1] = match[1].split(",").map(Number);
   const color = ((r << 24) | (g << 16) | (b << 8) | Math.round(a * 255)) >>> 0;
-  colorCache.set(value, color);
+  if (colorCache.size < 256) colorCache.set(value, color);
   return color;
 }
 const imageTextures = new WeakMap<ImageData | HTMLCanvasElement, ImageTexture>();
@@ -401,7 +409,7 @@ function visualNode(
   });
   Object.keys(props).forEach((key) => {
     if (
-      ["shape", "children", "show", "alpha", "fit", "preload", "decodeWidth", "decodeHeight", "focusRing", "centeredLogo", "nativePaintBand", "nodeRef", "onError", "onLoad", "cssLineBox"].includes(key) ||
+      internalKeys.has(key) ||
       (ROKU && key === "atlasGroup")
     )
       return;
@@ -595,13 +603,16 @@ function visualNode(
     }
   }
   props.nodeRef?.(node);
-  // Keep each node's original sibling position even while invisible. Only
-  // defer its subtree; late insertion of an outline/image can cover siblings.
-  const mounted = createMemo(
-    (wasMounted) => wasMounted || props.show !== false,
-    false,
-  );
-  insert(node, () => (mounted() ? props.children : undefined));
+  // A leaf has no subtree to insert and needs no visibility computation.
+  // Keep the parent in its original sibling position even while invisible.
+  if ("children" in props) {
+    if ("show" in props) {
+      const mounted = createMemo(wasMounted => wasMounted || props.show !== false, false);
+      insert(node, () => (mounted() ? props.children : undefined));
+    } else {
+      insert(node, () => props.children);
+    }
+  }
   return node as unknown as JSX.Element;
 }
 /** Server-owned display preference: profile text size scales every rasterized
@@ -733,7 +744,7 @@ function rokuText(props: Record<string, any>): JSX.Element {
 export function TvText(props: Record<string, any>): JSX.Element {
   if (ROKU && typeof (globalThis as any).__viptvNativeText === "function") return rokuText(props);
   let debugNode: ElementNode | undefined;
-  const [mountedNode, setMountedNode] = createSignal<ElementNode>();
+  const [mountedNode, setMountedNode] = ROKU ? createSignal<ElementNode>() : [undefined, undefined] as const;
   const scaledSize = () => (props.size ?? 32) * textScale();
   const family = () => sdfFontFamily(props.font ?? "Onest", scaledSize());
   const lineHeight = () =>
@@ -777,7 +788,7 @@ export function TvText(props: Record<string, any>): JSX.Element {
     const value = textProps();
     return (getRenderer() as RendererMain).measureText(value) ?? { w: value.maxWidth, h: value.lineHeight };
   });
-  if (new URLSearchParams(location.search).get("focusdebug") === "1")
+  if (focusDebug)
     onMount(() => {
       if (debugNode?.lng)
         Object.defineProperty(debugNode.lng, "viptvText", {
@@ -788,11 +799,10 @@ export function TvText(props: Record<string, any>): JSX.Element {
   // the generic prop bridge. Apply the resolved string directly once the
   // ElementNode has its native node, and keep it in sync on content changes.
   // The browser renderer receives text through its normal prop path.
-  createEffect(() => {
-    const node = mountedNode() as any;
+  if (mountedNode) createEffect(() => {
+    const node = mountedNode();
     const value = textProps().text;
-    if (node?.lng && (globalThis as any).__SolidTVRokuRenderer)
-      node.lng.text = value;
+    if (node?.lng) (node.lng as any).text = value;
   });
   return visualNode(
     {
@@ -864,7 +874,7 @@ export function TvText(props: Record<string, any>): JSX.Element {
       },
       nodeRef: (node: ElementNode) => {
         debugNode = node;
-        setMountedNode(node);
+        setMountedNode?.(node);
         props.nodeRef?.(node);
       },
     },
