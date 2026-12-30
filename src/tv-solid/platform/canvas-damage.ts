@@ -56,6 +56,18 @@ class Paint extends Bounds {
   br = 0;
   transformed = false;
   bakeDeferred = false;
+  private radius = 0;
+
+  expandRoundedEdge(damage: Bounds): boolean {
+    const r = this.radius;
+    if (!r || !this.intersects(damage)) return false;
+    if (damage.left <= this.left && damage.right >= this.right &&
+        damage.top <= this.top && damage.bottom >= this.bottom) return false;
+    if ((damage.left >= this.left + r && damage.right <= this.right - r) ||
+        (damage.top >= this.top + r && damage.bottom <= this.bottom - r)) return false;
+    damage.include(this);
+    return true;
+  }
 
   update(node: Quad, texture: Texture, ratio: number, damage: Bounds) {
     const { props, clippingRect: clip, renderBound: bound } = node;
@@ -91,12 +103,15 @@ class Paint extends Bounds {
     this.tr = node.premultipliedColorTr;
     this.bl = node.premultipliedColorBl;
     this.br = node.premultipliedColorBr;
+    const radii = !transformed && texture.type === TextureType.color &&
+      props.shader?.shaderKey === "rounded" && props.shader.resolvedProps?.radius;
+    this.radius = Array.isArray(radii) ? Math.ceil(Math.max(...radii) * ratio) : 0;
     if (unbounded) {
       this.left = this.top = 0;
       this.right = this.bottom = Infinity;
     } else {
       // Text and cached artwork snap their position and size separately in physical pixels.
-      const pad = 1 + Math.max(Math.abs(ta) + Math.abs(tb), Math.abs(tc) + Math.abs(td));
+      const pad = this.radius ? 0 : 1 + Math.max(Math.abs(ta) + Math.abs(tb), Math.abs(tc) + Math.abs(td));
       this.left = Math.floor(Math.min(bound.x1, bound.x2) * ratio - pad);
       this.top = Math.floor(Math.min(bound.y1, bound.y2) * ratio - pad);
       this.right = Math.ceil(Math.max(bound.x1, bound.x2) * ratio + pad);
@@ -287,6 +302,14 @@ export class DamageCanvasRenderer extends CanvasRenderer {
     this.surfaceInvalid = false;
     this.lastWidth = width;
     this.lastHeight = height;
+    // A clip across a rounded path changes Canvas antialiasing at the boundary.
+    if (!redrawAll && damage.right > damage.left && damage.bottom > damage.top) {
+      let expanded;
+      do {
+        expanded = false;
+        for (const paint of paints) if (paint.expandRoundedEdge(damage)) expanded = true;
+      } while (expanded);
+    }
     const x = Math.max(0, damage.left);
     const y = Math.max(0, damage.top);
     const w = Math.min(width, damage.right) - x;

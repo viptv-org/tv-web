@@ -219,6 +219,40 @@ test("Canvas2D inserts and retires a layer below stationary artwork during a rev
   expect(result.blits).toBe(0);
 });
 
+test("Canvas2D restores rounded edges after a small overlapping label retires", async ({ page, baseURL }) => {
+  await page.addInitScript(() => {
+    delete (CanvasRenderingContext2D.prototype as { roundRect?: unknown }).roundRect;
+  });
+  await openCanvasHome(page, baseURL!);
+  const changed = await page.evaluate(async () => {
+    const renderer = (window as any).__viptvRenderer;
+    const ctx = document.querySelector<HTMLCanvasElement>("#app canvas")!.getContext("2d")!;
+    const frame = () => new Promise<void>(resolve =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+    );
+    const ground = renderer.createNode({
+      parent: renderer.root, x: 90, y: 650, w: 300, h: 120, color: 0x111113ff, zIndex: 100000,
+    });
+    renderer.createNode({
+      parent: ground, x: 6, y: 12, w: 248, h: 76, color: 0xf4f2eeff,
+      shader: renderer.createShader("rounded", { radius: 38 }),
+    });
+    await frame();
+    const pixels = () => ctx.getImageData(90, 650, 300, 120).data;
+    const initial = pixels();
+    const label = renderer.createNode({
+      parent: ground, x: 66, y: 36, w: 210, h: 28, color: 0x000000ff,
+    });
+    await frame();
+    label.destroy();
+    await frame();
+    const last = pixels();
+    ground.destroy();
+    return last.some((v, i) => v !== initial[i]);
+  });
+  expect(changed).toBe(false);
+});
+
 test("Canvas2D keeps fractional-scale artwork stable across a full repaint", async ({
   page,
   baseURL,
@@ -408,20 +442,33 @@ for (const worker of [true, false]) test(`Canvas2D finishes a backdrop fade ${wo
     Object.defineProperty(window, "Worker", { configurable: true, value: undefined });
   });
   const shelf = await openCanvasShelf(page, baseURL!);
-  const result = await shelf.evaluate(async ({ renderer, original, next, ctx, frame, pixels, fade }) => {
+  const result = await shelf.evaluate(async ({ renderer, original, next, ctx, frame, pixels, fade }, useWorker) => {
     const input = fade();
     const draw = CanvasRenderingContext2D.prototype.drawImage;
+    const transfer = typeof ImageBitmapRenderingContext === "undefined" ? undefined :
+      ImageBitmapRenderingContext.prototype.transferFromImageBitmap;
+    let prepared: HTMLCanvasElement | OffscreenCanvas | undefined;
+    let reused = false;
+    if (transfer) {
+      ImageBitmapRenderingContext.prototype.transferFromImageBitmap = function (bitmap) {
+        transfer.call(this, bitmap);
+        if (this.canvas.width === 1920 && this.canvas.height === 738) prepared = this.canvas;
+      };
+    }
     let mainScales = 0;
     CanvasRenderingContext2D.prototype.drawImage = function (
       this: CanvasRenderingContext2D, image: CanvasImageSource, ...coords: number[]
     ) {
       if (this !== ctx && this.canvas.width === 1920 && this.canvas.height === 738 &&
           (image as ImageBitmap).width === next.texture.dimensions.w) mainScales++;
+      if (this === ctx && image === prepared) reused = true;
       draw.apply(this, [image, ...coords] as Parameters<typeof draw>);
     } as typeof draw;
     try {
       original.alpha = 0.5;
-      for (let i = 0; i < 12; i++) await frame();
+      await frame();
+      await frame();
+      for (let i = 0; useWorker && !prepared && i < 60; i++) await frame();
       const blend = pixels();
       original.alpha = 0;
       input.alpha = 1;
@@ -435,14 +482,19 @@ for (const worker of [true, false]) test(`Canvas2D finishes a backdrop fade ${wo
       await frame();
       await frame();
       const direct = pixels();
-      return { scales, changed: blend.some((v, i) => v !== settled[i]), same: direct.every((v, i) => v === settled[i]) };
+      return {
+        scales, prepared: !!prepared, reused,
+        changed: blend.some((v, i) => v !== settled[i]),
+        same: direct.every((v, i) => v === settled[i]),
+      };
     } finally {
       CanvasRenderingContext2D.prototype.drawImage = draw;
+      if (transfer) ImageBitmapRenderingContext.prototype.transferFromImageBitmap = transfer;
       input.destroy();
       original.alpha = 1;
     }
-  });
-  expect(result).toEqual({ scales: worker ? 0 : 1, changed: true, same: true });
+  }, worker);
+  expect(result).toEqual({ scales: worker ? 0 : 1, prepared: worker, reused: worker, changed: true, same: true });
 });
 
 test("Canvas2D discards a prepared backdrop after focus reverses", async ({ page, baseURL }) => {
