@@ -2,6 +2,7 @@ import { ImageTexture, TextureType, type Texture } from "@solidtv/renderer-canva
 import { CanvasRenderer, CanvasTexture } from "@solidtv/renderer-canvas/canvas";
 
 type Quad = Parameters<CanvasRenderer["addQuad"]>[0];
+type Preparation = { image: CanvasTexture; node: Quad; bytes: number; cancelled: boolean };
 
 function hasMutablePixels(texture: Texture) {
   if (texture.type === TextureType.color) return false;
@@ -114,6 +115,8 @@ export class DamageCanvasRenderer extends CanvasRenderer {
   private lastOrder = -1;
   private readonly wideImages = new Map<CanvasTexture, number>();
   private wideBytes = 0;
+  private preparing?: Preparation;
+  private workerFailed = false;
   private lastWidth = 0;
   private lastHeight = 0;
   private surfaceInvalid = true;
@@ -136,6 +139,7 @@ export class DamageCanvasRenderer extends CanvasRenderer {
   }
 
   readonly clearWideImages = () => {
+    if (this.preparing) this.preparing.cancelled = true;
     for (const image of this.wideImages.keys()) this.releaseWideImage(image);
   };
 
@@ -192,12 +196,44 @@ export class DamageCanvasRenderer extends CanvasRenderer {
     image.releaseWideBake();
   }
 
+  private prepareIncoming(image: CanvasTexture, paint: Paint, width: number, height: number,
+                          sw: number, sh: number, limit: number) {
+    if (this.preparing || this.workerFailed || this.paints[0].w !== paint.w ||
+        this.paints[0].h !== paint.h || typeof OffscreenCanvas === "undefined" ||
+        typeof ImageBitmapRenderingContext === "undefined") return;
+    const worker = this.stage.txManager.imageWorkerManager;
+    const source = image.unscaledBitmap;
+    if (!worker?.worker || !source || source.width * source.height > 384 * 1024) return;
+    const bytes = width * height * 4;
+    const reserve = bytes + source.width * source.height * 4;
+    if (this.wideBytes + reserve > limit) return;
+    const { memUsed, targetThreshold } = this.stage.txMemManager.getMemoryInfo();
+    if (memUsed + reserve > targetThreshold) return;
+    const sx = (paint.coords?.x1 ?? 0) * source.width;
+    const sy = (paint.coords?.y1 ?? 0) * source.height;
+    const job: Preparation = { image, node: paint.node, bytes: reserve, cancelled: false };
+    this.preparing = job;
+    worker.scaleBitmap(source, sx, sy, sw, sh, width, height).then(bitmap => {
+      try {
+        if (job.cancelled || image.unscaledBitmap !== source || !image.textureSource.renderable ||
+            !this.byNode.has(job.node)) return;
+        const memory = this.stage.txMemManager.getMemoryInfo();
+        if (memory.memUsed + bytes > memory.targetThreshold) return;
+        image.installWideBitmap(bitmap, sx, sy, sw, sh);
+        this.wideImages.set(image, bytes);
+        this.wideBytes += bytes;
+      } finally {
+        bitmap.close();
+      }
+    }).catch(() => { this.workerFailed = true; }).then(() => { this.preparing = undefined; });
+  }
+
   private retainWideImage(image: CanvasTexture, paint: Paint, index: number): boolean {
     if (paint.w !== this.stage.viewportW || paint.x !== 0 || paint.y !== 0 ||
         paint.transformed || paint.texture.type !== TextureType.image ||
-        hasMutablePixels(paint.texture)) return false;
+        hasMutablePixels(paint.texture) || this.preparing?.image === image) return false;
     // Pre-scaling a translucent image above existing pixels changes blend rounding.
-    if (paint.tl >>> 24 !== 255 && (index !== 0 || this.stage.clearColor !== 0)) return false;
+    const blend = paint.tl >>> 24 !== 255 && (index !== 0 || this.stage.clearColor !== 0);
     const width = paint.w * this.stage.pixelRatio;
     const height = paint.h * this.stage.pixelRatio;
     const { dimensions, coords } = paint;
@@ -206,8 +242,15 @@ export class DamageCanvasRenderer extends CanvasRenderer {
     const sourceH = dimensions.h * (coords ? coords.y2 - coords.y1 : 1);
     if (!CanvasTexture.needsPrescaling(sourceW, sourceH, width, height)) return false;
     const bytes = width * height * 4;
-    const limit = this.stage.options.textureMemory.criticalThreshold / 4;
+    const reserved = this.preparing?.bytes ?? 0;
+    const limit = this.stage.options.textureMemory.criticalThreshold / 4 - reserved;
     if (width * height <= CanvasTexture.prescalePixelLimit || bytes > limit) return false;
+    if (blend) {
+      if (index === 1 && !this.wideImages.has(image)) {
+        this.prepareIncoming(image, paint, width, height, sourceW, sourceH, limit);
+      }
+      return false;
+    }
     const retained = this.wideImages.get(image);
     if (retained === bytes && image.wideBakeBytes === bytes) {
       this.wideImages.delete(image);
@@ -219,7 +262,7 @@ export class DamageCanvasRenderer extends CanvasRenderer {
       this.releaseWideImage(this.wideImages.keys().next().value!);
     }
     const { memUsed, targetThreshold } = this.stage.txMemManager.getMemoryInfo();
-    if (memUsed + bytes > targetThreshold) return false;
+    if (memUsed + bytes + reserved > targetThreshold) return false;
     this.wideImages.set(image, bytes);
     this.wideBytes += bytes;
     return true;
@@ -229,6 +272,7 @@ export class DamageCanvasRenderer extends CanvasRenderer {
     const { damage, paints, previous, ctx, surface: { width, height } } = this;
     for (const paint of previous) {
       if (paints[paint.order] === paint) continue;
+      if (this.preparing?.node === paint.node) this.preparing.cancelled = true;
       damage.include(paint);
       this.byNode.delete(paint.node);
     }

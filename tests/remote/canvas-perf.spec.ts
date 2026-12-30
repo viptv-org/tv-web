@@ -378,6 +378,61 @@ test("Canvas2D reuses backdrop and scrim pixels without changing crossfade color
   expect(result.released).toBeGreaterThan(8 * 1024 * 1024);
 });
 
+test("Canvas2D prepares an incoming backdrop without a full-size main-thread scale", async ({ page, baseURL }) => {
+  await openCanvasHome(page, baseURL!);
+  await page.keyboard.press("ArrowDown");
+  await page.waitForFunction(() => {
+    const { stage } = (window as any).__viptvRenderer;
+    return !stage.hasSceneUpdates() && !stage.txManager.hasPendingLoads() &&
+      stage.renderList.some((node: any) => node.props.w === 1920 && node.props.h === 738);
+  });
+  const result = await page.evaluate(async () => {
+    const renderer = (window as any).__viptvRenderer;
+    const list = renderer.stage.renderList;
+    const original = list.find((n: any) => n.props.w === 1920 && n.props.h === 738);
+    const next = list.find((n: any) => n.props.w === 424 && n.props.h === 238 &&
+      n.texture?.dimensions?.w < 500 && n.texture !== original.texture);
+    const ctx = document.querySelector<HTMLCanvasElement>("#app canvas")!.getContext("2d")!;
+    const input = renderer.createNode({
+      parent: original.parent, w: 1920, h: 738, alpha: 0.5,
+      texture: next.texture, textureOptions: { resizeMode: { type: "cover" } },
+    });
+    const draw = CanvasRenderingContext2D.prototype.drawImage;
+    let mainScales = 0;
+    CanvasRenderingContext2D.prototype.drawImage = function (
+      this: CanvasRenderingContext2D, image: CanvasImageSource, ...coords: number[]
+    ) {
+      if (this !== ctx && this.canvas.width === 1920 && this.canvas.height === 738 &&
+          (image as ImageBitmap).width === next.texture.dimensions.w) mainScales++;
+      draw.apply(this, [image, ...coords] as Parameters<typeof draw>);
+    } as typeof draw;
+    const frame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+    try {
+      original.alpha = 0.5;
+      for (let i = 0; i < 12; i++) await frame();
+      const blend = ctx.getImageData(0, 0, 1920, 738).data;
+      original.alpha = 0;
+      input.alpha = 1;
+      await frame();
+      await frame();
+      const settled = ctx.getImageData(0, 0, 1920, 738).data;
+      const scales = mainScales;
+      renderer.setOptions({ textureMemory: { criticalThreshold: 20 * 1024 * 1024 } });
+      renderer.stage.setClearColor(0);
+      renderer.requestRender();
+      await frame();
+      await frame();
+      const direct = ctx.getImageData(0, 0, 1920, 738).data;
+      return { scales, changed: blend.some((v, i) => v !== settled[i]), same: direct.every((v, i) => v === settled[i]) };
+    } finally {
+      CanvasRenderingContext2D.prototype.drawImage = draw;
+      input.destroy();
+      original.alpha = 1;
+    }
+  });
+  expect(result).toEqual({ scales: 0, changed: true, same: true });
+});
+
 test("native-size Canvas layers do not evict a prepared backdrop", async ({ page, baseURL }) => {
   await openCanvasHome(page, baseURL!);
   const extra = await page.evaluate(async () => {
