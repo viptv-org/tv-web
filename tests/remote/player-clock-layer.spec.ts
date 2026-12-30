@@ -49,6 +49,7 @@ async function open(page: Page, origin: string, canvas: boolean) {
     {kind: "intro", start_ms: 50000, end_ms: 93000},
     {kind: "recap", start_ms: 180250, end_ms: 200800},
     {kind: "credits", start_ms: 2500000, end_ms: 2595000},
+    {kind: "credits", start_ms: 7999000, end_ms: 8000000},
   ]}}));
   await page.goto("/tv/?platform=vizio&focusdebug=1");
   const state = page.locator("html");
@@ -66,7 +67,7 @@ const painted = (page: Page) => page.evaluate(() => new Promise<void>(resolve =>
 
 for (const canvas of [false, true]) {
   const backend = canvas ? "Canvas" : "WebGL";
-  for (const width of [1920, 1280]) test(`${backend} playing clocks match the live timeline at ${width}`, async ({page, baseURL}) => {
+  for (const width of [1920, 1280, 1152, 1536]) test(`${backend} playing clocks match the live timeline at ${width}`, async ({page, baseURL}) => {
     const scale = width / 1920;
     await page.setViewportSize({width, height: 1080 * scale});
     await open(page, baseURL!, canvas);

@@ -12,6 +12,8 @@ import { clockTime } from "../time";
 import { palette } from "../visuals";
 import { CLOCK, clockDigits, paintDigits } from "./clock-digits";
 
+export const BAR = { height: 8, minimumMarker: 4 } as const;
+
 type Timeline = {
   enabled: Accessor<boolean>;
   elapsed: Accessor<number>;
@@ -95,15 +97,20 @@ function mount(renderer: Renderer, model: Timeline, size: number, fail: () => vo
       return true;
     };
   });
-  const left = Math.round(LAYOUT.inset * ratio), y = Math.round(LAYOUT.timeline * ratio);
-  const bar = surface(panel, left, y, Math.round(LAYOUT.rightEdge * ratio) - left, Math.ceil((LAYOUT.timeline + 8) * ratio) - y);
+  // The original four-pixel minimum can extend past the last second of the track.
+  const left = Math.floor(LAYOUT.inset * ratio), y = Math.floor(LAYOUT.timeline * ratio);
+  const right = Math.ceil((LAYOUT.rightEdge + BAR.minimumMarker) * ratio);
+  const bottom = Math.ceil((LAYOUT.timeline + BAR.height) * ratio);
+  const bar = surface(panel, left, y, right - left, bottom - y);
+  const edge = (p: number) => sheet
+    ? Math.ceil(Math.round(p * sheet.subpixels) / sheet.subpixels - .5) : p;
+  const barY = edge(LAYOUT.timeline * ratio);
+  const barHeight = edge((LAYOUT.timeline + BAR.height) * ratio) - barY;
   function section(x: number, w: number, color: string) {
     bar.fillStyle = color;
-    const from = (LAYOUT.inset + x) * ratio, to = (LAYOUT.inset + x + w) * ratio;
-    if (sheet) {
-      const edge = (p: number) => Math.ceil(Math.round(p * sheet.subpixels) / sheet.subpixels - .5);
-      bar.fillRect(edge(from) - left, 0, edge(to) - edge(from), edge((LAYOUT.timeline + 8) * ratio) - y);
-    } else bar.fillRect(from - left, LAYOUT.timeline * ratio - y, w * ratio, 8 * ratio);
+    const from = edge((LAYOUT.inset + x) * ratio);
+    const to = edge((LAYOUT.inset + x + w) * ratio);
+    bar.fillRect(from - left, barY - y, to - from, barHeight);
   }
   return {
     attach() { host.parentElement?.insertBefore(panel, host.nextSibling); },
@@ -113,7 +120,7 @@ function mount(renderer: Renderer, model: Timeline, size: number, fail: () => vo
       for (const range of model.buffered()) section(range.left * CONTENT_WIDTH, range.width * CONTENT_WIDTH, palette.buffered);
       section(0, model.played(), palette.accent);
       for (const marker of model.markers())
-        section(marker.left * CONTENT_WIDTH, Math.max(4, marker.width * CONTENT_WIDTH), model.markerColor(marker.kind));
+        section(marker.left * CONTENT_WIDTH, Math.max(BAR.minimumMarker, marker.width * CONTENT_WIDTH), model.markerColor(marker.kind));
     },
     dispose() {
       panel.removeEventListener("contextlost", fail, true);

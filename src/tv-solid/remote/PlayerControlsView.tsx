@@ -5,7 +5,7 @@ import { Button, Label, icon, palette } from "./visuals";
 import { compactPlayer, transportSize } from "./player-chrome";
 import { PlaybackBrand } from "./PlaybackPreparation";
 import { CLOCK } from "./player/clock-digits";
-import { createClockLayer } from "./player/clock-layer";
+import { BAR, createClockLayer } from "./player/clock-layer";
 import { TransportLayer } from "./player/transport-layer";
 import { bufferedSegments, timelineSegments } from "./playerTimeline";
 import { clockTime as clock } from "./time";
@@ -140,13 +140,13 @@ export function PlayerControlsView(props: { playback: PlaybackChrome; focus: Pla
         x={LAYOUT.inset}
         y={LAYOUT.timeline}
         w={CONTENT_WIDTH}
-        h={8}
+        h={BAR.height}
         color="rgba(255,255,255,.14)"
       />
       <Show when={!clockLayer()}>
         {/* The buffer needs its own node: a For created after the played
             fill would append its quads over it. */}
-        <TvView x={LAYOUT.inset} y={LAYOUT.timeline} w={CONTENT_WIDTH} h={8}>
+        <TvView x={LAYOUT.inset} y={LAYOUT.timeline} w={CONTENT_WIDTH} h={BAR.height}>
           <Index
             each={ranges()}
           >
@@ -155,7 +155,7 @@ export function PlayerControlsView(props: { playback: PlaybackChrome; focus: Pla
                 x={CONTENT_WIDTH * segment().left}
                 y={0}
                 w={CONTENT_WIDTH * segment().width}
-                h={8}
+                h={BAR.height}
                 color={palette.buffered}
               />
             )}
@@ -165,10 +165,10 @@ export function PlayerControlsView(props: { playback: PlaybackChrome; focus: Pla
           x={LAYOUT.inset}
           y={LAYOUT.timeline}
           w={played()}
-          h={8}
+          h={BAR.height}
           color={palette.accent}
         />
-        <TvView x={LAYOUT.inset} y={LAYOUT.timeline} w={CONTENT_WIDTH} h={8}>
+        <TvView x={LAYOUT.inset} y={LAYOUT.timeline} w={CONTENT_WIDTH} h={BAR.height}>
           <Index
             each={markers()}
           >
@@ -176,8 +176,8 @@ export function PlayerControlsView(props: { playback: PlaybackChrome; focus: Pla
               <TvView
                 x={CONTENT_WIDTH * marker().left}
                 y={0}
-                w={Math.max(4, CONTENT_WIDTH * marker().width)}
-                h={8}
+                w={Math.max(BAR.minimumMarker, CONTENT_WIDTH * marker().width)}
+                h={BAR.height}
                 color={segmentColor(marker().kind)}
               />
             )}
