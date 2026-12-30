@@ -1,3 +1,4 @@
+import { premiereBackdrop } from './hero-geometry';
 import { expect, test, type Page } from '@playwright/test';
 import { createRequire } from 'node:module';
 import { writeFileSync } from 'node:fs';
@@ -92,7 +93,8 @@ for (const canvas of [false, true]) {
     await page.keyboard.press('ArrowUp');
     await expect(page.locator('html')).toHaveAttribute('data-tv-focus', /^hero:/);
     await expect.poll(async () => (await scene(page)).images.some(image =>
-      image.x === 390 && image.y === 26 && image.w === 1760 && image.h === 990 &&
+      image.x === premiereBackdrop.x && image.y === premiereBackdrop.y &&
+      image.w === premiereBackdrop.w && image.h === premiereBackdrop.h &&
       image.src.startsWith('https://wsrv.nl/'))).toBe(true);
     await expect.poll(async () => Math.max(...await pixel(page, 30, 260))).toBeLessThan(45);
     await page.keyboard.press('ArrowDown');

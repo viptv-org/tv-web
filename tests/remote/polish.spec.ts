@@ -1,3 +1,4 @@
+import { premiereBackdrop } from './hero-geometry';
 import {test,expect,type Page} from "@playwright/test";
 import {crc32,deflateSync} from "node:zlib";
 import {installRemoteBackend,referenceRoot} from "../preview/remote-backend";
@@ -10,10 +11,19 @@ const texts=(page:Page)=>page.evaluate(()=>{
   function walk(node:any){if(node.isRenderable&&node.viptvText)result.push(node.viptvText);node.children?.forEach(walk);}
   walk((window as any).__viptvRenderer.stage.root);return result;
 });
-const backdrops=(page:Page)=>page.evaluate(()=>{
-  const src:string[]=[];function walk(n:any){if(n.isRenderable&&((n.props.w===1760&&n.props.h===990&&n.absX===390&&n.absY===26)||(n.props.w===1920&&(n.props.h===738||n.props.h===622)))&&typeof n.texture?.props?.src==='string'&&n.texture.props.src.includes('/fixture/'))src.push(n.texture.props.src);n.children?.forEach(walk);}
-  walk((window as any).__viptvRenderer.stage.root);return src;
-});
+const backdrops = (page: Page) => page.evaluate(hero => {
+  const sources: string[] = [];
+  function walk(node: any) {
+    const { w, h } = node.props;
+    const featured = w === hero.w && h === hero.h && node.absX === hero.x && node.absY === hero.y;
+    const shelf = w === 1920 && (h === 738 || h === 622);
+    const src = node.texture?.props?.src;
+    if (node.isRenderable && (featured || shelf) && typeof src === 'string' && src.includes('/fixture/')) sources.push(src);
+    node.children?.forEach(walk);
+  }
+  walk((window as any).__viptvRenderer.stage.root);
+  return sources;
+}, premiereBackdrop);
 
 test("hero waits for both replacement images while retaining its current synopsis",async({page,baseURL})=>{
   await page.emulateMedia({reducedMotion:"no-preference"});

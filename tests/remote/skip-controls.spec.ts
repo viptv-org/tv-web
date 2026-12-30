@@ -68,6 +68,9 @@ for (const enabled of [true, false]) test(`invalid, credits and disabled markers
   await position(page, .25);
   expect((await texts(page)).some(text => text === 'Skip intro' || text === 'Skip recap')).toBe(false);
   await page.keyboard.press('ArrowUp');
+  const toolbar = page.getByRole('toolbar', { name: 'Playback' });
+  await expect(toolbar).toBeVisible();
+  await expect(toolbar.getByRole('button', { name: /^Skip (intro|recap)$/ })).toHaveCount(0);
   expect((await texts(page)).some(text => text === 'Skip intro' || text === 'Skip recap')).toBe(false);
   expect(fixture.requests.filter(request => request.path === '/api/playback' && request.method === 'POST')).toHaveLength(1);
 });

@@ -1,3 +1,4 @@
+import { premiereBackdrop } from './hero-geometry';
 import { expect, test, type Page } from '@playwright/test';
 import { createRequire } from 'node:module';
 import { writeFileSync } from 'node:fs';
@@ -55,14 +56,13 @@ async function blackPixels(page: Page) {
   };
 }
 const html = (page: Page) => page.locator('html');
-const scene = (page: Page) => page.evaluate(() => {
+const scene = (page: Page) => page.evaluate(backdrop => {
   const images: {id:number;index:number;x:number;y:number;alpha:number}[] = [], titles: string[] = [], copy: string[] = [];
   const tiles: {index:number;x:number;y:number;w:number;h:number}[] = [];
   const walls: {x:number;y:number;w:number;h:number}[] = [];
   function walk(node: any) {
     const src = node.texture?.props?.src;
-    // Premiere crops a fixed 1760 × 990 image inside the full-width band.
-    if (typeof src === 'string' && /\/carousel\/\d+\.png/.test(src) && node.props.w===1760 && node.props.h===990)
+    if (typeof src === 'string' && /\/carousel\/\d+\.png/.test(src) && node.props.w===backdrop.w && node.props.h===backdrop.h)
       images.push({id:node.id,index:Number(/\/carousel\/(\d+)\.png/.exec(src)![1]),x:node.absX,y:node.absY,alpha:node.worldAlpha});
     if (typeof src === 'string' && /\/carousel\/\d+\.png/.test(src) && ((node.props.w===164 && node.props.h===92) || (node.props.w===148 && node.props.h===84)))
       tiles.push({index:Number(/\/carousel\/(\d+)\.png/.exec(src)![1]),x:node.absX,y:node.absY,w:node.props.w,h:node.props.h});
@@ -77,8 +77,11 @@ const scene = (page: Page) => page.evaluate(() => {
   }
   walk((window as any).__viptvRenderer.stage.root);
   return {images,tiles,walls,titles,copy,started:document.documentElement.dataset.tvHeroCycle,now:performance.now(),saver:document.documentElement.dataset.tvSaver};
-});
-async function setup(page: Page, origin: string, canvas: boolean, saver=false, reduced=false, logos=false, holdIndex?: number) {
+}, premiereBackdrop);
+async function setup(page: Page, origin: string, canvas: boolean, options: {
+  saver?: boolean; reduced?: boolean; logos?: boolean; holdIndex?: number;
+} = {}) {
+  const { saver = false, reduced = false, logos = false, holdIndex } = options;
   await page.emulateMedia({reducedMotion:'no-preference'}); await page.clock.install();
   if (canvas) await page.addInitScript(() => {
     const original=HTMLCanvasElement.prototype.getContext;
@@ -151,11 +154,11 @@ for(const canvas of [false,true]) {
         frames.push(moving);writeFileSync(info.outputPath('scroll-frames.json'),JSON.stringify(frames,null,2));
         expect(incoming).toBeTruthy();
         for (const image of moving.images) {
-          expect(image.x).toBeCloseTo(390, 0);
-          expect(image.y).toBeCloseTo(26, 0);
+          expect(image.x).toBeCloseTo(premiereBackdrop.x, 0);
+          expect(image.y).toBeCloseTo(premiereBackdrop.y, 0);
         }
         expect(moving.images).toHaveLength(2);
-        if(index===1){await page.keyboard.press('ArrowRight');await page.clock.runFor(16);expect((await scene(page)).images.find(image=>image.index===1&&image.alpha>.05)?.x).toBeCloseTo(390,0);}
+        if(index===1){await page.keyboard.press('ArrowRight');await page.clock.runFor(16);expect((await scene(page)).images.find(image=>image.index===1&&image.alpha>.05)?.x).toBeCloseTo(premiereBackdrop.x,0);}
         await page.clock.runFor(450);expect((await scene(page)).images).toHaveLength(1);
         await expect(html(page)).toHaveAttribute('data-tv-focus',/^hero:0:0:2:/);
       }
@@ -170,7 +173,7 @@ for(const canvas of [false,true]) {
     }finally{f.release();}
   });
   test(`Home clearlogo stays anchored while its featured image changes (${mode})`,async({page,baseURL},info)=>{
-    const f=await setup(page,baseURL!,canvas,false,false,true);
+    const f=await setup(page, baseURL!, canvas, { logos: true });
     try {
       await page.keyboard.press('ArrowRight');await page.keyboard.press('ArrowRight');
       const before=await logoBounds(page);expect(before).toBeDefined();
@@ -186,9 +189,15 @@ for(const canvas of [false,true]) {
     }finally{f.release();}
   });
   for(const action of ['play','save','info','hold','menu']) test(`pending incoming title cannot steal ${action} from the shown hero (${mode})`,async({page,baseURL})=>{
-    const f = await setup(page, baseURL!, canvas, false, false, false, 1);
+    const f = await setup(page, baseURL!, canvas, { holdIndex: 1 });
     try {
-      await tick(page);await expect.poll(async()=>{await page.clock.runFor(16);return f.waiting.has(1);}).toBe(true);expect((await scene(page)).titles).toContain('Featured 0');
+      await tick(page);
+      await expect.poll(async () => {
+        await page.clock.runFor(16);
+        const current = await scene(page);
+        return f.waiting.has(1) && current.images.some(image => image.index === 1 && image.alpha === 0) &&
+          current.images.some(image => image.index === 0 && image.alpha > .99) && current.titles.includes('Featured 0');
+      }).toBe(true);
       if(action==='save')await page.keyboard.press('ArrowRight');
       if(action==='info'){await page.keyboard.press('ArrowRight');await page.keyboard.press('ArrowRight');}
       if(action==='menu')await page.keyboard.press('ContextMenu');
@@ -203,7 +212,7 @@ for(const canvas of [false,true]) {
     }finally{f.release();}
   });
   for(const reduced of [false,true]) test(`OLED saver stays pure black, moves its showcase and consumes wake input, reduced=${reduced} (${mode})`,async({page,baseURL},info)=>{
-    const f=await setup(page,baseURL!,canvas,true,reduced);
+    const f=await setup(page, baseURL!, canvas, { saver: true, reduced });
     try {
       await page.clock.fastForward(60000);await expect(html(page)).toHaveAttribute('data-tv-saver','true');
       await page.clock.runFor(500);
