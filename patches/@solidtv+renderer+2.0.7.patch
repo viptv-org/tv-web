@@ -857,3 +857,217 @@ diff --git a/node_modules/@solidtv/renderer/dist/src/core/text/sdfFont.js b/node
          metrics: resolved,
          sizes: new Map(),
          pages,
+diff --git a/node_modules/@solidtv/renderer/src/Renderer.ts b/node_modules/@solidtv/renderer/src/Renderer.ts
+--- a/node_modules/@solidtv/renderer/src/Renderer.ts
++++ b/node_modules/@solidtv/renderer/src/Renderer.ts
+@@ -36,6 +36,8 @@ import {
+ } from './settings.js';
+
+ const hasOwn = Object.prototype.hasOwnProperty;
++const GL_QUIET_MS = 180;
++const GL_MAX_WAIT_MS = 500;
+
+ /** Frame period in ms for a cap in frames per second (0: uncapped). */
+ const frameTime = (fps: number): number => (fps > 0 ? 1000 / fps : 0);
+@@ -98,6 +100,10 @@ export class Renderer extends RendererCore {
+   private readonly ownsCanvas: boolean;
+   /** destroy() ran: a frame still in progress must not touch the backend. */
+   private destroyed = false;
++  private probeAfterUpload = true;
++  private probeQueued = false;
++  private probeDeadline = 0;
++  private probeTime = 0;
+   /**
+    * A decode landed, or a run left uploads over: the next frame runs the
+    * uploader, with no walk or draw unless something else asks for one (the
+@@ -296,6 +302,7 @@ export class Renderer extends RendererCore {
+       },
+       paused: () => {
+         this.snapper.reset();
++        if (this.probeDeadline !== 0) this.queueProbe(this.probeTime - platform.now());
+         // Asleep, the telemetry would go on closing samples on its timer:
+         // nothing is sampled until resume() (1.10).
+         const telemetry = this.telemetry;
+@@ -571,6 +578,7 @@ export class Renderer extends RendererCore {
+   ): void {
+     const limit = this.settings.textureProcessingTimeLimit;
+     const queued = this.textures.decodedCount;
++    if (queued > 0) this.probeAfterUpload = true;
+     if (telemetry === null || queued === 0) {
+       this.uploader.run(animating, limit);
+       return;
+@@ -645,6 +653,29 @@ export class Renderer extends RendererCore {
+     this.segment = label;
+   }
+
++  private queueProbe(wait: number): void {
++    if (this.probeQueued) return;
++    this.probeQueued = true;
++    this.platform.setTimeout(this.probeWhenQuiet, Math.max(0, Math.ceil(wait)));
++  }
++
++  private readonly probeWhenQuiet = (): void => {
++    this.probeQueued = false;
++    if (this.probeDeadline === 0 || this.loop.stopped || this.destroyed) return;
++    if (!this.loop.paused &&
++        (this.frameRequested || this.uploadRequested || this.animationManager.hasActive)) return;
++    const wait = this.probeTime - this.platform.now();
++    if (wait > 0) {
++      this.queueProbe(wait);
++      return;
++    }
++    this.probeDeadline = 0;
++    if (!this.backend.ctx.isLost() && this.backend.outOfMemory()) {
++      this.memory.handleOutOfMemory();
++      this.memory.maintain();
++    }
++  };
++
+   /**
+    * Idle maintenance, at most once per idle period, from a timer queued on
+    * going idle: the GL out-of-memory probe (drained here, never in the
+@@ -657,8 +688,17 @@ export class Renderer extends RendererCore {
+     // than each arming a timer flush that would find nothing left.
+     const events = this.events;
+     events.holding = true;
+-    if (this.backend.outOfMemory() === true) {
+-      this.memory.handleOutOfMemory();
++    const memory = this.memory;
++    if (this.probeAfterUpload || memory.criticalCleanupRequested ||
++        (memory.criticalThreshold > 0 && memory.memUsed >= memory.criticalThreshold)) {
++      this.probeDeadline = 0;
++      this.probeAfterUpload = false;
++      if (this.backend.outOfMemory()) memory.handleOutOfMemory();
++    } else {
++      const now = this.platform.now();
++      if (this.probeDeadline === 0) this.probeDeadline = now + GL_MAX_WAIT_MS;
++      this.probeTime = Math.min(this.probeDeadline, now + GL_QUIET_MS);
++      this.queueProbe(this.probeTime - now);
+     }
+     this.memory.maintain();
+     this.shaders.trim();
+diff --git a/node_modules/@solidtv/renderer/dist/src/Renderer.js b/node_modules/@solidtv/renderer/dist/src/Renderer.js
+--- a/node_modules/@solidtv/renderer/dist/src/Renderer.js
++++ b/node_modules/@solidtv/renderer/dist/src/Renderer.js
+@@ -15,6 +15,8 @@ import { getDefaultPlatform } from './platform/Platform.js';
+ import { WebPlatform } from './platform/WebPlatform.js';
+ import { APPLY_ANIMATION_SNAP, APPLY_BOUNDS_MARGIN, APPLY_CLEAR_COLOR, APPLY_INSPECTOR, APPLY_INSPECTOR_OPTIONS, APPLY_TARGET_FPS, APPLY_TELEMETRY, APPLY_TEXTURE_MEMORY, resolveSettings, runtimeSettings, } from './settings.js';
+ const hasOwn = Object.prototype.hasOwnProperty;
++const GL_QUIET_MS = 180;
++const GL_MAX_WAIT_MS = 500;
+ /** Frame period in ms for a cap in frames per second (0: uncapped). */
+ const frameTime = (fps) => (fps > 0 ? 1000 / fps : 0);
+ /**
+@@ -64,6 +66,10 @@ export class Renderer extends RendererCore {
+         this.snapper = new FrameSnapper();
+         /** destroy() ran: a frame still in progress must not touch the backend. */
+         this.destroyed = false;
++        this.probeAfterUpload = true;
++        this.probeQueued = false;
++        this.probeDeadline = 0;
++        this.probeTime = 0;
+         /**
+          * A decode landed, or a run left uploads over: the next frame runs the
+          * uploader, with no walk or draw unless something else asks for one (the
+@@ -77,6 +83,24 @@ export class Renderer extends RendererCore {
+         this.segment = '';
+         /** The DOM inspector, when the settings name one (and the build allows it). */
+         this.inspector = null;
++        this.probeWhenQuiet = () => {
++            this.probeQueued = false;
++            if (this.probeDeadline === 0 || this.loop.stopped || this.destroyed)
++                return;
++            if (!this.loop.paused &&
++                (this.frameRequested || this.uploadRequested || this.animationManager.hasActive))
++                return;
++            const wait = this.probeTime - this.platform.now();
++            if (wait > 0) {
++                this.queueProbe(wait);
++                return;
++            }
++            this.probeDeadline = 0;
++            if (!this.backend.ctx.isLost() && this.backend.outOfMemory()) {
++                this.memory.handleOutOfMemory();
++                this.memory.maintain();
++            }
++        };
+         this.settings = s;
+         this.platform = platform;
+         this.canvas = canvas;
+@@ -223,6 +247,8 @@ export class Renderer extends RendererCore {
+             },
+             paused: () => {
+                 this.snapper.reset();
++                if (this.probeDeadline !== 0)
++                    this.queueProbe(this.probeTime - platform.now());
+                 // Asleep, the telemetry would go on closing samples on its timer:
+                 // nothing is sampled until resume() (1.10).
+                 const telemetry = this.telemetry;
+@@ -480,6 +506,8 @@ export class Renderer extends RendererCore {
+     upload(animating, telemetry, start) {
+         const limit = this.settings.textureProcessingTimeLimit;
+         const queued = this.textures.decodedCount;
++        if (queued > 0)
++            this.probeAfterUpload = true;
+         if (telemetry === null || queued === 0) {
+             this.uploader.run(animating, limit);
+             return;
+@@ -545,6 +573,12 @@ export class Renderer extends RendererCore {
+         }
+         this.segment = label;
+     }
++    queueProbe(wait) {
++        if (this.probeQueued)
++            return;
++        this.probeQueued = true;
++        this.platform.setTimeout(this.probeWhenQuiet, Math.max(0, Math.ceil(wait)));
++    }
+     /**
+      * Idle maintenance, at most once per idle period, from a timer queued on
+      * going idle: the GL out-of-memory probe (drained here, never in the
+@@ -557,8 +591,20 @@ export class Renderer extends RendererCore {
+         // than each arming a timer flush that would find nothing left.
+         const events = this.events;
+         events.holding = true;
+-        if (this.backend.outOfMemory() === true) {
+-            this.memory.handleOutOfMemory();
++        const memory = this.memory;
++        if (this.probeAfterUpload || memory.criticalCleanupRequested ||
++            (memory.criticalThreshold > 0 && memory.memUsed >= memory.criticalThreshold)) {
++            this.probeDeadline = 0;
++            this.probeAfterUpload = false;
++            if (this.backend.outOfMemory())
++                memory.handleOutOfMemory();
++        }
++        else {
++            const now = this.platform.now();
++            if (this.probeDeadline === 0)
++                this.probeDeadline = now + GL_MAX_WAIT_MS;
++            this.probeTime = Math.min(this.probeDeadline, now + GL_QUIET_MS);
++            this.queueProbe(this.probeTime - now);
+         }
+         this.memory.maintain();
+         this.shaders.trim();
+diff --git a/node_modules/@solidtv/renderer/dist/src/Renderer.d.ts b/node_modules/@solidtv/renderer/dist/src/Renderer.d.ts
+--- a/node_modules/@solidtv/renderer/dist/src/Renderer.d.ts
++++ b/node_modules/@solidtv/renderer/dist/src/Renderer.d.ts
+@@ -39,6 +39,10 @@ export declare class Renderer extends RendererCore {
+     private readonly ownsCanvas;
+     /** destroy() ran: a frame still in progress must not touch the backend. */
+     private destroyed;
++    private probeAfterUpload;
++    private probeQueued;
++    private probeDeadline;
++    private probeTime;
+     /**
+      * A decode landed, or a run left uploads over: the next frame runs the
+      * uploader, with no walk or draw unless something else asks for one (the
+@@ -87,6 +91,8 @@ export declare class Renderer extends RendererCore {
+      * telemetry is off.
+      */
+     setTelemetrySegment(label: string): void;
++    private queueProbe;
++    private readonly probeWhenQuiet;
+     /**
+      * Idle maintenance, at most once per idle period, from a timer queued on
+      * going idle: the GL out-of-memory probe (drained here, never in the

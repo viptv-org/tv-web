@@ -149,6 +149,141 @@ test("Canvas2D moves and removes a translucent tile without repainting distant a
   expect(result.restored).toBe(255);
 });
 
+test("Canvas2D inserts and retires a layer below stationary artwork during a reversal", async ({
+  page,
+  baseURL,
+}) => {
+  await openCanvasHome(page, baseURL!);
+  const result = await page.evaluate(async () => {
+    const renderer = (window as any).__viptvRenderer;
+    for (const child of renderer.root.children) child.alpha = 0;
+    const ctx = document.querySelector<HTMLCanvasElement>("#app canvas")!.getContext("2d")!;
+    const pixels = new ImageData(240, 120);
+    pixels.data.fill(255);
+    const ground = renderer.createNode({
+      parent: renderer.root, w: 1920, h: 1080, color: 0x112233ff,
+    });
+    const tile = renderer.createNode({
+      parent: ground, x: 48, y: 38, w: 90, h: 80, color: 0x44bbeeff, alpha: 0,
+    });
+    const badge = renderer.createNode({
+      parent: ground, x: 100, y: 38, w: 38, h: 80, color: 0xff0000ff, zIndex: 1,
+    });
+    renderer.createNode({
+      parent: ground, x: 1500, y: 840, w: 240, h: 120,
+      texture: renderer.createTexture("ImageTexture", { src: pixels }),
+    });
+    const frame = () => new Promise<void>(resolve =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+    );
+    await frame();
+    const initial = ctx.getImageData(0, 0, 1920, 1080).data;
+    const draw = ctx.drawImage;
+    let blits = 0;
+    ctx.drawImage = function (...args: Parameters<typeof draw>) {
+      blits++;
+      draw.apply(ctx, args);
+    } as typeof draw;
+    try {
+      tile.alpha = 1;
+      await frame();
+      const red = () => ctx.getImageData(120, 60, 1, 1).data[0];
+      const front = red();
+      badge.zIndex = -1;
+      await frame();
+      const back = red();
+      badge.zIndex = 1;
+      const samples = [];
+      for (const [x, alpha] of [[48, 1], [190, 0.5], [48, 1], [48, 0]]) {
+        tile.x = x;
+        tile.alpha = alpha;
+        await frame();
+        samples.push([ctx.getImageData(70, 60, 1, 1).data[0], ctx.getImageData(210, 60, 1, 1).data[0]]);
+      }
+      const last = ctx.getImageData(0, 0, 1920, 1080).data;
+      return { blits, samples, front, back, white: initial[(860 * 1920 + 1600) * 4], mismatch: last.some((v, i) => v !== initial[i]) };
+    } finally {
+      ctx.drawImage = draw;
+      ground.destroy();
+    }
+  });
+  expect(result.white).toBe(255);
+  expect(result.front).toBe(255);
+  expect(result.back).toBe(68);
+  expect(result.samples[0]).toEqual([68, 17]);
+  expect(result.samples[1][0]).toBe(17);
+  expect(result.samples[1][1]).toBeGreaterThan(17);
+  expect(result.samples[2]).toEqual(result.samples[0]);
+  expect(result.samples[3]).toEqual([17, 17]);
+  expect(result.mismatch).toBe(false);
+  expect(result.blits).toBe(0);
+});
+
+test("Canvas2D restores rounded edges after a small overlapping label retires", async ({ page, baseURL }) => {
+  await page.addInitScript(() => {
+    delete (CanvasRenderingContext2D.prototype as { roundRect?: unknown }).roundRect;
+  });
+  await openCanvasHome(page, baseURL!);
+  const changed = await page.evaluate(async () => {
+    const renderer = (window as any).__viptvRenderer;
+    const ctx = document.querySelector<HTMLCanvasElement>("#app canvas")!.getContext("2d")!;
+    const frame = () => new Promise<void>(resolve =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+    );
+    const ground = renderer.createNode({
+      parent: renderer.root, x: 90, y: 650, w: 300, h: 120, color: 0x111113ff, zIndex: 100000,
+    });
+    renderer.createNode({
+      parent: ground, x: 6, y: 12, w: 248, h: 76, color: 0xf4f2eeff,
+      shader: renderer.createShader("rounded", { radius: 38 }),
+    });
+    await frame();
+    const pixels = () => ctx.getImageData(90, 650, 300, 120).data;
+    const initial = pixels();
+    const label = renderer.createNode({
+      parent: ground, x: 66, y: 36, w: 210, h: 28, color: 0x000000ff,
+    });
+    await frame();
+    label.destroy();
+    await frame();
+    const last = pixels();
+    ground.destroy();
+    return last.some((v, i) => v !== initial[i]);
+  });
+  expect(changed).toBe(false);
+});
+
+test("Canvas2D settles the source checkmark on its first visible paint at fractional scale", async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 1540, height: 754 });
+  await openCanvasHome(page, baseURL!);
+  await page.keyboard.press("Enter");
+  await expect(page.locator("html")).toHaveAttribute("data-tv-sources", "8");
+  const checkmark = await page.waitForFunction(() => {
+    const { stage } = (window as any).__viptvRenderer;
+    if (stage.hasSceneUpdates() || stage.txManager.hasPendingLoads()) return;
+    return stage.renderList.find((n: any) => n.props.w === 20 && n.props.h === 20 && n.textureLoaded && n.absX > 1700);
+  });
+  const result = await checkmark.evaluate(async (node: any) => {
+    const renderer = (window as any).__viptvRenderer;
+    const canvas = document.querySelector<HTMLCanvasElement>("#app canvas")!;
+    const ctx = canvas.getContext("2d")!;
+    const scale = renderer.stage.pixelRatio;
+    const check = () => ctx.getImageData(
+      Math.round(node.absX * scale), Math.round(node.absY * scale),
+      Math.round(node.props.w * scale), Math.round(node.props.h * scale),
+    ).data;
+    const first = check();
+    for (let i = 0; i < 4; i++) {
+      renderer.stage.setClearColor(0);
+      renderer.requestRender();
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+    }
+    const last = check();
+    return { visible: first.some((v, i) => i % 4 === 0 && v > 200), stable: first.every((v, i) => v === last[i]) };
+  });
+  expect(result).toEqual({ visible: true, stable: true });
+});
+
 test("Canvas2D keeps fractional-scale artwork stable across a full repaint", async ({
   page,
   baseURL,
@@ -306,6 +441,130 @@ test("Canvas2D reuses backdrop and scrim pixels without changing crossfade color
   expect(result.cachedResamples).toBe(1);
   expect(result.limitedResamples).toBe(3);
   expect(result.released).toBeGreaterThan(8 * 1024 * 1024);
+});
+
+async function openCanvasShelf(page: Page, origin: string) {
+  await openCanvasHome(page, origin);
+  await page.keyboard.press("ArrowDown");
+  await page.waitForFunction(() => {
+    const { stage } = (window as any).__viptvRenderer;
+    return !stage.hasSceneUpdates() && !stage.txManager.hasPendingLoads() &&
+      stage.renderList.some((node: any) => node.props.w === 1920 && node.props.h === 738);
+  });
+  return page.evaluateHandle(() => {
+    const renderer = (window as any).__viptvRenderer;
+    const list = renderer.stage.renderList;
+    const original = list.find((n: any) => n.props.w === 1920 && n.props.h === 738);
+    const next = list.find((n: any) => n.props.w === 424 && n.props.h === 238 &&
+      n.texture?.dimensions?.w < 500 && n.texture !== original.texture);
+    const ctx = document.querySelector<HTMLCanvasElement>("#app canvas")!.getContext("2d")!;
+    const frame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+    const pixels = () => ctx.getImageData(0, 0, 1920, 738).data;
+    const fade = () => renderer.createNode({
+      parent: original.parent, w: 1920, h: 738, alpha: 0.5,
+      texture: next.texture, textureOptions: { resizeMode: { type: "cover" } },
+    });
+    return { renderer, original, next, ctx, frame, pixels, fade };
+  });
+}
+
+for (const worker of [true, false]) test(`Canvas2D finishes a backdrop fade ${worker ? "on the image worker" : "without workers"}`, async ({ page, baseURL }) => {
+  if (!worker) await page.addInitScript(() => {
+    Object.defineProperty(window, "Worker", { configurable: true, value: undefined });
+  });
+  const shelf = await openCanvasShelf(page, baseURL!);
+  const result = await shelf.evaluate(async ({ renderer, original, next, ctx, frame, pixels, fade }, useWorker) => {
+    const input = fade();
+    const draw = CanvasRenderingContext2D.prototype.drawImage;
+    const transfer = typeof ImageBitmapRenderingContext === "undefined" ? undefined :
+      ImageBitmapRenderingContext.prototype.transferFromImageBitmap;
+    let prepared: HTMLCanvasElement | OffscreenCanvas | undefined;
+    let reused = false;
+    if (transfer) {
+      ImageBitmapRenderingContext.prototype.transferFromImageBitmap = function (bitmap) {
+        transfer.call(this, bitmap);
+        if (this.canvas.width === 1920 && this.canvas.height === 738) prepared = this.canvas;
+      };
+    }
+    let mainScales = 0;
+    CanvasRenderingContext2D.prototype.drawImage = function (
+      this: CanvasRenderingContext2D, image: CanvasImageSource, ...coords: number[]
+    ) {
+      if (this !== ctx && this.canvas.width === 1920 && this.canvas.height === 738 &&
+          (image as ImageBitmap).width === next.texture.dimensions.w) mainScales++;
+      if (this === ctx && image === prepared) reused = true;
+      draw.apply(this, [image, ...coords] as Parameters<typeof draw>);
+    } as typeof draw;
+    try {
+      original.alpha = 0.5;
+      await frame();
+      await frame();
+      for (let i = 0; useWorker && !prepared && i < 60; i++) await frame();
+      const blend = pixels();
+      original.alpha = 0;
+      input.alpha = 1;
+      await frame();
+      await frame();
+      const settled = pixels();
+      const scales = mainScales;
+      renderer.setOptions({ textureMemory: { criticalThreshold: 20 * 1024 * 1024 } });
+      renderer.stage.setClearColor(0);
+      renderer.requestRender();
+      await frame();
+      await frame();
+      const direct = pixels();
+      return {
+        scales, prepared: !!prepared, reused,
+        changed: blend.some((v, i) => v !== settled[i]),
+        same: direct.every((v, i) => v === settled[i]),
+      };
+    } finally {
+      CanvasRenderingContext2D.prototype.drawImage = draw;
+      if (transfer) ImageBitmapRenderingContext.prototype.transferFromImageBitmap = transfer;
+      input.destroy();
+      original.alpha = 1;
+    }
+  }, worker);
+  expect(result).toEqual({ scales: worker ? 0 : 1, prepared: worker, reused: worker, changed: true, same: true });
+});
+
+test("Canvas2D discards a prepared backdrop after focus reverses", async ({ page, baseURL }) => {
+  await page.addInitScript(() => {
+    const send = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (this: Worker, message: any, transfer: Transferable[]) {
+      if (!message?.wideSource) return send.call(this, message, transfer as any);
+      (window as any).finishPreparation = () => new Promise<void>(resolve => {
+        this.addEventListener("message", function ready(event) {
+          if (event.data.id !== message.id) return;
+          this.removeEventListener("message", ready);
+          resolve();
+        });
+        send.call(this, message, transfer as any);
+      });
+    } as typeof send;
+  });
+  const shelf = await openCanvasShelf(page, baseURL!);
+  const result = await shelf.evaluate(async ({ renderer, original, frame, pixels, fade }) => {
+    const before = pixels();
+    original.alpha = 0.5;
+    const input = fade();
+    for (let i = 0; i < 40 && !(window as any).finishPreparation; i++) await frame();
+    const faded = pixels();
+    input.destroy();
+    original.alpha = 1;
+    await frame();
+    await frame();
+    const bytes = renderer.memoryInfo().memUsed;
+    await (window as any).finishPreparation();
+    await frame();
+    const last = pixels();
+    return {
+      changed: faded.some((v, i) => v !== before[i]),
+      restored: last.every((v, i) => v === before[i]),
+      extraBytes: renderer.memoryInfo().memUsed - bytes,
+    };
+  });
+  expect(result).toEqual({ changed: true, restored: true, extraBytes: 0 });
 });
 
 test("native-size Canvas layers do not evict a prepared backdrop", async ({ page, baseURL }) => {

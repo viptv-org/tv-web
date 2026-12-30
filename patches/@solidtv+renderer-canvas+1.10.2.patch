@@ -279,6 +279,111 @@ index 245e929..2f9befb 100644
          }
      }
      unregisterAnimation(animation) {
+diff --git a/node_modules/@solidtv/renderer-canvas/dist/src/core/lib/ImageWorker.d.ts b/node_modules/@solidtv/renderer-canvas/dist/src/core/lib/ImageWorker.d.ts
+index a357914..ceb3860 100644
+--- a/node_modules/@solidtv/renderer-canvas/dist/src/core/lib/ImageWorker.d.ts
++++ b/node_modules/@solidtv/renderer-canvas/dist/src/core/lib/ImageWorker.d.ts
+@@ -87,6 +87,7 @@ export declare class ImageWorkerManager {
+      * every image.
+      */
+     isAvailable(): boolean;
++    scaleBitmap(source: ImageBitmap, sx: number, sy: number, sw: number, sh: number, width: number, height: number): Promise<ImageBitmap>;
+     getImage(src: string, premultiplyAlpha: boolean | null, sx: number | null, sy: number | null, sw: number | null, sh: number | null): Promise<TextureData>;
+ }
+ export {};
+diff --git a/node_modules/@solidtv/renderer-canvas/dist/src/core/lib/ImageWorker.js b/node_modules/@solidtv/renderer-canvas/dist/src/core/lib/ImageWorker.js
+index 1bdca85..9e7be94 100644
+--- a/node_modules/@solidtv/renderer-canvas/dist/src/core/lib/ImageWorker.js
++++ b/node_modules/@solidtv/renderer-canvas/dist/src/core/lib/ImageWorker.js
+@@ -113,6 +113,26 @@ function createImageWorker(decode) {
+         });
+     }
+     self.onmessage = (event) => {
++        if (event.data.wideSource) {
++            var job = event.data;
++            try {
++                var surface = new OffscreenCanvas(job.width, job.height);
++                var context = surface.getContext('2d');
++                if (!context)
++                    throw new Error('No worker canvas');
++                context.imageSmoothingQuality = 'low';
++                context.drawImage(job.wideSource, job.sx, job.sy, job.sw, job.sh, 0, 0, job.width, job.height);
++                var bitmap = surface.transferToImageBitmap();
++                self.postMessage({ id: job.id, scaled: bitmap }, [bitmap]);
++            }
++            catch (error) {
++                self.postMessage({ id: job.id, error: String(error) });
++            }
++            finally {
++                job.wideSource.close();
++            }
++            return;
++        }
+         if (event.data.init === true) {
+             supportsOptionsCreateImageBitmap =
+                 event.data.supportsOptionsCreateImageBitmap;
+@@ -120,7 +140,6 @@ function createImageWorker(decode) {
+             premultiplyAlphaHonored = event.data.premultiplyAlphaHonored;
+             return;
+         }
+-        // Every non-init message is one image request.
+         handleRequest(event.data);
+     };
+ }
+@@ -197,6 +216,8 @@ export class ImageWorkerManager {
+     handleMessage(event) {
+         const { id, data, error } = event.data;
+         const msg = this.messageManager.get(id);
++        if (!msg && event.data.scaled)
++            event.data.scaled.close();
+         if (msg !== undefined) {
+             const [resolve, reject] = msg;
+             this.messageManager.delete(id);
+@@ -204,7 +225,7 @@ export class ImageWorkerManager {
+                 reject(new Error(error));
+             }
+             else {
+-                resolve(data);
++                resolve(event.data.scaled ?? data);
+             }
+         }
+     }
+@@ -285,6 +306,35 @@ export class ImageWorkerManager {
+         }
+         return this.worker !== null;
+     }
++    scaleBitmap(source, sx, sy, sw, sh, width, height) {
++        return new Promise((resolve, reject) => {
++            const worker = this.worker;
++            if (!worker)
++                return reject(new Error('No image worker'));
++            const id = this.nextId++;
++            const fail = (error) => {
++                clearTimeout(timer);
++                this.messageManager.delete(id);
++                reject(error);
++            };
++            const timer = setTimeout(() => fail(new Error('Image scaling timed out')), 1500);
++            this.messageManager.set(id, [
++                (bitmap) => { clearTimeout(timer); resolve(bitmap); },
++                fail,
++            ]);
++            createImageBitmap(source).then((copy) => {
++                if (!this.messageManager.has(id))
++                    return copy.close();
++                try {
++                    worker.postMessage({ id, wideSource: copy, sx, sy, sw, sh, width, height }, [copy]);
++                }
++                catch (error) {
++                    copy.close();
++                    fail(error);
++                }
++            }, fail);
++        });
++    }
+     getImage(src, premultiplyAlpha, sx, sy, sw, sh) {
+         return new Promise((resolve, reject) => {
+             if (this.worker === null) {
 diff --git a/node_modules/@solidtv/renderer-canvas/dist/src/core/lib/colorParser.js b/node_modules/@solidtv/renderer-canvas/dist/src/core/lib/colorParser.js
 index 62d8136..27bd497 100644
 --- a/node_modules/@solidtv/renderer-canvas/dist/src/core/lib/colorParser.js
@@ -771,15 +876,17 @@ index 359b42f..9a738b3 100644
      }
      getTextureCoords(node) {
 diff --git a/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasTexture.d.ts b/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasTexture.d.ts
-index 18daae5..f2a7ae8 100644
+index 18daae5..693e157 100644
 --- a/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasTexture.d.ts
 +++ b/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasTexture.d.ts
-@@ -1,6 +1,12 @@
+@@ -1,6 +1,14 @@
  import { type IParsedColor } from '../../lib/colorParser.js';
  import { CoreContextTexture } from '../CoreContextTexture.js';
  export declare class CanvasTexture extends CoreContextTexture {
 +    static readonly prescalePixelLimit: number;
 +    static needsPrescaling(sw: number, sh: number, dstW: number, dstH: number): boolean;
++    readonly unscaledBitmap: ImageBitmap | undefined;
++    installWideBitmap(bitmap: ImageBitmap, sx: number, sy: number, sw: number, sh: number): void;
 +    bakeDeferred: boolean;
 +    allowWideBake: boolean;
 +    readonly wideBakeBytes: number;
@@ -788,7 +895,7 @@ index 18daae5..f2a7ae8 100644
      protected tintCache: {
          key: string;
 diff --git a/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasTexture.js b/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasTexture.js
-index 0e573b5..de0f960 100644
+index 0e573b5..e62be62 100644
 --- a/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasTexture.js
 +++ b/node_modules/@solidtv/renderer-canvas/dist/src/core/renderers/canvas/CanvasTexture.js
 @@ -1,10 +1,18 @@
@@ -896,7 +1003,7 @@ index 0e573b5..de0f960 100644
          if (this.tintCache?.key === key) {
              return this.tintCache.image;
          }
-@@ -86,6 +134,150 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -86,6 +134,170 @@ export class CanvasTexture extends CoreContextTexture {
          this.updateMemSize();
          return tintedImage;
      }
@@ -969,6 +1076,25 @@ index 0e573b5..de0f960 100644
 +    static needsPrescaling(sw, sh, dstW, dstH) {
 +        return sw > 0 && sh > 0 && (Math.abs(sw - dstW) > 1 || Math.abs(sh - dstH) > 1);
 +    }
++    scaleKey(width, height, sx, sy, sw, sh) {
++        return `${width}:${height}:${sx},${sy},${sw},${sh}`;
++    }
++    get unscaledBitmap() {
++        return !this.prescaledCache && typeof ImageBitmap !== 'undefined' && this.image instanceof ImageBitmap
++            ? this.image : undefined;
++    }
++    installWideBitmap(bitmap, sx, sy, sw, sh) {
++        const canvas = document.createElement('canvas');
++        canvas.width = bitmap.width;
++        canvas.height = bitmap.height;
++        const context = canvas.getContext('bitmaprenderer');
++        if (!context)
++            throw new Error('No bitmap transfer context');
++        context.transferFromImageBitmap(bitmap);
++        const key = this.scaleKey(canvas.width, canvas.height, sx, sy, sw, sh);
++        this.prescaledCache = { key, image: canvas };
++        this.updateMemSize();
++    }
 +    getPrescaledImage(source, width, height, txCoords, pixelRatio, allowCreate = true) {
 +        const iw = source.width;
 +        const ih = source.height;
@@ -992,17 +1118,18 @@ index 0e573b5..de0f960 100644
 +        if (dstW * dstH > CanvasTexture.prescalePixelLimit && !this.allowWideBake) {
 +            return undefined;
 +        }
-+        const key = `${dstW}:${dstH}:${sx},${sy},${sw},${sh}`;
++        const key = this.scaleKey(dstW, dstH, sx, sy, sw, sh);
 +        if (this.prescaledCache?.key === key) {
 +            return this.prescaledCache.image;
 +        }
-+        if (!this.allowWideBake && this.prescalePendingKey !== key) {
++        const immediate = this.allowWideBake || this.textureSource.props.type === 'svg';
++        if (!immediate && this.prescalePendingKey !== key) {
 +            this.prescalePendingKey = key;
 +            this.prescalePendingHits = 1;
 +            this.bakeDeferred = true;
 +            return undefined;
 +        }
-+        if (!this.allowWideBake && this.prescalePendingHits < 2) {
++        if (!immediate && this.prescalePendingHits < 2) {
 +            this.prescalePendingHits++;
 +            this.bakeDeferred = true;
 +            return undefined;
@@ -1047,7 +1174,7 @@ index 0e573b5..de0f960 100644
      tintTexture(source, color) {
          const { width, height } = source;
          const canvas = document.createElement('canvas');
-@@ -129,7 +321,8 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -129,7 +341,8 @@ export class CanvasTexture extends CoreContextTexture {
              return { w: data.width, h: data.height };
          }
          else if ((typeof ImageBitmap !== 'undefined' && data instanceof ImageBitmap) ||
@@ -1570,6 +1697,73 @@ index 1f2f32d..bde1aa8 100644
      }
    }
  
+diff --git a/node_modules/@solidtv/renderer-canvas/src/core/lib/ImageWorker.ts b/node_modules/@solidtv/renderer-canvas/src/core/lib/ImageWorker.ts
+index 6f6aa89..d5d00c9 100644
+--- a/node_modules/@solidtv/renderer-canvas/src/core/lib/ImageWorker.ts
++++ b/node_modules/@solidtv/renderer-canvas/src/core/lib/ImageWorker.ts
+@@ -220,2 +220,19 @@ function createImageWorker(decode: typeof decodeImageBlob) {
+   self.onmessage = (event) => {
++    if (event.data.wideSource) {
++      var job = event.data;
++      try {
++        var surface = new OffscreenCanvas(job.width, job.height);
++        var context = surface.getContext('2d');
++        if (!context) throw new Error('No worker canvas');
++        context.imageSmoothingQuality = 'low';
++        context.drawImage(job.wideSource, job.sx, job.sy, job.sw, job.sh, 0, 0, job.width, job.height);
++        var bitmap = surface.transferToImageBitmap();
++        (self as unknown as Worker).postMessage({ id: job.id, scaled: bitmap }, [bitmap]);
++      } catch (error) {
++        self.postMessage({ id: job.id, error: String(error) });
++      } finally {
++        job.wideSource.close();
++      }
++      return;
++    }
+     if (event.data.init === true) {
+@@ -228,3 +245,2 @@ function createImageWorker(decode: typeof decodeImageBlob) {
+
+-    // Every non-init message is one image request.
+     handleRequest(event.data);
+@@ -311,2 +327,3 @@ export class ImageWorkerManager {
+     const msg = this.messageManager.get(id);
++    if (!msg && event.data.scaled) event.data.scaled.close();
+
+@@ -318,3 +335,3 @@ export class ImageWorkerManager {
+       } else {
+-        resolve(data);
++        resolve(event.data.scaled ?? data);
+       }
+@@ -410,2 +427,29 @@ export class ImageWorkerManager {
+
++  scaleBitmap(source: ImageBitmap, sx: number, sy: number, sw: number, sh: number, width: number, height: number): Promise<ImageBitmap> {
++    return new Promise((resolve, reject) => {
++      const worker = this.worker;
++      if (!worker) return reject(new Error('No image worker'));
++      const id = this.nextId++;
++      const fail = (error: unknown) => {
++        clearTimeout(timer);
++        this.messageManager.delete(id);
++        reject(error);
++      };
++      const timer = setTimeout(() => fail(new Error('Image scaling timed out')), 1500);
++      this.messageManager.set(id, [
++        (bitmap) => { clearTimeout(timer); resolve(bitmap); },
++        fail,
++      ]);
++      createImageBitmap(source).then((copy) => {
++        if (!this.messageManager.has(id)) return copy.close();
++        try {
++          worker.postMessage({ id, wideSource: copy, sx, sy, sw, sh, width, height }, [copy]);
++        } catch (error) {
++          copy.close();
++          fail(error);
++        }
++      }, fail);
++    });
++  }
++
+   getImage(
 diff --git a/node_modules/@solidtv/renderer-canvas/src/core/lib/colorParser.ts b/node_modules/@solidtv/renderer-canvas/src/core/lib/colorParser.ts
 index bacd08a..87200ee 100644
 --- a/node_modules/@solidtv/renderer-canvas/src/core/lib/colorParser.ts
@@ -2133,10 +2327,10 @@ index ebdaea6..86ae642 100644
    }
  
 diff --git a/node_modules/@solidtv/renderer-canvas/src/core/renderers/canvas/CanvasTexture.ts b/node_modules/@solidtv/renderer-canvas/src/core/renderers/canvas/CanvasTexture.ts
-index b437807..875d7c0 100644
+index b437807..a0c3a00 100644
 --- a/node_modules/@solidtv/renderer-canvas/src/core/renderers/canvas/CanvasTexture.ts
 +++ b/node_modules/@solidtv/renderer-canvas/src/core/renderers/canvas/CanvasTexture.ts
-@@ -1,10 +1,13 @@
+@@ -1,10 +1,14 @@
  import type { Dimensions } from '../../../common/CommonTypes.js';
  import { assertTruthy } from '../../../utils.js';
 -import { formatRgba, type IParsedColor } from '../../lib/colorParser.js';
@@ -2146,13 +2340,14 @@ index b437807..875d7c0 100644
  import { CoreContextTexture } from '../CoreContextTexture.js';
 -import { closeImageBitmap, type Texture } from '../../textures/Texture.js';
 +import { closeImageBitmap, type Texture, type TextureCoords } from '../../textures/Texture.js';
++import type { ImageTexture } from '../../textures/ImageTexture.js';
  
  export class CanvasTexture extends CoreContextTexture {
 +  static readonly prescalePixelLimit = 140000;
    protected image:
      | ImageBitmap
      | HTMLCanvasElement
-@@ -16,6 +19,23 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -16,6 +20,23 @@ export class CanvasTexture extends CoreContextTexture {
          image: HTMLCanvasElement;
        }
      | undefined;
@@ -2176,7 +2371,7 @@ index b437807..875d7c0 100644
  
    load(): void {
      const textureData = this.textureSource.textureData;
-@@ -55,8 +75,37 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -55,8 +76,37 @@ export class CanvasTexture extends CoreContextTexture {
      // This backend took ownership of the bitmap at load (see `load`), so it
      // closes it here to release the native pixel memory deterministically.
      closeImageBitmap(this.image);
@@ -2214,7 +2409,7 @@ index b437807..875d7c0 100644
    }
  
    free(): void {
-@@ -67,16 +116,21 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -67,16 +117,21 @@ export class CanvasTexture extends CoreContextTexture {
    }
  
    updateMemSize(): void {
@@ -2245,7 +2440,7 @@ index b437807..875d7c0 100644
      }
    }
  
-@@ -94,12 +148,16 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -94,12 +149,16 @@ export class CanvasTexture extends CoreContextTexture {
  
      if (color.isWhite) {
        if (this.tintCache) {
@@ -2263,7 +2458,7 @@ index b437807..875d7c0 100644
      if (this.tintCache?.key === key) {
        return this.tintCache.image;
      }
-@@ -113,6 +171,162 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -113,6 +172,184 @@ export class CanvasTexture extends CoreContextTexture {
      return tintedImage;
    }
  
@@ -2342,6 +2537,27 @@ index b437807..875d7c0 100644
 +    return sw > 0 && sh > 0 && (Math.abs(sw - dstW) > 1 || Math.abs(sh - dstH) > 1);
 +  }
 +
++  private scaleKey(width: number, height: number, sx: number, sy: number, sw: number, sh: number) {
++    return `${width}:${height}:${sx},${sy},${sw},${sh}`;
++  }
++
++  get unscaledBitmap(): ImageBitmap | undefined {
++    return !this.prescaledCache && typeof ImageBitmap !== 'undefined' && this.image instanceof ImageBitmap
++      ? this.image : undefined;
++  }
++
++  installWideBitmap(bitmap: ImageBitmap, sx: number, sy: number, sw: number, sh: number): void {
++    const canvas = document.createElement('canvas');
++    canvas.width = bitmap.width;
++    canvas.height = bitmap.height;
++    const context = canvas.getContext('bitmaprenderer');
++    if (!context) throw new Error('No bitmap transfer context');
++    context.transferFromImageBitmap(bitmap);
++    const key = this.scaleKey(canvas.width, canvas.height, sx, sy, sw, sh);
++    this.prescaledCache = { key, image: canvas };
++    this.updateMemSize();
++  }
++
 +  getPrescaledImage(
 +    source: ImageBitmap | HTMLCanvasElement | HTMLImageElement,
 +    width: number,
@@ -2371,17 +2587,18 @@ index b437807..875d7c0 100644
 +    if (dstW * dstH > CanvasTexture.prescalePixelLimit && !this.allowWideBake) {
 +      return undefined;
 +    }
-+    const key = `${dstW}:${dstH}:${sx},${sy},${sw},${sh}`;
++    const key = this.scaleKey(dstW, dstH, sx, sy, sw, sh);
 +    if (this.prescaledCache?.key === key) {
 +      return this.prescaledCache.image;
 +    }
-+    if (!this.allowWideBake && this.prescalePendingKey !== key) {
++    const immediate = this.allowWideBake || (this.textureSource as ImageTexture).props.type === 'svg';
++    if (!immediate && this.prescalePendingKey !== key) {
 +      this.prescalePendingKey = key;
 +      this.prescalePendingHits = 1;
 +      this.bakeDeferred = true;
 +      return undefined;
 +    }
-+    if (!this.allowWideBake && this.prescalePendingHits < 2) {
++    if (!immediate && this.prescalePendingHits < 2) {
 +      this.prescalePendingHits++;
 +      this.bakeDeferred = true;
 +      return undefined;
@@ -2426,7 +2643,7 @@ index b437807..875d7c0 100644
    protected tintTexture(
      source: ImageBitmap | HTMLCanvasElement | HTMLImageElement,
      color: string,
-@@ -167,7 +381,8 @@ export class CanvasTexture extends CoreContextTexture {
+@@ -167,7 +404,8 @@ export class CanvasTexture extends CoreContextTexture {
        return { w: data.width, h: data.height };
      } else if (
        (typeof ImageBitmap !== 'undefined' && data instanceof ImageBitmap) ||

@@ -49,7 +49,10 @@ export function MediaTile(props: {
   const [failed, setFailed] = createSignal<string[]>([]);
   const [loadedUri, setLoadedUri] = createSignal<string>();
   createEffect(() => {
-    identity(); source(); setFailed([]); setLoadedUri(undefined);
+    identity();
+    source();
+    setFailed(urls => urls.length ? [] : urls);
+    setLoadedUri(undefined);
   });
   const request = createMemo(() =>
     artwork().find(url => !failed().includes(url) && (isRokuUi || !imageFailed(url, props.w, props.h))) ||

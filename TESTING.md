@@ -75,6 +75,16 @@ qualification requirement. Browser fixtures and the Roku SDK release build
 establish client behavior separately from physical decoder, remote and audio
 tests. Physical Roku, webOS, Samsung Tizen and Vizio qualification is pending.
 
+# Roku navigation latency
+
+Use the SDK JavaScript path with bytecode disabled. The focused probes
+compare dispatch order, motion retargeting, completed-track retirement
+and clipping against the same input sequence. Eight alternating pairs in
+a Node interpreter with JIT disabled measured 35.92 ms for 350 repeat
+sequences driving four active tracks among 96 retained nodes. The baseline
+took 102.55 ms. This is CPU work with host doubles. A physical Roku was
+unavailable.
+
 # Roku scene update costs
 
 Local Hermes 1.0 checks cover 320-node updates, 8 ms scheduling slices and
@@ -197,6 +207,15 @@ Browser simulation only; no physical TV was used.
 `.github/workflows/remote-suite.yml` runs the complete suite in four Linux shards daily at 05:17 UTC and on `workflow_dispatch` over the disposable HTTPS fixture server and pinned design assets.
 The report job runs `scripts/ci/remote-suite-issues.py` to file or comment on one open `bug` + `needs-triage` issue titled "Remote browser suite failed"; `issues: write` is limited to that job.
 Run locally with `REMOTE_PREVIEW_ORIGIN=https://127.0.0.1:<port> npx playwright test --config playwright.complete.config.ts [--shard N/4]` after building and starting `tests/preview/https-static.mjs`.
+
+# Catalog and Search poster reuse
+
+The grid navigation fixture checks delayed and failed artwork, recycling,
+catalog reordering, result shrinkage and action identity. Three runs per
+build on Chromium 85 with 6× CPU slowdown measured median input times of
+17.67 ms in Movies, 20.03 ms in Library and 6.87 ms in Search. Movies and
+Library screenshots matched exactly. Search differed by at most one colour
+level per channel. These are software-rendered browser measurements.
 
 # Home card preparation
 
@@ -758,6 +777,20 @@ Physical PS4 input/rendering, native Roku Search and other TV firmware remain
 unverified for this change.
 
 # Canvas 2D partial repaint
+
+The Canvas shelf tests cover layer insertions, stacking changes, reversals,
+worker transfer and reuse, late results, and direct drawing without workers.
+During a fade the existing image worker can prepare one small decoded source.
+The input copy (at most 1.5 MiB) and target share the wide-image budget. A
+changed or retired target discards the result. No extra worker starts.
+
+The 120 Hz CDP frame driver exercises Chromium 85 with 4× CPU throttling,
+four cores, a 1 GiB cgroup and no swap. Across three paired 12-key shelf
+runs at 126 ms intervals and 1920×1080, median p95 draw submission takes
+9.68 ms. The frame round trip with damage takes 88.23 ms at median p95,
+above the 8.33 ms budget. All 18 sampled fade and reversal images at
+1920×1080 and 1540×754 match the reference pixels. These browser checks
+do not establish physical TV refresh rates.
 
 HTTPS Canvas checks cover text, focus, clipping, tile movement and removal,
 shared artwork and deferred image preparation at 1920×1080 and 1540×754.
@@ -5879,6 +5912,15 @@ Keep the controls below captions and clear them with the player.
 The isolated 4× CPU runs limited Chromium to four cores and 2 GiB. Focus
 remained responsive in the accelerated browser. Software WebGL still
 dropped video frames. These measurements do not qualify device playback.
+
+# WebGL idle checks
+
+The error queue is checked on idle after uploads and at critical pressure.
+The fake-clock checks cover sustained input, the final idle drain, pause,
+context loss and disposal. In Chromium 85 at 6× CPU slowdown, 14 header
+moves needed four drains with 5.28 ms of total blocking. The comparison was
+14 drains and 15.96 ms with the same rendering work. That workload alone
+showed no improvement in the 95th percentile frame interval.
 
 # Startup cover and WebGL font maps
 
