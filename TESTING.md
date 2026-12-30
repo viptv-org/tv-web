@@ -5605,6 +5605,16 @@ production build (Chromium): `live-kmp-ux.spec.ts` (5), `live-empty-arrival` (4)
 These verify browser UI/state only; physical Roku/TV qualification is separate
 and was not performed for this commit.
 
+## Live guide scrolling
+
+Across two 36-key runs per build on Chromium 85 with SwiftShader at 1920×1080,
+4× CPU throttling and a 1 GiB limit without swap, median key handling fell
+from 25.51 to 8.44 ms and median WebGL draws per frame fell from 159 to 81.
+The warm guide showed eight rows of six nonoverlapping 20-minute programmes.
+Seven captures with overlapping, clipped and out-of-order programmes matched
+the baseline exactly on WebGL and within 1/255 per colour channel on Canvas.
+Physical TV timing is unverified.
+
 ## Live guide batch EPG (#244)
 
 The Live guide now sends one `POST /live/guides` request for the visible
