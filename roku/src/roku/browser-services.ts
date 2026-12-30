@@ -15,8 +15,8 @@ import { postRokuTask } from "./worker-task";
 type Listener = (event: any) => void;
 
 class SimpleTarget {
-  private capture = new Map<string, Set<Listener>>();
-  private bubble = new Map<string, Set<Listener>>();
+  private capture = new Map<string, Listener[]>();
+  private bubble = new Map<string, Listener[]>();
 
   private bucket(options?: boolean | { capture?: boolean }) {
     return (typeof options === 'boolean' ? options : !!options?.capture) ? this.capture : this.bubble;
@@ -24,35 +24,37 @@ class SimpleTarget {
 
   addEventListener(type: string, fn: Listener, options?: boolean | { capture?: boolean }) {
     const map = this.bucket(options);
-    let set = map.get(type);
-    if (set === undefined) {
-      set = new Set();
-      map.set(type, set);
-    }
-    set.add(fn);
+    const listeners = map.get(type);
+    if (!listeners) map.set(type, [fn]);
+    else if (!listeners.includes(fn)) map.set(type, listeners.concat(fn));
   }
 
   removeEventListener(type: string, fn: Listener, options?: boolean | { capture?: boolean }) {
-    const set = this.bucket(options).get(type);
-    if (set !== undefined) set.delete(fn);
+    const map = this.bucket(options);
+    const listeners = map.get(type);
+    if (!listeners?.includes(fn)) return;
+    if (listeners.length === 1) map.delete(type);
+    else map.set(type, listeners.filter(listener => listener !== fn));
+  }
+
+  private deliver(event: any, listeners?: Listener[]) {
+    if (!listeners) return;
+    for (let i = 0; i < listeners.length; i++) {
+      if (event.immediatePropagationStopped) break;
+      const fn = listeners[i];
+      try {
+        fn(event);
+      } catch (error) {
+        console.error('ROKU_EVENT listener failed: ' + String((error as any)?.stack || error));
+      }
+    }
   }
 
   dispatchEvent(event: any): boolean {
     event.target = event.target || this;
-    const run = (set: Set<Listener> | undefined) => {
-      if (set === undefined) return;
-      for (const fn of Array.from(set)) {
-        if (event.immediatePropagationStopped) break;
-        try {
-          fn(event);
-        } catch (error) {
-          console.error('ROKU_EVENT listener failed: ' + String((error as any)?.stack || error));
-        }
-      }
-    };
-    run(this.capture.get(event.type));
+    this.deliver(event, this.capture.get(event.type));
     if (!event.propagationStopped && !event.immediatePropagationStopped) {
-      run(this.bubble.get(event.type));
+      this.deliver(event, this.bubble.get(event.type));
     }
     return !event.defaultPrevented;
   }
@@ -136,21 +138,14 @@ class RokKeyboardEvent extends RokEvent {
   code: string;
   keyCode: number;
   which: number;
-  repeat = false;
+  repeat: boolean;
   constructor(type: string, init: any) {
     super(type, init);
     this.key = init && init.key !== undefined ? init.key : '';
     this.code = init && init.code !== undefined ? init.code : this.key;
     this.keyCode = init && init.keyCode !== undefined ? init.keyCode : 0;
     this.which = this.keyCode;
-    // `repeat` is an own, writable data property: the focus manager shadows it
-    // when it infers repeats for a platform that never sets it.
-    Object.defineProperty(this, 'repeat', {
-      value: !!(init && init.repeat),
-      writable: true,
-      enumerable: true,
-      configurable: true,
-    });
+    this.repeat = !!init?.repeat;
   }
 }
 
@@ -307,38 +302,25 @@ let doc: any = null;
 let lastHandled = false;
 const keyTarget = new SimpleTarget();
 
+const DOM_CODES: Record<string, number> = {
+  ArrowLeft: 37, ArrowRight: 39, ArrowUp: 38, ArrowDown: 40,
+  Enter: 13, Back: 8, Backspace: 8, Escape: 27, PlayPause: 10252,
+  Play: 415, Pause: 19, Rewind: 412, FastForward: 417, Stop: 413,
+};
+
+function keySpec(raw: string, lower: string): RokuKeySpec {
+  return KEY_TABLE[lower] ?? { key: raw, keyCode: DOM_CODES[raw] || 0 };
+}
+
 export function nativeKeySpec(key: string): RokuKeySpec {
   const raw = String(key || '');
-  const lower = raw.toLowerCase();
-  if (KEY_TABLE[lower] !== undefined) return KEY_TABLE[lower];
-  // Already a DOM name (ArrowLeft, Enter, ...). Keep its conventional code.
-  const domCodes: { [name: string]: number } = {
-    ArrowLeft: 37,
-    ArrowRight: 39,
-    ArrowUp: 38,
-    ArrowDown: 40,
-    Enter: 13,
-    Back: 8,
-    Backspace: 8,
-    Escape: 27,
-    PlayPause: 10252,
-    Play: 415,
-    Pause: 19,
-    Rewind: 412,
-    FastForward: 417,
-    Stop: 413,
-  };
-  return { key: raw, keyCode: domCodes[raw] || 0 };
+  return keySpec(raw, raw.toLowerCase());
 }
 
 function makeKeyEvent(type: string, spec: RokuKeySpec, repeat: boolean): RokKeyboardEvent {
-  return new RokKeyboardEvent(type, {
-    key: spec.key,
-    code: spec.key,
-    keyCode: spec.keyCode,
-    which: spec.keyCode,
-    repeat,
-  });
+  const event = new RokKeyboardEvent(type, spec);
+  event.repeat = repeat;
+  return event;
 }
 
 /**
@@ -352,9 +334,10 @@ function makeKeyEvent(type: string, spec: RokuKeySpec, repeat: boolean): RokKeyb
 export function dispatchNativeKey(key: string, press: boolean): boolean {
   if (!installed) installBrowserServices();
   const doc = (globalThis as any).document;
+  const lower = key.toLowerCase();
   const textType = key.startsWith('Lit_') ? 'insertText'
-    : key.toLowerCase() === 'backspace' ? 'deleteContentBackward'
-    : key.toLowerCase() === 'enter' ? 'insertLineBreak' : undefined;
+    : lower === 'backspace' ? 'deleteContentBackward'
+    : lower === 'enter' ? 'insertLineBreak' : undefined;
   if (textType) {
     if ((globalThis as any).__viptvNativeTextEntry?.ownsInput()) return true;
     const repeat = heldKeys.has(key);
@@ -365,7 +348,7 @@ export function dispatchNativeKey(key: string, press: boolean): boolean {
     doc.dispatchEvent(text);
     return text.defaultPrevented;
   }
-  const spec = nativeKeySpec(key);
+  const spec = keySpec(key, lower);
   const id = spec.key || String(key);
   const repeat = press && heldKeys.has(id);
   if (press) heldKeys.add(id);
