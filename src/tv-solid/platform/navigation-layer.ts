@@ -10,7 +10,7 @@ type FocusPixels = Uint8Array | Uint8ClampedArray;
 type CanvasFocus = {
   pixelRatio: number;
   prepare(root: Node): Texture[] | undefined;
-  draw(root: Node, height: number): Uint8ClampedArray | "deferred" | undefined;
+  draw(root: Node, width: number, height: number): Uint8ClampedArray | "deferred" | undefined;
 };
 
 type Plate = {
@@ -141,6 +141,8 @@ function project(
   height: number,
   id: string,
   ratio: number,
+  onLoss: () => void,
+  resting?: FocusPixels,
 ) {
   const host = canvas.parentElement;
   if (!host?.parentElement) return;
@@ -157,7 +159,14 @@ function project(
     width: canvas.width + "px",
     height: height + "px",
   });
-  const tiles = sources.map((source) => tile(pixels, source, height, canvas.width, ratio));
+  const base = resting ? panel.cloneNode(false) as HTMLDivElement : undefined;
+  const stride = pixels.length / (height * 4);
+  const inactive = resting ? sources.map(source => tile(resting, source, height, stride, ratio)) : [];
+  if (base) {
+    base.id = id + "-resting";
+    for (const surface of inactive) base.appendChild(surface);
+  }
+  const tiles = sources.map((source) => tile(pixels, source, height, stride, ratio));
   for (const surface of tiles) panel.appendChild(surface);
   let shown: HTMLCanvasElement | undefined;
   const [aligned, setAligned] = createSignal(false);
@@ -165,22 +174,31 @@ function project(
   const place = () => {
     const fullscreen = document.fullscreenElement;
     const outside = !!fullscreen && !fullscreen.contains(panel);
-    if (!setAligned(!outside && !host.style.transform && pixelAligned(canvas, nativeSize))) return;
     const rect = canvas.getBoundingClientRect();
+    const needsPair = !base && sources.some(s => s.restingAlpha)
+      && rect.width * window.devicePixelRatio > canvas.width + .001 && pixelAligned(canvas, true);
+    if (!setAligned(!outside && !host.style.transform && !needsPair && pixelAligned(canvas, nativeSize || !!base))) return;
     const sx = rect.width / canvas.width;
     const sy = rect.height / canvas.height;
     panel.style.transform = `translate(${rect.left}px,${rect.top + top * sy}px) scale(${sx},${sy})`;
+    if (base) base.style.transform = panel.style.transform;
   };
   // The renderer owns #app and the single drawing surface its input and recovery code expect.
   host.parentElement.insertBefore(panel, host.nextSibling);
+  if (base) host.parentElement.insertBefore(base, panel);
   place();
   const changes = new MutationObserver(place);
   changes.observe(host, { attributes: true, attributeFilter: ["style"] });
+  panel.addEventListener("contextlost", onLoss, true);
+  base?.addEventListener("contextlost", onLoss, true);
   window.addEventListener("resize", place);
   document.addEventListener("fullscreenchange", place);
   return {
     aligned,
+    paired: !!base,
     show(index: number | undefined) {
+      for (let i = 0; i < inactive.length; i++)
+        inactive[i].style.opacity = index === undefined || i === index ? "0" : "1";
       const next = index === undefined ? undefined : tiles[index];
       if (shown === next) return;
       if (shown) shown.style.opacity = "0";
@@ -189,9 +207,13 @@ function project(
     },
     dispose() {
       changes.disconnect();
+      panel.removeEventListener("contextlost", onLoss, true);
+      base?.removeEventListener("contextlost", onLoss, true);
       document.removeEventListener("fullscreenchange", place);
       window.removeEventListener("resize", place);
       panel.remove();
+      base?.remove();
+      for (const surface of inactive) surface.width = 0;
       for (const surface of tiles) surface.width = 0;
     },
   };
@@ -203,7 +225,7 @@ export function createFocusLayer(
   height: number,
   selected: Accessor<number | undefined>,
   covered: Accessor<boolean>,
-  entries: () => (renderer: RendererMain) => Plate[],
+  entries: () => (renderer: RendererMain, focused: boolean) => Plate[],
 ) {
   const [current, setCurrent] = createSignal<ReturnType<typeof project>>();
   const active = createMemo(() => (!covered() && current()?.aligned() ? current() : undefined));
@@ -218,9 +240,10 @@ export function createFocusLayer(
     const firstLine = Math.floor(top * ratio);
     const lines = Math.ceil((top + height) * ratio) - firstLine;
     const build = entries();
+    let total = lines, width = canvas.width;
     const hasRoom = () => {
       const { memUsed, targetThreshold } = renderer.memoryInfo();
-      return targetThreshold <= 0 || memUsed + canvas.width * lines * 8 <= targetThreshold;
+      return targetThreshold <= 0 || memUsed + width * total * 8 <= targetThreshold;
     };
     let layer: ReturnType<typeof project>;
     let root: Node | undefined;
@@ -239,6 +262,7 @@ export function createFocusLayer(
       root = undefined;
     }
     let sources: Plate[];
+    let idle: Plate[] = [];
     function abort() {
       release();
       disposed = true;
@@ -247,13 +271,13 @@ export function createFocusLayer(
       let deferred = false;
       if (disposed || !root) return;
       try {
-        if (!hasRoom() || sources.some((s) => s.texture.state !== "loaded")) return;
+        if (!hasRoom() || sources.some(s => s.texture.state !== "loaded") || idle.some(s => s.texture.state !== "loaded")) return;
         let pixels: FocusPixels | "deferred" | undefined;
-        if (canvasFocus) pixels = canvasFocus.draw(root, lines);
+        if (canvasFocus) pixels = canvasFocus.draw(root, width, total);
         else {
           const gl = canvas.getContext("webgl");
           if (!gl || gl.isContextLost()) return;
-          pixels = drawStrip(renderer, root, gl, firstLine, lines);
+          pixels = drawStrip(renderer, root, gl, firstLine, total, width);
         }
         if (pixels === "deferred") {
           deferred = true;
@@ -261,10 +285,14 @@ export function createFocusLayer(
           return;
         }
         if (!pixels) return;
-        if (sources.every(source => readable(source, pixels, canvas.width, lines, ratio))) {
-          layer = project(canvas, pixels, sources, firstLine, lines, id, ratio);
-          setCurrent(layer);
-        }
+        const stride = width * lines * 4;
+        const offset = idle.length && !canvasFocus ? stride : 0;
+        const focusPixels = pixels.subarray(offset, offset + stride);
+        const normalPixels = idle.length ? pixels.subarray(stride - offset, 2 * stride - offset) : undefined;
+        if (!sources.every(source => readable(source, focusPixels, width, lines, ratio))) return;
+        if (normalPixels && !idle.every(source => readable(source, normalPixels, width, lines, ratio))) return;
+        layer = project(canvas, focusPixels, sources, firstLine, lines, id, ratio, dispose, normalPixels);
+        setCurrent(layer);
       } catch (err) {
         console.warn("Focus layer unavailable", err);
       } finally {
@@ -283,8 +311,20 @@ export function createFocusLayer(
       if (disposed) return;
       try {
         if (typeof MutationObserver !== "function" || !pixelAligned(canvas, !!canvasFocus)) return;
-        if (!hasRoom()) return;
-        sources = build(renderer);
+        sources = build(renderer, true);
+        const end = sources[sources.length - 1];
+        if (!end) return;
+        width = Math.ceil((end.x + end.w) * ratio);
+        if (!hasRoom() || width <= 0 || width > canvas.width) return;
+        // Upscaling mixes adjacent samples before blending. Keep the two full pill states separate.
+        if (sources.some(s => s.restingAlpha) && pixelAligned(canvas, true)
+            && canvas.getBoundingClientRect().width * window.devicePixelRatio > canvas.width + .001) {
+          total = 2 * lines;
+          if (!hasRoom()) return;
+          idle = build(renderer, false);
+          if (idle.length !== sources.length) return;
+          for (const source of sources) source.restingAlpha = 0;
+        }
         if (
           !sources.length ||
           sources.some(
@@ -298,7 +338,8 @@ export function createFocusLayer(
           )
         )
           return;
-        const maxQuads = sources.reduce(
+        const plates = sources.concat(idle);
+        const maxQuads = plates.reduce(
           (count, s) => count + 3 + ((s.text?.lng as TextNode)?.text?.length ?? 0),
           0,
         );
@@ -306,7 +347,8 @@ export function createFocusLayer(
         root = renderer.createNode({ w: FRAME.width, h: FRAME.height, color: 0 });
         const y = canvasFocus ? top - firstLine / ratio : top;
         for (const source of sources) paint(renderer, root, source, y, height);
-        const textures = canvasFocus ? canvasFocus.prepare(root) : sources.map(s => s.texture);
+        for (const source of idle) paint(renderer, root, source, y + lines / ratio, height);
+        const textures = canvasFocus ? canvasFocus.prepare(root) : plates.map(s => s.texture);
         if (!textures) return abort();
         pending = [...new Set(textures.filter(t => t.state !== "loaded"))];
         for (const texture of pending) {
@@ -334,5 +376,5 @@ export function createFocusLayer(
       dispose();
     });
   });
-  return createMemo(() => !!active());
+  return { projected: createMemo(() => !!active()), paired: createMemo(() => !!active()?.paired) };
 }

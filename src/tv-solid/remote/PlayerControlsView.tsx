@@ -136,14 +136,8 @@ export function PlayerControlsView(props: { playback: PlaybackChrome; focus: Pla
       />
     </Show>
     <Show when={seekable()}>
-      <TvView
-        x={LAYOUT.inset}
-        y={LAYOUT.timeline}
-        w={CONTENT_WIDTH}
-        h={BAR.height}
-        color="rgba(255,255,255,.14)"
-      />
       <Show when={!clockLayer()}>
+        <TvView x={LAYOUT.inset} y={LAYOUT.timeline} w={CONTENT_WIDTH} h={BAR.height} color={BAR.track} />
         {/* The buffer needs its own node: a For created after the played
             fill would append its quads over it. */}
         <TvView x={LAYOUT.inset} y={LAYOUT.timeline} w={CONTENT_WIDTH} h={BAR.height}>

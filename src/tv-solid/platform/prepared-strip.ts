@@ -48,8 +48,11 @@ export function drawStrip(
 export function pixelAligned(canvas: HTMLCanvasElement, nativeSize: boolean) {
   const box = canvas.getBoundingClientRect();
   const dpr = window.devicePixelRatio || 1;
-  if (nativeSize && (Math.abs(box.width * dpr - canvas.width) > .001 || Math.abs(box.height * dpr - canvas.height) > .001))
-    return false;
+  if (nativeSize) {
+    const factor = Math.round(box.width * dpr / canvas.width);
+    if (factor < 1 || Math.abs(box.width * dpr - canvas.width * factor) > .001 ||
+        Math.abs(box.height * dpr - canvas.height * factor) > .001) return false;
+  }
   return box.width > 0 && box.height > 0 && [box.left, box.top, box.width, box.height].every(value => {
     const position = value * dpr;
     return Math.abs(position - Math.round(position)) < .001;
