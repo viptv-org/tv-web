@@ -101,3 +101,24 @@ it("falls back after a failure and retries the artwork for the next title", () =
   expect(tile.shows()).toBe("/art/shared.jpg");
   expect(graphics.images).toHaveLength(1);
 });
+
+it("leaves backup artwork untouched until the primary fails and preserves fallback order", () => {
+  let landscapeReads = 0, idReads = 0;
+  const card = movie("local-id");
+  Object.defineProperty(card, "landscape", {get() { landscapeReads++; return "/art/landscape.jpg"; }});
+  Object.defineProperty(card.identity, "ids", {get() {
+    idReads++;
+    return [{ namespace: "imdb", value: "invalid" }, { namespace: "imdb", value: "tt0001234" }];
+  }});
+  const tile = mount(card);
+  expect(tile.image.src).toBe("/art/local-id.jpg");
+  expect([landscapeReads, idReads]).toEqual([0, 0]);
+  tile.image.onError(tile.fail(tile.image.src));
+  expect(tile.image.src).toBe("/art/landscape.jpg");
+  expect(idReads).toBe(0);
+  tile.image.onError(tile.fail(tile.image.src));
+  expect(tile.image.src).toContain("tt0001234");
+  expect(idReads).toBeGreaterThan(0);
+  tile.setCard(movie("new-title"));
+  expect(tile.image.src).toBe("/art/new-title.jpg");
+});
