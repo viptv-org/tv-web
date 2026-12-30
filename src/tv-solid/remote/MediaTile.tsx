@@ -45,7 +45,7 @@ export function MediaTile(props: {
   });
   const captionVisible = () => !props.poster || props.focused || !!props.focusedCaptions;
   // Only a slot previously used for landscape cards needs both caption nodes on reversal.
-  const reuseCaptions = createMemo(wasWide => wasWide || !props.poster, false);
+  const reuseCaptions = createMemo(wasWide => !isRokuUi && (wasWide || !props.poster), false);
   const [failed, setFailed] = createSignal<string[]>([]);
   const [loadedUri, setLoadedUri] = createSignal<string>();
   createEffect(() => {

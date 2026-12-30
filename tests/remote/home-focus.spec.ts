@@ -348,3 +348,53 @@ for (const renderer of ["webgl", "canvas"]) test(`${renderer}: poster title and 
   await press(page, "ArrowUp", "ArrowUp", "ArrowUp");
   await check(1, 1);
 });
+
+test("Canvas retries a failed caption upload without retaining the previous poster's pixels", async ({page, baseURL}) => {
+  await page.setViewportSize({width: 1920, height: 1080});
+  await page.emulateMedia({reducedMotion: "reduce"});
+  await useRenderer(page, "canvas");
+  const backend = await installRemoteBackend(page, baseURL!);
+  const home = backend.bootstrap().home!;
+  home.rows = [{
+    ...home.rows[0], id: "posts", cards: backend.cards.slice(0, 10).map((card, i) => ({
+      ...card, title: i === 0 ? "First title" : "Other " + i, subtitle: "Metadata",
+    })),
+  }];
+  await page.goto("/tv/?focusdebug=1");
+  await expect(state(page)).toHaveAttribute("data-tv-ready", "true");
+  await press(page, "ArrowDown");
+  const titlePixels = () => page.evaluate(() => {
+    const context = document.querySelector<HTMLCanvasElement>("#app > canvas")!.getContext("2d")!;
+    const rgba = context.getImageData(96, 991, 248, 34).data;
+    let hash = 0;
+    for (let i = 0; i < rgba.length; i += 4) hash = (hash + (i % 97 + 1) * Math.max(0, rgba[i] - 80)) >>> 0;
+    return hash;
+  });
+  await expect.poll(titlePixels).toBeGreaterThan(0);
+  const first = await titlePixels();
+  await page.evaluate(() => {
+    const manager = (window as any).__viptvRenderer.stage.txManager;
+    const upload = manager.uploadTexture;
+    manager.uploadTexture = function (texture: any) {
+      const src = texture.props?.src;
+      if (src?.__physPx && src.height === 29) {
+        manager.uploadTexture = upload;
+        (window as any).missedCaption = true;
+        texture.setState("failed", new Error("Caption allocation failed"));
+        return false;
+      }
+      return upload.apply(this, arguments);
+    };
+  });
+  await press(page, "ArrowRight");
+  await expect.poll(() => page.evaluate(() => (window as any).missedCaption)).toBe(true);
+  await expect.poll(async () => {
+    const value = await titlePixels();
+    return value > 0 && value !== first;
+  }).toBe(true);
+  const recovered = await titlePixels();
+  await press(page, "ArrowLeft");
+  await expect.poll(titlePixels).toBe(first);
+  await press(page, "ArrowRight");
+  await expect.poll(titlePixels).toBe(recovered);
+});
