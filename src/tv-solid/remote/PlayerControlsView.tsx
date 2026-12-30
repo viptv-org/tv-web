@@ -4,8 +4,9 @@ import { TvView, measureTvText } from "../runtime";
 import { Button, Label, icon, palette } from "./visuals";
 import { compactPlayer, transportSize } from "./player-chrome";
 import { PlaybackBrand } from "./PlaybackPreparation";
+import { createClockLayer } from "./player/clock-layer";
 import { TransportLayer } from "./player/transport-layer";
-import { bufferedSegments, timelineSegments } from "./playerTimeline";
+import { BAR, CLOCK, THUMB, bufferedSegments, timelineSegments } from "./playerTimeline";
 import { clockTime as clock } from "./time";
 import { playerScrimSource } from "./tv-artwork.generated";
 import type { Card, PlaybackSegment } from "./types";
@@ -58,6 +59,16 @@ export function PlayerControlsView(props: { playback: PlaybackChrome; focus: Pla
       a.every((range, i) => range.start === b[i].start && range.end === b[i].end)),
   });
   const playing = createMemo(() => props.playback.snapshot()?.state === "playing");
+  const seekable = createMemo(() => props.playback.canSeek() && !props.playback.live?.());
+  const played = createMemo(() => seekable() ? Math.round(CONTENT_WIDTH * fraction(position())) : 0);
+  const ranges = createMemo(() => seekable() ? bufferedSegments(buffered(), duration()) : []);
+  const markers = createMemo(() => seekable() ? timelineSegments(props.playback.segments?.(), duration()) : []);
+  const clockLayer = createClockLayer({
+    enabled: () => compactPlayer && playing() && seekable() &&
+      props.focus.preview() === undefined && duration() > 0,
+    focused: () => props.focus.timeline(),
+    elapsed: elapsedSecond, remaining: remainingSecond, played, buffered: ranges, markers, markerColor: segmentColor,
+  });
   const titleText = () => props.playback.card()?.title ?? "";
   const titleX = () => (props.playback.live?.() ? LAYOUT.inset + 78 : LAYOUT.inset);
   const titleWidth = () =>
@@ -124,75 +135,77 @@ export function PlayerControlsView(props: { playback: PlaybackChrome; focus: Pla
         color={palette.body}
       />
     </Show>
-    <Show when={props.playback.canSeek() && !props.playback.live?.()}>
+    <Show when={seekable()}>
       <TvView
         x={LAYOUT.inset}
         y={LAYOUT.timeline}
         w={CONTENT_WIDTH}
-        h={8}
+        h={BAR.height}
         color="rgba(255,255,255,.14)"
       />
-      {/* The buffer needs its own node: a For created after the played
-          fill would append its quads over it. */}
-      <TvView x={LAYOUT.inset} y={LAYOUT.timeline} w={CONTENT_WIDTH} h={8}>
-        <Index
-          each={bufferedSegments(buffered(), duration())}
-        >
-          {(segment) => (
-            <TvView
-              x={CONTENT_WIDTH * segment().left}
-              y={0}
-              w={CONTENT_WIDTH * segment().width}
-              h={8}
-              color={palette.buffered}
-            />
-          )}
-        </Index>
-      </TvView>
-      <TvView
-        x={LAYOUT.inset}
-        y={LAYOUT.timeline}
-        w={Math.round(CONTENT_WIDTH * fraction(position()))}
-        h={8}
-        color={palette.accent}
-      />
-      <TvView x={LAYOUT.inset} y={LAYOUT.timeline} w={CONTENT_WIDTH} h={8}>
-        <Index
-          each={timelineSegments(props.playback.segments?.(), duration())}
-        >
-          {(marker) => (
-            <TvView
-              x={CONTENT_WIDTH * marker().left}
-              y={0}
-              w={Math.max(4, CONTENT_WIDTH * marker().width)}
-              h={8}
-              color={segmentColor(marker().kind)}
-            />
-          )}
-        </Index>
-      </TvView>
-      <Show when={props.focus.timeline()}>
-        <TvView shape="pill" x={LAYOUT.inset + Math.round(CONTENT_WIDTH * timelineFraction()) - 6} y={930} w={12} h={20} color={palette.text} />
-      </Show>
-      <Show when={props.focus.preview() !== undefined}>
-        <TvView shape="dense" x={Math.max(LAYOUT.inset, Math.min(LAYOUT.rightEdge - 120, LAYOUT.inset + CONTENT_WIDTH * timelineFraction() - 60))} y={878} w={120} h={44} color={palette.surface}>
-          <Label centerY={22} w={120} align="center" size={22} font="Onest700" content={clock(props.focus.preview() ?? 0)} />
+      <Show when={!clockLayer()}>
+        {/* The buffer needs its own node: a For created after the played
+            fill would append its quads over it. */}
+        <TvView x={LAYOUT.inset} y={LAYOUT.timeline} w={CONTENT_WIDTH} h={BAR.height}>
+          <Index
+            each={ranges()}
+          >
+            {(segment) => (
+              <TvView
+                x={CONTENT_WIDTH * segment().left}
+                y={0}
+                w={CONTENT_WIDTH * segment().width}
+                h={BAR.height}
+                color={palette.buffered}
+              />
+            )}
+          </Index>
         </TvView>
+        <TvView
+          x={LAYOUT.inset}
+          y={LAYOUT.timeline}
+          w={played()}
+          h={BAR.height}
+          color={palette.accent}
+        />
+        <TvView x={LAYOUT.inset} y={LAYOUT.timeline} w={CONTENT_WIDTH} h={BAR.height}>
+          <Index
+            each={markers()}
+          >
+            {(marker) => (
+              <TvView
+                x={CONTENT_WIDTH * marker().left}
+                y={0}
+                w={Math.max(BAR.minimumMarker, CONTENT_WIDTH * marker().width)}
+                h={BAR.height}
+                color={segmentColor(marker().kind)}
+              />
+            )}
+          </Index>
+        </TvView>
+        <Show when={props.focus.timeline()}>
+          <TvView shape="pill" x={LAYOUT.inset + Math.round(CONTENT_WIDTH * timelineFraction()) - THUMB.w / 2} y={THUMB.top} w={THUMB.w} h={THUMB.h} color={palette.text} />
+        </Show>
+        <Show when={props.focus.preview() !== undefined}>
+          <TvView shape="dense" x={Math.max(LAYOUT.inset, Math.min(LAYOUT.rightEdge - 120, LAYOUT.inset + CONTENT_WIDTH * timelineFraction() - 60))} y={878} w={120} h={44} color={palette.surface}>
+            <Label centerY={22} w={120} align="center" size={22} font="Onest700" content={clock(props.focus.preview() ?? 0)} />
+          </TvView>
+        </Show>
+        <Label
+          x={LAYOUT.inset}
+          y={CLOCK.y}
+          size={CLOCK.size}
+          content={clock(elapsedSecond())}
+        />
+        <Label
+          x={CLOCK.right}
+          y={CLOCK.y}
+          w={CLOCK.width}
+          align="right"
+          size={CLOCK.size}
+          content={`−${clock(remainingSecond())}`}
+        />
       </Show>
-      <Label
-        x={LAYOUT.inset}
-        y={970}
-        size={22}
-        content={clock(elapsedSecond())}
-      />
-      <Label
-        x={1660}
-        y={970}
-        w={164}
-        align="right"
-        size={22}
-        content={`−${clock(remainingSecond())}`}
-      />
     </Show>
     <Show when={props.focus.preview() === undefined}>
       <Show when={compactPlayer && !props.playback.live?.()}>

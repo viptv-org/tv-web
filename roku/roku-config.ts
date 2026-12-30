@@ -25,6 +25,15 @@ const plugin = {
       SOLIDTV_SHARED_ENTRY: JSON.stringify('../../../src/tv-solid/roku-entry'),
     };
 
+    // These browser layers sit above the scene. Roku draws the same controls in SceneGraph.
+    const browserLayers = new Set([
+      '../platform/navigation-layer', './player/clock-layer', './player/transport-layer', './hero-progress-layer',
+    ]);
+    build.onResolve({ filter: /-layer$/ }, (args: { resolveDir: string; path: string }) => {
+      if (!browserLayers.has(args.path) || args.resolveDir !== path.join(shared, 'tv-solid/remote')) return;
+      return { path: path.join(root, 'src/roku/scene-layers.ts') };
+    });
+
     // Browser-only libraries that pull in Node builtins (qrcode -> pngjs) or
     // WebGL/decoder code. The platform media/image adapters replace them on
     // Roku; stub the browser bundles so the shared UI still builds.

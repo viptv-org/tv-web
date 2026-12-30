@@ -26,6 +26,10 @@ def main():
     meta = json.loads((ROOT / 'roku/dist-roku/bundle/metafile.json').read_text())
     assert any(value.get('entryPoint') == 'src/index.ts' for value in meta['outputs'].values())
     assert all(not value.get('imports') for value in meta['outputs'].values()), 'unresolved_module_imports'
+    browser_layers = {'navigation-layer.ts', 'clock-layer.ts', 'clock-digits.ts', 'prepared-strip.ts',
+                      'transport-layer.ts', 'hero-progress-layer.ts'}
+    shipped = {Path(name).name for name in meta['inputs'] if 'src/tv-solid/' in name}
+    assert browser_layers.isdisjoint(shipped), 'unexpected_browser_compositor'
     files = {str(path.relative_to(PACKAGE)): path.read_bytes() for path in PACKAGE.rglob('*') if path.is_file()}
     assert len(files) <= 4096
     assert sum(map(len, files.values())) <= PACKAGE_LIMIT_BYTES, 'roku_package_too_large_uncompressed'
