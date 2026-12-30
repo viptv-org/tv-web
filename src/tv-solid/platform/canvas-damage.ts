@@ -116,6 +116,12 @@ class Paint extends Bounds {
       this.top = Math.floor(Math.min(bound.y1, bound.y2) * ratio - pad);
       this.right = Math.ceil(Math.max(bound.x1, bound.x2) * ratio + pad);
       this.bottom = Math.ceil(Math.max(bound.y1, bound.y2) * ratio + pad);
+      if (clip.valid && clip.w > 0 && clip.h > 0) {
+        this.left = Math.max(this.left, Math.floor(clip.x * ratio) - 1);
+        this.top = Math.max(this.top, Math.floor(clip.y * ratio) - 1);
+        this.right = Math.min(this.right, Math.ceil((clip.x + clip.w) * ratio) + 1);
+        this.bottom = Math.min(this.bottom, Math.ceil((clip.y + clip.h) * ratio) + 1);
+      }
     }
     damage.include(this);
   }
