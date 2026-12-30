@@ -25,6 +25,7 @@ const APP_W = 1920;
 const APP_H = 1080;
 let nextUid = 1;
 let geometryEpoch = 0;
+type TransformChange = 'position' | 'alpha' | 'geometry';
 
 function weightOf(family: string, weight: any): { family: string; weight: number } {
   let fam = String(family || 'Roboto');
@@ -66,6 +67,7 @@ export class RokuNode extends Events {
   private _parent: RokuNode | null = null;
   private _children: RokuNode[] = [];
   private _worldEpoch = -1;
+  private _worldChangedAt = -1;
   private _worldX = 0;
   private _worldY = 0;
   private _worldRtl = false;
@@ -160,7 +162,7 @@ export class RokuNode extends Events {
   private _fallback = '';
   private _initializing = true;
 
-  private _transformDirty = true;
+  private _transformDirty: 'geometry' | 'motion' | null = 'geometry';
   private _visualDirty = true;
   private _clipDirty = true;
   private _effectDirty = false;
@@ -299,17 +301,18 @@ export class RokuNode extends Events {
   get parent() { return this._parent; }
   set parent(value: RokuNode | null) {
     if (value === this._parent) return;
-    geometryEpoch++;
     if (this._parent) {
       const old = this._parent;
       this._parent = null;
+      this.invalidateWorld();
       const i = old._children.indexOf(this);
       if (i >= 0) old._children.splice(i, 1);
       if (old.dom && this.dom) tmTransaction.removeNode(old.dom, this.dom);
-      old.markTransform();
+      old.queueTransform('geometry');
     }
     if (value) {
       this._parent = value;
+      this.invalidateWorld();
       value._children.push(this);
       if (value.dom && this.dom) insertNode(value.dom, this.dom);
       // zIndex is normally set before the node is parented. Sorting here (not
@@ -320,7 +323,7 @@ export class RokuNode extends Events {
         value._orderDirty = true;
         if (!value._virtual) value.renderer.markDirty(value);
       }
-      value.markTransform();
+      value.queueTransform('geometry');
     }
   }
   get children() { return this._children; }
@@ -332,7 +335,7 @@ export class RokuNode extends Events {
       if (child.parent.dom && child.dom) tmTransaction.removeNode(child.parent.dom, child.dom);
     }
     child._parent = this;
-    geometryEpoch++;
+    child.invalidateWorld();
     const at = before ? this._children.indexOf(before) : -1;
     if (at < 0) this._children.push(child);
     else this._children.splice(at, 0, child);
@@ -432,22 +435,22 @@ export class RokuNode extends Events {
     const s = num(v, 1);
     this._scaleX = s;
     this._scaleY = s;
-    this.markTransform();
+    this.queueTransform('geometry');
   }
   get scaleX() { return this._scaleX; }
-  set scaleX(v: number) { this._scaleX = num(v, 1); this.markTransform(); }
+  set scaleX(v: number) { this._scaleX = num(v, 1); this.queueTransform('geometry'); }
   get scaleY() { return this._scaleY; }
-  set scaleY(v: number) { this._scaleY = num(v, 1); this.markTransform(); }
+  set scaleY(v: number) { this._scaleY = num(v, 1); this.queueTransform('geometry'); }
   get mountX() { return this._mountX; }
   set mountX(v: number) { this._mountX = num(v, 0); this.markTransform(); }
   get mountY() { return this._mountY; }
   set mountY(v: number) { this._mountY = num(v, 0); this.markTransform(); }
   get pivotX() { return this._pivotX; }
-  set pivotX(v: number) { this._pivotX = num(v, 0.5); this.markTransform(); }
+  set pivotX(v: number) { this._pivotX = num(v, 0.5); this.queueTransform('geometry'); }
   get pivotY() { return this._pivotY; }
-  set pivotY(v: number) { this._pivotY = num(v, 0.5); this.markTransform(); }
+  set pivotY(v: number) { this._pivotY = num(v, 0.5); this.queueTransform('geometry'); }
   get rotation() { return this._rotation; }
-  set rotation(v: number) { this._rotation = num(v, 0); this.markTransform(); }
+  set rotation(v: number) { this._rotation = num(v, 0); this.queueTransform('geometry'); }
   get zIndex() { return this._zIndex; }
   set zIndex(v: number) { this._zIndex = num(v, 0); this.markOrder(); }
   get rtlResolved(): boolean { this.updateWorld(); return this._worldRtl; }
@@ -465,16 +468,28 @@ export class RokuNode extends Events {
     return { valid: false, x: 0, y: 0, w: 0, h: 0 };
   }
 
+  private invalidateWorld() {
+    if (this._worldEpoch === -1) return;
+    this._worldEpoch = -1;
+    if (this._children.length) geometryEpoch++;
+  }
+
   private updateWorld() {
     if (this._worldEpoch === geometryEpoch) return;
     const parent = this._parent;
     if (parent) parent.updateWorld();
+    // Validating an unchanged parent must not invalidate its descendants.
+    if (this._worldEpoch !== -1 && (!parent || parent._worldChangedAt <= this._worldEpoch)) {
+      this._worldEpoch = geometryEpoch;
+      return;
+    }
     this._worldRtl = this._rtl ?? parent?._worldRtl ?? false;
-    const width = this.boxW;
-    const localX = parent && this._worldRtl ? parent.boxW - this._x - width : this._x;
+    const mirrored = parent && this._worldRtl;
+    const width = this._mountX || mirrored ? this.boxW : 0;
+    const localX = mirrored ? parent.boxW - this._x - width : this._x;
     this._worldX = (parent?._worldX ?? 0) + localX - this._mountX * width;
-    this._worldY = (parent?._worldY ?? 0) + this._y - this._mountY * this.boxH;
-    this._worldEpoch = geometryEpoch;
+    this._worldY = (parent?._worldY ?? 0) + this._y - (this._mountY ? this._mountY * this.boxH : 0);
+    this._worldChangedAt = this._worldEpoch = geometryEpoch;
   }
 
   get absX(): number { this.updateWorld(); return this._worldX; }
@@ -566,13 +581,13 @@ export class RokuNode extends Events {
     this._effectDirty = true;
     if (!this._virtual) this.renderer.markDirty(this);
   }
-  markTransform(kind: "position" | "alpha" | "geometry" = "geometry") {
-    this._transformDirty = true;
-    if (kind !== "alpha") {
-      this._worldEpoch = -1;
-      // Overlay holders have no logical descendants; their writes stay local.
-      if (!this.detachedVisualHolder || this._parent || this._children.length) geometryEpoch++;
-    }
+  markTransform(kind: TransformChange = 'geometry') {
+    if (kind !== 'alpha') this.invalidateWorld();
+    this.queueTransform(kind);
+  }
+  private queueTransform(kind: TransformChange) {
+    if (kind === 'geometry') this._transformDirty = 'geometry';
+    else this._transformDirty ??= 'motion';
     (globalThis as any).__viptvMarkNativeSync?.(this, kind);
     if (!this.detachedVisualHolder && !this._virtual) this.renderer.markDirty(this);
   }
@@ -798,23 +813,30 @@ export class RokuNode extends Events {
     setProp(this.dom, name, value);
   }
 
-  private writeTransform() {
-    let tx = this._x - this._mountX * this.boxW;
-    if (this.rtlResolved && this._parent) {
-      tx = this._parent.boxW - this._x - this.boxW - this._mountX * this.boxW;
+  private writeTranslation(tx: number, ty: number) {
+    const previous = this._writtenGroup.translation ??= [NaN, NaN];
+    const changedX = previous[0] !== tx;
+    const changedY = previous[1] !== ty;
+    if (!changedX && !changedY) return;
+    previous[0] = tx;
+    previous[1] = ty;
+    const owned = this.nativeMotionOwned;
+    if (owned?.has('x') || owned?.has('y')) {
+      if (changedX && !owned.has('x')) setProp(this.dom, 'xRequest', { serial: -1, action: 'snap', to: tx });
+      if (changedY && !owned.has('y')) setProp(this.dom, 'yRequest', { serial: -1, action: 'snap', to: ty });
+    } else setProp(this.dom, 'translation', [tx, ty]);
+  }
+
+  private writeTransform(geometry: boolean) {
+    let tx = this._x;
+    if (this._parent && this.rtlResolved) tx = this._parent.boxW - tx - this.boxW;
+    if (this._mountX) tx -= this._mountX * this.boxW;
+    this.writeTranslation(tx, this._mountY ? this._y - this._mountY * this.boxH : this._y);
+    if (geometry) {
+      this.writeGroupIf('scale', [this._scaleX, this._scaleY]);
+      this.writeGroupIf('rotation', this._rotation);
+      this.writeGroupIf('scaleRotateCenter', [this._pivotX * this.boxW, this._pivotY * this.boxH]);
     }
-    const ty = this._y - this._mountY * this.boxH;
-    if (this.nativeMotionOwned?.has('x') || this.nativeMotionOwned?.has('y')) {
-      const previous = this._writtenGroup.translation;
-      if (!this.nativeMotionOwned.has('x') && (!previous || previous[0] !== tx))
-        setProp(this.dom, 'xRequest', { serial: -1, action: 'snap', to: tx });
-      if (!this.nativeMotionOwned.has('y') && (!previous || previous[1] !== ty))
-        setProp(this.dom, 'yRequest', { serial: -1, action: 'snap', to: ty });
-      this._writtenGroup.translation = [tx, ty];
-    } else this.writeGroupIf('translation', [tx, ty]);
-    this.writeGroupIf('scale', [this._scaleX, this._scaleY]);
-    this.writeGroupIf('rotation', this._rotation);
-    this.writeGroupIf('scaleRotateCenter', [this._pivotX * this.boxW, this._pivotY * this.boxH]);
     // SceneGraph already multiplies a group's opacity into its children.
     // Writing the cumulative alpha here applied ancestor opacity twice.
     if (this.nativeMotionOwned?.has('alpha')) this._writtenGroup.opacity = this._alpha;
@@ -1284,8 +1306,9 @@ export class RokuNode extends Events {
       this.reorder();
     }
     if (this._transformDirty) {
-      this._transformDirty = false;
-      this.writeTransform();
+      const geometry = this._transformDirty === 'geometry';
+      this._transformDirty = null;
+      this.writeTransform(geometry);
     }
     if (this._clipDirty) {
       this._clipDirty = false;
@@ -1381,7 +1404,7 @@ export class RokuNode extends Events {
       const i = this._parent._children.indexOf(this);
       if (i >= 0) this._parent._children.splice(i, 1);
       this._parent = null;
-      geometryEpoch++;
+      this.invalidateWorld();
     }
     this.removeAllListeners();
   }
