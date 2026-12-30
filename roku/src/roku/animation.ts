@@ -257,15 +257,24 @@ interface Track {
   remove: boolean;
 }
 
+interface NodeTracks {
+  node: any;
+  order: number;
+  tracks: Map<string, Track>;
+  scheduled: boolean;
+}
+
 export class Animator {
-  private tracks = new Map<any, Map<string, Track>>();
+  private groups = new Map<any, NodeTracks>();
+  private scheduled: NodeTracks[] = [];
+  private nextOrder = 0;
   private _paused = false;
   private pausedNative = new Set<CompositorAnimation>();
   get paused() { return this._paused; }
   set paused(value: boolean) {
     if (value === this._paused) return;
     this._paused = value;
-    if (value) this.tracks.forEach(map => map.forEach(track => {
+    if (value) this.groups.forEach(group => group.tracks.forEach(track => {
       const animation = track.animation as CompositorAnimation;
       if (animation.nativeClock && animation.running) { this.pausedNative.add(animation);animation.pause(); }
     }));
@@ -281,9 +290,41 @@ export class Animator {
     });
   }
 
+  private after(order: number) {
+    let low = 0, high = this.scheduled.length;
+    while (low < high) {
+      const middle = (low + high) >>> 1;
+      if (this.scheduled[middle].order <= order) low = middle + 1;
+      else high = middle;
+    }
+    return low;
+  }
+
+  private updateSchedule(group: NodeTracks) {
+    let active = false;
+    if (this.groups.get(group.node) === group) {
+      for (const { animation } of group.tracks.values()) {
+        if (!(animation as CompositorAnimation).nativeClock && animation.running) {
+          active = true;
+          break;
+        }
+      }
+    }
+    if (active === group.scheduled) return;
+    group.scheduled = active;
+    const index = this.after(group.order);
+    if (active) this.scheduled.splice(index, 0, group);
+    else this.scheduled.splice(index - 1, 1);
+  }
+
   create(node: any, props: any, settings: AnimationSettings, wake: () => void): AnimationController {
-    const map = this.tracks.get(node) || new Map<string, Track>();
-    this.tracks.set(node, map);
+    const group = this.groups.get(node) ?? {
+      node, order: this.nextOrder++, tracks: new Map<string, Track>(), scheduled: false,
+    };
+    this.groups.set(node, group);
+    const map = group.tracks;
+    const sync = () => this.updateSchedule(group);
+    const onWake = () => { if (!group.scheduled) sync(); wake(); };
     const entries: AnimationEntry[] = [];
     for (const key in props) {
       const target = props[key];
@@ -308,7 +349,7 @@ export class Animator {
         loop: settings.loop,
         repeat: settings.repeat,
         repeatDelay: settings.repeatDelay,
-        onWake: wake,
+        onWake,
         map: isColor ? (p: number) => lerpColor(current, target, p) : undefined,
         onUpdate: (value) => {
           node[key] = value;
@@ -316,10 +357,11 @@ export class Animator {
         },
       });
       if ((animation as CompositorAnimation).nativeClock) this.registerNativePause(animation as CompositorAnimation);
+      else animation.on('finish', sync).on('stop', sync);
       map.set(key, { animation, remove: !!settings.remove });
       entries.push(animation);
     }
-    if (Object.keys(props).every((key) => typeof props[key] !== 'number')) {
+    if (entries.length === 0) {
       // Non-numeric props (shaderProps, textureOptions) still need a completion
       // signal; the visual values were already written by the caller.
       const animation = new Animation({
@@ -328,8 +370,9 @@ export class Animator {
         duration: settings.duration,
         delay: settings.delay,
         easing: settings.easing ?? settings.timingFunction,
-        onWake: wake,
+        onWake,
       });
+      animation.on('finish', sync).on('stop', sync);
       const key = '__wait__' + Math.random();
       map.set(key, { animation, remove: true });
       entries.push(animation);
@@ -339,40 +382,41 @@ export class Animator {
 
   tick(delta: number) {
     if (this.paused) return;
-    this.tracks.forEach((map, node) => {
-      map.forEach((track, key) => {
-        if (track.animation.done || (track.animation as CompositorAnimation).nativeClock) return;
+    let index = 0;
+    while (index < this.scheduled.length) {
+      const group = this.scheduled[index];
+      group.tracks.forEach((track, key) => {
+        if ((track.animation as CompositorAnimation).nativeClock || track.animation.done) return;
         const alive = track.animation.tick(delta);
-        if (!alive) {
-          if (track.remove) {
-            map.delete(key);
-            if (map.size === 0) this.tracks.delete(node);
-            if (key === 'alpha' && track.animation.target === 0) node.destroy();
-          }
+        if (!alive && track.remove && track.animation.done && group.tracks.get(key) === track) {
+          group.tracks.delete(key);
+          if (!group.tracks.size && this.groups.get(group.node) === group) this.groups.delete(group.node);
+          if (key === 'alpha' && track.animation.target === 0) group.node.destroy();
         }
       });
-    });
+      // A completion callback may restart an earlier node or retire this one.
+      index = this.scheduled[index] === group ? index + 1 : this.after(group.order);
+    }
   }
 
   removeFor(node: any) {
-    const map = this.tracks.get(node);
-    if (map) {
-      map.forEach((track) => { this.pausedNative.delete(track.animation as CompositorAnimation);track.animation.remove(); });
-      this.tracks.delete(node);
+    const group = this.groups.get(node);
+    if (group) {
+      group.tracks.forEach((track) => { this.pausedNative.delete(track.animation as CompositorAnimation);track.animation.remove(); });
+      this.groups.delete(node);
+      this.updateSchedule(group);
     }
   }
 
   get running(): boolean {
-    for (const map of this.tracks.values()) {
-      for (const track of map.values()) {
-        if (track.animation.running && !(track.animation as CompositorAnimation).nativeClock) return true;
-      }
-    }
-    return false;
+    return this.scheduled.length > 0;
   }
 
   clear() {
-    this.tracks.forEach(map => map.forEach(track => track.animation.remove()));
-    this.tracks.clear();this.pausedNative.clear();
+    this.groups.forEach(group => group.tracks.forEach(track => track.animation.remove()));
+    this.scheduled.forEach(group => { group.scheduled = false; });
+    this.groups.clear();
+    this.scheduled.length = 0;
+    this.pausedNative.clear();
   }
 }
