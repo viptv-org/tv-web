@@ -91,7 +91,9 @@ for (const canvas of [false, true]) {
     await page.screenshot({path: info.outputPath('poster-full-width.png')});
     await page.keyboard.press('ArrowUp');
     await expect(page.locator('html')).toHaveAttribute('data-tv-focus', /^hero:/);
-    await expect.poll(async () => (await scene(page)).images.some(image => image.w === 1920 && image.h === 901 && image.src.includes('/tv-artwork/'))).toBe(true);
+    await expect.poll(async () => (await scene(page)).images.some(image =>
+      image.x === 390 && image.y === 26 && image.w === 1760 && image.h === 990 &&
+      image.src.startsWith('https://wsrv.nl/'))).toBe(true);
     await expect.poll(async () => Math.max(...await pixel(page, 30, 260))).toBeLessThan(45);
     await page.keyboard.press('ArrowDown');
     await expect.poll(async () => (await scene(page)).images.some(image => image.w === 240 && image.h === 360 && image.src.endsWith('/portrait-poster.png'))).toBe(true);
