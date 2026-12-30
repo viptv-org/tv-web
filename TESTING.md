@@ -75,6 +75,16 @@ qualification requirement. Browser fixtures and the Roku SDK release build
 establish client behavior separately from physical decoder, remote and audio
 tests. Physical Roku, webOS, Samsung Tizen and Vizio qualification is pending.
 
+# Roku navigation latency
+
+Use the SDK JavaScript path with bytecode disabled. The focused probes
+compare dispatch order, motion retargeting, completed-track retirement
+and clipping against the same input sequence. Eight alternating pairs in
+a Node interpreter with JIT disabled measured 35.92 ms for 350 repeat
+sequences driving four active tracks among 96 retained nodes. The baseline
+took 102.55 ms. This is CPU work with host doubles. A physical Roku was
+unavailable.
+
 # Roku scene update costs
 
 Local Hermes 1.0 checks cover 320-node updates, 8 ms scheduling slices and
