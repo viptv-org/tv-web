@@ -324,15 +324,17 @@ test("Canvas2D draws a full row of fractional SVGs identically before and after 
       document.createElement = create;
       const size = Math.round(20 * ratio);
       const iconCanvases = surfaces.filter(surface => surface.width === size && surface.height === size).length;
+      const samples = first.map(data => ({
+        visible: data.some((v, i) => i % 4 === 0 && v > 200),
+        stable: true,
+      }));
       for (let i = 0; i < 4; i++) {
         renderer.stage.setClearColor(0);
         await frame();
+        read().forEach((data, index) => {
+          if (data.some((v, i) => v !== first[index][i])) samples[index].stable = false;
+        });
       }
-      const last = read();
-      const samples = first.map((data, index) => ({
-        visible: data.some((v, i) => i % 4 === 0 && v > 200),
-        stable: data.every((v, i) => v === last[index][i]),
-      }));
       return { samples, iconCanvases };
     } finally {
       document.createElement = create;
