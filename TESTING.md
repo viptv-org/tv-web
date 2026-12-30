@@ -768,6 +768,20 @@ unverified for this change.
 
 # Canvas 2D partial repaint
 
+The Canvas shelf tests cover layer insertions, stacking changes, reversals,
+worker transfer and reuse, late results, and direct drawing without workers.
+During a fade the existing image worker can prepare one small decoded source.
+The input copy (at most 1.5 MiB) and target share the wide-image budget. A
+changed or retired target discards the result. No extra worker starts.
+
+The 120 Hz CDP frame driver exercises Chromium 85 with 4× CPU throttling,
+four cores, a 1 GiB cgroup and no swap. Across three paired 12-key shelf
+runs at 126 ms intervals and 1920×1080, median p95 draw submission takes
+9.68 ms. The frame round trip with damage takes 88.23 ms at median p95,
+above the 8.33 ms budget. All 18 sampled fade and reversal images at
+1920×1080 and 1540×754 match the reference pixels. These browser checks
+do not establish physical TV refresh rates.
+
 HTTPS Canvas checks cover text, focus, clipping, tile movement and removal,
 shared artwork and deferred image preparation at 1920×1080 and 1540×754.
 Chromium 85 runs use software rendering, normal motion, 4× CPU throttling
