@@ -3,22 +3,17 @@ import { createEffect, createSignal, onCleanup, onMount } from "solid-js";
 import type { ElementNode } from "@solidtv/solid";
 import { TvView } from "../runtime";
 import { palette } from "./visuals";
+import { heroProgressLayer } from "./hero-progress-layer";
 import { HERO_SLIDE_MS } from "./heroCycle";
 import { animateProp, type RunningAnimation } from "./animate";
 
 /** The bar's full width, and the width it empties to. */
 const FULL = 150;
 const EMPTY = 6;
+const HEIGHT = 5;
 
-/**
- * The fill runs on the renderer's clock.
- *
- * The bar is a countdown: it is full when the featured title arrives and
- * empties as the slide runs out. It used to shrink through a signal that
- * wrote a `w` prop every 150 ms — every write was a layout pass and a uniform
- * update for a four-pixel bar. `w` is a fast track in both renderers, so the
- * renderer can shrink it itself and no JavaScript runs per frame.
- */
+/** Let the browser animate the fill once the preview has settled. Use the
+ * renderer during the entrance and on hosts without composited animations. */
 export function HeroProgress(props: { started: number; running: boolean }) {
   const [node, setNode] = createSignal<ElementNode>();
   // The node exists before it is rendered; the renderer only owns it once the
@@ -27,7 +22,16 @@ export function HeroProgress(props: { started: number; running: boolean }) {
   let run: RunningAnimation | undefined;
   let timer: ReturnType<typeof setInterval> | undefined;
 
-  onMount(() => setArmed(true));
+  const [settled, setSettled] = createSignal(false);
+  let layer: ReturnType<typeof heroProgressLayer>;
+  const retire = () => { layer?.dispose(); layer = undefined; };
+  onMount(() => {
+    setArmed(true);
+    if (typeof document === "undefined" || !document.documentElement.dataset.rendererBackend) return;
+    // During the 220 ms entrance the fill must travel with its parent.
+    const handoff = setTimeout(() => setSettled(true), 250);
+    onCleanup(() => clearTimeout(handoff));
+  });
 
   createEffect(() => {
     const ready = armed();
@@ -40,20 +44,37 @@ export function HeroProgress(props: { started: number; running: boolean }) {
     clearInterval(timer);
     timer = undefined;
     if (!running) {
+      retire();
       element.w = FULL;
       return;
     }
     const elapsed = Math.max(0, Math.min(HERO_SLIDE_MS, performance.now() - started));
     const remaining = HERO_SLIDE_MS - elapsed;
     if (remaining <= 0) {
+      retire();
       element.w = EMPTY;
       return;
+    }
+    const width = Math.max(EMPTY, FULL * (1 - elapsed / HERO_SLIDE_MS));
+    if (settled()) {
+      const anchor = element.lng as { absX: number; absY: number };
+      try {
+        layer ??= heroProgressLayer(anchor.absX, anchor.absY, FULL, HEIGHT);
+        if (layer) {
+          layer.play(width, EMPTY, remaining, palette.accent);
+          element.w = 0;
+          return;
+        }
+      } catch {
+        // Some embedded hosts expose animate() but reject transform keyframes.
+        retire();
+      }
     }
     const isCanvas =
       typeof document !== "undefined" &&
       document.documentElement.dataset.rendererBackend === "canvas";
     // Start where the countdown actually is, not where it began.
-    element.w = Math.max(EMPTY, FULL * (1 - elapsed / HERO_SLIDE_MS));
+    element.w = width;
     const animation = isCanvas
       ? undefined
       : animateProp(element, "w", EMPTY, {
@@ -77,13 +98,14 @@ export function HeroProgress(props: { started: number; running: boolean }) {
   });
 
   onCleanup(() => {
+    retire();
     run?.stop();
     clearInterval(timer);
   });
 
   return (
-    <TvView w={FULL} h={5} color="rgba(244,242,238,.3)">
-      <TvView nodeRef={setNode} w={FULL} h={5} color={palette.accent} />
+    <TvView w={FULL} h={HEIGHT} color="rgba(244,242,238,.3)">
+      <TvView nodeRef={setNode} w={FULL} h={HEIGHT} color={palette.accent} />
     </TvView>
   );
 }

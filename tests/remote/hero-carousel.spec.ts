@@ -61,10 +61,10 @@ const scene = (page: Page) => page.evaluate(() => {
   const walls: {x:number;y:number;w:number;h:number}[] = [];
   function walk(node: any) {
     const src = node.texture?.props?.src;
-    // The home band runs to the carousel line plus its 77px overhang (901).
-    if (typeof src === 'string' && /\/carousel\/\d+\.png/.test(src) && node.props.w===1920 && node.props.h>=800)
+    // Premiere crops a fixed 1760 × 990 image inside the full-width band.
+    if (typeof src === 'string' && /\/carousel\/\d+\.png/.test(src) && node.props.w===1760 && node.props.h===990)
       images.push({id:node.id,index:Number(/\/carousel\/(\d+)\.png/.exec(src)![1]),x:node.absX,y:node.absY,alpha:node.worldAlpha});
-    if (typeof src === 'string' && /\/carousel\/\d+\.png/.test(src) && node.props.w===181 && node.props.h===271)
+    if (typeof src === 'string' && /\/carousel\/\d+\.png/.test(src) && ((node.props.w===164 && node.props.h===92) || (node.props.w===148 && node.props.h===84)))
       tiles.push({index:Number(/\/carousel\/(\d+)\.png/.exec(src)![1]),x:node.absX,y:node.absY,w:node.props.w,h:node.props.h});
     // The saver's welcome wall is the full-frame tv-artwork texture; the home
     // ambient band above is a different height and is not part of the wall.
@@ -139,6 +139,50 @@ async function title(page: Page,index: number) {
 }
 for(const canvas of [false,true]) {
   const mode=canvas?'Canvas':'WebGL';
+  test(`featured countdown follows the active thumbnail and retires behind menus (${mode})`, async ({page, baseURL}) => {
+    await page.setViewportSize({width:1536, height:960});
+    const f = await setup(page, baseURL!, canvas);
+    const fill = page.locator('#tv-hero-progress');
+    try {
+      await page.clock.runFor(400);
+      for (const index of [0, 1]) {
+        if (index) {
+          await tick(page);
+          await title(page, index);
+          await page.clock.runFor(500);
+        }
+        await expect(fill).toHaveCount(1);
+        const rect = await page.locator('#app > canvas').boundingBox();
+        const geometry = await fill.evaluate(el => {
+          const motion = el.getAnimations()[0];
+          motion.pause();
+          const duration = Number(motion.effect!.getTiming().duration);
+          motion.currentTime = 0;
+          const {x, y, width, height} = el.getBoundingClientRect();
+          motion.currentTime = duration / 2;
+          const half = el.getBoundingClientRect().width;
+          motion.currentTime = duration;
+          const end = el.getBoundingClientRect().width;
+          motion.play();
+          return {x, y, width, height, half, end};
+        });
+        const active = (await scene(page)).tiles.find(tile => tile.w === 164);
+        expect(active).toMatchObject({index, x: 1012 + 162 * index, y: 651, h: 92});
+        const scale = rect!.width / 1920;
+        expect(Math.abs(geometry.x - rect!.x - (1019 + 162 * index) * scale)).toBeLessThan(.1);
+        expect(Math.abs(geometry.y - rect!.y - 737 * scale)).toBeLessThan(.1);
+        expect(geometry.height).toBeCloseTo(5 * scale, 1);
+        expect(geometry.width).toBeGreaterThan(geometry.half);
+        expect(geometry.half).toBeCloseTo((geometry.width + geometry.end) / 2, 1);
+        expect(geometry.end).toBeCloseTo(6 * scale, 1);
+      }
+      await page.keyboard.press('ContextMenu');
+      await page.clock.runFor(400);
+      await expect(html(page)).not.toHaveAttribute('data-tv-overlay','');
+      await expect(fill).toHaveCount(0);
+    } finally { f.release(); }
+  });
+
   test(`featured wraps without moving hero artwork (${mode})`,async({page,baseURL},info)=>{
     const f=await setup(page,baseURL!,canvas);
     try {
@@ -148,11 +192,13 @@ for(const canvas of [false,true]) {
         await tick(page);await title(page,index%5);await page.clock.runFor(60);
         const moving=await scene(page),incoming=moving.images.find(image=>image.index===index%5&&image.alpha>0)!;
         frames.push(moving);writeFileSync(info.outputPath('scroll-frames.json'),JSON.stringify(frames,null,2));
-        // The band artwork spans the frame from x=0; the 240 offset belonged to the
-        // clipped side panel the ambient band replaced.
-        expect(incoming).toBeTruthy();expect(incoming.x).toBeCloseTo(0,0);
+        expect(incoming).toBeTruthy();
+        for (const image of moving.images) {
+          expect(image.x).toBeCloseTo(390, 0);
+          expect(image.y).toBeCloseTo(26, 0);
+        }
         expect(moving.images).toHaveLength(2);
-        if(index===1){await page.keyboard.press('ArrowRight');await page.clock.runFor(16);expect((await scene(page)).images.find(image=>image.index===1&&image.alpha>.05)?.x).toBeCloseTo(0,0);}
+        if(index===1){await page.keyboard.press('ArrowRight');await page.clock.runFor(16);expect((await scene(page)).images.find(image=>image.index===1&&image.alpha>.05)?.x).toBeCloseTo(390,0);}
         await page.clock.runFor(450);expect((await scene(page)).images).toHaveLength(1);
         await expect(html(page)).toHaveAttribute('data-tv-focus',/^hero:0:0:2:/);
       }
@@ -202,7 +248,9 @@ for(const canvas of [false,true]) {
   for(const reduced of [false,true]) test(`OLED saver stays pure black, moves its showcase and consumes wake input, reduced=${reduced} (${mode})`,async({page,baseURL},info)=>{
     const f=await setup(page,baseURL!,canvas,true,reduced);
     try {
+      if (reduced) await expect(page.locator('#tv-hero-progress')).toHaveCount(0);
       await page.clock.fastForward(60000);await expect(html(page)).toHaveAttribute('data-tv-saver','true');
+      await expect(page.locator('#tv-hero-progress')).toHaveCount(0);
       await page.clock.runFor(500);
       const pixels=await blackPixels(page);
       expect(pixels.ratio).toBeGreaterThan(.85);
