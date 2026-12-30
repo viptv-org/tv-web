@@ -79,10 +79,13 @@ test('Back returns to the card after the library changed while Browse was open',
   await toTheCard(page);
   await press(page, 'Enter');
   await focus(page, /^filters:0:/);
+  await expect(state(page)).toHaveAttribute('data-tv-ready', 'true');
   const before = backend.requests.length;
   backend.reviseCatalog([0]);
   await page.clock.fastForward(16_000);
-  await expect.poll(() => backend.requests.slice(before).some((request: any) => String(request.path ?? request).includes('/bootstrap'))).toBe(true);
+  await expect.poll(() => backend.requests.slice(before)
+    .map(request => request.path).filter(path => path.endsWith('/revisions') || path === '/api/bootstrap'))
+    .toEqual([expect.stringMatching(/\/revisions$/), '/api/bootstrap']);
   await press(page, 'Escape');
   await expect(state(page)).toHaveAttribute('data-tv-screen', 'home');
   await focus(page, /^rows:60:1:/);
