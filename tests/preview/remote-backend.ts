@@ -187,7 +187,6 @@ export async function installRemoteBackend(page:Page,origin:string,options:{
     captionMedia?: boolean;
     bilingualAudio?: boolean;
     channelSearch?: boolean;
-    delayLibrary?: boolean;
     emptySources?: boolean;
     expireOnPreference?: boolean;
     failReplacementOnce?: boolean;
