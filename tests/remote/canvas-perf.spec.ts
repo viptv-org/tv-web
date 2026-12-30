@@ -293,7 +293,7 @@ test("Canvas2D draws a full row of fractional SVGs identically before and after 
     const ctx = document.querySelector<HTMLCanvasElement>("#app canvas")!.getContext("2d")!;
     const ratio = renderer.stage.pixelRatio;
     for (const child of renderer.root.children) child.alpha = 0;
-    const create = document.createElement.bind(document);
+    const create = document.createElement;
     const surfaces: HTMLCanvasElement[] = [];
     const frame = () => new Promise<void>(resolve => {
       renderer.once("frameTick", () => { void Promise.resolve().then(resolve); });
@@ -314,7 +314,7 @@ test("Canvas2D draws a full row of fractional SVGs identically before and after 
       const read = () => icons.map(node => ctx.getImageData(Math.round(node.absX * ratio), Math.round(node.absY * ratio),
         Math.round(20 * ratio), Math.round(20 * ratio)).data);
       document.createElement = function (tag: string, options?: ElementCreationOptions) {
-        const element = create(tag, options);
+        const element = create.call(document, tag, options);
         if (element instanceof HTMLCanvasElement) surfaces.push(element);
         return element;
       } as typeof document.createElement;
@@ -323,7 +323,7 @@ test("Canvas2D draws a full row of fractional SVGs identically before and after 
       const first = read();
       document.createElement = create;
       const size = Math.round(20 * ratio);
-      const retained = surfaces.filter(surface => surface.width === size && surface.height === size).length;
+      const iconCanvases = surfaces.filter(surface => surface.width === size && surface.height === size).length;
       for (let i = 0; i < 4; i++) {
         renderer.stage.setClearColor(0);
         await frame();
@@ -333,14 +333,14 @@ test("Canvas2D draws a full row of fractional SVGs identically before and after 
         visible: data.some((v, i) => i % 4 === 0 && v > 200),
         stable: data.every((v, i) => v === last[index][i]),
       }));
-      return { samples, retained };
+      return { samples, iconCanvases };
     } finally {
       document.createElement = create;
       row.destroy();
     }
   });
   expect(result.samples).toEqual(Array(8).fill({ visible: true, stable: true }));
-  expect(result.retained).toBeLessThanOrEqual(3);
+  expect(result.iconCanvases).toBeLessThanOrEqual(3);
 });
 
 test("Canvas2D keeps fractional-scale artwork stable across a full repaint", async ({
