@@ -42,7 +42,7 @@ for (const kind of ['intro', 'recap']) test(`server ${kind} shortcut respects it
   await expect.poll(() => texts(page)).toContain(label);
   await page.keyboard.press('ArrowUp');
   await expect(state(page)).toHaveAttribute('data-tv-player-controls', 'true');
-  await expect.poll(() => texts(page)).toContain(label);
+  await expect(page.getByRole('toolbar', { name: 'Playback' }).getByRole('button', { name: label })).toBeVisible();
   await page.keyboard.press('Escape');
   await position(page, 2);
   await expect.poll(() => texts(page)).not.toContain(label);
@@ -68,6 +68,9 @@ for (const enabled of [true, false]) test(`invalid, credits and disabled markers
   await position(page, .25);
   expect((await texts(page)).some(text => text === 'Skip intro' || text === 'Skip recap')).toBe(false);
   await page.keyboard.press('ArrowUp');
+  const toolbar = page.getByRole('toolbar', { name: 'Playback' });
+  await expect(toolbar).toBeVisible();
+  await expect(toolbar.getByRole('button', { name: /^Skip (intro|recap)$/ })).toHaveCount(0);
   expect((await texts(page)).some(text => text === 'Skip intro' || text === 'Skip recap')).toBe(false);
   expect(fixture.requests.filter(request => request.path === '/api/playback' && request.method === 'POST')).toHaveLength(1);
 });
@@ -81,7 +84,7 @@ test('the offer withdraws after six seconds and returns with the controls', asyn
   expect(await texts(page)).not.toContain('Skip intro');
   await page.keyboard.press('ArrowUp');
   await expect(state(page)).toHaveAttribute('data-tv-player-controls', 'true');
-  await expect.poll(() => texts(page)).toContain('Skip intro');
+  await expect(page.getByRole('toolbar', { name: 'Playback' }).getByRole('button', { name: 'Skip intro' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(state(page)).toHaveAttribute('data-tv-player-controls', 'false');
   await page.keyboard.press('Enter');
