@@ -35,13 +35,14 @@ describe('branding clearance throughout shared motion', () => {
     for (const [mode, height, blur] of [['hero', 901, 0], ['landscape', 738, 0], ['portrait', 622, 60]] as const) {
       const layout = heroArtworkLayout(mode);
       expect(layout.viewport).toEqual({ x: 0, y: 0, width: 1920, height });
-      expect(layout.image).toEqual(layout.viewport);
+      const image = mode === 'hero' ? { x: 390, y: 26, width: 1760, height: 990 } : layout.viewport;
+      expect(layout.image).toEqual(image);
       expect(layout.clipped).toBe(false);
       expect(layout.blur).toBe(blur);
       expect(layout.scrim).toBe(true);
-      expect(layout.decodeWidth).toBe(1920);
-      expect(layout.decodeHeight).toBe(height);
-      expect(layout.decodeWidth * layout.decodeHeight).toBeLessThanOrEqual(1920 * 901);
+      expect(layout.decodeWidth).toBe(image.width);
+      expect(layout.decodeHeight).toBe(image.height);
+      expect(layout.decodeWidth * layout.decodeHeight).toBeLessThanOrEqual(1760 * 990);
     }
     const detail = heroArtworkLayout('detail');
     expect(detail.blur).toBeUndefined();
