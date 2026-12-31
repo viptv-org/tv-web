@@ -1810,6 +1810,32 @@ describe("1-shot safe-baseline automatic fallback", () => {
     expect(api.admit).toHaveBeenCalledOnce();
   });
 
+  it.each([406, 410])("a delayed HTTP %i cannot affect a lease readmitted by the heartbeat", async status => {
+    vi.useFakeTimers();
+    const { controller, api, player, emit, failure } = setup();
+    const source = { id: "original" };
+    api.admit.mockResolvedValueOnce({ ...copiedLease(), renew_after_seconds: 1 })
+      .mockResolvedValueOnce(copiedLease("renewed", { url: "https://media.example/media/renewed/token/index.m3u8" }));
+    api.call.mockRejectedValueOnce(new RemoteError(404, "playback_not_found", "Playback expired."));
+    api.sources.mockResolvedValueOnce([source]);
+    let reply!: (response: Response) => void;
+    const fetch = vi.fn((_request: Request, _init: RequestInit) => new Promise<Response>(resolve => { reply = resolve; }));
+    vi.stubGlobal("fetch", fetch);
+    await controller.start(card, source, false);
+    player.snapshot = { ...player.snapshot, state: "error", error: { code: "unsupported-format", message: "HTML media error" } };
+    emit();
+    expect(fetch).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(controller.leaseId).toBe("renewed");
+    expect(fetch.mock.calls[0][1].signal?.aborted).toBe(true);
+    reply(new Response(null, { status }));
+    await vi.advanceTimersByTimeAsync(1);
+    expect(controller.leaseId).toBe("renewed");
+    expect(api.admit).toHaveBeenCalledTimes(2);
+    expect(api.release.mock.calls).toEqual([["/api/playback/copy"]]);
+    expect(failure).not.toHaveBeenCalled();
+  });
+
   it.each(["stop", "source change", "profile change"])("discards a late refusal after %s", async action => {
     const { controller, api, player, failure } = enhancedSetup();
     const session = Object.assign(api, { scopeEpoch: 1 });

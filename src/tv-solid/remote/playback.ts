@@ -250,7 +250,7 @@ export class RemotePlayback {
   private openingActive = false;
   private openingError?: Error;
   private openingFailure?: PlayerSnapshot["error"];
-  private checkingPlaylist?: AbortSignal;
+  private checkingPlaylist?: AbortController;
   private lastProgress = 0;
   private startPosition = 0;
   private activity = 0;
@@ -1461,6 +1461,7 @@ export class RemotePlayback {
     clearTimeout(this.expiry);
     this.leaseDeadline = 0;
     const resolution = new AbortController();
+    this.checkingPlaylist?.abort();
     this.operation = resolution;
     try {
       const channel = source.live && card.identity.kind === "live" ? card.identity.id : undefined;
@@ -1607,18 +1608,20 @@ export class RemotePlayback {
       }
       return;
     }
-    const signal = this.operation?.signal;
+    const operation = this.operation;
     if ((playlist || encoded) && mediaCancelled(failure)) {
-      if (!signal?.aborted) this.fail(new Error("Playback was interrupted. Retry playback or choose another source."));
+      if (!operation?.signal.aborted) this.fail(new Error("Playback was interrupted. Retry playback or choose another source."));
       return;
     }
-    if (playlist && signal && hiddenPlaylistStatus(failure)) {
-      if (signal.aborted || this.checkingPlaylist === signal) return;
+    if (playlist && operation && hiddenPlaylistStatus(failure)) {
+      if (operation.signal.aborted || this.checkingPlaylist === operation) return;
+      const generation = this.generation, leaseId = this.lease?.id;
       this.clearStallWatchdogs();
-      this.checkingPlaylist = signal;
-      void checkPlaylistRefusal(playlist, signal).then(result => {
-        if (this.checkingPlaylist === signal) this.checkingPlaylist = undefined;
-        if (signal.aborted) return;
+      this.checkingPlaylist = operation;
+      void checkPlaylistRefusal(playlist, operation.signal).then(result => {
+        if (this.checkingPlaylist === operation) this.checkingPlaylist = undefined;
+        if (operation.signal.aborted || this.operation !== operation ||
+            this.generation !== generation || this.lease?.id !== leaseId) return;
         if (this.api.scopeEpoch !== this.leaseScopeEpoch) {
           void this.stop();
           return;
@@ -2089,6 +2092,7 @@ export class RemotePlayback {
     this.videoEvidence = undefined;
     const delivery = lease.delivery!;
     const encoded = this.encodedVideo();
+    const playlist = this.copiedHtmlPlaylist();
     const autoDirectAttempt = !directMode && !effectiveForceGateway && !safeBaseline && delivery.kind === "direct";
     const enhancedAttempt = !directMode && !safeBaseline && capabilities?.enhanced === true && delivery.kind === "gateway" &&
       effectiveConversion !== "video" && effectiveConversion !== "audio_video" && delivery.video_mode !== "encode";
@@ -2196,9 +2200,10 @@ export class RemotePlayback {
         throw new DOMException("Playback cancelled", "AbortError");
       }
       const failure = isPlaylistRefusal(failureFromError) ? failureFromError : this.openingFailure ?? failureFromError;
-      const playlist = this.copiedHtmlPlaylist();
       const confirmed = generation === this.generation && intent === this.intentGeneration && !isAbortError(error) &&
         playlist && hiddenPlaylistStatus(failure) ? await checkPlaylistRefusal(playlist, scope.signal) : undefined;
+      if ((playlist || encoded) && (this.operation !== scope || this.lease?.id !== lease.id || this.generation !== generation))
+        throw new DOMException("Playback cancelled", "AbortError");
       if ((playlist || encoded) && (scope.signal.aborted || epoch !== this.api.scopeEpoch || episodeSignal?.aborted || mediaCancelled(failure))) {
         if (generation === this.generation && intent === this.intentGeneration) await this.stopCurrent(false);
         throw new DOMException("Playback cancelled", "AbortError");
