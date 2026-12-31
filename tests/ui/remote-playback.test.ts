@@ -1660,6 +1660,47 @@ describe("1-shot safe-baseline automatic fallback", () => {
     expect(controller.deliveryBadge).toBe("Direct Play");
   });
 
+  it("verifies an opaque HTML failure once against the live media playlist and resumes the selected tracks paused", async () => {
+    const { controller, player, api, emit, failure } = enhancedSetup();
+    const delivery: Delivery = {
+      kind: "gateway", format: "hls", mode: "remux", video_mode: "copy",
+      url: "https://media.example/media/copy/token/master.m3u8",
+      audio_tracks: [{ input_index: 3, selected: true }],
+      subtitle_tracks: [{ input_index: 5, selected: true }],
+    };
+    api.admit.mockResolvedValueOnce({ ...lease("copy"), delivery })
+      .mockResolvedValueOnce({ ...lease("converted"), delivery: { ...delivery, video_mode: "encode" } });
+    let confirm!: (response: Response) => void;
+    const fetch = vi.fn((_request: Request) => new Promise<Response>(resolve => { confirm = resolve; }));
+    vi.stubGlobal("fetch", fetch);
+    const source = { id: "episode-source" };
+    await controller.start(card, source, false);
+    player.snapshot = { ...player.snapshot, state: "playing", time: { positionSeconds: 97.75, durationSeconds: 1200 },
+      diagnostics: { engine: "native-html", transport: "hls", presentedFrames: 45 } };
+    emit();
+    await controller.setPlaying(false);
+    expect(fetch).not.toHaveBeenCalled();
+    player.snapshot = { ...player.snapshot, state: "error",
+      error: { code: "connection-failed", message: "HTML media error 2", cause: { code: 2 } } };
+    emit();
+    emit();
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(fetch.mock.calls[0][0]).toMatchObject({
+      method: "HEAD", url: "https://media.example/media/copy/token/index.m3u8",
+      credentials: "omit", redirect: "error", referrerPolicy: "no-referrer",
+    });
+    expect(api.release).not.toHaveBeenCalled();
+    confirm(new Response(null, { status: 406 }));
+    await vi.waitFor(() => expect(controller.leaseId).toBe("converted"));
+    expect(api.admit.mock.calls[1]).toEqual([
+      source, false, expect.any(AbortSignal), 97.75, { audio_track: 3, subtitle_track: 5, subtitles_off: false },
+      undefined, false, { capabilities: enhancedCaps, forceGateway: true, conversion: "video" },
+    ]);
+    expect(player.open).toHaveBeenLastCalledWith(expect.objectContaining({ paused: true }));
+    expect(api.release.mock.calls).toEqual([["/api/playback/copy"]]);
+    expect(failure).not.toHaveBeenCalled();
+  });
+
   it("escalates mid-playback HTTP 406 compatible_delivery_required to conversion=video at current position and preserves it across seeks", async () => {
     const { controller, player, api, emit, failure } = enhancedSetup();
     const copyLease = {

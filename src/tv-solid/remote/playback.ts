@@ -1,13 +1,13 @@
 import type { WithSessionAuthority } from "./feature-ports";
 import { TizenAvplayAdapter } from "../../../vendor/video/src/tizen-avplay";
-import { PlayerOperationError, type Player, type PlayerSnapshot } from "../../../vendor/video/src/types";
+import { PlayerOperationError, type Player, type PlayerFailure, type PlayerSnapshot } from "../../../vendor/video/src/types";
 import { RemoteTvApi, RemoteError, segment, query, originFields, type AdmitOptions } from "./api";
 import { ProviderSubtitles, providerAutoUnavailable, type ProviderSubtitle, type ProviderSubtitleIntent, type SubtitleSyncUiState } from "./player/provider-subtitles";
 import type { SubtitleTimingAction } from "./player/subtitle-timing";
 import { EmbeddedSubtitleTiming, controllableEmbeddedTrack } from "./player/embedded-subtitle-timing";
 import { SubtitleDelayMemory } from "./player/subtitle-delay-memory";
 import { DeferredPlayer } from "./deferred-player";
-import { checkPlaylistRefusal, isPlaylistRefusal } from "./hls-refusal";
+import { checkPlaylistRefusal, hiddenPlaylistStatus, isPlaylistRefusal } from "./hls-refusal";
 import { inScope } from "./operation-scope";
 import { renewWithinLease } from "./lease-renewal";
 import { streamFingerprint } from "./source-health";
@@ -239,6 +239,7 @@ export class RemotePlayback {
   private openingActive = false;
   private openingError?: Error;
   private openingFailure?: PlayerSnapshot["error"];
+  private checkingPlaylist?: AbortSignal;
   private lastProgress = 0;
   private startPosition = 0;
   private activity = 0;
@@ -363,9 +364,7 @@ export class RemotePlayback {
         this.retireHeartbeat();
         this.event("stop", true);
       }
-      // Once a seek retires its lease, late decoder/network errors belong
-      // to that paused outgoing picture, not the incoming admission.
-      if (snapshot.error && !(this.seekView && !this.lease)) this.fail(new Error(snapshot.error.message), true, snapshot.error);
+      if (snapshot.error && lease) this.decoderFailed(snapshot.error);
       else this.updateStallWatchdogs(snapshot);
     });
     this.video.addEventListener("loadeddata", this.videoHint);
@@ -1578,6 +1577,30 @@ export class RemotePlayback {
         !isLiveDelivery(delivery, this.card, this.source) &&
         this.conversionMode !== "video" && this.conversionMode !== "audio_video") return delivery.url;
   }
+  private decoderFailed(failure: PlayerFailure) {
+    const playlist = this.copiedHtmlPlaylist();
+    if (playlist && this.openingActive) {
+      if (!isPlaylistRefusal(this.openingFailure)) {
+        this.openingError = new Error(failure.message);
+        this.openingFailure = failure;
+      }
+      return;
+    }
+    const signal = this.operation?.signal;
+    if (playlist && signal && !this.admitting && hiddenPlaylistStatus(failure)) {
+      if (signal.aborted || this.checkingPlaylist === signal) return;
+      this.clearStallWatchdogs();
+      this.checkingPlaylist = signal;
+      void checkPlaylistRefusal(playlist, signal).then(confirmed => {
+        if (this.checkingPlaylist === signal) this.checkingPlaylist = undefined;
+        if (signal.aborted || this.api.scopeEpoch !== this.leaseScopeEpoch) return;
+        const result = confirmed ?? failure;
+        this.fail(new Error(result.message), true, result);
+      });
+      return;
+    }
+    this.fail(new Error(failure.message), true, failure);
+  }
   private canEscalateCompatibleDelivery(failure?: PlayerSnapshot["error"]): boolean {
     const isCopiedHlsStall =
       failure?.code === "performance-limited" && failure?.reason === "rendering";
@@ -1604,13 +1627,6 @@ export class RemotePlayback {
   }
   private fail(error: Error, fromDecoder = false, decoderFailure?: PlayerSnapshot["error"]) {
     this.clearStallWatchdogs();
-    if (fromDecoder && this.openingActive && this.copiedHtmlPlaylist()) {
-      if (!isPlaylistRefusal(this.openingFailure)) {
-        this.openingError = error;
-        this.openingFailure = decoderFailure;
-      }
-      return;
-    }
     if (this.episodeSwitch?.parked && this.lease?.id !== this.episodeSwitch.lease.id) {
       this.episodeSwitch.error = error;
       this.openingError = error;
@@ -1677,7 +1693,7 @@ export class RemotePlayback {
       const source = this.source!;
       const live = this.lease?.delivery?.live === true;
       const position = live ? 0 : this.playbackPosition();
-      const selection = { ...this.selection };
+      const selection = this.withSelectedTracks(this.lease!);
       const retainedProvider = this.providerIntent();
       const retryIntent = this.intentGeneration;
       const retryExternal = this.externalIntent;
@@ -2140,14 +2156,13 @@ export class RemotePlayback {
       const failure = isPlaylistRefusal(failureFromError) ? failureFromError : this.openingFailure ?? failureFromError;
       const playlist = this.copiedHtmlPlaylist();
       const confirmed = generation === this.generation && intent === this.intentGeneration && !isAbortError(error) &&
-        playlist && failure && !failure.reason && ["unsupported-format", "connection-failed", "prepare-failed"].includes(failure.code) &&
-        await checkPlaylistRefusal(playlist, scope.signal);
+        playlist && hiddenPlaylistStatus(failure) ? await checkPlaylistRefusal(playlist, scope.signal) : undefined;
       const escalateCompatible =
         !sound &&
         generation === this.generation &&
         intent === this.intentGeneration &&
         !isAbortError(error) &&
-        (confirmed || this.canEscalateCompatibleDelivery(failure) || isPlaylistRefusal(this.openingFailure));
+        this.canEscalateCompatibleDelivery(confirmed ?? (isPlaylistRefusal(this.openingFailure) ? this.openingFailure : failure));
       const canFallback =
         generation === this.generation &&
         intent === this.intentGeneration &&
@@ -2157,6 +2172,8 @@ export class RemotePlayback {
         !isAbortError(error);
       const stage = this.fallbackStage;
       const retry = this.fallbackRetry;
+      const retrySelection = escalateCompatible ? this.withSelectedTracks(lease) : selection;
+      const retryPosition = this.playbackPosition();
       if (generation === this.generation && intent === this.intentGeneration) {
         if (escalateCompatible || canFallback) {
           try { await this.stopCurrent(true); } catch { /* dead decoder already errored */ }
@@ -2166,13 +2183,13 @@ export class RemotePlayback {
       }
       if (escalateCompatible && intent === this.intentGeneration) {
         return await this.startInternal(card, source, false, {
-          position: this.playbackPosition(), selection, forceGateway: true, conversion: "video",
+          position: retryPosition, selection: retrySelection, forceGateway: true, conversion: "video",
           preservedProvider: retainedProvider, isFallback: true, preserveIntent: true, episodeSignal,
         });
       }
       if (canFallback && stage && retry && intent === this.intentGeneration) {
         return await this.startInternal(retry.card, retry.source, retry.resume, {
-          position: this.playbackPosition(), selection: retry.selection,
+          position: retryPosition, selection: retry.selection,
           safeBaseline: stage === "baseline", forceGateway: stage === "gateway",
           isFallback: true, preserveIntent: true, episodeSignal,
         });

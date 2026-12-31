@@ -6,22 +6,31 @@ export function isPlaylistRefusal(failure?: PlayerFailure | null): boolean {
   return failure?.code === "unsupported-format" && failure.reason === "container";
 }
 
-export async function checkPlaylistRefusal(url: string, signal: AbortSignal): Promise<boolean> {
+export function hiddenPlaylistStatus(failure?: PlayerFailure | null): failure is PlayerFailure {
+  if (!failure || failure.reason) return false;
+  const cause = failure.cause;
+  if (cause instanceof DOMException && cause.name === "AbortError") return false;
+  if (cause && typeof cause === "object" && "code" in cause && cause.code === 1) return false;
+  return ["unsupported-format", "connection-failed", "prepare-failed"].includes(failure.code);
+}
+
+export async function checkPlaylistRefusal(url: string, signal: AbortSignal): Promise<PlayerFailure | undefined> {
   const request = new AbortController();
   const cancel = () => request.abort();
-  if (signal.aborted) return false;
+  if (signal.aborted) return;
   signal.addEventListener("abort", cancel, { once: true });
   const timer = setTimeout(cancel, 2000);
   try {
     const playlist = new URL(url);
-    if (!/\/media\/.+\/(?:master|index)\.m3u8$/.test(playlist.pathname)) return false;
+    if (!/\/media\/.+\/(?:master|index)\.m3u8$/.test(playlist.pathname)) return;
     // Gateway masters point at index.m3u8. Only the media playlist reports the copy refusal.
     playlist.pathname = playlist.pathname.replace(/master\.m3u8$/, "index.m3u8");
-    const head = sessionMediaRequest(url, playlist, { method: "HEAD", signal: request.signal });
-    const response = await inScope(fetch(head), request.signal);
-    return response.status === 406;
+    const head = sessionMediaRequest(url, playlist, { method: "HEAD" });
+    const response = await inScope(fetch(head, { signal: request.signal }), request.signal);
+    if (response.status === 406)
+      return { code: "unsupported-format", reason: "container", message: "This video needs compatible delivery." };
   } catch {
-    return false;
+    return;
   } finally {
     clearTimeout(timer);
     signal.removeEventListener("abort", cancel);
