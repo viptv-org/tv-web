@@ -206,6 +206,7 @@ export async function installRemoteBackend(page:Page,origin:string,options:{
     holdGuides?: string[];
     media?: boolean;
     copiedHls?: boolean;
+    failVideoPreparation?: boolean;
     mediaDurationSeconds?: number | null;
     mediaPlaylistRepeats?: number;
     mediaSearch?: boolean;
@@ -495,6 +496,10 @@ export async function installRemoteBackend(page:Page,origin:string,options:{
       leaseEpisode = !leaseLive && sourceEpisode;
       leasePosition = leaseLive ? 0 : body.replace_source ? (options.replacementPosition ?? body.replace_source.observed_position) : (body.position ?? 0);
       const leaseId = leaseCount <= 1 ? "fixture-playback" : `fixture-playback-${leaseCount}`;
+      if (options.failVideoPreparation && body.conversion === "video") {
+        leases.set(leaseId, { id: leaseId, status: "failed", error_code: "gateway_processing_failed" });
+        return send({ id: leaseId, status: "starting" });
+      }
       const lease = {
         id: leaseId,
         status: "ready",
