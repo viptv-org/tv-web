@@ -20,9 +20,8 @@ export function hiddenPlaylistStatus(failure?: PlayerFailure | null): boolean {
 const connectionFailure: PlayerFailure = {
   code: "connection-failed", reason: "network", message: "The stream connection failed.",
 };
-const unknownFailure: PlayerFailure = {
-  code: "prepare-failed", message: "This video could not play. Try again or choose another source.",
-};
+export const VIDEO_PLAYBACK_FAILED = "This video could not play. Try again or choose another source.";
+const unknownFailure: PlayerFailure = { code: "prepare-failed", message: VIDEO_PLAYBACK_FAILED };
 
 export async function checkPlaylistRefusal(url: string, signal: AbortSignal): Promise<PlayerFailure> {
   const request = new AbortController();

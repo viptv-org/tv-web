@@ -1671,7 +1671,6 @@ describe("1-shot safe-baseline automatic fallback", () => {
   it.each([
     ["live", { live: true }],
     ["proxied", { mode: "direct" }],
-    ["encoded", { video_mode: "encode" }],
     ["sound-only", { video_mode: "none" }],
     ["file", { format: "mp4", url: "https://media.example/media/copy/token/video.mp4" }],
   ] as const)("a %s delivery cannot trigger the copied VOD recovery path", async (_, delivery) => {
@@ -1811,6 +1810,41 @@ describe("1-shot safe-baseline automatic fallback", () => {
     expect(api.admit).toHaveBeenCalledTimes(action === "source change" ? 2 : 1);
     expect(controller.leaseId).toBe(action === "source change" ? "other" : undefined);
     expect(failure).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])("an already encoded admission never restarts the delivery ladder or exposes decoder details (direct=%s)", async direct => {
+    const { controller, player, api, emit, publish, failure } = enhancedSetup();
+    api.admit.mockResolvedValueOnce(copiedLease("auto-encoded", { video_mode: "encode", mode: "transcode" }));
+    const refused = new PlayerOperationError("unsupported-format", "Decoder https://media.example/private", { code: 4 });
+    player.open.mockImplementationOnce(async () => {
+      player.snapshot = { ...player.snapshot, state: "error", error: refused.toFailure() };
+      emit();
+      throw refused;
+    });
+    const start = startSourceCandidate({
+      player: controller, source: { id: "selected" }, action: { card, label: "Play", resume: true, source_selection: "ask" },
+      direct, manual: true, replacing: false, position: () => 90, current: () => true, notify: vi.fn(),
+    });
+    await expect(start).rejects.toThrow("This video could not play. Try again or choose another source.");
+    expect(api.admit).toHaveBeenCalledOnce();
+    expect(api.release.mock.calls).toEqual([["/api/playback/auto-encoded"]]);
+    expect(failure).not.toHaveBeenCalled();
+    expect(JSON.stringify(publish.mock.calls)).not.toContain("media.example/private");
+  });
+
+  it("retires an automatically encoded lease after a late decoder error without exposing its URL", async () => {
+    const { controller, player, api, emit, failure, publish } = enhancedSetup();
+    api.admit.mockResolvedValueOnce(copiedLease("auto-encoded", { video_mode: "encode", mode: "transcode" }));
+    await controller.start(card, { id: "source" }, false);
+    player.snapshot = { ...player.snapshot, state: "error", error: {
+      code: "unsupported-format", message: "Decoder https://media.example/private", cause: { code: 4 },
+    } };
+    emit();
+    await vi.waitFor(() => expect(failure).toHaveBeenCalledOnce());
+    expect(failure.mock.calls[0][0].message).toBe("This video could not play. Try again or choose another source.");
+    expect(JSON.stringify(publish.mock.calls)).not.toContain("media.example/private");
+    expect(api.admit).toHaveBeenCalledOnce();
+    expect(api.release.mock.calls).toEqual([["/api/playback/auto-encoded"]]);
   });
 
   it.each([false, true])("stops after one failed conversion even when a direct request returned a gateway lease (direct=%s)", async direct => {

@@ -7,7 +7,7 @@ import type { SubtitleTimingAction } from "./player/subtitle-timing";
 import { EmbeddedSubtitleTiming, controllableEmbeddedTrack } from "./player/embedded-subtitle-timing";
 import { SubtitleDelayMemory } from "./player/subtitle-delay-memory";
 import { DeferredPlayer } from "./deferred-player";
-import { checkPlaylistRefusal, hiddenPlaylistStatus, isPlaylistRefusal, mediaCancelled } from "./hls-refusal";
+import { checkPlaylistRefusal, hiddenPlaylistStatus, isPlaylistRefusal, mediaCancelled, VIDEO_PLAYBACK_FAILED } from "./hls-refusal";
 import { playbackFailureMessage } from "./refusals";
 import { inScope } from "./operation-scope";
 import { renewWithinLease } from "./lease-renewal";
@@ -73,10 +73,10 @@ export class SoundRecoveryError extends Error {
 }
 export class VideoRecoveryError extends Error {
   readonly code: string;
-  constructor(error: unknown) {
+  constructor(conversion: PlaybackConversion, error?: unknown) {
     const code = error instanceof RemoteError && playbackFailureMessage(error.code)
-      ? error.code : "compatible_delivery_required";
-    super(playbackFailureMessage(code));
+      ? error.code : conversion === "video" ? "compatible_delivery_required" : "playback_failed";
+    super(playbackFailureMessage(code) ?? VIDEO_PLAYBACK_FAILED);
     this.code = code;
     this.name = "VideoRecoveryError";
   }
@@ -449,6 +449,10 @@ export class RemotePlayback {
     this.failure(new StandInClipError(refusal), refusal.positionMillis);
   }
   private present(snapshot: PlayerSnapshot) {
+    if (snapshot.error && (this.encodedVideo() || this.copiedHtmlPlaylist())) {
+      const { code, reason } = snapshot.error;
+      snapshot = { ...snapshot, error: { code, reason, message: VIDEO_PLAYBACK_FAILED } };
+    }
     this.providerCaption?.tick(snapshot.time.positionSeconds);
     if (!this.providerCaption) this.updateEmbeddedTiming();
     const transfer = this.episodeSwitch;
@@ -1580,6 +1584,11 @@ export class RemotePlayback {
     const platform = this.player.capabilities.platform;
     return !this.nativeTrackSource() && (platform === "vizio" || platform === "html5");
   }
+  private encodedVideo(): boolean {
+    const delivery = this.lease?.delivery;
+    return this.conversionMode === "video" ||
+      (delivery?.kind === "gateway" && delivery.video_mode === "encode" && this.htmlPlayer());
+  }
   private copiedHtmlPlaylist(): string | undefined {
     const delivery = this.lease?.delivery;
     if (this.htmlPlayer() && delivery?.kind === "gateway" &&
@@ -1589,8 +1598,9 @@ export class RemotePlayback {
   }
   private decoderFailed(failure: PlayerFailure) {
     const playlist = this.copiedHtmlPlaylist();
-    if (playlist && this.admitting) return;
-    if ((playlist || this.conversionMode === "video") && this.openingActive) {
+    const encoded = this.encodedVideo();
+    if ((playlist || encoded) && this.admitting) return;
+    if ((playlist || encoded) && this.openingActive) {
       if (!isPlaylistRefusal(this.openingFailure)) {
         this.openingError = new Error(failure.message);
         this.openingFailure = failure;
@@ -1614,7 +1624,7 @@ export class RemotePlayback {
       });
       return;
     }
-    this.fail(this.conversionMode === "video" ? new VideoRecoveryError(failure) : new Error(failure.message), true, failure);
+    this.fail(encoded ? new VideoRecoveryError(this.conversionMode) : new Error(failure.message), true, failure);
   }
   private canEscalateCompatibleDelivery(failure?: PlayerSnapshot["error"]): boolean {
     const containerRefused = isPlaylistRefusal(failure) && (!this.htmlPlayer() || !!this.copiedHtmlPlaylist());
@@ -1987,7 +1997,7 @@ export class RemotePlayback {
         : await this.api.admit(source, resume, admitScope.signal, position, selection, replacement, directMode));
     } catch (error) {
       this.discardPending(intent);
-      if (effectiveConversion === "video" && !isAbortError(error)) throw new VideoRecoveryError(error);
+      if (effectiveConversion === "video" && !isAbortError(error)) throw new VideoRecoveryError(effectiveConversion, error);
       throw error;
     } finally {
       if (this.operation === admitScope) this.admitting = false;
@@ -2075,6 +2085,7 @@ export class RemotePlayback {
     this.presentedNotified = false;
     this.videoEvidence = undefined;
     const delivery = lease.delivery!;
+    const encoded = this.encodedVideo();
     const autoDirectAttempt = !directMode && !effectiveForceGateway && !safeBaseline && delivery.kind === "direct";
     const enhancedAttempt = !directMode && !safeBaseline && capabilities?.enhanced === true && delivery.kind === "gateway" &&
       effectiveConversion !== "video" && effectiveConversion !== "audio_video" && delivery.video_mode !== "encode";
@@ -2208,7 +2219,7 @@ export class RemotePlayback {
       const retry = this.fallbackRetry;
       const retrySelection = escalateCompatible ? this.withSelectedTracks(lease) : selection;
       const retryPosition = this.playbackPosition();
-      const waitForRelease = escalateCompatible || canFallback || (effectiveConversion === "video" && !isAbortError(error));
+      const waitForRelease = escalateCompatible || canFallback || (encoded && !isAbortError(error));
       if (generation === this.generation && intent === this.intentGeneration) {
         if (waitForRelease) {
           try { await this.stopCurrent(true); } catch { /* dead decoder already errored */ }
@@ -2232,7 +2243,7 @@ export class RemotePlayback {
           isFallback: true, preserveIntent: true, episodeSignal,
         });
       }
-      if (effectiveConversion === "video" && !isAbortError(error)) throw new VideoRecoveryError(error);
+      if (encoded && !isAbortError(error)) throw new VideoRecoveryError(effectiveConversion, error);
       if (confirmed) throw new PlayerOperationError(confirmed.code, confirmed.message, undefined, confirmed.reason);
       throw error;
     } finally {
