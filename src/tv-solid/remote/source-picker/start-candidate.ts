@@ -1,4 +1,4 @@
-import { SoundRecoveryError, type RemotePlayback } from "../playback";
+import { SoundRecoveryError, VideoRecoveryError, type RemotePlayback } from "../playback";
 import type { Source, TitleAction } from "../types";
 
 export async function startSourceCandidate(options: {
@@ -16,7 +16,7 @@ export async function startSourceCandidate(options: {
     try {
       await player.replaceSource(source, false, true);
     } catch (error) {
-      if (error instanceof SoundRecoveryError || (error instanceof DOMException && error.name === "AbortError"))
+      if (error instanceof SoundRecoveryError || error instanceof VideoRecoveryError || (error instanceof DOMException && error.name === "AbortError"))
         throw error;
       if (!options.current()) throw new DOMException("Playback cancelled", "AbortError");
       await player.stop().catch(() => {});
@@ -55,7 +55,7 @@ export async function startSourceCandidate(options: {
         options.preserveIntent === true,
       );
     } catch (error) {
-      if (error instanceof SoundRecoveryError || (error instanceof DOMException && error.name === "AbortError"))
+      if (error instanceof SoundRecoveryError || error instanceof VideoRecoveryError || (error instanceof DOMException && error.name === "AbortError"))
         throw error;
       if (!options.current()) throw new DOMException("Playback cancelled", "AbortError");
       await player.stop().catch(() => {});

@@ -2,6 +2,7 @@ import { webcrypto } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { formatDeliveryBadge, RemotePlayback } from "../../src/tv-solid/remote/playback";
 import { RemoteError, type RemoteTvApi } from "../../src/tv-solid/remote/api";
+import { startSourceCandidate } from "../../src/tv-solid/remote/source-picker/start-candidate";
 import type { Card, Delivery, Lease, Source } from "../../src/tv-solid/remote/types";
 import { IDLE_SNAPSHOT, PlayerOperationError, type Player } from "../../vendor/video/src/types";
 
@@ -1658,6 +1659,34 @@ describe("1-shot safe-baseline automatic fallback", () => {
       }),
     );
     expect(controller.deliveryBadge).toBe("Direct Play");
+  });
+
+  it.each([false, true])("stops after one failed conversion even when a direct request returned a gateway lease (direct=%s)", async direct => {
+    const { controller, player, api, emit } = enhancedSetup();
+    const delivery: Delivery = {
+      kind: "gateway", format: "hls", mode: "remux", video_mode: "copy",
+      url: "https://media.example/media/copy/token/index.m3u8", timeline_offset_seconds: 90,
+    };
+    api.admit.mockResolvedValueOnce({ ...lease("copy"), delivery })
+      .mockResolvedValueOnce({ ...lease("encoded"), delivery: { ...delivery, video_mode: "encode" } });
+    const denied = new PlayerOperationError("unsupported-format", "internal https://media.example/private", undefined, "container");
+    const failOpen = async () => {
+      player.snapshot = { ...player.snapshot, state: "error", error: denied.toFailure() };
+      emit();
+      throw denied;
+    };
+    player.open.mockImplementationOnce(failOpen).mockImplementationOnce(failOpen);
+    const start = startSourceCandidate({
+      player: controller, source: { id: "selected" }, action: { card, label: "Play", resume: true, source_selection: "ask" },
+      direct, manual: true, replacing: false, position: () => 90, current: () => true, notify: vi.fn(),
+    });
+    await expect(start).rejects.toThrow("The gateway could not convert this source into a compatible stream. Try again or choose another source.");
+    expect(api.admit.mock.calls.map(call => call[7])).toEqual([
+      direct ? undefined : { capabilities: enhancedCaps },
+      { capabilities: enhancedCaps, forceGateway: true, conversion: "video" },
+    ]);
+    expect(api.release.mock.calls).toEqual([["/api/playback/copy"], ["/api/playback/encoded"]]);
+    expect(controller.leaseId).toBeUndefined();
   });
 
   it("verifies an opaque HTML failure once against the live media playlist and resumes the selected tracks paused", async () => {
