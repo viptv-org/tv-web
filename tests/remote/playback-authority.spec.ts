@@ -5,8 +5,8 @@ import { focusPlayerTool } from "./navigation-helpers";
 import { expectTvReady } from "./startup-ready";
 const screen = (page: Page) => page.locator("html");
 
-async function copiedEpisode(page: Page, origin: string) {
-  const fixture = await installRemoteBackend(page, origin, { media: true, copiedHls: true, episodeFlow: true, mediaDurationSeconds: 1440 });
+async function copiedEpisode(page: Page, origin: string, slowRelease = false) {
+  const fixture = await installRemoteBackend(page, origin, { media: true, copiedHls: true, episodeFlow: true, mediaDurationSeconds: 1440, slowRelease });
   await page.route("**/viewing-action", route => route.fulfill({ json: {
     card: { ...fixture.cards[0], parent_identity: fixture.cards[0].identity,
       identity: { kind: "series", id: "episode-1", ids: [], episode: { season: 1, episode: 1, order: "aired" } } },
@@ -71,21 +71,25 @@ for (const mode of ["native HLS", "HLS.js", "HLS.js playlist refresh"]) {
 }
 
 test("a rejected conversion allows automatic advance only after both leases are released", async ({ page, baseURL }) => {
-  const { starts, requests } = await copiedEpisode(page, baseURL!);
+  const { starts, requests } = await copiedEpisode(page, baseURL!, true);
+  const leases: string[] = [];
+  page.on("request", request => {
+    if (request.method() === "POST" && new URL(request.url()).pathname === "/api/playback") leases.push("start");
+  });
+  page.on("response", response => {
+    const path = new URL(response.url()).pathname;
+    if (response.request().method() === "DELETE" && path.startsWith("/api/playback/") && response.ok()) leases.push(path);
+  });
   await page.route(/\/media\/fixture-playback(-2)?\/token\/index\.m3u8$/, route =>
     route.fulfill({ status: 406, json: { error: { code: "compatible_delivery_required" } } }));
   await page.goto(remoteTvEntry("web", true));
   await expectTvReady(page);
   await page.keyboard.press("Enter");
-  await expect.poll(() => requests.some(r => r.path === "/api/playback/fixture-playback-3/first-frame")).toBe(true);
+  await expect.poll(() => requests.some(r => r.path === "/api/playback/fixture-playback-3/first-frame"), { timeout: 12000 }).toBe(true);
   expect(starts().map(body => [body.stream_id, body.conversion, body.position])).toEqual([
     ["stream-0", undefined, 467], ["stream-0", "video", 467], ["stream-1", undefined, 467],
   ]);
-  expect(requests.filter(r => r.path === "/api/playback" || (r.method === "DELETE" && r.path.startsWith("/api/playback/")))
-    .map(r => r.path)).toEqual([
-      "/api/playback", "/api/playback/fixture-playback", "/api/playback",
-      "/api/playback/fixture-playback-2", "/api/playback",
-    ]);
+  expect(leases).toEqual(["start", "/api/playback/fixture-playback", "start", "/api/playback/fixture-playback-2", "start"]);
 });
 
 async function navigateToLive(page: Page) {

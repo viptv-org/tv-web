@@ -2208,14 +2208,15 @@ export class RemotePlayback {
       const retry = this.fallbackRetry;
       const retrySelection = escalateCompatible ? this.withSelectedTracks(lease) : selection;
       const retryPosition = this.playbackPosition();
+      const waitForRelease = escalateCompatible || canFallback || (effectiveConversion === "video" && !isAbortError(error));
       if (generation === this.generation && intent === this.intentGeneration) {
-        if (escalateCompatible || canFallback) {
+        if (waitForRelease) {
           try { await this.stopCurrent(true); } catch { /* dead decoder already errored */ }
         } else {
           await this.stopCurrent(false);
         }
       }
-      if ((escalateCompatible || canFallback) &&
+      if (waitForRelease &&
           (intent !== this.intentGeneration || epoch !== this.api.scopeEpoch || episodeSignal?.aborted))
         throw new DOMException("Playback cancelled", "AbortError");
       if (escalateCompatible) {
