@@ -686,10 +686,6 @@ export class RemotePlayback {
         position: options.position, direct: options.direct, forceGateway: options.forceGateway,
         episodeSignal: signal, retainLeaseId: lease.id, paused: !previous.playing,
       });
-      const timeout = Date.now() + 20_000;
-      while (owns() && !signal.aborted && this.lease && !this.firstFrameAcknowledged && !transfer.error && Date.now() < timeout) {
-        await inScope(new Promise(resolve => setTimeout(resolve, 40)), signal);
-      }
       if (!owns() || signal.aborted) throw new DOMException("Episode change cancelled", "AbortError");
       if (!this.lease || !this.firstFrameAcknowledged || transfer.error) throw transfer.error ?? new Error("The episode did not start playback.");
       completed = true;
@@ -2150,6 +2146,14 @@ export class RemotePlayback {
         }
       }
       await this.applyPlaybackIntent(() => generation === this.generation && intent === this.intentGeneration);
+      if (episodeSignal) {
+        const timeout = Date.now() + 20_000;
+        while (generation === this.generation && intent === this.intentGeneration && epoch === this.api.scopeEpoch &&
+               this.lease?.id === lease.id && !this.firstFrameAcknowledged && !this.openingError &&
+               !this.pendingStandIn && Date.now() < timeout) {
+          await inScope(new Promise(resolve => setTimeout(resolve, 40)), episodeSignal);
+        }
+      }
       const refusedAfterPlay = this.takePendingStandIn();
       if (refusedAfterPlay) {
         await this.dropIncoming(lease);
