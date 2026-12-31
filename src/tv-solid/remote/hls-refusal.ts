@@ -6,12 +6,15 @@ export function isPlaylistRefusal(failure?: PlayerFailure | null): boolean {
   return failure?.code === "unsupported-format" && failure.reason === "container";
 }
 
-export function hiddenPlaylistStatus(failure?: PlayerFailure | null): failure is PlayerFailure {
-  if (!failure || failure.reason) return false;
-  const cause = failure.cause;
-  if (cause instanceof DOMException && cause.name === "AbortError") return false;
-  if (cause && typeof cause === "object" && "code" in cause && cause.code === 1) return false;
-  return ["unsupported-format", "connection-failed", "prepare-failed"].includes(failure.code);
+export function mediaCancelled(failure?: PlayerFailure | null): boolean {
+  const cause = failure?.cause;
+  return cause instanceof DOMException ? cause.name === "AbortError"
+    : !!cause && typeof cause === "object" && "code" in cause && cause.code === 1;
+}
+
+export function hiddenPlaylistStatus(failure?: PlayerFailure | null): boolean {
+  return !!failure && !failure.reason && !mediaCancelled(failure) &&
+    ["unsupported-format", "connection-failed", "prepare-failed"].includes(failure.code);
 }
 
 export async function checkPlaylistRefusal(url: string, signal: AbortSignal): Promise<PlayerFailure | undefined> {

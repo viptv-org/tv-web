@@ -505,7 +505,7 @@ export async function installRemoteBackend(page:Page,origin:string,options:{
         renew_after_seconds: 1,
         delivery: {
           kind: options.bilingualAudio && !body.force_gateway ? "direct" : "gateway",
-          url: `${origin}/media/${leaseId}/index.m3u8${options.bilingualAudio && body.force_gateway && body.audio_language === "en" ? "?audio=en" : ""}`,
+          url: `${origin}/media/${leaseId}/${options.copiedHls ? "token/" : ""}index.m3u8${options.bilingualAudio && body.force_gateway && body.audio_language === "en" ? "?audio=en" : ""}`,
           format: "hls",
           position: leasePosition,
           timeline_offset_seconds: 0,

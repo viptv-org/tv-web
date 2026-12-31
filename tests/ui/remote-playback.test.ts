@@ -1668,6 +1668,18 @@ describe("1-shot safe-baseline automatic fallback", () => {
     expect(controller.deliveryBadge).toBe("Direct Play");
   });
 
+  it("a native MEDIA_ERR_ABORTED does not probe a playlist or start another attempt", async () => {
+    const { controller, api, player } = enhancedSetup();
+    api.admit.mockResolvedValueOnce(copiedLease());
+    player.open.mockRejectedValueOnce(new PlayerOperationError("prepare-failed", "Cancelled", { code: 1 }));
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    await expect(controller.start(card, { id: "original" }, false)).rejects.toMatchObject({ name: "AbortError" });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(api.release.mock.calls).toEqual([["/api/playback/copy"]]);
+    expect(api.admit).toHaveBeenCalledOnce();
+  });
+
   it.each([
     [403, "Media authorization was refused."],
     [404, "This stream is unavailable."],

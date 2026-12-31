@@ -7,7 +7,7 @@ import type { SubtitleTimingAction } from "./player/subtitle-timing";
 import { EmbeddedSubtitleTiming, controllableEmbeddedTrack } from "./player/embedded-subtitle-timing";
 import { SubtitleDelayMemory } from "./player/subtitle-delay-memory";
 import { DeferredPlayer } from "./deferred-player";
-import { checkPlaylistRefusal, hiddenPlaylistStatus, isPlaylistRefusal } from "./hls-refusal";
+import { checkPlaylistRefusal, hiddenPlaylistStatus, isPlaylistRefusal, mediaCancelled } from "./hls-refusal";
 import { playbackFailureMessage } from "./refusals";
 import { inScope } from "./operation-scope";
 import { renewWithinLease } from "./lease-renewal";
@@ -1598,6 +1598,7 @@ export class RemotePlayback {
       }
       return;
     }
+    if (playlist && mediaCancelled(failure)) return;
     const signal = this.operation?.signal;
     if (playlist && signal && hiddenPlaylistStatus(failure)) {
       if (signal.aborted || this.checkingPlaylist === signal) return;
@@ -2177,7 +2178,7 @@ export class RemotePlayback {
       const playlist = this.copiedHtmlPlaylist();
       const confirmed = generation === this.generation && intent === this.intentGeneration && !isAbortError(error) &&
         playlist && hiddenPlaylistStatus(failure) ? await checkPlaylistRefusal(playlist, scope.signal) : undefined;
-      if (playlist && (scope.signal.aborted || epoch !== this.api.scopeEpoch || episodeSignal?.aborted)) {
+      if (playlist && (scope.signal.aborted || epoch !== this.api.scopeEpoch || episodeSignal?.aborted || mediaCancelled(failure))) {
         if (generation === this.generation && intent === this.intentGeneration) await this.stopCurrent(false);
         throw new DOMException("Playback cancelled", "AbortError");
       }
