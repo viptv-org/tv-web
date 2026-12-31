@@ -4,6 +4,46 @@ import { installRemoteBackend } from "../preview/remote-backend";
 import { focusPlayerTool } from "./navigation-helpers";
 import { expectTvReady } from "./startup-ready";
 const screen = (page: Page) => page.locator("html");
+
+test("a native HLS refusal before metadata converts the same episode before automatic source advance", async ({ page, baseURL }) => {
+  const fixture = await installRemoteBackend(page, baseURL!, { media: true, copiedHls: true, episodeFlow: true, mediaDurationSeconds: 1440 });
+  await page.route("**/viewing-action", route => route.fulfill({ json: {
+    card: { ...fixture.cards[0], parent_identity: fixture.cards[0].identity,
+      identity: { kind: "series", id: "episode-1", ids: [], episode: { season: 1, episode: 1, order: "aired" } } },
+    label: "Resume", resume: true, source_selection: "best", resume_position_millis: 467000,
+  } }));
+  await page.addInitScript(() => {
+    const native = HTMLMediaElement.prototype.canPlayType;
+    const mse = window.MediaSource;
+    Object.defineProperty(window, "MediaSource", { configurable: true, value: undefined });
+    HTMLMediaElement.prototype.canPlayType = function(type) {
+      return /mpegurl/i.test(type) ? "maybe" : native.call(this, type);
+    };
+    document.addEventListener("error", event => {
+      if (event.target instanceof HTMLVideoElement) {
+        Object.defineProperty(window, "MediaSource", { configurable: true, value: mse });
+      }
+    }, true);
+  });
+  const attempts: string[] = [];
+  await page.route("**/media/fixture-playback/index.m3u8", route => {
+    attempts.push(route.request().method());
+    return route.fulfill({ status: 406, json: { error: { code: "compatible_delivery_required" } } });
+  });
+  await page.goto(remoteTvEntry("web", true));
+  await expectTvReady(page);
+  await page.keyboard.press("Enter");
+  const starts = () => fixture.requests.filter(r => r.path === "/api/playback" && r.method === "POST").map(r => r.body);
+  await expect.poll(() => starts().length, { timeout: 12000 }).toBeGreaterThanOrEqual(2);
+  expect(starts()[1]).toMatchObject({ stream_id: starts()[0].stream_id, position: 467, force_gateway: true, conversion: "video" });
+  expect(attempts).toEqual(["GET", "HEAD"]);
+  expect(fixture.requests.filter(r => r.path === "/api/playback/fixture-playback" && r.method === "DELETE")).toHaveLength(1);
+  await expect.poll(() => fixture.requests.some(r => r.path === "/api/playback/fixture-playback-2/first-frame")).toBe(true);
+  await expect(screen(page)).toHaveAttribute("data-tv-player-state", "playing");
+  await expect(screen(page)).toHaveAttribute("data-tv-overlay", "");
+  expect(starts()).toHaveLength(2);
+});
+
 async function navigateToLive(page: Page) {
   await page.keyboard.press("ArrowUp");
   const ids = (await screen(page).getAttribute("data-tv-navigation"))!.split(",");

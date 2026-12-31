@@ -7,6 +7,7 @@ import type { SubtitleTimingAction } from "./player/subtitle-timing";
 import { EmbeddedSubtitleTiming, controllableEmbeddedTrack } from "./player/embedded-subtitle-timing";
 import { SubtitleDelayMemory } from "./player/subtitle-delay-memory";
 import { DeferredPlayer } from "./deferred-player";
+import { checkPlaylistRefusal, isPlaylistRefusal } from "./hls-refusal";
 import { inScope } from "./operation-scope";
 import { renewWithinLease } from "./lease-renewal";
 import { streamFingerprint } from "./source-health";
@@ -21,6 +22,7 @@ import { pictureExpected, soundOnlyClockAdvanced, soundOnlyDelivery } from "./so
 import {
   expectedTitleFor,
   growingDelivery,
+  isHlsDelivery,
   isLiveDelivery,
   knownDeliveryDurationMilliseconds,
   possibleStandIn,
@@ -1568,15 +1570,21 @@ export class RemotePlayback {
       !!this.source
     );
   }
+  private copiedHtmlPlaylist(): string | undefined {
+    const delivery = this.lease?.delivery;
+    const platform = this.player.capabilities.platform;
+    if ((platform === "vizio" || platform === "html5") && delivery?.kind === "gateway" &&
+        delivery.video_mode === "copy" && delivery.mode !== "direct" && isHlsDelivery(delivery) &&
+        !isLiveDelivery(delivery, this.card, this.source) &&
+        this.conversionMode !== "video" && this.conversionMode !== "audio_video") return delivery.url;
+  }
   private canEscalateCompatibleDelivery(failure?: PlayerSnapshot["error"]): boolean {
-    const isContainerRefusal =
-      failure?.code === "unsupported-format" && failure?.reason === "container";
     const isCopiedHlsStall =
       failure?.code === "performance-limited" && failure?.reason === "rendering";
     const isRokuVideoFailure = this.nativeTrackSource() && failure?.reason === "video-codec";
     return (
       !this.soundRun &&
-      (isContainerRefusal || isCopiedHlsStall || isRokuVideoFailure) &&
+      (isPlaylistRefusal(failure) || isCopiedHlsStall || isRokuVideoFailure) &&
       this.lease?.delivery?.kind === "gateway" &&
       pictureExpected(this.lease.delivery) &&
       this.lease.delivery.video_mode !== "encode" &&
@@ -1596,6 +1604,13 @@ export class RemotePlayback {
   }
   private fail(error: Error, fromDecoder = false, decoderFailure?: PlayerSnapshot["error"]) {
     this.clearStallWatchdogs();
+    if (fromDecoder && this.openingActive && this.copiedHtmlPlaylist()) {
+      if (!isPlaylistRefusal(this.openingFailure)) {
+        this.openingError = error;
+        this.openingFailure = decoderFailure;
+      }
+      return;
+    }
     if (this.episodeSwitch?.parked && this.lease?.id !== this.episodeSwitch.lease.id) {
       this.episodeSwitch.error = error;
       this.openingError = error;
@@ -2113,9 +2128,7 @@ export class RemotePlayback {
       if (error instanceof StandInClipError) throw error;
       // A superseded start already dropped its decoder; stopping again here
       // would abort the admission that superseded it.
-      const failureFromError = error instanceof Error && "code" in error && "reason" in error
-        ? { code: String((error as any).code), reason: String((error as any).reason), message: error.message } as PlayerSnapshot["error"]
-        : undefined;
+      const failureFromError = error instanceof PlayerOperationError ? error.toFailure() : undefined;
       const audioFailure = (this.openingFailure as PlayerSnapshot["error"] | undefined)?.reason === "audio-codec" ||
         (error instanceof PlayerOperationError && error.reason === "audio-codec");
       if (audioFailure && this.nativeTrackSource() && !sound && !this.episodeSwitch && generation === this.generation && intent === this.intentGeneration) {
@@ -2124,12 +2137,17 @@ export class RemotePlayback {
         if (this.soundOutcome === "failed" || this.soundOutcome === "diagnosed") throw new SoundRecoveryError();
         throw new DOMException("Playback cancelled", "AbortError");
       }
+      const failure = isPlaylistRefusal(failureFromError) ? failureFromError : this.openingFailure ?? failureFromError;
+      const playlist = this.copiedHtmlPlaylist();
+      const confirmed = generation === this.generation && intent === this.intentGeneration && !isAbortError(error) &&
+        playlist && failure && !failure.reason && ["unsupported-format", "connection-failed", "prepare-failed"].includes(failure.code) &&
+        await checkPlaylistRefusal(playlist, scope.signal);
       const escalateCompatible =
         !sound &&
         generation === this.generation &&
         intent === this.intentGeneration &&
         !isAbortError(error) &&
-        this.canEscalateCompatibleDelivery(this.openingFailure ?? failureFromError);
+        (confirmed || this.canEscalateCompatibleDelivery(failure) || isPlaylistRefusal(this.openingFailure));
       const canFallback =
         generation === this.generation &&
         intent === this.intentGeneration &&

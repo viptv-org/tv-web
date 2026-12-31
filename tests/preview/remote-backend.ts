@@ -205,6 +205,7 @@ export async function installRemoteBackend(page:Page,origin:string,options:{
     liveGuideFailures?: string[];
     holdGuides?: string[];
     media?: boolean;
+    copiedHls?: boolean;
     mediaDurationSeconds?: number | null;
     mediaPlaylistRepeats?: number;
     mediaSearch?: boolean;
@@ -508,6 +509,11 @@ export async function installRemoteBackend(page:Page,origin:string,options:{
           format: "hls",
           position: leasePosition,
           timeline_offset_seconds: 0,
+          ...(options.copiedHls ? {
+            mode: body.conversion === "video" ? "transcode" : "remux",
+            video_mode: body.conversion === "video" ? "encode" : "copy",
+            audio_mode: "copy", position: 0, timeline_offset_seconds: leasePosition,
+          } : {}),
           ...(options.mediaDurationSeconds === null ? {} : { duration: options.mediaDurationSeconds ?? 5 }),
           live: leaseLive,
           ...(options.providerCaptions ? { external_subtitles_supported: true, provider_subtitles_version: 1, mode: "remux", audio_mode: "copy" } : {}),
