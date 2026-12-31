@@ -1668,6 +1668,21 @@ describe("1-shot safe-baseline automatic fallback", () => {
     expect(controller.deliveryBadge).toBe("Direct Play");
   });
 
+  it.each([
+    [403, "Media authorization was refused."],
+    [404, "This stream is unavailable."],
+    [410, "Playback authorization expired."],
+    [502, "The stream connection failed."],
+  ] as const)("a hidden HTTP %i fails without conversion or exposing the media capability", async (status, message) => {
+    const { controller, api, player } = enhancedSetup();
+    api.admit.mockResolvedValueOnce(copiedLease());
+    player.open.mockRejectedValueOnce(new PlayerOperationError("unsupported-format", "Decoder https://media.example/private", { code: 4 }));
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status })));
+    await expect(controller.start(card, { id: "original" }, false)).rejects.toThrow(message);
+    expect(api.release.mock.calls).toEqual([["/api/playback/copy"]]);
+    expect(api.admit).toHaveBeenCalledOnce();
+  });
+
   it.each(["stop", "source change", "profile change"])("discards a late refusal after %s", async action => {
     const { controller, api, player, failure } = enhancedSetup();
     const session = Object.assign(api, { scopeEpoch: 1 });

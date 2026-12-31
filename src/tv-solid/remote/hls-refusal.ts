@@ -22,17 +22,28 @@ export async function checkPlaylistRefusal(url: string, signal: AbortSignal): Pr
   const timer = setTimeout(cancel, 2000);
   try {
     const playlist = new URL(url);
-    if (!/\/media\/.+\/(?:master|index)\.m3u8$/.test(playlist.pathname)) return;
+    if (!/\/media\/[\w-]+\/[\w-]+\/(?:master|index)\.m3u8$/.test(playlist.pathname)) return;
     // Gateway masters point at index.m3u8. Only the media playlist reports the copy refusal.
     playlist.pathname = playlist.pathname.replace(/master\.m3u8$/, "index.m3u8");
     const head = sessionMediaRequest(url, playlist, { method: "HEAD" });
     const response = await inScope(fetch(head, { signal: request.signal }), request.signal);
     if (response.status === 406)
       return { code: "unsupported-format", reason: "container", message: "This video needs compatible delivery." };
+    if (response.status === 401 || response.status === 403)
+      return { code: "authorization-failed", reason: "authorization", message: "Media authorization was refused." };
+    if (response.status === 410)
+      return { code: "expired-source", reason: "authorization", message: "Playback authorization expired." };
+    if (response.status === 404)
+      return { code: "connection-failed", reason: "network", message: "This stream is unavailable." };
+    if (!response.ok) return connectionFailure;
   } catch {
-    return;
+    return connectionFailure;
   } finally {
     clearTimeout(timer);
     signal.removeEventListener("abort", cancel);
   }
 }
+
+const connectionFailure: PlayerFailure = {
+  code: "connection-failed", reason: "network", message: "The stream connection failed.",
+};

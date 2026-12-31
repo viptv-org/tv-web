@@ -1611,7 +1611,7 @@ export class RemotePlayback {
           return;
         }
         const result = confirmed ?? failure;
-        this.fail(new Error(result.message), true, result);
+        this.fail(new Error(result.message), !confirmed || isPlaylistRefusal(confirmed), result);
       });
       return;
     }
@@ -2181,13 +2181,15 @@ export class RemotePlayback {
         if (generation === this.generation && intent === this.intentGeneration) await this.stopCurrent(false);
         throw new DOMException("Playback cancelled", "AbortError");
       }
+      const observed = isPlaylistRefusal(this.openingFailure) ? this.openingFailure : confirmed ?? failure;
       const escalateCompatible =
         !sound &&
         generation === this.generation &&
         intent === this.intentGeneration &&
         !isAbortError(error) &&
-        this.canEscalateCompatibleDelivery(confirmed ?? (isPlaylistRefusal(this.openingFailure) ? this.openingFailure : failure));
+        this.canEscalateCompatibleDelivery(observed);
       const canFallback =
+        !confirmed &&
         generation === this.generation &&
         intent === this.intentGeneration &&
         this.fallbackStage !== undefined &&
@@ -2222,6 +2224,7 @@ export class RemotePlayback {
         });
       }
       if (effectiveConversion === "video" && !isAbortError(error)) throw new VideoRecoveryError(error);
+      if (confirmed) throw new PlayerOperationError(confirmed.code, confirmed.message, undefined, confirmed.reason);
       throw error;
     } finally {
       if (generation === this.generation) {
