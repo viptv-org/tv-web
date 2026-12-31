@@ -1879,6 +1879,27 @@ describe("1-shot safe-baseline automatic fallback", () => {
     expect(JSON.stringify(publish.mock.calls)).not.toContain("media.example/private");
   });
 
+  it("reports a failed conversion open once after a late refusal releases both leases in scope zero", async () => {
+    vi.useFakeTimers();
+    const { controller, api, player, emit, failure } = setup();
+    Object.assign(api, { scopeEpoch: 0 });
+    api.admit.mockResolvedValueOnce(copiedLease())
+      .mockResolvedValueOnce(copiedLease("encoded", { video_mode: "encode", timeline_offset_seconds: 81 }));
+    await controller.start(card, { id: "source" }, false);
+    player.snapshot = { ...player.snapshot, state: "playing", time: { positionSeconds: 81, durationSeconds: 600 },
+      diagnostics: { engine: "hls.js", transport: "hls", presentedFrames: 3 } };
+    emit();
+    player.open.mockRejectedValueOnce(new Error("Decoder https://media.example/private"));
+    player.snapshot = { ...player.snapshot, state: "error", error: {
+      code: "unsupported-format", reason: "container", message: "HLS refused",
+    } };
+    emit();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(api.release.mock.calls).toEqual([["/api/playback/copy"], ["/api/playback/encoded"]]);
+    expect(controller.isRetrying).toBe(false);
+    expect(failure).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ code: "compatible_delivery_required" }), 81);
+  });
+
   it("waits for a slow encoded lease release even if decoder Stop fails and keeps the URL private", async () => {
     vi.useFakeTimers();
     const { controller, player, api, emit, failure, publish } = enhancedSetup();

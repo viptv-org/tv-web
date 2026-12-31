@@ -1804,7 +1804,7 @@ export class RemotePlayback {
     this.sourceRetry = undefined;
     const failedIntent = ++this.intentGeneration;
     const report = () => this.failure(error, Number.isFinite(position) ? Math.max(0, position) : undefined);
-    if (this.encodedVideo() && !this.started) {
+    if (this.lease && this.encodedVideo() && !this.started) {
       const epoch = this.leaseScopeEpoch;
       this.fallbackInProgress = true;
       void this.stopCurrent(true).catch(() => {}).then(() => {
