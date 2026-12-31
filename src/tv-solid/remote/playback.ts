@@ -2461,9 +2461,10 @@ export class RemotePlayback {
       if (lease && lease.id !== keepLeaseId) await this.api.release(`/api/playback/${segment(lease.id)}`);
       await this.events.catch(() => {});
     };
-    const complete = Promise.all([stopping, cleanup()]);
+    const cleaned = cleanup();
+    const complete = Promise.all([stopping, cleaned]);
     // Native Stop may wait for a pending seek; Back must still retire its lease and view.
-    if (waitForControl) await complete;
+    if (waitForControl) await complete.finally(() => cleaned);
     else void complete.catch(() => {});
   }
   async dispose() {

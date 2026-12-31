@@ -6,8 +6,9 @@ on a refresh after playback starts. The Web entry simulates native HLS by
 withholding MediaSource for the rejected request, then restores MediaSource so
 the replacement can decode. Both entries request video conversion for the same
 episode at its saved or observed time and acknowledge the replacement's first
-frame. Delaying each DELETE response by 1.2 seconds verifies that a second
-refusal releases both leases before automatic source advance.
+frame. Delaying each DELETE response by 1.2 seconds verifies that automatic
+advance waits for both releases when conversion fails during preparation
+or playlist loading. A controller test also holds release while Stop rejects.
 
 The controller tests cover paused track selection, episode switch and rollback,
 automatic encoding, duplicate errors, timeouts, cancellation, profile and
