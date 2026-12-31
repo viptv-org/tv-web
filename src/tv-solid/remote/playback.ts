@@ -1585,9 +1585,8 @@ export class RemotePlayback {
     const platform = this.player.capabilities.platform;
     return !this.nativeTrackSource() && (platform === "vizio" || platform === "html5");
   }
-  private encodedVideo(): boolean {
-    const delivery = this.lease?.delivery;
-    return this.conversionMode === "video" ||
+  private encodedVideo(delivery = this.lease?.delivery, requested = this.conversionMode === "video"): boolean {
+    return requested ||
       (delivery?.kind === "gateway" && delivery.video_mode === "encode" && this.htmlPlayer());
   }
   private copiedHtmlPlaylist(): string | undefined {
@@ -2057,6 +2056,7 @@ export class RemotePlayback {
       this.episodeSwitch.sequence = this.sequence + 1;
       this.episodeSwitch.parked = true;
     }
+    const encoded = this.encodedVideo(admittedDelivery, effectiveConversion === "video");
     const retiring = this.stopCurrent(true, retireForSeek || Boolean(retainLeaseId), retainLeaseId);
     const handoff = new AbortController();
     this.operation = handoff;
@@ -2066,8 +2066,14 @@ export class RemotePlayback {
       if (intent !== this.intentGeneration || this.api.scopeEpoch !== epoch)
         throw new DOMException("Playback cancelled", "AbortError");
     } catch (error) {
-      void this.api.release(`/api/playback/${segment(lease.id)}`);
+      const cleanup = this.api.release(`/api/playback/${segment(lease.id)}`);
       this.discardPending(intent);
+      if (encoded) {
+        await inScope(cleanup, handoff.signal);
+        if (intent !== this.intentGeneration || this.api.scopeEpoch !== epoch || episodeSignal?.aborted)
+          throw new DOMException("Playback cancelled", "AbortError");
+        throw new VideoRecoveryError(effectiveConversion);
+      }
       throw error;
     } finally {
       if (this.operation === handoff) this.admitting = false;
@@ -2102,7 +2108,6 @@ export class RemotePlayback {
     this.presentedNotified = false;
     this.videoEvidence = undefined;
     const delivery = lease.delivery!;
-    const encoded = this.encodedVideo();
     const playlist = this.copiedHtmlPlaylist();
     const autoDirectAttempt = !directMode && !effectiveForceGateway && !safeBaseline && delivery.kind === "direct";
     const enhancedAttempt = !directMode && !safeBaseline && capabilities?.enhanced === true && delivery.kind === "gateway" &&

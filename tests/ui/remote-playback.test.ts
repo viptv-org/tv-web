@@ -1879,6 +1879,29 @@ describe("1-shot safe-baseline automatic fallback", () => {
     expect(JSON.stringify(publish.mock.calls)).not.toContain("media.example/private");
   });
 
+  it("releases the new encode before reporting a sanitized handoff failure", async () => {
+    vi.useFakeTimers();
+    const { controller, api, player } = setup();
+    api.admit.mockResolvedValueOnce(copiedLease()).mockResolvedValueOnce(copiedLease("encoded", { video_mode: "encode" }));
+    let release!: () => void;
+    api.release.mockResolvedValueOnce(undefined)
+      .mockImplementationOnce(() => new Promise<void>(resolve => { release = resolve; }));
+    player.open.mockImplementationOnce(async () => {
+      player.stop.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("Decoder https://media.example/private"));
+      throw new PlayerOperationError("unsupported-format", "HLS refused", undefined, "container");
+    });
+    const settled = vi.fn();
+    const opening = controller.start(card, { id: "original" }, false).catch(error => settled(error.message));
+    await vi.advanceTimersByTimeAsync(1_200);
+    expect(api.release.mock.calls).toEqual([["/api/playback/copy"], ["/api/playback/encoded"]]);
+    expect(settled).not.toHaveBeenCalled();
+    release();
+    await opening;
+    expect(settled).toHaveBeenCalledExactlyOnceWith("The gateway could not convert this source into a compatible stream. Try again or choose another source.");
+    expect(api.admit).toHaveBeenCalledTimes(2);
+    expect(controller.leaseId).toBeUndefined();
+  });
+
   it("can still check the retained lease after Back cancels a replacement", async () => {
     const { controller, api, player, emit, failure } = setup();
     let finish!: (lease: Lease) => void;

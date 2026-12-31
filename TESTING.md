@@ -13,6 +13,8 @@ or playlist loading. A controller test also holds release while Stop rejects.
 The controller tests cover paused track selection, episode switch and rollback,
 automatic encoding, duplicate errors, timeouts, cancellation, profile and
 source changes, heartbeat re-admission, and missing or expired streams.
+They also verify recovery after cancelling a replacement, reporting a late
+conversion failure, and cleanup across the initial 20-second startup deadline.
 The fixtures simulate the gateway and its conversion. Physical Vizio, iPhone
 and production streams remain unverified.
 
