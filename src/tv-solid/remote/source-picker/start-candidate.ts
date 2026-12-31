@@ -109,10 +109,17 @@ export async function startSourceCandidate(options: {
       false,
       options.preserveIntent === true,
     );
-  const progressDeadline = Date.now() + 20000;
+  const progressWindow = 20_000;
+  let progressDeadline = Date.now() + progressWindow;
+  // One admission (60 s), decoder open (20 s) and two bounded releases (5 s each).
+  const recoveryDeadline = progressDeadline + 90_000;
   const accepted = () => player.hasPlaybackProgress || player.awaitingSoundConfirmation === true;
-  while (!manual && !accepted() && (player.leaseId || player.isRetrying) && options.current() && Date.now() < progressDeadline)
+  while (!manual && !accepted() && (player.leaseId || player.isRetrying) && options.current()) {
+    const now = Date.now();
+    if (player.isRetrying) progressDeadline = Math.min(recoveryDeadline, now + progressWindow);
+    if (now >= progressDeadline) break;
     await new Promise(resolve => setTimeout(resolve, 25));
+  }
   if (!options.current()) throw new DOMException("Playback cancelled", "AbortError");
   if (!manual && !accepted()) throw new Error("This source didn’t start playback.");
 }

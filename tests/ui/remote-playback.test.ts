@@ -1879,6 +1879,37 @@ describe("1-shot safe-baseline automatic fallback", () => {
     expect(JSON.stringify(publish.mock.calls)).not.toContain("media.example/private");
   });
 
+  it("waits for in-flight release and conversion across the automatic startup deadline", async () => {
+    vi.useFakeTimers();
+    const { controller, api, player, emit } = setup();
+    api.admit.mockResolvedValueOnce(copiedLease()).mockResolvedValueOnce(copiedLease("encoded", { video_mode: "encode" }));
+    let release!: () => void;
+    api.release.mockImplementationOnce(() => new Promise<void>(resolve => { release = resolve; }));
+    const settled = vi.fn();
+    const candidate = startSourceCandidate({
+      player: controller, action: { card, label: "Play", resume: false, source_selection: "best" },
+      source: { id: "selected" }, direct: false, manual: false, replacing: false,
+      position: () => 0, current: () => true, notify: vi.fn(),
+    }).then(() => settled("playing"), () => settled("failed"));
+    await vi.advanceTimersByTimeAsync(19_900);
+    player.snapshot = { ...player.snapshot, state: "error", error: {
+      code: "unsupported-format", reason: "container", message: "HLS refused",
+    } };
+    emit();
+    await vi.advanceTimersByTimeAsync(1_200);
+    expect(settled).not.toHaveBeenCalled();
+    release();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(controller.leaseId).toBe("encoded");
+    expect(settled).not.toHaveBeenCalled();
+    player.snapshot = { ...player.snapshot, state: "playing", error: null,
+      diagnostics: { engine: "hls.js", transport: "hls", presentedFrames: 1 } };
+    emit();
+    await vi.advanceTimersByTimeAsync(50);
+    await candidate;
+    expect(settled).toHaveBeenCalledExactlyOnceWith("playing");
+  });
+
   it("reports a failed conversion open once after a late refusal releases both leases in scope zero", async () => {
     vi.useFakeTimers();
     const { controller, api, player, emit, failure } = setup();

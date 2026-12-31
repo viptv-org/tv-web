@@ -650,7 +650,7 @@ export class RemotePlayback {
     return formatDeliveryBadge((this.lease ?? this.seekView?.lease)?.delivery);
   }
   get isRetrying(): boolean {
-    return this.fallbackInProgress || !!this.soundRun;
+    return this.fallbackInProgress || !!this.checkingPlaylist || !!this.soundRun;
   }
   get hasPresentedFrame() {
     if (this.soundRun?.origin.picture) return true;
