@@ -1774,6 +1774,27 @@ describe("1-shot safe-baseline automatic fallback", () => {
     expect(api.admit).toHaveBeenCalledOnce();
   });
 
+  it("retires a current native cancellation after open without renewing or converting the failed session", async () => {
+    vi.useFakeTimers();
+    const { controller, api, player, emit, failure } = enhancedSetup();
+    api.admit.mockResolvedValueOnce({ ...copiedLease(), renew_after_seconds: 1 });
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    await controller.start(card, { id: "original" }, false);
+    player.snapshot = { ...player.snapshot, state: "error",
+      error: { code: "connection-failed", message: "Decoder https://media.example/private", cause: { code: 1 } } };
+    emit();
+    emit();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(api.call).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(api.admit).toHaveBeenCalledOnce();
+    expect(api.release.mock.calls).toEqual([["/api/playback/copy"]]);
+    expect(controller.leaseId).toBeUndefined();
+    expect(failure).toHaveBeenCalledOnce();
+    expect(failure.mock.calls[0][0].message).toBe("Playback was interrupted. Retry playback or choose another source.");
+  });
+
   it.each([
     [403, "Media authorization was refused."],
     [404, "This stream is unavailable."],

@@ -1607,8 +1607,11 @@ export class RemotePlayback {
       }
       return;
     }
-    if (playlist && mediaCancelled(failure)) return;
     const signal = this.operation?.signal;
+    if ((playlist || encoded) && mediaCancelled(failure)) {
+      if (!signal?.aborted) this.fail(new Error("Playback was interrupted. Retry playback or choose another source."));
+      return;
+    }
     if (playlist && signal && hiddenPlaylistStatus(failure)) {
       if (signal.aborted || this.checkingPlaylist === signal) return;
       this.clearStallWatchdogs();
@@ -2196,7 +2199,7 @@ export class RemotePlayback {
       const playlist = this.copiedHtmlPlaylist();
       const confirmed = generation === this.generation && intent === this.intentGeneration && !isAbortError(error) &&
         playlist && hiddenPlaylistStatus(failure) ? await checkPlaylistRefusal(playlist, scope.signal) : undefined;
-      if (playlist && (scope.signal.aborted || epoch !== this.api.scopeEpoch || episodeSignal?.aborted || mediaCancelled(failure))) {
+      if ((playlist || encoded) && (scope.signal.aborted || epoch !== this.api.scopeEpoch || episodeSignal?.aborted || mediaCancelled(failure))) {
         if (generation === this.generation && intent === this.intentGeneration) await this.stopCurrent(false);
         throw new DOMException("Playback cancelled", "AbortError");
       }
