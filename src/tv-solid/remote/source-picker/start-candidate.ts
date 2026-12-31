@@ -1,5 +1,10 @@
-import { SoundRecoveryError, type RemotePlayback } from "../playback";
+import { SoundRecoveryError, VideoRecoveryError, type RemotePlayback } from "../playback";
 import type { Source, TitleAction } from "../types";
+
+function stopFallback(error: unknown): boolean {
+  return error instanceof SoundRecoveryError || error instanceof VideoRecoveryError ||
+    (error instanceof DOMException && error.name === "AbortError");
+}
 
 export async function startSourceCandidate(options: {
   player: Pick<RemotePlayback, "replaceSource" | "start" | "stop" | "hasPlaybackProgress" | "leaseId"> & { isRetrying?: boolean; requiresInspectedDelivery?: boolean; awaitingSoundConfirmation?: boolean };
@@ -16,8 +21,7 @@ export async function startSourceCandidate(options: {
     try {
       await player.replaceSource(source, false, true);
     } catch (error) {
-      if (error instanceof SoundRecoveryError || (error instanceof DOMException && error.name === "AbortError"))
-        throw error;
+      if (stopFallback(error)) throw error;
       if (!options.current()) throw new DOMException("Playback cancelled", "AbortError");
       await player.stop().catch(() => {});
       if (!options.current()) throw new DOMException("Playback cancelled", "AbortError");
@@ -55,8 +59,7 @@ export async function startSourceCandidate(options: {
         options.preserveIntent === true,
       );
     } catch (error) {
-      if (error instanceof SoundRecoveryError || (error instanceof DOMException && error.name === "AbortError"))
-        throw error;
+      if (stopFallback(error)) throw error;
       if (!options.current()) throw new DOMException("Playback cancelled", "AbortError");
       await player.stop().catch(() => {});
       if (!options.current()) throw new DOMException("Playback cancelled", "AbortError");
@@ -106,10 +109,17 @@ export async function startSourceCandidate(options: {
       false,
       options.preserveIntent === true,
     );
-  const progressDeadline = Date.now() + 20000;
+  const progressWindow = 20_000;
+  let progressDeadline = Date.now() + progressWindow;
+  // One admission (60 s), decoder open (20 s) and two bounded releases (5 s each).
+  const recoveryDeadline = progressDeadline + 90_000;
   const accepted = () => player.hasPlaybackProgress || player.awaitingSoundConfirmation === true;
-  while (!manual && !accepted() && (player.leaseId || player.isRetrying) && options.current() && Date.now() < progressDeadline)
+  while (!manual && !accepted() && (player.leaseId || player.isRetrying) && options.current()) {
+    const now = Date.now();
+    if (player.isRetrying) progressDeadline = Math.min(recoveryDeadline, now + progressWindow);
+    if (now >= progressDeadline) break;
     await new Promise(resolve => setTimeout(resolve, 25));
+  }
   if (!options.current()) throw new DOMException("Playback cancelled", "AbortError");
   if (!manual && !accepted()) throw new Error("This source didn’t start playback.");
 }

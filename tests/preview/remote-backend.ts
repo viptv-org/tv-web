@@ -205,6 +205,8 @@ export async function installRemoteBackend(page:Page,origin:string,options:{
     liveGuideFailures?: string[];
     holdGuides?: string[];
     media?: boolean;
+    copiedHls?: boolean;
+    failVideoPreparation?: boolean;
     mediaDurationSeconds?: number | null;
     mediaPlaylistRepeats?: number;
     mediaSearch?: boolean;
@@ -494,6 +496,10 @@ export async function installRemoteBackend(page:Page,origin:string,options:{
       leaseEpisode = !leaseLive && sourceEpisode;
       leasePosition = leaseLive ? 0 : body.replace_source ? (options.replacementPosition ?? body.replace_source.observed_position) : (body.position ?? 0);
       const leaseId = leaseCount <= 1 ? "fixture-playback" : `fixture-playback-${leaseCount}`;
+      if (options.failVideoPreparation && body.conversion === "video") {
+        leases.set(leaseId, { id: leaseId, status: "failed", error_code: "gateway_processing_failed" });
+        return send({ id: leaseId, status: "starting" });
+      }
       const lease = {
         id: leaseId,
         status: "ready",
@@ -504,10 +510,15 @@ export async function installRemoteBackend(page:Page,origin:string,options:{
         renew_after_seconds: 1,
         delivery: {
           kind: options.bilingualAudio && !body.force_gateway ? "direct" : "gateway",
-          url: `${origin}/media/${leaseId}/index.m3u8${options.bilingualAudio && body.force_gateway && body.audio_language === "en" ? "?audio=en" : ""}`,
+          url: `${origin}/media/${leaseId}/${options.copiedHls ? "token/" : ""}index.m3u8${options.bilingualAudio && body.force_gateway && body.audio_language === "en" ? "?audio=en" : ""}`,
           format: "hls",
           position: leasePosition,
           timeline_offset_seconds: 0,
+          ...(options.copiedHls ? {
+            mode: body.conversion === "video" ? "transcode" : "remux",
+            video_mode: body.conversion === "video" ? "encode" : "copy",
+            audio_mode: "copy", position: 0, timeline_offset_seconds: leasePosition,
+          } : {}),
           ...(options.mediaDurationSeconds === null ? {} : { duration: options.mediaDurationSeconds ?? 5 }),
           live: leaseLive,
           ...(options.providerCaptions ? { external_subtitles_supported: true, provider_subtitles_version: 1, mode: "remux", audio_mode: "copy" } : {}),

@@ -4,6 +4,100 @@ import { installRemoteBackend } from "../preview/remote-backend";
 import { focusPlayerTool } from "./navigation-helpers";
 import { expectTvReady } from "./startup-ready";
 const screen = (page: Page) => page.locator("html");
+
+async function copiedEpisode(page: Page, origin: string, failure?: "playlist" | "poll") {
+  const fixture = await installRemoteBackend(page, origin, {
+    media: true, copiedHls: true, episodeFlow: true, mediaDurationSeconds: 1440,
+    slowRelease: !!failure, failVideoPreparation: failure === "poll",
+  });
+  await page.route("**/viewing-action", route => route.fulfill({ json: {
+    card: { ...fixture.cards[0], parent_identity: fixture.cards[0].identity,
+      identity: { kind: "series", id: "episode-1", ids: [], episode: { season: 1, episode: 1, order: "aired" } } },
+    label: "Resume", resume: true, source_selection: "best", resume_position_millis: 467000,
+  } }));
+  const starts = () => fixture.requests.filter(r => r.path === "/api/playback" && r.method === "POST").map(r => r.body);
+  return { starts, requests: fixture.requests };
+}
+
+for (const mode of ["native HLS", "HLS.js", "HLS.js playlist refresh"]) {
+  test(`${mode} refusal converts the same episode before automatic source advance`, async ({ page, baseURL }) => {
+    const { starts, requests } = await copiedEpisode(page, baseURL!);
+    if (mode === "native HLS") await page.addInitScript(() => {
+      const native = HTMLMediaElement.prototype.canPlayType;
+      const mse = window.MediaSource;
+      Object.defineProperty(window, "MediaSource", { configurable: true, value: undefined });
+      HTMLMediaElement.prototype.canPlayType = function(type) {
+        return /mpegurl/i.test(type) ? "maybe" : native.call(this, type);
+      };
+      document.addEventListener("error", event => {
+        if (event.target instanceof HTMLVideoElement) {
+          Object.defineProperty(window, "MediaSource", { configurable: true, value: mse });
+        }
+      }, true);
+    });
+    const attempts: string[] = [];
+    const refresh = mode === "HLS.js playlist refresh";
+    let played = false;
+    await page.route("**/media/fixture-playback/token/index.m3u8", async route => {
+      attempts.push(route.request().method());
+      if (refresh && !played) {
+        const media = "#EXTM3U\n#EXT-X-START:TIME-OFFSET=0,PRECISE=YES\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:1\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:EVENT\n" +
+          Array.from({ length: 5 }, (_, i) => `#EXTINF:1.0,\nsegment${i}.ts\n`).join("");
+        return route.fulfill({ contentType: "application/vnd.apple.mpegurl", body: media });
+      }
+      return route.fulfill({ status: 406, json: { error: { code: "compatible_delivery_required" } } });
+    });
+    await page.goto(remoteTvEntry(mode === "native HLS" ? "web" : "vizio", true));
+    await expectTvReady(page);
+    await page.keyboard.press("Enter");
+    if (refresh) {
+      await expect.poll(() => requests.some(r => r.path === "/api/playback/fixture-playback/first-frame")).toBe(true);
+      await expect.poll(() => page.locator("video").evaluate(video => (video as HTMLVideoElement).currentTime)).toBeGreaterThan(0.5);
+      played = true;
+    }
+    await expect.poll(() => starts().length, { timeout: 12000 }).toBeGreaterThanOrEqual(2);
+    expect(starts()[1]).toMatchObject({ stream_id: starts()[0].stream_id, force_gateway: true, conversion: "video" });
+    if (refresh) {
+      expect(starts()[1].position).toBeGreaterThan(467);
+      expect(attempts.length).toBeGreaterThanOrEqual(2);
+      expect(attempts).not.toContain("HEAD");
+    } else {
+      expect(starts()[1].position).toBe(467);
+      expect(attempts).toEqual(mode === "native HLS" ? ["GET", "HEAD"] : ["GET"]);
+    }
+    expect(requests.filter(r => r.path === "/api/playback/fixture-playback" && r.method === "DELETE")).toHaveLength(1);
+    await expect.poll(() => requests.some(r => r.path === "/api/playback/fixture-playback-2/first-frame")).toBe(true);
+    await expect(screen(page)).toHaveAttribute("data-tv-player-state", "playing");
+    await expect(screen(page)).toHaveAttribute("data-tv-overlay", "");
+    expect(starts()).toHaveLength(2);
+  });
+}
+
+for (const failure of ["playlist", "poll"] as const) {
+  test(`a rejected conversion allows automatic advance only after both leases are released (${failure})`, async ({ page, baseURL }) => {
+    const { starts, requests } = await copiedEpisode(page, baseURL!, failure);
+    const leases: string[] = [];
+    page.on("request", request => {
+      if (request.method() === "POST" && new URL(request.url()).pathname === "/api/playback") leases.push("start");
+    });
+    page.on("response", response => {
+      const path = new URL(response.url()).pathname;
+      if (response.request().method() === "DELETE" && path.startsWith("/api/playback/") && response.ok()) leases.push(path);
+    });
+    await page.route(/\/media\/fixture-playback(-2)?\/token\/index\.m3u8$/, route =>
+      route.fulfill({ status: 406, json: { error: { code: "compatible_delivery_required" } } }));
+    await page.goto(remoteTvEntry("web", true));
+    await expectTvReady(page);
+    await page.keyboard.press("Enter");
+    await expect.poll(() => requests.some(r => r.path === "/api/playback/fixture-playback-3/first-frame"), { timeout: 12000 }).toBe(true);
+    expect(requests.some(r => r.path === "/api/playback/fixture-playback-2" && r.method === "GET")).toBe(failure === "poll");
+    expect(starts().map(body => [body.stream_id, body.conversion, body.position])).toEqual([
+      ["stream-0", undefined, 467], ["stream-0", "video", 467], ["stream-1", undefined, 467],
+    ]);
+    expect(leases).toEqual(["start", "/api/playback/fixture-playback", "start", "/api/playback/fixture-playback-2", "start"]);
+  });
+}
+
 async function navigateToLive(page: Page) {
   await page.keyboard.press("ArrowUp");
   const ids = (await screen(page).getAttribute("data-tv-navigation"))!.split(",");

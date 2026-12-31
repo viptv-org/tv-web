@@ -1,12 +1,14 @@
 import type { WithSessionAuthority } from "./feature-ports";
 import { TizenAvplayAdapter } from "../../../vendor/video/src/tizen-avplay";
-import { PlayerOperationError, type Player, type PlayerSnapshot } from "../../../vendor/video/src/types";
+import { PlayerOperationError, type Player, type PlayerFailure, type PlayerSnapshot } from "../../../vendor/video/src/types";
 import { RemoteTvApi, RemoteError, segment, query, originFields, type AdmitOptions } from "./api";
 import { ProviderSubtitles, providerAutoUnavailable, type ProviderSubtitle, type ProviderSubtitleIntent, type SubtitleSyncUiState } from "./player/provider-subtitles";
 import type { SubtitleTimingAction } from "./player/subtitle-timing";
 import { EmbeddedSubtitleTiming, controllableEmbeddedTrack } from "./player/embedded-subtitle-timing";
 import { SubtitleDelayMemory } from "./player/subtitle-delay-memory";
 import { DeferredPlayer } from "./deferred-player";
+import { checkPlaylistRefusal, hiddenPlaylistStatus, isPlaylistRefusal, mediaCancelled, VIDEO_PLAYBACK_FAILED } from "./hls-refusal";
+import { playbackFailureMessage } from "./refusals";
 import { inScope } from "./operation-scope";
 import { renewWithinLease } from "./lease-renewal";
 import { streamFingerprint } from "./source-health";
@@ -21,6 +23,7 @@ import { pictureExpected, soundOnlyClockAdvanced, soundOnlyDelivery } from "./so
 import {
   expectedTitleFor,
   growingDelivery,
+  isHlsDelivery,
   isLiveDelivery,
   knownDeliveryDurationMilliseconds,
   possibleStandIn,
@@ -66,6 +69,16 @@ export class SoundRecoveryError extends Error {
   constructor() {
     super(SOUND_RECOVERY_FAILED);
     this.name = "SoundRecoveryError";
+  }
+}
+export class VideoRecoveryError extends Error {
+  readonly code: string;
+  constructor(conversion: PlaybackConversion, error?: unknown) {
+    const code = error instanceof RemoteError && playbackFailureMessage(error.code)
+      ? error.code : conversion === "video" ? "compatible_delivery_required" : "playback_failed";
+    super(playbackFailureMessage(code) ?? VIDEO_PLAYBACK_FAILED);
+    this.code = code;
+    this.name = "VideoRecoveryError";
   }
 }
 export type SoundRecoveryState = "idle" | "fixing" | "applied" | "failed" | "diagnosed";
@@ -237,6 +250,7 @@ export class RemotePlayback {
   private openingActive = false;
   private openingError?: Error;
   private openingFailure?: PlayerSnapshot["error"];
+  private checkingPlaylist?: AbortController;
   private lastProgress = 0;
   private startPosition = 0;
   private activity = 0;
@@ -361,9 +375,7 @@ export class RemotePlayback {
         this.retireHeartbeat();
         this.event("stop", true);
       }
-      // Once a seek retires its lease, late decoder/network errors belong
-      // to that paused outgoing picture, not the incoming admission.
-      if (snapshot.error && !(this.seekView && !this.lease)) this.fail(new Error(snapshot.error.message), true, snapshot.error);
+      if (snapshot.error && lease) this.decoderFailed(snapshot.error);
       else this.updateStallWatchdogs(snapshot);
     });
     this.video.addEventListener("loadeddata", this.videoHint);
@@ -437,6 +449,10 @@ export class RemotePlayback {
     this.failure(new StandInClipError(refusal), refusal.positionMillis);
   }
   private present(snapshot: PlayerSnapshot) {
+    if (snapshot.error && (this.encodedVideo() || this.copiedHtmlPlaylist())) {
+      const { code, reason } = snapshot.error;
+      snapshot = { ...snapshot, error: { code, reason, message: VIDEO_PLAYBACK_FAILED } };
+    }
     this.providerCaption?.tick(snapshot.time.positionSeconds);
     if (!this.providerCaption) this.updateEmbeddedTiming();
     const transfer = this.episodeSwitch;
@@ -634,7 +650,7 @@ export class RemotePlayback {
     return formatDeliveryBadge((this.lease ?? this.seekView?.lease)?.delivery);
   }
   get isRetrying(): boolean {
-    return this.fallbackInProgress || !!this.soundRun;
+    return this.fallbackInProgress || !!this.checkingPlaylist || !!this.soundRun;
   }
   get hasPresentedFrame() {
     if (this.soundRun?.origin.picture) return true;
@@ -674,10 +690,6 @@ export class RemotePlayback {
         position: options.position, direct: options.direct, forceGateway: options.forceGateway,
         episodeSignal: signal, retainLeaseId: lease.id, paused: !previous.playing,
       });
-      const timeout = Date.now() + 20_000;
-      while (owns() && !signal.aborted && this.lease && !this.firstFrameAcknowledged && !transfer.error && Date.now() < timeout) {
-        await inScope(new Promise(resolve => setTimeout(resolve, 40)), signal);
-      }
       if (!owns() || signal.aborted) throw new DOMException("Episode change cancelled", "AbortError");
       if (!this.lease || !this.firstFrameAcknowledged || transfer.error) throw transfer.error ?? new Error("The episode did not start playback.");
       completed = true;
@@ -1449,6 +1461,7 @@ export class RemotePlayback {
     clearTimeout(this.expiry);
     this.leaseDeadline = 0;
     const resolution = new AbortController();
+    this.checkingPlaylist?.abort();
     this.operation = resolution;
     try {
       const channel = source.live && card.identity.kind === "live" ? card.identity.id : undefined;
@@ -1568,15 +1581,64 @@ export class RemotePlayback {
       !!this.source
     );
   }
+  private htmlPlayer(): boolean {
+    const platform = this.player.capabilities.platform;
+    return !this.nativeTrackSource() && (platform === "vizio" || platform === "html5");
+  }
+  private encodedVideo(delivery = this.lease?.delivery, requested = this.conversionMode === "video"): boolean {
+    return requested ||
+      (delivery?.kind === "gateway" && delivery.video_mode === "encode" && this.htmlPlayer());
+  }
+  private copiedHtmlPlaylist(): string | undefined {
+    const delivery = this.lease?.delivery;
+    if (this.htmlPlayer() && delivery?.kind === "gateway" &&
+        delivery.video_mode === "copy" && delivery.mode !== "direct" && isHlsDelivery(delivery) &&
+        !isLiveDelivery(delivery, this.card, this.source) &&
+        this.conversionMode !== "video" && this.conversionMode !== "audio_video") return delivery.url;
+  }
+  private decoderFailed(failure: PlayerFailure) {
+    const playlist = this.copiedHtmlPlaylist();
+    const encoded = this.encodedVideo();
+    if ((playlist || encoded) && this.admitting) return;
+    if ((playlist || encoded) && this.openingActive) {
+      if (!isPlaylistRefusal(this.openingFailure)) {
+        this.openingError = new Error(failure.message);
+        this.openingFailure = failure;
+      }
+      return;
+    }
+    const operation = this.operation;
+    if ((playlist || encoded) && mediaCancelled(failure)) {
+      if (!operation?.signal.aborted) this.fail(new Error("Playback was interrupted. Retry playback or choose another source."));
+      return;
+    }
+    if (playlist && operation && hiddenPlaylistStatus(failure)) {
+      if (operation.signal.aborted || this.checkingPlaylist === operation) return;
+      const generation = this.generation, leaseId = this.lease?.id;
+      this.clearStallWatchdogs();
+      this.checkingPlaylist = operation;
+      void checkPlaylistRefusal(playlist, operation.signal).then(result => {
+        if (this.checkingPlaylist === operation) this.checkingPlaylist = undefined;
+        if (operation.signal.aborted || this.operation !== operation ||
+            this.generation !== generation || this.lease?.id !== leaseId) return;
+        if (this.api.scopeEpoch !== this.leaseScopeEpoch) {
+          void this.stop();
+          return;
+        }
+        this.fail(new Error(result.message), !result.reason || isPlaylistRefusal(result), result);
+      });
+      return;
+    }
+    this.fail(encoded ? new VideoRecoveryError(this.conversionMode) : new Error(failure.message), true, failure);
+  }
   private canEscalateCompatibleDelivery(failure?: PlayerSnapshot["error"]): boolean {
-    const isContainerRefusal =
-      failure?.code === "unsupported-format" && failure?.reason === "container";
+    const containerRefused = isPlaylistRefusal(failure) && (!this.htmlPlayer() || !!this.copiedHtmlPlaylist());
     const isCopiedHlsStall =
       failure?.code === "performance-limited" && failure?.reason === "rendering";
     const isRokuVideoFailure = this.nativeTrackSource() && failure?.reason === "video-codec";
     return (
       !this.soundRun &&
-      (isContainerRefusal || isCopiedHlsStall || isRokuVideoFailure) &&
+      (containerRefused || isCopiedHlsStall || isRokuVideoFailure) &&
       this.lease?.delivery?.kind === "gateway" &&
       pictureExpected(this.lease.delivery) &&
       this.lease.delivery.video_mode !== "encode" &&
@@ -1662,10 +1724,11 @@ export class RemotePlayback {
       const source = this.source!;
       const live = this.lease?.delivery?.live === true;
       const position = live ? 0 : this.playbackPosition();
-      const selection = { ...this.selection };
+      const selection = this.withSelectedTracks(this.lease!);
       const retainedProvider = this.providerIntent();
       const retryIntent = this.intentGeneration;
       const retryExternal = this.externalIntent;
+      const retryEpoch = this.leaseScopeEpoch;
       const resetBaseline = this.shouldResetEscalationToBaseline(decoderFailure);
       this.fallbackStage = undefined;
       this.fallbackRetry = undefined;
@@ -1674,7 +1737,7 @@ export class RemotePlayback {
       void (async () => {
         try {
           try { await this.stopCurrent(true); } catch { /* dead decoder already errored */ }
-          if (retryIntent !== this.intentGeneration) return;
+          if (retryIntent !== this.intentGeneration || retryEpoch !== this.api.scopeEpoch) return;
           await this.startInternal(card, source, false, {
             position, selection, forceGateway: true, safeBaseline: resetBaseline, conversion: "video",
             preservedProvider: retainedProvider, isFallback: true, preserveIntent: true,
@@ -1738,9 +1801,20 @@ export class RemotePlayback {
     // A terminal decoder failure retires its lease. Only an admission failure
     // with a still-live outgoing lease can retain a replacement binding.
     this.sourceRetry = undefined;
-    this.intentGeneration++;
+    const failedIntent = ++this.intentGeneration;
+    const report = () => this.failure(error, Number.isFinite(position) ? Math.max(0, position) : undefined);
+    if (this.lease && this.encodedVideo() && !this.started) {
+      const epoch = this.leaseScopeEpoch;
+      this.fallbackInProgress = true;
+      void this.stopCurrent(true).catch(() => {}).then(() => {
+        if (failedIntent !== this.intentGeneration) return;
+        this.fallbackInProgress = false;
+        if (epoch === this.api.scopeEpoch) report();
+      });
+      return;
+    }
     void this.stopCurrent(false).catch(() => {});
-    this.failure(error, Number.isFinite(position) ? Math.max(0, position) : undefined);
+    report();
   }
   private schedule() {
     clearTimeout(this.heartbeat);
@@ -1855,6 +1929,7 @@ export class RemotePlayback {
       preserveIntent = false, sound, episodeSignal, retainLeaseId, restoreLease, restoredNative,
     }: PlaybackStartOptions,
   ): Promise<void> {
+    const epoch = this.api.scopeEpoch;
     const pendingSoundProof = retireForSeek ? this.soundPendingConfirmation : undefined;
     if (!isFallback) {
       if ((this.source ?? this.soundOrigin?.source)?.id !== source.id) this.soundAttempted = false;
@@ -1914,7 +1989,7 @@ export class RemotePlayback {
     try {
       if (!restoreLease && !directMode && !safeBaseline && typeof this.api.resolveCapabilities === "function") {
         capabilities = await this.api.resolveCapabilities(undefined, this.nativeTrackSource());
-        if (intent !== this.intentGeneration || admitScope.signal.aborted)
+        if (intent !== this.intentGeneration || admitScope.signal.aborted || this.api.scopeEpoch !== epoch)
           throw new DOMException("Playback cancelled", "AbortError");
       }
       const passCapabilities = !directMode && !safeBaseline && capabilities &&
@@ -1938,11 +2013,12 @@ export class RemotePlayback {
         : await this.api.admit(source, resume, admitScope.signal, position, selection, replacement, directMode));
     } catch (error) {
       this.discardPending(intent);
+      if (effectiveConversion === "video" && !isAbortError(error)) throw new VideoRecoveryError(effectiveConversion, error);
       throw error;
     } finally {
       if (this.operation === admitScope) this.admitting = false;
     }
-    if (intent !== this.intentGeneration || episodeSignal?.aborted) {
+    if (intent !== this.intentGeneration || episodeSignal?.aborted || this.api.scopeEpoch !== epoch) {
       void this.api.release(`/api/playback/${segment(lease.id)}`);
       this.discardPending(intent);
       throw new DOMException("Playback cancelled", "AbortError");
@@ -1980,17 +2056,24 @@ export class RemotePlayback {
       this.episodeSwitch.sequence = this.sequence + 1;
       this.episodeSwitch.parked = true;
     }
+    const encoded = this.encodedVideo(admittedDelivery, effectiveConversion === "video");
     const retiring = this.stopCurrent(true, retireForSeek || Boolean(retainLeaseId), retainLeaseId);
     const handoff = new AbortController();
     this.operation = handoff;
     this.admitting = true;
     try {
       await inScope(retiring, handoff.signal);
-      if (intent !== this.intentGeneration)
+      if (intent !== this.intentGeneration || this.api.scopeEpoch !== epoch)
         throw new DOMException("Playback cancelled", "AbortError");
     } catch (error) {
-      void this.api.release(`/api/playback/${segment(lease.id)}`);
+      const cleanup = this.api.release(`/api/playback/${segment(lease.id)}`);
       this.discardPending(intent);
+      if (encoded) {
+        await inScope(cleanup, handoff.signal);
+        if (intent !== this.intentGeneration || this.api.scopeEpoch !== epoch || episodeSignal?.aborted)
+          throw new DOMException("Playback cancelled", "AbortError");
+        throw new VideoRecoveryError(effectiveConversion);
+      }
       throw error;
     } finally {
       if (this.operation === handoff) this.admitting = false;
@@ -2025,8 +2108,10 @@ export class RemotePlayback {
     this.presentedNotified = false;
     this.videoEvidence = undefined;
     const delivery = lease.delivery!;
+    const playlist = this.copiedHtmlPlaylist();
     const autoDirectAttempt = !directMode && !effectiveForceGateway && !safeBaseline && delivery.kind === "direct";
-    const enhancedAttempt = !directMode && !safeBaseline && capabilities?.enhanced === true && delivery.kind === "gateway";
+    const enhancedAttempt = !directMode && !safeBaseline && capabilities?.enhanced === true && delivery.kind === "gateway" &&
+      effectiveConversion !== "video" && effectiveConversion !== "audio_video" && delivery.video_mode !== "encode";
     const nextFallback: "gateway" | "baseline" | undefined = this.nativeTrackSource()
       ? undefined : autoDirectAttempt ? "gateway" : enhancedAttempt ? "baseline" : undefined;
     this.fallbackStage = sound ? undefined : nextFallback;
@@ -2095,6 +2180,14 @@ export class RemotePlayback {
         }
       }
       await this.applyPlaybackIntent(() => generation === this.generation && intent === this.intentGeneration);
+      if (episodeSignal) {
+        const timeout = Date.now() + 20_000;
+        while (generation === this.generation && intent === this.intentGeneration && epoch === this.api.scopeEpoch &&
+               this.lease?.id === lease.id && !this.firstFrameAcknowledged && !this.openingError &&
+               !this.pendingStandIn && Date.now() < timeout) {
+          await inScope(new Promise(resolve => setTimeout(resolve, 40)), episodeSignal);
+        }
+      }
       const refusedAfterPlay = this.takePendingStandIn();
       if (refusedAfterPlay) {
         await this.dropIncoming(lease);
@@ -2113,9 +2206,7 @@ export class RemotePlayback {
       if (error instanceof StandInClipError) throw error;
       // A superseded start already dropped its decoder; stopping again here
       // would abort the admission that superseded it.
-      const failureFromError = error instanceof Error && "code" in error && "reason" in error
-        ? { code: String((error as any).code), reason: String((error as any).reason), message: error.message } as PlayerSnapshot["error"]
-        : undefined;
+      const failureFromError = error instanceof PlayerOperationError ? error.toFailure() : undefined;
       const audioFailure = (this.openingFailure as PlayerSnapshot["error"] | undefined)?.reason === "audio-codec" ||
         (error instanceof PlayerOperationError && error.reason === "audio-codec");
       if (audioFailure && this.nativeTrackSource() && !sound && !this.episodeSwitch && generation === this.generation && intent === this.intentGeneration) {
@@ -2124,13 +2215,24 @@ export class RemotePlayback {
         if (this.soundOutcome === "failed" || this.soundOutcome === "diagnosed") throw new SoundRecoveryError();
         throw new DOMException("Playback cancelled", "AbortError");
       }
+      const failure = isPlaylistRefusal(failureFromError) ? failureFromError : this.openingFailure ?? failureFromError;
+      const confirmed = generation === this.generation && intent === this.intentGeneration && !isAbortError(error) &&
+        playlist && hiddenPlaylistStatus(failure) ? await checkPlaylistRefusal(playlist, scope.signal) : undefined;
+      if ((playlist || encoded) && (this.operation !== scope || this.lease?.id !== lease.id || this.generation !== generation))
+        throw new DOMException("Playback cancelled", "AbortError");
+      if ((playlist || encoded) && (scope.signal.aborted || epoch !== this.api.scopeEpoch || episodeSignal?.aborted || mediaCancelled(failure))) {
+        if (generation === this.generation && intent === this.intentGeneration) await this.stopCurrent(false);
+        throw new DOMException("Playback cancelled", "AbortError");
+      }
+      const observed = isPlaylistRefusal(this.openingFailure) ? this.openingFailure : confirmed ?? failure;
       const escalateCompatible =
         !sound &&
         generation === this.generation &&
         intent === this.intentGeneration &&
         !isAbortError(error) &&
-        this.canEscalateCompatibleDelivery(this.openingFailure ?? failureFromError);
+        this.canEscalateCompatibleDelivery(observed);
       const canFallback =
+        !confirmed?.reason &&
         generation === this.generation &&
         intent === this.intentGeneration &&
         this.fallbackStage !== undefined &&
@@ -2139,26 +2241,34 @@ export class RemotePlayback {
         !isAbortError(error);
       const stage = this.fallbackStage;
       const retry = this.fallbackRetry;
+      const retrySelection = escalateCompatible ? this.withSelectedTracks(lease) : selection;
+      const retryPosition = this.playbackPosition();
+      const waitForRelease = escalateCompatible || canFallback || (encoded && !isAbortError(error));
       if (generation === this.generation && intent === this.intentGeneration) {
-        if (escalateCompatible || canFallback) {
+        if (waitForRelease) {
           try { await this.stopCurrent(true); } catch { /* dead decoder already errored */ }
         } else {
           await this.stopCurrent(false);
         }
       }
-      if (escalateCompatible && intent === this.intentGeneration) {
+      if (waitForRelease &&
+          (intent !== this.intentGeneration || epoch !== this.api.scopeEpoch || episodeSignal?.aborted))
+        throw new DOMException("Playback cancelled", "AbortError");
+      if (escalateCompatible) {
         return await this.startInternal(card, source, false, {
-          position: this.playbackPosition(), selection, forceGateway: true, conversion: "video",
+          position: retryPosition, selection: retrySelection, forceGateway: true, conversion: "video",
           preservedProvider: retainedProvider, isFallback: true, preserveIntent: true, episodeSignal,
         });
       }
-      if (canFallback && stage && retry && intent === this.intentGeneration) {
+      if (canFallback && stage && retry) {
         return await this.startInternal(retry.card, retry.source, retry.resume, {
-          position: this.playbackPosition(), selection: retry.selection,
+          position: retryPosition, selection: retry.selection,
           safeBaseline: stage === "baseline", forceGateway: stage === "gateway",
           isFallback: true, preserveIntent: true, episodeSignal,
         });
       }
+      if (encoded && !isAbortError(error)) throw new VideoRecoveryError(effectiveConversion, error);
+      if (confirmed) throw new PlayerOperationError(confirmed.code, confirmed.message, undefined, confirmed.reason);
       throw error;
     } finally {
       if (generation === this.generation) {
@@ -2303,6 +2413,10 @@ export class RemotePlayback {
     this.pending = undefined;
     this.intentGeneration++;
     this.operation?.abort();
+    if (this.lease) {
+      this.operation = new AbortController();
+      this.admitting = false;
+    }
     return true;
   }
   private async stopCurrent(waitForControl: boolean, keepPicture = false, keepLeaseId?: string) {
@@ -2356,9 +2470,10 @@ export class RemotePlayback {
       if (lease && lease.id !== keepLeaseId) await this.api.release(`/api/playback/${segment(lease.id)}`);
       await this.events.catch(() => {});
     };
-    const complete = Promise.all([stopping, cleanup()]);
+    const cleaned = cleanup();
+    const complete = Promise.all([stopping, cleaned]);
     // Native Stop may wait for a pending seek; Back must still retire its lease and view.
-    if (waitForControl) await complete;
+    if (waitForControl) await complete.finally(() => cleaned);
     else void complete.catch(() => {});
   }
   async dispose() {

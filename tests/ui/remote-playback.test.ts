@@ -2,6 +2,7 @@ import { webcrypto } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { formatDeliveryBadge, RemotePlayback } from "../../src/tv-solid/remote/playback";
 import { RemoteError, type RemoteTvApi } from "../../src/tv-solid/remote/api";
+import { startSourceCandidate } from "../../src/tv-solid/remote/source-picker/start-candidate";
 import type { Card, Delivery, Lease, Source } from "../../src/tv-solid/remote/types";
 import { IDLE_SNAPSHOT, PlayerOperationError, type Player } from "../../vendor/video/src/types";
 
@@ -1395,6 +1396,13 @@ describe("1-shot safe-baseline automatic fallback", () => {
     return f;
   }
 
+  function copiedLease(id = "copy", delivery: Partial<Delivery> = {}): Lease {
+    return { ...lease(id), delivery: {
+      kind: "gateway", format: "hls", mode: "remux", video_mode: "copy",
+      url: "https://media.example/media/copy/token/index.m3u8", ...delivery,
+    } };
+  }
+
   it("retries once with safeBaseline when open() rejects before the first frame on an enhanced gateway attempt", async () => {
     const { controller, api, player, failure } = enhancedSetup();
     api.admit
@@ -1658,6 +1666,402 @@ describe("1-shot safe-baseline automatic fallback", () => {
       }),
     );
     expect(controller.deliveryBadge).toBe("Direct Play");
+  });
+
+  it.each([
+    ["live", { live: true }],
+    ["proxied", { mode: "direct" }],
+    ["sound-only", { video_mode: "none" }],
+    ["file", { format: "mp4", url: "https://media.example/media/copy/token/video.mp4" }],
+  ] as const)("a %s delivery cannot trigger the copied VOD recovery path", async (_, delivery) => {
+    const { controller, api, player } = setup();
+    api.admit.mockResolvedValueOnce(copiedLease("other", delivery));
+    const refused = new PlayerOperationError("unsupported-format", "Format unavailable", undefined, "container");
+    player.open.mockRejectedValueOnce(refused);
+    await expect(controller.start(card, { id: "original" }, false)).rejects.toThrow("Format unavailable");
+    expect(api.admit).toHaveBeenCalledOnce();
+  });
+
+  it.each([true, false])("keeps the outgoing episode parked while a pre-frame refusal converts the incoming episode (success=%s)", async success => {
+    vi.useFakeTimers();
+    const { controller, player, api, emit, failure } = setup();
+    api.admit.mockResolvedValueOnce(lease("parked"))
+      .mockResolvedValueOnce(copiedLease("incoming", { timeline_offset_seconds: 47 }))
+      .mockResolvedValueOnce(copiedLease("encoded", { video_mode: "encode", timeline_offset_seconds: 47 }));
+    await controller.start(card, { id: "outgoing" }, false);
+    player.snapshot = { ...player.snapshot, state: "playing", time: { positionSeconds: 105, durationSeconds: 600 },
+      diagnostics: { engine: "native-html", transport: "hls", presentedFrames: 45 } };
+    emit();
+    const next = { ...card, identity: { ...card.identity, id: "episode-2" } };
+    const switching = controller.startEpisode(next, { id: "incoming-source" }, {
+      resume: false, position: 47, direct: false, forceGateway: false, signal: new AbortController().signal,
+    });
+    const outcome = switching.then(() => "completed", () => "rolled back");
+    await vi.advanceTimersByTimeAsync(80);
+    expect(controller.leaseId).toBe("incoming");
+    player.snapshot = { ...player.snapshot, state: "error", error: { code: "unsupported-format", reason: "container", message: "HLS refused" } };
+    emit();
+    await vi.advanceTimersByTimeAsync(80);
+    expect(controller.leaseId).toBe("encoded");
+    expect(api.release.mock.calls).toEqual([["/api/playback/incoming"]]);
+    expect(api.admit.mock.calls[2]).toEqual([
+      { id: "incoming-source" }, false, expect.any(AbortSignal), 47, {}, undefined, false, { forceGateway: true, conversion: "video" },
+    ]);
+    if (success) player.snapshot = { ...player.snapshot, state: "playing", error: null,
+      diagnostics: { engine: "hls.js", transport: "hls", presentedFrames: 1 } };
+    emit();
+    await vi.advanceTimersByTimeAsync(80);
+    expect(await outcome).toBe(success ? "completed" : "rolled back");
+    expect(controller.leaseId).toBe(success ? "encoded" : "parked");
+    expect(api.release.mock.calls[1]).toEqual([success ? "/api/playback/parked" : "/api/playback/encoded"]);
+    expect(api.admit).toHaveBeenCalledTimes(3);
+    expect(failure).not.toHaveBeenCalled();
+  });
+
+  it("a classified refusal survives a later generic decoder error on the same open", async () => {
+    const { controller, player, api, emit } = setup();
+    api.admit.mockResolvedValueOnce(copiedLease()).mockResolvedValueOnce(copiedLease("converted", { video_mode: "encode" }));
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    player.open.mockImplementationOnce(async () => {
+      player.snapshot = { ...player.snapshot, state: "error", error: {
+        code: "unsupported-format", reason: "container", message: "HLS refused",
+      } };
+      emit();
+      player.snapshot = { ...player.snapshot, error: { code: "connection-failed", message: "HTML media error" } };
+      emit();
+      throw new Error("Generic decoder error");
+    });
+    await controller.start(card, { id: "original" }, false);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(api.admit.mock.calls[1][7]).toEqual({ forceGateway: true, conversion: "video" });
+    expect(controller.leaseId).toBe("converted");
+  });
+
+  it("keeps native decoder details private when the playlist is available", async () => {
+    const { controller, api, player } = setup();
+    api.admit.mockResolvedValueOnce(copiedLease());
+    player.open.mockRejectedValueOnce(new PlayerOperationError("unsupported-format", "Decoder https://media.example/private", { code: 4 }));
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 200 })));
+    await expect(controller.start(card, { id: "original" }, false)).rejects.toThrow("This video could not play. Try again or choose another source.");
+    expect(api.admit).toHaveBeenCalledOnce();
+  });
+
+  it("times out a stalled status check without requesting conversion", async () => {
+    vi.useFakeTimers();
+    const { controller, api, player } = enhancedSetup();
+    api.admit.mockResolvedValueOnce(copiedLease());
+    player.open.mockRejectedValueOnce(new PlayerOperationError("connection-failed", "HTML media error", { code: 2 }));
+    const fetch = vi.fn((_request: Request, _init: RequestInit) => new Promise<Response>(() => {}));
+    vi.stubGlobal("fetch", fetch);
+    const failed = expect(controller.start(card, { id: "original" }, false)).rejects.toThrow("The stream connection failed.");
+    await vi.advanceTimersByTimeAsync(2000);
+    await failed;
+    expect(fetch.mock.calls[0][1].signal?.aborted).toBe(true);
+    expect(api.admit).toHaveBeenCalledOnce();
+    expect(api.release.mock.calls).toEqual([["/api/playback/copy"]]);
+  });
+
+  it("a native MEDIA_ERR_ABORTED does not probe a playlist or start another attempt", async () => {
+    const { controller, api, player } = enhancedSetup();
+    api.admit.mockResolvedValueOnce(copiedLease());
+    player.open.mockRejectedValueOnce(new PlayerOperationError("prepare-failed", "Cancelled", { code: 1 }));
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    await expect(controller.start(card, { id: "original" }, false)).rejects.toMatchObject({ name: "AbortError" });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(api.release.mock.calls).toEqual([["/api/playback/copy"]]);
+    expect(api.admit).toHaveBeenCalledOnce();
+  });
+
+  it("retires a current native cancellation after open without renewing or converting the failed session", async () => {
+    vi.useFakeTimers();
+    const { controller, api, player, emit, failure } = enhancedSetup();
+    api.admit.mockResolvedValueOnce({ ...copiedLease(), renew_after_seconds: 1 });
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    await controller.start(card, { id: "original" }, false);
+    player.snapshot = { ...player.snapshot, state: "error",
+      error: { code: "connection-failed", message: "Decoder https://media.example/private", cause: { code: 1 } } };
+    emit();
+    emit();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(api.call).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(api.admit).toHaveBeenCalledOnce();
+    expect(api.release.mock.calls).toEqual([["/api/playback/copy"]]);
+    expect(controller.leaseId).toBeUndefined();
+    expect(failure).toHaveBeenCalledOnce();
+    expect(failure.mock.calls[0][0].message).toBe("Playback was interrupted. Retry playback or choose another source.");
+  });
+
+  it.each([
+    [403, "Media authorization was refused."],
+    [404, "This stream is unavailable."],
+    [410, "Playback authorization expired."],
+    [502, "The stream connection failed."],
+  ] as const)("a hidden HTTP %i fails without conversion or exposing the media capability", async (status, message) => {
+    const { controller, api, player } = enhancedSetup();
+    api.admit.mockResolvedValueOnce(copiedLease());
+    player.open.mockRejectedValueOnce(new PlayerOperationError("unsupported-format", "Decoder https://media.example/private", { code: 4 }));
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status })));
+    await expect(controller.start(card, { id: "original" }, false)).rejects.toThrow(message);
+    expect(api.release.mock.calls).toEqual([["/api/playback/copy"]]);
+    expect(api.admit).toHaveBeenCalledOnce();
+  });
+
+  it.each([406, 410])("a delayed HTTP %i cannot affect a lease readmitted by the heartbeat", async status => {
+    vi.useFakeTimers();
+    const { controller, api, player, emit, failure } = setup();
+    const source = { id: "original" };
+    api.admit.mockResolvedValueOnce({ ...copiedLease(), renew_after_seconds: 1 })
+      .mockResolvedValueOnce(copiedLease("renewed", { url: "https://media.example/media/renewed/token/index.m3u8" }));
+    api.call.mockRejectedValueOnce(new RemoteError(404, "playback_not_found", "Playback expired."));
+    api.sources.mockResolvedValueOnce([source]);
+    let reply!: (response: Response) => void;
+    const fetch = vi.fn((_request: Request, _init: RequestInit) => new Promise<Response>(resolve => { reply = resolve; }));
+    vi.stubGlobal("fetch", fetch);
+    await controller.start(card, source, false);
+    player.snapshot = { ...player.snapshot, state: "error", error: { code: "unsupported-format", message: "HTML media error" } };
+    emit();
+    expect(fetch).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(controller.leaseId).toBe("renewed");
+    expect(fetch.mock.calls[0][1].signal?.aborted).toBe(true);
+    reply(new Response(null, { status }));
+    await vi.advanceTimersByTimeAsync(1);
+    expect(controller.leaseId).toBe("renewed");
+    expect(api.admit).toHaveBeenCalledTimes(2);
+    expect(api.release.mock.calls).toEqual([["/api/playback/copy"]]);
+    expect(failure).not.toHaveBeenCalled();
+  });
+
+  it.each(["stop", "source change", "profile change"])("discards a late refusal after %s", async action => {
+    const { controller, api, player, failure } = enhancedSetup();
+    const session = Object.assign(api, { scopeEpoch: 1 });
+    api.admit.mockResolvedValueOnce(copiedLease()).mockResolvedValueOnce(lease("other"));
+    player.open.mockRejectedValueOnce(new PlayerOperationError("unsupported-format", "HTML media error", { code: 4 }));
+    let reply!: (response: Response) => void;
+    const fetch = vi.fn((_request: Request, _init: RequestInit) => new Promise<Response>(resolve => { reply = resolve; }));
+    vi.stubGlobal("fetch", fetch);
+    const opening = controller.start(card, { id: "original" }, false);
+    const cancelled = expect(opening).rejects.toMatchObject({ name: "AbortError" });
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+    if (action === "stop") await controller.stop();
+    else if (action === "source change") await controller.start(card, { id: "next" }, false);
+    else session.scopeEpoch++;
+    reply(new Response(null, { status: 406 }));
+    await cancelled;
+    if (action !== "profile change") expect(fetch.mock.calls[0][1].signal?.aborted).toBe(true);
+    expect(api.release.mock.calls).toEqual([["/api/playback/copy"]]);
+    expect(api.admit).toHaveBeenCalledTimes(action === "source change" ? 2 : 1);
+    expect(controller.leaseId).toBe(action === "source change" ? "other" : undefined);
+    expect(failure).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])("an already encoded admission never restarts the delivery ladder or exposes decoder details (direct=%s)", async direct => {
+    const { controller, player, api, emit, publish, failure } = enhancedSetup();
+    api.admit.mockResolvedValueOnce(copiedLease("auto-encoded", { video_mode: "encode", mode: "transcode" }));
+    const refused = new PlayerOperationError("unsupported-format", "Decoder https://media.example/private", { code: 4 });
+    player.open.mockImplementationOnce(async () => {
+      player.snapshot = { ...player.snapshot, state: "error", error: refused.toFailure() };
+      emit();
+      throw refused;
+    });
+    const start = startSourceCandidate({
+      player: controller, source: { id: "selected" }, action: { card, label: "Play", resume: true, source_selection: "ask" },
+      direct, manual: true, replacing: false, position: () => 90, current: () => true, notify: vi.fn(),
+    });
+    await expect(start).rejects.toThrow("This video could not play. Try again or choose another source.");
+    expect(api.admit).toHaveBeenCalledOnce();
+    expect(api.release.mock.calls).toEqual([["/api/playback/auto-encoded"]]);
+    expect(failure).not.toHaveBeenCalled();
+    expect(JSON.stringify(publish.mock.calls)).not.toContain("media.example/private");
+  });
+
+  it("releases the new encode before reporting a sanitized handoff failure", async () => {
+    vi.useFakeTimers();
+    const { controller, api, player } = setup();
+    api.admit.mockResolvedValueOnce(copiedLease()).mockResolvedValueOnce(copiedLease("encoded", { video_mode: "encode" }));
+    let release!: () => void;
+    api.release.mockResolvedValueOnce(undefined)
+      .mockImplementationOnce(() => new Promise<void>(resolve => { release = resolve; }));
+    player.open.mockImplementationOnce(async () => {
+      player.stop.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("Decoder https://media.example/private"));
+      throw new PlayerOperationError("unsupported-format", "HLS refused", undefined, "container");
+    });
+    const settled = vi.fn();
+    const opening = controller.start(card, { id: "original" }, false).catch(error => settled(error.message));
+    await vi.advanceTimersByTimeAsync(1_200);
+    expect(api.release.mock.calls).toEqual([["/api/playback/copy"], ["/api/playback/encoded"]]);
+    expect(settled).not.toHaveBeenCalled();
+    release();
+    await opening;
+    expect(settled).toHaveBeenCalledExactlyOnceWith("The gateway could not convert this source into a compatible stream. Try again or choose another source.");
+    expect(api.admit).toHaveBeenCalledTimes(2);
+    expect(controller.leaseId).toBeUndefined();
+  });
+
+  it("can still check the retained lease after Back cancels a replacement", async () => {
+    const { controller, api, player, emit, failure } = setup();
+    let finish!: (lease: Lease) => void;
+    api.admit.mockResolvedValueOnce(copiedLease())
+      .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
+      .mockResolvedValueOnce(copiedLease("encoded", { video_mode: "encode" }));
+    const fetch = vi.fn(async () => new Response(null, { status: 406 }));
+    vi.stubGlobal("fetch", fetch);
+    await controller.start(card, { id: "original" }, false);
+    const incoming = controller.replaceSource({ id: "replacement" });
+    expect(controller.cancelPendingStart()).toBe(true);
+    finish(lease("cancelled"));
+    await expect(incoming).rejects.toMatchObject({ name: "AbortError" });
+    expect(controller.leaseId).toBe("copy");
+    player.snapshot = { ...player.snapshot, state: "error", error: { code: "unsupported-format", message: "HTML media error" } };
+    emit();
+    expect(fetch).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(controller.leaseId).toBe("encoded"));
+    expect(api.admit.mock.calls[2][0]).toEqual({ id: "original" });
+    expect(api.release.mock.calls).toEqual([["/api/playback/cancelled"], ["/api/playback/copy"]]);
+    expect(failure).not.toHaveBeenCalled();
+  });
+
+  it("waits for in-flight release and conversion across the automatic startup deadline", async () => {
+    vi.useFakeTimers();
+    const { controller, api, player, emit } = setup();
+    api.admit.mockResolvedValueOnce(copiedLease()).mockResolvedValueOnce(copiedLease("encoded", { video_mode: "encode" }));
+    let release!: () => void;
+    api.release.mockImplementationOnce(() => new Promise<void>(resolve => { release = resolve; }));
+    const settled = vi.fn();
+    const candidate = startSourceCandidate({
+      player: controller, action: { card, label: "Play", resume: false, source_selection: "best" },
+      source: { id: "selected" }, direct: false, manual: false, replacing: false,
+      position: () => 0, current: () => true, notify: vi.fn(),
+    }).then(() => settled("playing"), () => settled("failed"));
+    await vi.advanceTimersByTimeAsync(19_900);
+    player.snapshot = { ...player.snapshot, state: "error", error: {
+      code: "unsupported-format", reason: "container", message: "HLS refused",
+    } };
+    emit();
+    await vi.advanceTimersByTimeAsync(1_200);
+    expect(settled).not.toHaveBeenCalled();
+    release();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(controller.leaseId).toBe("encoded");
+    expect(settled).not.toHaveBeenCalled();
+    player.snapshot = { ...player.snapshot, state: "playing", error: null,
+      diagnostics: { engine: "hls.js", transport: "hls", presentedFrames: 1 } };
+    emit();
+    await vi.advanceTimersByTimeAsync(50);
+    await candidate;
+    expect(settled).toHaveBeenCalledExactlyOnceWith("playing");
+  });
+
+  it("reports a failed conversion open once after a late refusal releases both leases in scope zero", async () => {
+    vi.useFakeTimers();
+    const { controller, api, player, emit, failure } = setup();
+    Object.assign(api, { scopeEpoch: 0 });
+    api.admit.mockResolvedValueOnce(copiedLease())
+      .mockResolvedValueOnce(copiedLease("encoded", { video_mode: "encode", timeline_offset_seconds: 81 }));
+    await controller.start(card, { id: "source" }, false);
+    player.snapshot = { ...player.snapshot, state: "playing", time: { positionSeconds: 81, durationSeconds: 600 },
+      diagnostics: { engine: "hls.js", transport: "hls", presentedFrames: 3 } };
+    emit();
+    player.open.mockRejectedValueOnce(new Error("Decoder https://media.example/private"));
+    player.snapshot = { ...player.snapshot, state: "error", error: {
+      code: "unsupported-format", reason: "container", message: "HLS refused",
+    } };
+    emit();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(api.release.mock.calls).toEqual([["/api/playback/copy"], ["/api/playback/encoded"]]);
+    expect(controller.isRetrying).toBe(false);
+    expect(failure).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ code: "compatible_delivery_required" }), 81);
+  });
+
+  it("waits for a slow encoded lease release even if decoder Stop fails and keeps the URL private", async () => {
+    vi.useFakeTimers();
+    const { controller, player, api, emit, failure, publish } = enhancedSetup();
+    api.admit.mockResolvedValueOnce(copiedLease("auto-encoded", { video_mode: "encode", mode: "transcode" }));
+    let release!: () => void;
+    api.release.mockImplementationOnce(() => new Promise<void>(resolve => { release = resolve; }));
+    await controller.start(card, { id: "source" }, false);
+    player.stop.mockRejectedValueOnce(new Error("Decoder stop failed"));
+    player.snapshot = { ...player.snapshot, state: "error", error: {
+      code: "unsupported-format", message: "Decoder https://media.example/private", cause: { code: 4 },
+    } };
+    emit();
+    await vi.advanceTimersByTimeAsync(1200);
+    expect(controller.isRetrying).toBe(true);
+    expect(failure).not.toHaveBeenCalled();
+    release();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(failure).toHaveBeenCalledOnce();
+    expect(controller.isRetrying).toBe(false);
+    expect(failure.mock.calls[0][0].message).toBe("This video could not play. Try again or choose another source.");
+    expect(JSON.stringify(publish.mock.calls)).not.toContain("media.example/private");
+    expect(api.admit).toHaveBeenCalledOnce();
+    expect(api.release.mock.calls).toEqual([["/api/playback/auto-encoded"]]);
+  });
+
+  it.each([false, true])("stops after one failed conversion even when a direct request returned a gateway lease (direct=%s)", async direct => {
+    const { controller, player, api, emit } = enhancedSetup();
+    api.admit.mockResolvedValueOnce(copiedLease("copy", { timeline_offset_seconds: 90 }))
+      .mockResolvedValueOnce(copiedLease("encoded", { video_mode: "encode" }));
+    const denied = new PlayerOperationError("unsupported-format", "internal https://media.example/private", undefined, "container");
+    const failOpen = async () => {
+      player.snapshot = { ...player.snapshot, state: "error", error: denied.toFailure() };
+      emit();
+      throw denied;
+    };
+    player.open.mockImplementationOnce(failOpen).mockImplementationOnce(failOpen);
+    const start = startSourceCandidate({
+      player: controller, source: { id: "selected" }, action: { card, label: "Play", resume: true, source_selection: "ask" },
+      direct, manual: true, replacing: false, position: () => 90, current: () => true, notify: vi.fn(),
+    });
+    await expect(start).rejects.toThrow("The gateway could not convert this source into a compatible stream. Try again or choose another source.");
+    expect(api.admit.mock.calls.map(call => call[7])).toEqual([
+      direct ? undefined : { capabilities: enhancedCaps },
+      { capabilities: enhancedCaps, forceGateway: true, conversion: "video" },
+    ]);
+    expect(api.release.mock.calls).toEqual([["/api/playback/copy"], ["/api/playback/encoded"]]);
+    expect(controller.leaseId).toBeUndefined();
+  });
+
+  it("verifies an opaque HTML failure once against the live media playlist and resumes the selected tracks paused", async () => {
+    const { controller, player, api, emit, failure } = enhancedSetup();
+    api.admit.mockResolvedValueOnce(copiedLease("copy", {
+      url: "https://media.example/media/copy/token/master.m3u8",
+      audio_tracks: [{ input_index: 3, selected: true }],
+      subtitle_tracks: [{ input_index: 5, selected: true }],
+    })).mockResolvedValueOnce(copiedLease("converted", { video_mode: "encode" }));
+    let confirm!: (response: Response) => void;
+    const fetch = vi.fn((_request: Request) => new Promise<Response>(resolve => { confirm = resolve; }));
+    vi.stubGlobal("fetch", fetch);
+    const source = { id: "episode-source" };
+    await controller.start(card, source, false);
+    player.snapshot = { ...player.snapshot, state: "playing", time: { positionSeconds: 97.75, durationSeconds: 1200 },
+      diagnostics: { engine: "native-html", transport: "hls", presentedFrames: 45 } };
+    emit();
+    await controller.setPlaying(false);
+    expect(fetch).not.toHaveBeenCalled();
+    player.snapshot = { ...player.snapshot, state: "error",
+      error: { code: "connection-failed", message: "HTML media error 2", cause: { code: 2 } } };
+    emit();
+    emit();
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(fetch.mock.calls[0][0]).toMatchObject({
+      method: "HEAD", url: "https://media.example/media/copy/token/index.m3u8",
+      credentials: "omit", redirect: "error", referrerPolicy: "no-referrer",
+    });
+    expect(api.release).not.toHaveBeenCalled();
+    confirm(new Response(null, { status: 406 }));
+    await vi.waitFor(() => expect(controller.leaseId).toBe("converted"));
+    expect(api.admit.mock.calls[1]).toEqual([
+      source, false, expect.any(AbortSignal), 97.75, { audio_track: 3, subtitle_track: 5, subtitles_off: false },
+      undefined, false, { capabilities: enhancedCaps, forceGateway: true, conversion: "video" },
+    ]);
+    expect(player.open).toHaveBeenLastCalledWith(expect.objectContaining({ paused: true }));
+    expect(api.release.mock.calls).toEqual([["/api/playback/copy"]]);
+    expect(failure).not.toHaveBeenCalled();
   });
 
   it("escalates mid-playback HTTP 406 compatible_delivery_required to conversion=video at current position and preserves it across seeks", async () => {

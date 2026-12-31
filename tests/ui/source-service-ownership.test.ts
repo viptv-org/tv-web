@@ -157,6 +157,28 @@ it("a direct-to-gateway retry preserves viewer intent while the replacement open
   expect(calls[1][11]).toBe(true);
 });
 
+it.each([true, false])("bounds an automatic retry and exits when its source is cancelled (cancel=%s)", async cancel => {
+  vi.useFakeTimers();
+  try {
+    let current = true;
+    const player = { start: vi.fn(async () => {}), stop: vi.fn(), replaceSource: vi.fn(),
+      hasPlaybackProgress: false, isRetrying: true, leaseId: undefined };
+    const result = startSourceCandidate({
+      player, source: { id: "selected" }, action: {
+        card: { identity: { kind: "movie", id: "fixture", ids: [] }, provider_id: "fixture", title: "Fixture", badges: [] },
+        label: "Play", resume: false, source_selection: "best",
+      },
+      direct: false, manual: false, replacing: false, position: () => 0, current: () => current, notify: vi.fn(),
+    }).catch(error => error);
+    await vi.advanceTimersByTimeAsync(21_000);
+    current = !cancel;
+    await vi.advanceTimersByTimeAsync(cancel ? 25 : 89_000);
+    expect(await result).toMatchObject(cancel ? { name: "AbortError" } : { message: "This source didn’t start playback." });
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it("keeps an automatically selected source while paused Roku recovery awaits native audio", async () => {
   vi.useFakeTimers();
   try {

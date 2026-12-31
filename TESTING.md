@@ -1,3 +1,23 @@
+# Copied HLS refusal recovery
+
+The Chromium playback-authority tests serve synthetic H.264/AAC over disposable
+HTTPS. The Vizio entry receives a 406 on the first HLS.js playlist request and
+on a refresh after playback starts. The Web entry simulates native HLS by
+withholding MediaSource for the rejected request, then restores MediaSource so
+the replacement can decode. Both entries request video conversion for the same
+episode at its saved or observed time and acknowledge the replacement's first
+frame. Delaying each DELETE response by 1.2 seconds verifies that automatic
+advance waits for both releases when conversion fails during preparation
+or playlist loading. A controller test also holds release while Stop rejects.
+
+The controller tests cover paused track selection, episode switch and rollback,
+automatic encoding, duplicate errors, timeouts, cancellation, profile and
+source changes, heartbeat re-admission, and missing or expired streams.
+They also verify recovery after cancelling a replacement, reporting a late
+conversion failure, and cleanup across the initial 20-second startup deadline.
+The fixtures simulate the gateway and its conversion. Physical Vizio, iPhone
+and production streams remain unverified.
+
 # Canvas shelf input
 
 When a vertical press reaches a recycled shelf ahead of the browser’s idle

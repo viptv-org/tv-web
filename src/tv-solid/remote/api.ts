@@ -1524,11 +1524,12 @@ export class RemoteTvApi {
         );
       return value;
     } catch (error) {
-      void this.release(
+      const cleanup = this.release(
         id
           ? `/api/playback/${segment(id)}`
           : `/api/playback-requests/${segment(requestId)}`,
       );
+      if (id && conversion === "video") await inScope(cleanup, signal);
       throw error;
     }
   }
