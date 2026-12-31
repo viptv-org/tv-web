@@ -1668,6 +1668,56 @@ describe("1-shot safe-baseline automatic fallback", () => {
     expect(controller.deliveryBadge).toBe("Direct Play");
   });
 
+  it.each([
+    ["live", { live: true }],
+    ["proxied", { mode: "direct" }],
+    ["encoded", { video_mode: "encode" }],
+    ["sound-only", { video_mode: "none" }],
+    ["file", { format: "mp4", url: "https://media.example/media/copy/token/video.mp4" }],
+  ] as const)("a %s delivery cannot trigger the copied VOD recovery path", async (_, delivery) => {
+    const { controller, api, player } = setup();
+    api.admit.mockResolvedValueOnce(copiedLease("other", delivery));
+    const refused = new PlayerOperationError("unsupported-format", "Format unavailable", undefined, "container");
+    player.open.mockRejectedValueOnce(refused);
+    await expect(controller.start(card, { id: "original" }, false)).rejects.toThrow("Format unavailable");
+    expect(api.admit).toHaveBeenCalledOnce();
+  });
+
+  it("a classified refusal survives a later generic decoder error on the same open", async () => {
+    const { controller, player, api, emit } = setup();
+    api.admit.mockResolvedValueOnce(copiedLease()).mockResolvedValueOnce(copiedLease("converted", { video_mode: "encode" }));
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    player.open.mockImplementationOnce(async () => {
+      player.snapshot = { ...player.snapshot, state: "error", error: {
+        code: "unsupported-format", reason: "container", message: "HLS refused",
+      } };
+      emit();
+      player.snapshot = { ...player.snapshot, error: { code: "connection-failed", message: "HTML media error" } };
+      emit();
+      throw new Error("Generic decoder error");
+    });
+    await controller.start(card, { id: "original" }, false);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(api.admit.mock.calls[1][7]).toEqual({ forceGateway: true, conversion: "video" });
+    expect(controller.leaseId).toBe("converted");
+  });
+
+  it("times out a stalled status check without requesting conversion", async () => {
+    vi.useFakeTimers();
+    const { controller, api, player } = enhancedSetup();
+    api.admit.mockResolvedValueOnce(copiedLease());
+    player.open.mockRejectedValueOnce(new PlayerOperationError("connection-failed", "HTML media error", { code: 2 }));
+    const fetch = vi.fn((_request: Request, _init: RequestInit) => new Promise<Response>(() => {}));
+    vi.stubGlobal("fetch", fetch);
+    const failed = expect(controller.start(card, { id: "original" }, false)).rejects.toThrow("The stream connection failed.");
+    await vi.advanceTimersByTimeAsync(2000);
+    await failed;
+    expect(fetch.mock.calls[0][1].signal?.aborted).toBe(true);
+    expect(api.admit).toHaveBeenCalledOnce();
+    expect(api.release.mock.calls).toEqual([["/api/playback/copy"]]);
+  });
+
   it("a native MEDIA_ERR_ABORTED does not probe a playlist or start another attempt", async () => {
     const { controller, api, player } = enhancedSetup();
     api.admit.mockResolvedValueOnce(copiedLease());

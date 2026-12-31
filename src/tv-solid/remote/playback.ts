@@ -1580,10 +1580,13 @@ export class RemotePlayback {
       !!this.source
     );
   }
+  private htmlPlayer(): boolean {
+    const platform = this.player.capabilities.platform;
+    return !this.nativeTrackSource() && (platform === "vizio" || platform === "html5");
+  }
   private copiedHtmlPlaylist(): string | undefined {
     const delivery = this.lease?.delivery;
-    const platform = this.player.capabilities.platform;
-    if ((platform === "vizio" || platform === "html5") && delivery?.kind === "gateway" &&
+    if (this.htmlPlayer() && delivery?.kind === "gateway" &&
         delivery.video_mode === "copy" && delivery.mode !== "direct" && isHlsDelivery(delivery) &&
         !isLiveDelivery(delivery, this.card, this.source) &&
         this.conversionMode !== "video" && this.conversionMode !== "audio_video") return delivery.url;
@@ -1619,12 +1622,13 @@ export class RemotePlayback {
     this.fail(this.conversionMode === "video" ? new VideoRecoveryError(failure) : new Error(failure.message), true, failure);
   }
   private canEscalateCompatibleDelivery(failure?: PlayerSnapshot["error"]): boolean {
+    const containerRefused = isPlaylistRefusal(failure) && (!this.htmlPlayer() || !!this.copiedHtmlPlaylist());
     const isCopiedHlsStall =
       failure?.code === "performance-limited" && failure?.reason === "rendering";
     const isRokuVideoFailure = this.nativeTrackSource() && failure?.reason === "video-codec";
     return (
       !this.soundRun &&
-      (isPlaylistRefusal(failure) || isCopiedHlsStall || isRokuVideoFailure) &&
+      (containerRefused || isCopiedHlsStall || isRokuVideoFailure) &&
       this.lease?.delivery?.kind === "gateway" &&
       pictureExpected(this.lease.delivery) &&
       this.lease.delivery.video_mode !== "encode" &&
