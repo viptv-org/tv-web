@@ -1590,6 +1590,7 @@ export class RemotePlayback {
   }
   private decoderFailed(failure: PlayerFailure) {
     const playlist = this.copiedHtmlPlaylist();
+    if (playlist && this.admitting) return;
     if ((playlist || this.conversionMode === "video") && this.openingActive) {
       if (!isPlaylistRefusal(this.openingFailure)) {
         this.openingError = new Error(failure.message);
@@ -1598,13 +1599,17 @@ export class RemotePlayback {
       return;
     }
     const signal = this.operation?.signal;
-    if (playlist && signal && !this.admitting && hiddenPlaylistStatus(failure)) {
+    if (playlist && signal && hiddenPlaylistStatus(failure)) {
       if (signal.aborted || this.checkingPlaylist === signal) return;
       this.clearStallWatchdogs();
       this.checkingPlaylist = signal;
       void checkPlaylistRefusal(playlist, signal).then(confirmed => {
         if (this.checkingPlaylist === signal) this.checkingPlaylist = undefined;
-        if (signal.aborted || this.api.scopeEpoch !== this.leaseScopeEpoch) return;
+        if (signal.aborted) return;
+        if (this.api.scopeEpoch !== this.leaseScopeEpoch) {
+          void this.stop();
+          return;
+        }
         const result = confirmed ?? failure;
         this.fail(new Error(result.message), true, result);
       });
@@ -1708,6 +1713,7 @@ export class RemotePlayback {
       const retainedProvider = this.providerIntent();
       const retryIntent = this.intentGeneration;
       const retryExternal = this.externalIntent;
+      const retryEpoch = this.leaseScopeEpoch;
       const resetBaseline = this.shouldResetEscalationToBaseline(decoderFailure);
       this.fallbackStage = undefined;
       this.fallbackRetry = undefined;
@@ -1716,7 +1722,7 @@ export class RemotePlayback {
       void (async () => {
         try {
           try { await this.stopCurrent(true); } catch { /* dead decoder already errored */ }
-          if (retryIntent !== this.intentGeneration) return;
+          if (retryIntent !== this.intentGeneration || retryEpoch !== this.api.scopeEpoch) return;
           await this.startInternal(card, source, false, {
             position, selection, forceGateway: true, safeBaseline: resetBaseline, conversion: "video",
             preservedProvider: retainedProvider, isFallback: true, preserveIntent: true,
@@ -1897,6 +1903,7 @@ export class RemotePlayback {
       preserveIntent = false, sound, episodeSignal, retainLeaseId, restoreLease, restoredNative,
     }: PlaybackStartOptions,
   ): Promise<void> {
+    const epoch = this.api.scopeEpoch;
     const pendingSoundProof = retireForSeek ? this.soundPendingConfirmation : undefined;
     if (!isFallback) {
       if ((this.source ?? this.soundOrigin?.source)?.id !== source.id) this.soundAttempted = false;
@@ -1956,7 +1963,7 @@ export class RemotePlayback {
     try {
       if (!restoreLease && !directMode && !safeBaseline && typeof this.api.resolveCapabilities === "function") {
         capabilities = await this.api.resolveCapabilities(undefined, this.nativeTrackSource());
-        if (intent !== this.intentGeneration || admitScope.signal.aborted)
+        if (intent !== this.intentGeneration || admitScope.signal.aborted || this.api.scopeEpoch !== epoch)
           throw new DOMException("Playback cancelled", "AbortError");
       }
       const passCapabilities = !directMode && !safeBaseline && capabilities &&
@@ -1985,7 +1992,7 @@ export class RemotePlayback {
     } finally {
       if (this.operation === admitScope) this.admitting = false;
     }
-    if (intent !== this.intentGeneration || episodeSignal?.aborted) {
+    if (intent !== this.intentGeneration || episodeSignal?.aborted || this.api.scopeEpoch !== epoch) {
       void this.api.release(`/api/playback/${segment(lease.id)}`);
       this.discardPending(intent);
       throw new DOMException("Playback cancelled", "AbortError");
@@ -2029,7 +2036,7 @@ export class RemotePlayback {
     this.admitting = true;
     try {
       await inScope(retiring, handoff.signal);
-      if (intent !== this.intentGeneration)
+      if (intent !== this.intentGeneration || this.api.scopeEpoch !== epoch)
         throw new DOMException("Playback cancelled", "AbortError");
     } catch (error) {
       void this.api.release(`/api/playback/${segment(lease.id)}`);
@@ -2170,6 +2177,10 @@ export class RemotePlayback {
       const playlist = this.copiedHtmlPlaylist();
       const confirmed = generation === this.generation && intent === this.intentGeneration && !isAbortError(error) &&
         playlist && hiddenPlaylistStatus(failure) ? await checkPlaylistRefusal(playlist, scope.signal) : undefined;
+      if (playlist && (scope.signal.aborted || epoch !== this.api.scopeEpoch || episodeSignal?.aborted)) {
+        if (generation === this.generation && intent === this.intentGeneration) await this.stopCurrent(false);
+        throw new DOMException("Playback cancelled", "AbortError");
+      }
       const escalateCompatible =
         !sound &&
         generation === this.generation &&
@@ -2194,13 +2205,16 @@ export class RemotePlayback {
           await this.stopCurrent(false);
         }
       }
-      if (escalateCompatible && intent === this.intentGeneration) {
+      if ((escalateCompatible || canFallback) &&
+          (intent !== this.intentGeneration || epoch !== this.api.scopeEpoch || episodeSignal?.aborted))
+        throw new DOMException("Playback cancelled", "AbortError");
+      if (escalateCompatible) {
         return await this.startInternal(card, source, false, {
           position: retryPosition, selection: retrySelection, forceGateway: true, conversion: "video",
           preservedProvider: retainedProvider, isFallback: true, preserveIntent: true, episodeSignal,
         });
       }
-      if (canFallback && stage && retry && intent === this.intentGeneration) {
+      if (canFallback && stage && retry) {
         return await this.startInternal(retry.card, retry.source, retry.resume, {
           position: retryPosition, selection: retry.selection,
           safeBaseline: stage === "baseline", forceGateway: stage === "gateway",

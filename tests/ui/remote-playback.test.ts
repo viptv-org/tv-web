@@ -1396,6 +1396,13 @@ describe("1-shot safe-baseline automatic fallback", () => {
     return f;
   }
 
+  function copiedLease(id = "copy", delivery: Partial<Delivery> = {}): Lease {
+    return { ...lease(id), delivery: {
+      kind: "gateway", format: "hls", mode: "remux", video_mode: "copy",
+      url: "https://media.example/media/copy/token/index.m3u8", ...delivery,
+    } };
+  }
+
   it("retries once with safeBaseline when open() rejects before the first frame on an enhanced gateway attempt", async () => {
     const { controller, api, player, failure } = enhancedSetup();
     api.admit
@@ -1661,14 +1668,33 @@ describe("1-shot safe-baseline automatic fallback", () => {
     expect(controller.deliveryBadge).toBe("Direct Play");
   });
 
+  it.each(["stop", "source change", "profile change"])("discards a late refusal after %s", async action => {
+    const { controller, api, player, failure } = enhancedSetup();
+    const session = Object.assign(api, { scopeEpoch: 1 });
+    api.admit.mockResolvedValueOnce(copiedLease()).mockResolvedValueOnce(lease("other"));
+    player.open.mockRejectedValueOnce(new PlayerOperationError("unsupported-format", "HTML media error", { code: 4 }));
+    let reply!: (response: Response) => void;
+    const fetch = vi.fn((_request: Request, _init: RequestInit) => new Promise<Response>(resolve => { reply = resolve; }));
+    vi.stubGlobal("fetch", fetch);
+    const opening = controller.start(card, { id: "original" }, false);
+    const cancelled = expect(opening).rejects.toMatchObject({ name: "AbortError" });
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+    if (action === "stop") await controller.stop();
+    else if (action === "source change") await controller.start(card, { id: "next" }, false);
+    else session.scopeEpoch++;
+    reply(new Response(null, { status: 406 }));
+    await cancelled;
+    if (action !== "profile change") expect(fetch.mock.calls[0][1].signal?.aborted).toBe(true);
+    expect(api.release.mock.calls).toEqual([["/api/playback/copy"]]);
+    expect(api.admit).toHaveBeenCalledTimes(action === "source change" ? 2 : 1);
+    expect(controller.leaseId).toBe(action === "source change" ? "other" : undefined);
+    expect(failure).not.toHaveBeenCalled();
+  });
+
   it.each([false, true])("stops after one failed conversion even when a direct request returned a gateway lease (direct=%s)", async direct => {
     const { controller, player, api, emit } = enhancedSetup();
-    const delivery: Delivery = {
-      kind: "gateway", format: "hls", mode: "remux", video_mode: "copy",
-      url: "https://media.example/media/copy/token/index.m3u8", timeline_offset_seconds: 90,
-    };
-    api.admit.mockResolvedValueOnce({ ...lease("copy"), delivery })
-      .mockResolvedValueOnce({ ...lease("encoded"), delivery: { ...delivery, video_mode: "encode" } });
+    api.admit.mockResolvedValueOnce(copiedLease("copy", { timeline_offset_seconds: 90 }))
+      .mockResolvedValueOnce(copiedLease("encoded", { video_mode: "encode" }));
     const denied = new PlayerOperationError("unsupported-format", "internal https://media.example/private", undefined, "container");
     const failOpen = async () => {
       player.snapshot = { ...player.snapshot, state: "error", error: denied.toFailure() };
@@ -1691,14 +1717,11 @@ describe("1-shot safe-baseline automatic fallback", () => {
 
   it("verifies an opaque HTML failure once against the live media playlist and resumes the selected tracks paused", async () => {
     const { controller, player, api, emit, failure } = enhancedSetup();
-    const delivery: Delivery = {
-      kind: "gateway", format: "hls", mode: "remux", video_mode: "copy",
+    api.admit.mockResolvedValueOnce(copiedLease("copy", {
       url: "https://media.example/media/copy/token/master.m3u8",
       audio_tracks: [{ input_index: 3, selected: true }],
       subtitle_tracks: [{ input_index: 5, selected: true }],
-    };
-    api.admit.mockResolvedValueOnce({ ...lease("copy"), delivery })
-      .mockResolvedValueOnce({ ...lease("converted"), delivery: { ...delivery, video_mode: "encode" } });
+    })).mockResolvedValueOnce(copiedLease("converted", { video_mode: "encode" }));
     let confirm!: (response: Response) => void;
     const fetch = vi.fn((_request: Request) => new Promise<Response>(resolve => { confirm = resolve; }));
     vi.stubGlobal("fetch", fetch);
