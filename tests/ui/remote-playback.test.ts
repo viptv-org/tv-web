@@ -1703,6 +1703,15 @@ describe("1-shot safe-baseline automatic fallback", () => {
     expect(controller.leaseId).toBe("converted");
   });
 
+  it("keeps native decoder details private when the playlist is available", async () => {
+    const { controller, api, player } = setup();
+    api.admit.mockResolvedValueOnce(copiedLease());
+    player.open.mockRejectedValueOnce(new PlayerOperationError("unsupported-format", "Decoder https://media.example/private", { code: 4 }));
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 200 })));
+    await expect(controller.start(card, { id: "original" }, false)).rejects.toThrow("This video could not play. Try again or choose another source.");
+    expect(api.admit).toHaveBeenCalledOnce();
+  });
+
   it("times out a stalled status check without requesting conversion", async () => {
     vi.useFakeTimers();
     const { controller, api, player } = enhancedSetup();

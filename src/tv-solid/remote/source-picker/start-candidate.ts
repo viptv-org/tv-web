@@ -1,6 +1,11 @@
 import { SoundRecoveryError, VideoRecoveryError, type RemotePlayback } from "../playback";
 import type { Source, TitleAction } from "../types";
 
+function stopFallback(error: unknown): boolean {
+  return error instanceof SoundRecoveryError || error instanceof VideoRecoveryError ||
+    (error instanceof DOMException && error.name === "AbortError");
+}
+
 export async function startSourceCandidate(options: {
   player: Pick<RemotePlayback, "replaceSource" | "start" | "stop" | "hasPlaybackProgress" | "leaseId"> & { isRetrying?: boolean; requiresInspectedDelivery?: boolean; awaitingSoundConfirmation?: boolean };
   source: Source; action: TitleAction; direct: boolean; manual: boolean; replacing: boolean; preserveIntent?: boolean; position: () => number;
@@ -16,8 +21,7 @@ export async function startSourceCandidate(options: {
     try {
       await player.replaceSource(source, false, true);
     } catch (error) {
-      if (error instanceof SoundRecoveryError || error instanceof VideoRecoveryError || (error instanceof DOMException && error.name === "AbortError"))
-        throw error;
+      if (stopFallback(error)) throw error;
       if (!options.current()) throw new DOMException("Playback cancelled", "AbortError");
       await player.stop().catch(() => {});
       if (!options.current()) throw new DOMException("Playback cancelled", "AbortError");
@@ -55,8 +59,7 @@ export async function startSourceCandidate(options: {
         options.preserveIntent === true,
       );
     } catch (error) {
-      if (error instanceof SoundRecoveryError || error instanceof VideoRecoveryError || (error instanceof DOMException && error.name === "AbortError"))
-        throw error;
+      if (stopFallback(error)) throw error;
       if (!options.current()) throw new DOMException("Playback cancelled", "AbortError");
       await player.stop().catch(() => {});
       if (!options.current()) throw new DOMException("Playback cancelled", "AbortError");

@@ -1607,15 +1607,14 @@ export class RemotePlayback {
       if (signal.aborted || this.checkingPlaylist === signal) return;
       this.clearStallWatchdogs();
       this.checkingPlaylist = signal;
-      void checkPlaylistRefusal(playlist, signal).then(confirmed => {
+      void checkPlaylistRefusal(playlist, signal).then(result => {
         if (this.checkingPlaylist === signal) this.checkingPlaylist = undefined;
         if (signal.aborted) return;
         if (this.api.scopeEpoch !== this.leaseScopeEpoch) {
           void this.stop();
           return;
         }
-        const result = confirmed ?? failure;
-        this.fail(new Error(result.message), !confirmed || isPlaylistRefusal(confirmed), result);
+        this.fail(new Error(result.message), !result.reason || isPlaylistRefusal(result), result);
       });
       return;
     }
@@ -2194,7 +2193,7 @@ export class RemotePlayback {
         !isAbortError(error) &&
         this.canEscalateCompatibleDelivery(observed);
       const canFallback =
-        !confirmed &&
+        !confirmed?.reason &&
         generation === this.generation &&
         intent === this.intentGeneration &&
         this.fallbackStage !== undefined &&

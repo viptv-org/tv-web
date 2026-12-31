@@ -17,15 +17,22 @@ export function hiddenPlaylistStatus(failure?: PlayerFailure | null): boolean {
     ["unsupported-format", "connection-failed", "prepare-failed"].includes(failure.code);
 }
 
-export async function checkPlaylistRefusal(url: string, signal: AbortSignal): Promise<PlayerFailure | undefined> {
+const connectionFailure: PlayerFailure = {
+  code: "connection-failed", reason: "network", message: "The stream connection failed.",
+};
+const unknownFailure: PlayerFailure = {
+  code: "prepare-failed", message: "This video could not play. Try again or choose another source.",
+};
+
+export async function checkPlaylistRefusal(url: string, signal: AbortSignal): Promise<PlayerFailure> {
   const request = new AbortController();
   const cancel = () => request.abort();
-  if (signal.aborted) return;
+  if (signal.aborted) return unknownFailure;
   signal.addEventListener("abort", cancel, { once: true });
   const timer = setTimeout(cancel, 2000);
   try {
     const playlist = new URL(url);
-    if (!/\/media\/[\w-]+\/[\w-]+\/(?:master|index)\.m3u8$/.test(playlist.pathname)) return;
+    if (!/\/media\/[\w-]+\/[\w-]+\/(?:master|index)\.m3u8$/.test(playlist.pathname)) return unknownFailure;
     // Gateway masters point at index.m3u8. Only the media playlist reports the copy refusal.
     playlist.pathname = playlist.pathname.replace(/master\.m3u8$/, "index.m3u8");
     const head = sessionMediaRequest(url, playlist, { method: "HEAD" });
@@ -38,7 +45,7 @@ export async function checkPlaylistRefusal(url: string, signal: AbortSignal): Pr
       return { code: "expired-source", reason: "authorization", message: "Playback authorization expired." };
     if (response.status === 404)
       return { code: "connection-failed", reason: "network", message: "This stream is unavailable." };
-    if (!response.ok) return connectionFailure;
+    return response.ok ? unknownFailure : connectionFailure;
   } catch {
     return connectionFailure;
   } finally {
@@ -46,7 +53,3 @@ export async function checkPlaylistRefusal(url: string, signal: AbortSignal): Pr
     signal.removeEventListener("abort", cancel);
   }
 }
-
-const connectionFailure: PlayerFailure = {
-  code: "connection-failed", reason: "network", message: "The stream connection failed.",
-};
