@@ -1802,9 +1802,20 @@ export class RemotePlayback {
     // A terminal decoder failure retires its lease. Only an admission failure
     // with a still-live outgoing lease can retain a replacement binding.
     this.sourceRetry = undefined;
-    this.intentGeneration++;
+    const failedIntent = ++this.intentGeneration;
+    const report = () => this.failure(error, Number.isFinite(position) ? Math.max(0, position) : undefined);
+    if (this.encodedVideo() && !this.started) {
+      const epoch = this.leaseScopeEpoch;
+      this.fallbackInProgress = true;
+      void this.stopCurrent(true).catch(() => {}).then(() => {
+        if (failedIntent !== this.intentGeneration) return;
+        this.fallbackInProgress = false;
+        if (epoch === this.api.scopeEpoch) report();
+      });
+      return;
+    }
     void this.stopCurrent(false).catch(() => {});
-    this.failure(error, Number.isFinite(position) ? Math.max(0, position) : undefined);
+    report();
   }
   private schedule() {
     clearTimeout(this.heartbeat);

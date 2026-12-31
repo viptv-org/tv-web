@@ -6,10 +6,12 @@ on a refresh after playback starts. The Web entry simulates native HLS by
 withholding MediaSource for the rejected request, then restores MediaSource so
 the replacement can decode. Both entries request video conversion for the same
 episode at its saved or observed time and acknowledge the replacement's first
-frame. A second refusal releases both leases before automatic source advance.
+frame. Delaying each DELETE response by 1.2 seconds verifies that a second
+refusal releases both leases before automatic source advance.
 
-The controller tests cover paused track selection, duplicate errors, timeouts,
-cancellation, profile and source changes, and missing or expired streams.
+The controller tests cover paused track selection, episode switch and rollback,
+automatic encoding, duplicate errors, timeouts, cancellation, profile and
+source changes, heartbeat re-admission, and missing or expired streams.
 The fixtures simulate the gateway and its conversion. Physical Vizio, iPhone
 and production streams remain unverified.
 

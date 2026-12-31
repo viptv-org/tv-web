@@ -1882,12 +1882,18 @@ describe("1-shot safe-baseline automatic fallback", () => {
   it("retires an automatically encoded lease after a late decoder error without exposing its URL", async () => {
     const { controller, player, api, emit, failure, publish } = enhancedSetup();
     api.admit.mockResolvedValueOnce(copiedLease("auto-encoded", { video_mode: "encode", mode: "transcode" }));
+    let release!: () => void;
+    api.release.mockImplementationOnce(() => new Promise<void>(resolve => { release = resolve; }));
     await controller.start(card, { id: "source" }, false);
     player.snapshot = { ...player.snapshot, state: "error", error: {
       code: "unsupported-format", message: "Decoder https://media.example/private", cause: { code: 4 },
     } };
     emit();
+    expect(controller.isRetrying).toBe(true);
+    expect(failure).not.toHaveBeenCalled();
+    release();
     await vi.waitFor(() => expect(failure).toHaveBeenCalledOnce());
+    expect(controller.isRetrying).toBe(false);
     expect(failure.mock.calls[0][0].message).toBe("This video could not play. Try again or choose another source.");
     expect(JSON.stringify(publish.mock.calls)).not.toContain("media.example/private");
     expect(api.admit).toHaveBeenCalledOnce();
