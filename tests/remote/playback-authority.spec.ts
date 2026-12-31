@@ -16,54 +16,59 @@ async function copiedEpisode(page: Page, origin: string) {
   return { starts, requests: fixture.requests };
 }
 
-for (const mode of ["native HLS", "HLS.js", "HLS.js playlist refresh"])
-test(`${mode} refusal converts the same episode before automatic source advance`, async ({ page, baseURL }) => {
-  const { starts, requests } = await copiedEpisode(page, baseURL!);
-  if (mode === "native HLS") await page.addInitScript(() => {
-    const native = HTMLMediaElement.prototype.canPlayType;
-    const mse = window.MediaSource;
-    Object.defineProperty(window, "MediaSource", { configurable: true, value: undefined });
-    HTMLMediaElement.prototype.canPlayType = function(type) {
-      return /mpegurl/i.test(type) ? "maybe" : native.call(this, type);
-    };
-    document.addEventListener("error", event => {
-      if (event.target instanceof HTMLVideoElement) {
-        Object.defineProperty(window, "MediaSource", { configurable: true, value: mse });
+for (const mode of ["native HLS", "HLS.js", "HLS.js playlist refresh"]) {
+  test(`${mode} refusal converts the same episode before automatic source advance`, async ({ page, baseURL }) => {
+    const { starts, requests } = await copiedEpisode(page, baseURL!);
+    if (mode === "native HLS") await page.addInitScript(() => {
+      const native = HTMLMediaElement.prototype.canPlayType;
+      const mse = window.MediaSource;
+      Object.defineProperty(window, "MediaSource", { configurable: true, value: undefined });
+      HTMLMediaElement.prototype.canPlayType = function(type) {
+        return /mpegurl/i.test(type) ? "maybe" : native.call(this, type);
+      };
+      document.addEventListener("error", event => {
+        if (event.target instanceof HTMLVideoElement) {
+          Object.defineProperty(window, "MediaSource", { configurable: true, value: mse });
+        }
+      }, true);
+    });
+    const attempts: string[] = [];
+    const refresh = mode === "HLS.js playlist refresh";
+    let played = false;
+    await page.route("**/media/fixture-playback/token/index.m3u8", async route => {
+      attempts.push(route.request().method());
+      if (refresh && !played) {
+        const media = "#EXTM3U\n#EXT-X-START:TIME-OFFSET=0,PRECISE=YES\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:1\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:EVENT\n" +
+          Array.from({ length: 5 }, (_, i) => `#EXTINF:1.0,\nsegment${i}.ts\n`).join("");
+        return route.fulfill({ contentType: "application/vnd.apple.mpegurl", body: media });
       }
-    }, true);
-  });
-  const attempts: string[] = [];
-  const refresh = mode === "HLS.js playlist refresh";
-  let played = false;
-  await page.route("**/media/fixture-playback/token/index.m3u8", async route => {
-    attempts.push(route.request().method());
-    if (refresh && !played) {
-      const media = "#EXTM3U\n#EXT-X-START:TIME-OFFSET=0,PRECISE=YES\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:1\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:EVENT\n" +
-        Array.from({ length: 5 }, (_, i) => `#EXTINF:1.0,\nsegment${i}.ts\n`).join("");
-      return route.fulfill({ contentType: "application/vnd.apple.mpegurl", body: media });
+      return route.fulfill({ status: 406, json: { error: { code: "compatible_delivery_required" } } });
+    });
+    await page.goto(remoteTvEntry(mode === "native HLS" ? "web" : "vizio", true));
+    await expectTvReady(page);
+    await page.keyboard.press("Enter");
+    if (refresh) {
+      await expect.poll(() => requests.some(r => r.path === "/api/playback/fixture-playback/first-frame")).toBe(true);
+      await expect.poll(() => page.locator("video").evaluate(video => (video as HTMLVideoElement).currentTime)).toBeGreaterThan(0.5);
+      played = true;
     }
-    return route.fulfill({ status: 406, json: { error: { code: "compatible_delivery_required" } } });
+    await expect.poll(() => starts().length, { timeout: 12000 }).toBeGreaterThanOrEqual(2);
+    expect(starts()[1]).toMatchObject({ stream_id: starts()[0].stream_id, force_gateway: true, conversion: "video" });
+    if (refresh) {
+      expect(starts()[1].position).toBeGreaterThan(467);
+      expect(attempts.length).toBeGreaterThanOrEqual(2);
+      expect(attempts).not.toContain("HEAD");
+    } else {
+      expect(starts()[1].position).toBe(467);
+      expect(attempts).toEqual(mode === "native HLS" ? ["GET", "HEAD"] : ["GET"]);
+    }
+    expect(requests.filter(r => r.path === "/api/playback/fixture-playback" && r.method === "DELETE")).toHaveLength(1);
+    await expect.poll(() => requests.some(r => r.path === "/api/playback/fixture-playback-2/first-frame")).toBe(true);
+    await expect(screen(page)).toHaveAttribute("data-tv-player-state", "playing");
+    await expect(screen(page)).toHaveAttribute("data-tv-overlay", "");
+    expect(starts()).toHaveLength(2);
   });
-  await page.goto(remoteTvEntry(mode === "native HLS" ? "web" : "vizio", true));
-  await expectTvReady(page);
-  await page.keyboard.press("Enter");
-  if (refresh) {
-    await expect.poll(() => requests.some(r => r.path === "/api/playback/fixture-playback/first-frame")).toBe(true);
-    await expect.poll(() => page.locator("video").evaluate(video => (video as HTMLVideoElement).currentTime)).toBeGreaterThan(0.5);
-    played = true;
-  }
-  await expect.poll(() => starts().length, { timeout: 12000 }).toBeGreaterThanOrEqual(2);
-  expect(starts()[1]).toMatchObject({ stream_id: starts()[0].stream_id, force_gateway: true, conversion: "video" });
-  if (refresh) expect(starts()[1].position).toBeGreaterThan(467);
-  else expect(starts()[1].position).toBe(467);
-  if (refresh) expect(attempts.filter(method => method === "GET").length).toBeGreaterThanOrEqual(2);
-  else expect(attempts).toEqual(mode === "native HLS" ? ["GET", "HEAD"] : ["GET"]);
-  expect(requests.filter(r => r.path === "/api/playback/fixture-playback" && r.method === "DELETE")).toHaveLength(1);
-  await expect.poll(() => requests.some(r => r.path === "/api/playback/fixture-playback-2/first-frame")).toBe(true);
-  await expect(screen(page)).toHaveAttribute("data-tv-player-state", "playing");
-  await expect(screen(page)).toHaveAttribute("data-tv-overlay", "");
-  expect(starts()).toHaveLength(2);
-});
+}
 
 test("a rejected conversion allows automatic advance only after both leases are released", async ({ page, baseURL }) => {
   const { starts, requests } = await copiedEpisode(page, baseURL!);
@@ -76,8 +81,11 @@ test("a rejected conversion allows automatic advance only after both leases are 
   expect(starts().map(body => [body.stream_id, body.conversion, body.position])).toEqual([
     ["stream-0", undefined, 467], ["stream-0", "video", 467], ["stream-1", undefined, 467],
   ]);
-  expect(requests.filter(r => r.method === "DELETE" && r.path.startsWith("/api/playback/")).map(r => r.path))
-    .toEqual(["/api/playback/fixture-playback", "/api/playback/fixture-playback-2"]);
+  expect(requests.filter(r => r.path === "/api/playback" || (r.method === "DELETE" && r.path.startsWith("/api/playback/")))
+    .map(r => r.path)).toEqual([
+      "/api/playback", "/api/playback/fixture-playback", "/api/playback",
+      "/api/playback/fixture-playback-2", "/api/playback",
+    ]);
 });
 
 async function navigateToLive(page: Page) {
