@@ -1879,6 +1879,29 @@ describe("1-shot safe-baseline automatic fallback", () => {
     expect(JSON.stringify(publish.mock.calls)).not.toContain("media.example/private");
   });
 
+  it("can still check the retained lease after Back cancels a replacement", async () => {
+    const { controller, api, player, emit, failure } = setup();
+    let finish!: (lease: Lease) => void;
+    api.admit.mockResolvedValueOnce(copiedLease())
+      .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
+      .mockResolvedValueOnce(copiedLease("encoded", { video_mode: "encode" }));
+    const fetch = vi.fn(async () => new Response(null, { status: 406 }));
+    vi.stubGlobal("fetch", fetch);
+    await controller.start(card, { id: "original" }, false);
+    const incoming = controller.replaceSource({ id: "replacement" });
+    expect(controller.cancelPendingStart()).toBe(true);
+    finish(lease("cancelled"));
+    await expect(incoming).rejects.toMatchObject({ name: "AbortError" });
+    expect(controller.leaseId).toBe("copy");
+    player.snapshot = { ...player.snapshot, state: "error", error: { code: "unsupported-format", message: "HTML media error" } };
+    emit();
+    expect(fetch).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(controller.leaseId).toBe("encoded"));
+    expect(api.admit.mock.calls[2][0]).toEqual({ id: "original" });
+    expect(api.release.mock.calls).toEqual([["/api/playback/cancelled"], ["/api/playback/copy"]]);
+    expect(failure).not.toHaveBeenCalled();
+  });
+
   it("waits for in-flight release and conversion across the automatic startup deadline", async () => {
     vi.useFakeTimers();
     const { controller, api, player, emit } = setup();

@@ -2408,6 +2408,10 @@ export class RemotePlayback {
     this.pending = undefined;
     this.intentGeneration++;
     this.operation?.abort();
+    if (this.lease) {
+      this.operation = new AbortController();
+      this.admitting = false;
+    }
     return true;
   }
   private async stopCurrent(waitForControl: boolean, keepPicture = false, keepLeaseId?: string) {
