@@ -264,6 +264,7 @@ export interface Channel {
   connection_id: string;
   card: Card;
   group_id?: string;
+  group_name?: string | null;
   source_count?: number;
   favorite?: boolean;
 }

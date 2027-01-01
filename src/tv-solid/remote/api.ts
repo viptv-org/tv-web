@@ -322,6 +322,9 @@ export class RemoteTvApi {
     let response: Response;
     let text: string;
     try {
+      const proxyLiveImages =
+        typeof (globalThis as any).__SolidTVRokuRenderer === "undefined" &&
+        (path.includes("/live/") || path.endsWith("/search") || path.includes("/search?"));
       response = await this.fetcher(this.origin + path, {
         method,
         signal: request.signal,
@@ -329,6 +332,7 @@ export class RemoteTvApi {
         credentials: "omit",
         headers: {
           Accept: "application/json",
+          ...(proxyLiveImages ? { "x-viptv-image-delivery": "proxy" } : {}),
           ...(body === undefined ? {} : { "Content-Type": "application/json" }),
           ...(access ? { Authorization: `Bearer ${access}` } : {}),
         },
@@ -380,7 +384,7 @@ export class RemoteTvApi {
       if (value && typeof value === "object") {
         for (const [key, child] of Object.entries(value)) {
           if (
-            ["poster", "landscape", "logo"].includes(key) &&
+            ["poster", "landscape", "logo", "artwork"].includes(key) &&
             typeof child === "string" &&
             child.startsWith("/api/images/")
           )

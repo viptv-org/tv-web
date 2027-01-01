@@ -79,17 +79,26 @@ test("Live TV uses the KMP preview panel and 150-minute eight-row guide geometry
   expect(fixture.requests.some((r) => r.path.endsWith("/live/channels"))).toBe(true);
 });
 
-test("Live player follows KMP chrome: Audio & subtitles first, Source second, no Pause or seekbar", async ({ page, baseURL }) => {
+test("Live player uses animated pill controls, static live progress bar, and clean header without Pause or seek focus", async ({ page, baseURL }) => {
   const fixture = await installRemoteBackend(page, baseURL!, { media: true, best: true, captionTracks: true });
   await startLive(page, fixture);
 
   await expect(state(page)).toHaveAttribute("data-tv-player-tools", "tracks,sources");
   await expect(state(page)).toHaveAttribute("data-tv-player-timeline-focus", "false");
   const before = await scene(page);
-  expect(before.filter((node) => node.w === 1728 && node.h === 8 && node.y === 936)).toHaveLength(0);
-  expect(before.some((node) => node.text === "Pause" || node.text === "Play")).toBe(false);
-  expect(before.some((node) => node.text === "Audio & subtitles")).toBe(true);
-  expect(before.some((node) => node.text === "Source")).toBe(true);
+  // Static non-focusable progress bar sits on the timeline rail without a seek thumb.
+  expect(before.some((node) => node.w === 1728 && node.h === 8 && node.y === 936)).toBe(true);
+  // Smart top header never prints redundant "Live TV" text; single LIVE indicator lives under the static bar.
+  expect(before.some((node) => node.text === "Live TV")).toBe(false);
+  expect(before.some((node) => node.text === "LIVE" && node.y === 970)).toBe(true);
+  // Animated DOM pill toolbar matches the VOD player without Play/Pause.
+  const buttons = await page.locator('.tv-transport [role="button"]').evaluateAll((els) =>
+    els.map((el) => ({ label: el.getAttribute("aria-label"), current: el.getAttribute("aria-current") })),
+  );
+  expect(buttons).toEqual([
+    { label: "Audio & subtitles", current: "true" },
+    { label: "Source", current: "false" },
+  ]);
 
   // First focus stop opens Audio & subtitles.
   await expect(state(page)).toHaveAttribute("data-tv-source-choice", "0");
@@ -211,7 +220,10 @@ test("Live buffering after the first frame uses a compact spinner instead of the
   expect(drawn.spinner).toBe(true);
   expect(drawn.busy).toBe(false);
   expect(drawn.texts).not.toContain("Buffering…");
+  expect(drawn.texts).not.toContain("Live TV");
   expect(drawn.texts).toContain("LIVE");
-  expect(drawn.texts).toContain("Audio & subtitles");
-  expect(drawn.texts).toContain("Source");
+  const toolbarLabels = await page.locator('.tv-transport [role="button"]').evaluateAll((els) =>
+    els.map((el) => el.getAttribute("aria-label")),
+  );
+  expect(toolbarLabels).toEqual(["Audio & subtitles", "Source"]);
 });

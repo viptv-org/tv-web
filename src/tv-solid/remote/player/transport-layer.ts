@@ -56,6 +56,7 @@ function chip(parent: HTMLElement) {
 export function TransportLayer(props: {
   selected: number;
   playing: boolean;
+  live?: boolean;
   tools: readonly PlayerTool[];
 }) {
   const host = document.getElementById("app");
@@ -84,14 +85,19 @@ export function TransportLayer(props: {
   createEffect(() => {
     const tools = props.tools;
     const selected = props.selected;
+    const live = props.live === true;
     // Switching off a transition mid-press snaps the whole row to its endpoint.
     layer.classList.toggle("tv-still", reducedMotion());
-    while (row.length < tools.length + 1) row.push(chip(layer));
-    while (row.length > tools.length + 1) layer.removeChild(row.pop()!.root);
-    row[0].update("primary", props.playing ? "Pause" : "Play", props.playing ? "pause" : "play", LAYOUT.inset, selected === 0);
+    const count = live ? tools.length : tools.length + 1;
+    while (row.length < count) row.push(chip(layer));
+    while (row.length > count) layer.removeChild(row.pop()!.root);
+    if (!live) {
+      row[0].update("primary", props.playing ? "Pause" : "Play", props.playing ? "pause" : "play", LAYOUT.inset, selected === 0);
+    }
     tools.forEach((tool, index) => {
       const glyph = tool.id === "aspect" ? (tool.icon === "fill" ? "fill" : "player-fit") : "player-" + tool.id;
-      row[index + 1].update(tool.id, tool.label, glyph, tool.x, selected === index + 1);
+      const slot = live ? index : index + 1;
+      row[slot].update(tool.id, tool.label, glyph, tool.x, selected === slot);
     });
   });
   onCleanup(() => {

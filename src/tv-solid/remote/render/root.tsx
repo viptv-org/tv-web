@@ -153,6 +153,7 @@ export function appView(input: {
     deliveryBadge: scenes.deliveryBadge,
     playerSoundOnly: scenes.playerSoundOnly,
     activeAction: tv.activeAction,
+    activeChannel: tv.activeChannel,
     playerLive: scenes.livePlayback,
     playerActions: scenes.playerActions,
     playerTools: scenes.playerTools,
@@ -210,7 +211,7 @@ export interface AppView {
   liveGroup: any; programs: any; guideRowStart: any; guideStart: any; guideWindow: any;
   settingsTabs: any; settingsTab: any; settingsItems: any;
   advancing: any; openingSource: any; hasPresentedFrame: any; startupProgress: any; preparationParent: any; initialBuffering: any; soundRecovery: any; showControls: any; seeking: any; snapshot: any;
-  skipStage: any; activeSegment: any; playbackSegments: any; subtitleCue: any; subtitleAppearance: any; subtitleSyncStatus: any; profilePreferences: any; deliveryBadge: any; playerSoundOnly: any; activeAction: any; playerActions: any; playerTools: any;
+  skipStage: any; activeSegment: any; playbackSegments: any; subtitleCue: any; subtitleAppearance: any; subtitleSyncStatus: any; profilePreferences: any; deliveryBadge: any; playerSoundOnly: any; activeAction: any; activeChannel: any; playerActions: any; playerTools: any;
   choice: any; timelineFocused: any; seek: any; playerLive: () => boolean;
   overlayEntered: any; overlayClosing: any; reportOverlaySettled: any;
   sourceLoading: any; pickerCard: any; sources: any; visibleSources: any; sourcePage: any;
@@ -238,7 +239,7 @@ export function RootScreen(props: { view: AppView }) {
     channels, liveChannelIndex, currentProgram, groups, liveGroup, programs, guideRowStart, guideStart,
     guideWindow, settingsTabs, settingsTab, settingsItems, advancing, openingSource, hasPresentedFrame,
     startupProgress, preparationParent, initialBuffering, soundRecovery, showControls,
-    seeking, snapshot, skipStage, activeSegment, playbackSegments, subtitleCue, subtitleAppearance, subtitleSyncStatus, profilePreferences, deliveryBadge, playerSoundOnly, activeAction, playerActions, playerTools, choice,
+    seeking, snapshot, skipStage, activeSegment, playbackSegments, subtitleCue, subtitleAppearance, subtitleSyncStatus, profilePreferences, deliveryBadge, playerSoundOnly, activeAction, activeChannel, playerActions, playerTools, choice,
     timelineFocused, seek, playerLive, overlayEntered, overlayClosing, reportOverlaySettled, sourceLoading, notReady,
     pickerCard, sources, visibleSources, sourcePage, sourceAddonCount, sourceMenu, sourceMenuOptions,
     sourceMenuChoice, picker, sourceProviderFilter, sourceActions, sourceActionChoice, focusedSource,
@@ -249,6 +250,19 @@ export function RootScreen(props: { view: AppView }) {
     preparationParent()?.item, home()));
   const playingTitle = createMemo(() => playbackParent(activeAction()?.card,
     preparationParent()?.item, home(), pickerCard()));
+  const playingLiveChannel = createMemo(() => {
+    const id = activeChannel();
+    if (!id) return undefined;
+    return channels().find((ch: any) => ch.id === id) ?? searchChannels().find((ch: any) => ch.id === id);
+  });
+  const playingLiveProgram = createMemo(() => {
+    const id = activeChannel();
+    if (!id) return undefined;
+    const list = programs()[id];
+    if (!list?.length) return undefined;
+    const now = guideWindow().now;
+    return list.find((p: any) => now >= p.start_millis && now < p.end_millis);
+  });
   const focusCovered = createMemo(() => !!overlay() || overlayClosing() || !!profileEditor() || screenSaver() ||
     !!error() || !!pending() || loading() || sourceLoading() || !!openingSource() || initialBuffering());
   // Reading one field must not subscribe every Home tile to the active row and hero.
@@ -353,6 +367,9 @@ export function RootScreen(props: { view: AppView }) {
               openingSource={!!openingSource() && soundRecovery() === "idle"} initialBuffering={initialBuffering()} hasPresentedFrame={hasPresentedFrame()}
               fixingSound={soundRecovery() === "fixing"}
               live={playerLive()}
+              liveChannel={playingLiveChannel()}
+              liveProgram={playingLiveProgram()}
+              liveNow={guideWindow().now}
               showControls={showControls() && !screenSaver() && !error()} loading={loading()}
               seeking={seeking()} buffering={snapshot()?.state === "buffering"} skipStage={skipStage()}
               segment={activeSegment()} segments={playbackSegments} subtitleCue={subtitleCue()}

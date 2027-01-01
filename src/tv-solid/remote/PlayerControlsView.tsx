@@ -2,14 +2,16 @@
 import { For, Index, Show, createMemo, type Accessor } from "solid-js";
 import { TvView, measureTvText } from "../runtime";
 import { Button, Label, icon, palette } from "./visuals";
+import { ChannelEmblem, channelEmblemSources } from "./ChannelEmblem";
 import { compactPlayer, transportSize } from "./player-chrome";
 import { PlaybackBrand } from "./PlaybackPreparation";
 import { createClockLayer } from "./player/clock-layer";
 import { TransportLayer } from "./player/transport-layer";
 import { BAR, CLOCK, THUMB, bufferedSegments, timelineSegments } from "./playerTimeline";
+import { liveHeaderInfo } from "./player/live-header";
 import { clockTime as clock } from "./time";
 import { playerScrimSource } from "./tv-artwork.generated";
-import type { Card, PlaybackSegment } from "./types";
+import type { Card, Channel, PlaybackSegment, Program } from "./types";
 import { SKIP_BUTTON } from "./player/skip-intro";
 import { CONTENT_WIDTH, LAYOUT } from "./layout";
 import type { PlayerSnapshot } from "../../../vendor/video/src/types";
@@ -20,6 +22,9 @@ interface PlaybackChrome {
   card: Accessor<Card | undefined>;
   parentCard?: Accessor<Card | undefined>;
   live?: Accessor<boolean>;
+  liveChannel?: Accessor<Channel | undefined>;
+  liveProgram?: Accessor<Program | undefined>;
+  liveNow?: Accessor<number>;
   canSeek: Accessor<boolean>;
   tools: Accessor<readonly PlayerTool[]>;
   segments?: Accessor<readonly PlaybackSegment[]>;
@@ -28,6 +33,8 @@ interface PlaybackChrome {
 const segmentColor = (kind: PlaybackSegment["kind"]) =>
   kind === "recap" ? palette.segmentRecap : kind === "credits" ? palette.segmentCredits : palette.segmentIntro;
 interface PlayerFocus { selected: Accessor<number>; timeline: Accessor<boolean>; preview: Accessor<number | undefined> }
+
+const LIVE_RED = "#FF5A4E";
 
 export function SkipIntroButton(props: { label: string; focused: boolean }) {
   const ink = () => props.focused ? "#111113" : palette.text;
@@ -46,6 +53,9 @@ const CHROME_TITLE_Y = 64;
 const CHROME_LINE_SIZE = 30;
 const CHROME_SUBTITLE_Y = 110;
 const CHROME_RIGHT_WIDTH = 360;
+const LIVE_EMBLEM_W = 84;
+const LIVE_EMBLEM_H = 52;
+const LIVE_EMBLEM_GAP = 18;
 
 export function PlayerControlsView(props: { playback: PlaybackChrome; focus: PlayerFocus }) {
   const duration = createMemo(() => props.playback.snapshot()?.time.durationSeconds ?? 0);
@@ -59,7 +69,8 @@ export function PlayerControlsView(props: { playback: PlaybackChrome; focus: Pla
       a.every((range, i) => range.start === b[i].start && range.end === b[i].end)),
   });
   const playing = createMemo(() => props.playback.snapshot()?.state === "playing");
-  const seekable = createMemo(() => props.playback.canSeek() && !props.playback.live?.());
+  const live = () => props.playback.live?.() === true;
+  const seekable = createMemo(() => props.playback.canSeek() && !live());
   const played = createMemo(() => seekable() ? Math.round(CONTENT_WIDTH * fraction(position())) : 0);
   const ranges = createMemo(() => seekable() ? bufferedSegments(buffered(), duration()) : []);
   const markers = createMemo(() => seekable() ? timelineSegments(props.playback.segments?.(), duration()) : []);
@@ -69,12 +80,20 @@ export function PlayerControlsView(props: { playback: PlaybackChrome; focus: Pla
     focused: () => props.focus.timeline(),
     elapsed: elapsedSecond, remaining: remainingSecond, played, buffered: ranges, markers, markerColor: segmentColor,
   });
+  const liveCard = createMemo(() => props.playback.liveChannel?.()?.card ?? props.playback.card());
+  const liveHasEmblem = createMemo(() => channelEmblemSources(liveCard()).length > 0);
+  const liveHeader = createMemo(() =>
+    liveHeaderInfo(props.playback.card(), props.playback.liveChannel?.(), props.playback.liveProgram?.(), props.playback.liveNow?.()),
+  );
+  const liveFillWidth = createMemo(() => Math.max(12, Math.round(CONTENT_WIDTH * liveHeader().progress)));
+  const liveTextX = () => LAYOUT.inset + (liveHasEmblem() ? LIVE_EMBLEM_W + LIVE_EMBLEM_GAP : 0);
+  const liveTextWidth = () =>
+    CONTENT_WIDTH - (liveHasEmblem() ? LIVE_EMBLEM_W + LIVE_EMBLEM_GAP : 0) -
+    (props.playback.deliveryBadge?.() ? CHROME_RIGHT_WIDTH + 24 : 0);
+
   const titleText = () => props.playback.card()?.title ?? "";
-  const titleX = () => (props.playback.live?.() ? LAYOUT.inset + 78 : LAYOUT.inset);
-  const titleWidth = () =>
-    props.playback.live?.() ? CONTENT_WIDTH - 78 : CONTENT_WIDTH;
   const subtitleWidth = () =>
-    props.playback.live?.() || props.playback.deliveryBadge?.()
+    live() || props.playback.deliveryBadge?.()
       ? CONTENT_WIDTH - CHROME_RIGHT_WIDTH
       : CONTENT_WIDTH;
   const titleHeight = (maxlines: number) =>
@@ -82,30 +101,51 @@ export function PlayerControlsView(props: { playback: PlaybackChrome; focus: Pla
       content: titleText(),
       font: "Onest700",
       size: CHROME_LINE_SIZE,
-      maxwidth: titleWidth(),
+      maxwidth: CONTENT_WIDTH,
       maxlines,
     }).h;
   const subtitleY = createMemo(
-    () => compactPlayer && !props.playback.live?.() ? CHROME_TITLE_Y :
+    () => compactPlayer ? CHROME_TITLE_Y :
       CHROME_SUBTITLE_Y + Math.max(0, titleHeight(2) - titleHeight(1)),
   );
   return <>
     <TvView nativePaintBand="scrim" w={1920} h={1080} src={playerScrimSource()} preload />
-    <Show when={props.playback.live?.()}>
-      <TvView shape="dense" x={LAYOUT.inset} y={64} w={64} h={30} color="#FF5A4E">
-        <Label w={64} centerY={15} align="center" size={18} font="Onest700" content="LIVE" />
-      </TvView>
+    <Show when={live()}>
+      <Show when={liveHasEmblem()}>
+        <ChannelEmblem card={liveCard()} x={LAYOUT.inset} y={60} w={LIVE_EMBLEM_W} h={LIVE_EMBLEM_H} shape="dense" size={18} />
+      </Show>
+      <Label
+        x={liveTextX()}
+        y={liveHeader().subline ? 56 : 68}
+        size={34}
+        maxwidth={liveTextWidth()}
+        maxlines={1}
+        font="Onest700"
+        content={liveHeader().headline}
+      />
+      <Show when={liveHeader().subline}>
+        <Label
+          x={liveTextX()}
+          y={100}
+          size={22}
+          maxwidth={liveTextWidth()}
+          maxlines={1}
+          font="Onest500"
+          content={liveHeader().subline}
+          color={palette.body}
+        />
+      </Show>
     </Show>
-    <Show when={compactPlayer && !props.playback.live?.()}>
+    <Show when={compactPlayer && !live()}>
       <PlaybackBrand card={props.playback.card()} parentCard={props.playback.parentCard?.()}
         x={LAYOUT.inset} infoWidth={subtitleWidth()} />
     </Show>
-    <Show when={!compactPlayer || props.playback.live?.()}>
+    <Show when={!compactPlayer && !live()}>
       <Label
-        x={titleX()}
+        x={LAYOUT.inset}
         y={CHROME_TITLE_Y}
         size={CHROME_LINE_SIZE}
-        maxwidth={titleWidth()}
+        maxwidth={CONTENT_WIDTH}
         maxlines={2}
         font="Onest700"
         content={titleText()}
@@ -116,17 +156,14 @@ export function PlayerControlsView(props: { playback: PlaybackChrome; focus: Pla
         size={24}
         maxwidth={subtitleWidth()}
         maxlines={1}
-        content={
-          props.playback.card()?.subtitle?.trim() ||
-          (props.playback.live?.() ? "Live TV" : "")
-        }
+        content={props.playback.card()?.subtitle?.trim() || ""}
         color={palette.body}
       />
     </Show>
     <Show when={props.playback.deliveryBadge?.()}>
       <Label
         x={LAYOUT.rightEdge - CHROME_RIGHT_WIDTH}
-        y={subtitleY()}
+        y={live() ? CHROME_TITLE_Y : subtitleY()}
         w={CHROME_RIGHT_WIDTH}
         maxlines={1}
         align="right"
@@ -134,6 +171,17 @@ export function PlayerControlsView(props: { playback: PlaybackChrome; focus: Pla
         content={props.playback.deliveryBadge!()}
         color={palette.body}
       />
+    </Show>
+    <Show when={live()}>
+      <TvView shape="pill" x={LAYOUT.inset} y={LAYOUT.timeline} w={CONTENT_WIDTH} h={BAR.height} color={BAR.track} />
+      <TvView shape="pill" x={LAYOUT.inset} y={LAYOUT.timeline} w={liveFillWidth()} h={BAR.height} color={LIVE_RED} />
+      <TvView shape="pill" x={Math.min(LAYOUT.rightEdge - 12, LAYOUT.inset + liveFillWidth() - 6)} y={LAYOUT.timeline - 2} w={12} h={12} color={LIVE_RED} />
+      <TvView shape="pill" x={LAYOUT.inset} y={CLOCK.y + 9} w={8} h={8} color={LIVE_RED} />
+      <Label x={LAYOUT.inset + 16} y={CLOCK.y} size={20} font="Onest700" content="LIVE" color={palette.text} />
+      <Show when={liveHeader().endsText}>
+        <Label x={CLOCK.right} y={CLOCK.y} w={CLOCK.width} align="right" size={CLOCK.size}
+          content={liveHeader().endsText} color={palette.body} />
+      </Show>
     </Show>
     <Show when={seekable()}>
       <Show when={!clockLayer()}>
@@ -202,12 +250,12 @@ export function PlayerControlsView(props: { playback: PlaybackChrome; focus: Pla
       </Show>
     </Show>
     <Show when={props.focus.preview() === undefined}>
-      <Show when={compactPlayer && !props.playback.live?.()}>
-        <TransportLayer selected={props.focus.timeline() ? -1 : props.focus.selected()}
+      <Show when={compactPlayer}>
+        <TransportLayer live={live()} selected={props.focus.timeline() ? -1 : props.focus.selected()}
           playing={playing()} tools={props.playback.tools()} />
       </Show>
-      <Show when={!compactPlayer || props.playback.live?.()}>
-        <Show when={!props.playback.live?.()}>
+      <Show when={!compactPlayer}>
+        <Show when={!live()}>
           <Button
             x={LAYOUT.inset}
             y={LAYOUT.controlRow}
@@ -222,7 +270,7 @@ export function PlayerControlsView(props: { playback: PlaybackChrome; focus: Pla
         <For each={props.playback.tools()}>
           {(button, index) => (
             button.id === "skip"
-              ? <SkipIntroButton label={button.label} focused={props.focus.selected() === index() + (props.playback.live?.() ? 0 : 1)} />
+              ? <SkipIntroButton label={button.label} focused={props.focus.selected() === index() + (live() ? 0 : 1)} />
               : <Button
                   x={button.x}
                   y={LAYOUT.controlRow}
@@ -231,7 +279,7 @@ export function PlayerControlsView(props: { playback: PlaybackChrome; focus: Pla
                   label={button.label}
                   icon={button.icon}
                   iconSize={22}
-                  focused={props.focus.selected() === index() + (props.playback.live?.() ? 0 : 1)}
+                  focused={props.focus.selected() === index() + (live() ? 0 : 1)}
                 />
           )}
         </For>

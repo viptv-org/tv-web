@@ -56,8 +56,9 @@ function controlLayout(buttons: PlayerButton[], live: boolean, focused: number, 
   const laid = (live ? buttons : buttons.slice(1)).map((button, index) => {
     if (button.id === "skip" || button.id === "next")
       return { ...button, x: 0, width: expandedWidth(button.id), icon: "" };
-    const width = compactPlayer && !live
-      ? focused === index + 1 ? expandedWidth(button.id) : transportSize
+    const buttonIndex = live ? index : index + 1;
+    const width = compactPlayer
+      ? focused === buttonIndex ? expandedWidth(button.id) : transportSize
       : button.id === "tracks" ? 304 : button.id === "aspect" ? 148 : 228;
     const icon = button.id === "episodes"
       ? "episodes"
@@ -178,13 +179,21 @@ export function createPlayerChrome(options: {
     return reuseKeyed(previous, next, (a, b) => a.id === b.id && a.label === b.label);
   });
   const liveMode = createMemo(() => controls().live);
-  // The cache lives only as long as this list of buttons and their labels.
-  const states = createMemo(() => ({
-    row: buttons(), live: liveMode(), layouts: [] as ControlLayout[],
-  }));
+  // Precompute every focus-state layout once per button-set change so D-pad
+  // Left/Right transitions are O(1) lookups while preserving unchanged tool identities.
+  const states = createMemo<{ row: PlayerButton[]; live: boolean; layouts: ControlLayout[] }>(previous => {
+    const row = buttons(), live = liveMode();
+    const layouts: ControlLayout[] = [];
+    if (compactPlayer) {
+      for (let focus = -1; focus < row.length; focus++) {
+        layouts[focus + 1] = controlLayout(row, live, focus, previous?.layouts[focus + 1]);
+      }
+    }
+    return { row, live, layouts };
+  });
   const layout = createMemo<ControlLayout>(previous => {
     const { row, live, layouts } = states();
-    const selected = compactPlayer && !live && !timelineFocused() ? options.choice() : -1;
+    const selected = compactPlayer && (live || !timelineFocused()) ? options.choice() : -1;
     const id = row[selected]?.id;
     // Next, Skip and the timeline all leave the expandable buttons collapsed.
     const focused = !id || id === "next" || id === "skip" ? -1 : selected;

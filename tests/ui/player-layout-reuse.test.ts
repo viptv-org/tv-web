@@ -77,7 +77,7 @@ it("invalidates positions and labels as the lease, aspect setting and skip windo
   expect(chrome.tools()[1]).toMatchObject({id:"sources", x:264, width:168});
   setLive(true);
   expect(chrome.tools().map(tool => tool.id)).toEqual(["sources"]);
-  expect(chrome.buttonBounds()).toEqual([{x:96,width:228}]);
+  expect(chrome.buttonBounds()).toEqual([{x:96,width:168}]);
 });
 
 it("holds one deadline for repeated key activity and hides five seconds after the final key", () => {

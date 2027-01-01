@@ -101,3 +101,63 @@ test("player buttons slide and reveal their labels without triggering page layou
   await page.setViewportSize({ width: 1920, height: 1080 });
   await expect(label).toHaveCSS("will-change", "transform");
 });
+
+test("live TV player buttons slide and reveal their labels without triggering page layout", async ({ page, baseURL }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const fixture = await installRemoteBackend(page, baseURL!, { media: true, best: true, captionTracks: true });
+  await page.goto("/tv/?platform=vizio&focusdebug=1");
+  const state = page.locator("html");
+  await expectTvReady(page);
+  await page.keyboard.press("ArrowUp");
+  const ids = (await state.getAttribute("data-tv-navigation"))!.split(",");
+  const target = ids.indexOf("live");
+  const current = Number((await state.getAttribute("data-tv-focus"))!.split(":")[1]);
+  for (let i = current; i < target; i++) await page.keyboard.press("ArrowRight");
+  for (let i = target; i < current; i++) await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("Enter");
+  await expect(state).toHaveAttribute("data-tv-screen", "live");
+  await expectTvReady(page);
+  await page.keyboard.press("Enter");
+  await expect.poll(() => fixture.requests.filter(r => r.path === "/api/playback").length).toBe(1);
+  await expect(state).toHaveAttribute("data-tv-player-live", "true");
+  const toolbar = page.getByRole("toolbar", { name: "Playback" });
+  await expect(toolbar).toBeVisible();
+  const sourceLabel = toolbar.getByRole("button", { name: "Source" }).locator("span");
+  await expect(sourceLabel).toHaveCSS("will-change", "transform");
+  await toolbar.evaluate(async row => {
+    await document.fonts.ready;
+    await Promise.all(row.getAnimations({ subtree: true }).map(animation => animation.finished));
+  });
+
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Performance.enable");
+  const layouts = async () =>
+    (await cdp.send("Performance.getMetrics")).metrics.find(metric => metric.name === "LayoutCount")!.value;
+  const before = await layouts();
+  const moves = await toolbar.evaluate(async row => {
+    const results = [];
+    for (const key of ["ArrowRight", "ArrowLeft"]) {
+      for (const type of ["keydown", "keyup"])
+        document.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true, cancelable: true }));
+      const animations = row.getAnimations({ subtree: true });
+      const effects = animations.map(animation => animation.effect as KeyframeEffect);
+      const durations = effects.map(effect => effect.getTiming().duration);
+      const transforms = effects.flatMap(effect => effect.getKeyframes().map(frame => frame.transform));
+      await Promise.all(animations.map(animation => animation.finished));
+      await new Promise(requestAnimationFrame);
+      results.push({
+        transforms,
+        label: row.querySelector('[aria-current="true"]')?.getAttribute("aria-label"),
+        durations: [...new Set(durations)],
+      });
+    }
+    return results;
+  });
+  const after = await layouts();
+  expect(moves.map(move => move.label)).toEqual(["Source", "Audio & subtitles"]);
+  for (const move of moves) {
+    expect(move.durations).toEqual([135]);
+    expect(move.transforms.join(" ")).not.toContain("%");
+  }
+  expect(after - before).toBe(0);
+});
