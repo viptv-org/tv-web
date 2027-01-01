@@ -1,4 +1,5 @@
 import { batch, createSignal, type Accessor, type Setter } from "solid-js";
+import { uniqueCards } from "./card-collection";
 import type { Bootstrap, Card, Catalog, Controls, Pairing, Page, Source, TitleAction } from "./types";
 import type { Screen } from "./app-types";
 import type { CountdownState } from "./autoplay-countdown";
@@ -44,7 +45,17 @@ export function createTvState(options: { initialLoading?: boolean }) {
   const [choice, setChoice] = createSignal(0);
 
   // The list a catalog-shaped screen is showing, and the controls around it.
-  const [page, setPage] = createSignal<Page>({ cards: [], complete: true });
+  // Always deduplicate page cards at the state boundary so visual grid order
+  // (CatalogGrid) and focus/activation indices (page().cards[column()]) never drift.
+  const [page, writePage] = createSignal<Page>({ cards: [], complete: true });
+  const normalizePage = (next: Page): Page => {
+    const cards = uniqueCards(next.cards);
+    return cards.length === next.cards.length ? next : { ...next, cards };
+  };
+  const setPage: Setter<Page> = ((value: Page | ((prev: Page) => Page)) =>
+    writePage((prev) =>
+      normalizePage(typeof value === "function" ? value(prev) : value),
+    )) as Setter<Page>;
   const [controls, setControls] = createSignal<Controls>();
   const [catalog, setCatalog] = createSignal<Catalog>();
   const [filters, setFilters] = createSignal<Record<string, string[]>>({});

@@ -1,8 +1,10 @@
-import { batch, createEffect, createMemo, createSignal, type Accessor } from "solid-js";
+import { batch, createEffect, createMemo, createSignal, onCleanup, type Accessor } from "solid-js";
 import { cardKey, type Card, type Home } from "./types";
 import { collectionArtwork } from "./collection-artwork";
+import { HERO_SLIDE_MS } from "./heroCycle";
 
 export type CatalogAction = "play" | "save" | "details";
+const ACTIONS: readonly CatalogAction[] = ["play", "save", "details"];
 
 export function createCatalogCarousel(options: {
   cards: Accessor<readonly Card[]>;
@@ -26,23 +28,16 @@ export function createCatalogCarousel(options: {
     options.onFocus?.(next);
     return true;
   }
-  // Left/right browse titles. Down opens the secondary actions. Let the host handle row exits.
+  // Spatial navigation: Left/Right move horizontally across the hero buttons only.
+  // Up/Down always exit immediately (never sideways into another button or the preview list).
   function move(dx: number, dy: number): boolean {
     if (!options.focused() || !current()) return false;
-    if (action() !== "play") {
-      if (dy < 0 || (dx < 0 && action() === "save")) return focus("play");
-      if (dx < 0) return focus("save");
-      if (dx > 0) return focus("details");
-      return false;
-    }
-    if (dy > 0) return focus("save");
-    const count = options.cards().length;
-    if (!dx || count < 2) return false;
-    const next = (index() + Math.sign(dx) + count) % count;
-    const card = options.cards()[next];
-    if (!card) return false;
-    options.onSelect(next, card);
-    return true;
+    if (dy !== 0) return false;
+    if (!dx) return false;
+    const currentIndex = ACTIONS.indexOf(action());
+    const nextIndex = Math.max(0, Math.min(ACTIONS.length - 1, currentIndex + Math.sign(dx)));
+    if (nextIndex === currentIndex) return true;
+    return focus(ACTIONS[nextIndex]!);
   }
   function activate() {
     const card = current();
@@ -66,6 +61,7 @@ export function createCatalogCollection(options: {
   screen: Accessor<string>;
   home: Accessor<Home | undefined>;
   scope: Accessor<string>;
+  covered?: Accessor<boolean>;
   fetchArt: (card: Card, signal: AbortSignal) => Promise<Card | undefined>;
   cards: Accessor<readonly Card[]>;
   zone: Accessor<string>;
@@ -96,19 +92,35 @@ export function createCatalogCollection(options: {
   });
   const visible = () => cards().length > 0 && !gridScreen();
   const [selection, setSelection] = createSignal<{ scope: string; screen: string; key: string }>();
-  const remembered = createMemo(() => {
+  const selected = createMemo(() => {
     const value = selection();
     if (!value || value.screen !== options.screen() || value.scope !== options.scope()) return 0;
     return Math.max(0, cards().findIndex(item => cardKey(item) === value.key));
   });
-  const selected = createMemo(() => active() ? options.column() : remembered());
+  // Featured list rotates strictly on a timer while visible (never D-pad navigated).
+  createEffect(() => {
+    const list = cards();
+    if (!visible() || list.length < 2 || options.covered?.()) return;
+    if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+    const scope = options.scope();
+    const screen = options.screen();
+    const currentIndex = selected();
+    const timer = setTimeout(() => {
+      const next = (currentIndex + 1) % list.length;
+      const card = list[next];
+      if (card) setSelection({ scope, screen, key: cardKey(card) });
+    }, HERO_SLIDE_MS);
+    onCleanup(() => clearTimeout(timer));
+  });
   const artwork = collectionArtwork(cards, selected, visible, options);
   const row = createCatalogCarousel({
     cards: artwork.cards, selected, focused: active,
     isSaved: options.saved,
+    onFocus: (action) => {
+      if (active()) options.setColumn(ACTIONS.indexOf(action));
+    },
     onActivate: (card, action) => options.activate(action === "details" ? artwork.details(card) : card, action),
-    onSelect: (index, card) => {
-      options.setColumn(index);
+    onSelect: (_index, card) => {
       setSelection({ scope: options.scope(), screen: options.screen(), key: cardKey(card) });
     },
   });
@@ -116,7 +128,7 @@ export function createCatalogCollection(options: {
     if (!cards().length || (options.zone() === "nav" && gridScreen())) return false;
     batch(() => {
       row.focus("play");
-      options.setColumn(remembered());
+      options.setColumn(0);
       options.setZone("collection");
     });
     return true;
@@ -126,7 +138,7 @@ export function createCatalogCollection(options: {
     if (!cards().length) {
       options.setColumn(0);
       options.setZone("content");
-    } else if (options.column() !== row.index()) options.setColumn(row.index());
+    }
   });
   return { row, layout, enter, visible, available: () => cards().length > 0 };
 }

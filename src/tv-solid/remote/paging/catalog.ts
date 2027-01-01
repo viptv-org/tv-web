@@ -1,4 +1,5 @@
 import type { Accessor, Setter } from "solid-js";
+import { uniqueCards } from "../card-collection";
 import type { Page } from "../types";
 import type { PageRequestOwner } from "./owner";
 
@@ -24,7 +25,7 @@ export function createCatalogPager(options: {
         throw new Error("The server repeated a page.");
       setPage((old) =>
         old.next_cursor === cursor
-          ? { ...result, cards: [...old.cards, ...result.cards] }
+          ? { ...result, cards: uniqueCards([...old.cards, ...result.cards]) }
           : old,
       );
     } catch (e) {

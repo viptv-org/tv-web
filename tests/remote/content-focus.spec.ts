@@ -79,3 +79,79 @@ test('a catalog refresh under the header restores the remembered card identity a
   await press(page, 'Enter');
   await expect.poll(() => fixture.requests.filter(request => request.path.startsWith('/api/meta/')).at(-1)?.path).toBe('/api/meta/movie/focus-14');
 });
+
+test('duplicate discover cards do not shift grid activation off by one (#444)', async ({ page, baseURL }) => {
+  const fixture = await installRemoteBackend(page, baseURL!);
+  const make = (id: string, title: string, posterIndex: number) => ({
+    ...fixture.cards[posterIndex % fixture.cards.length],
+    identity: { kind: 'movie', id, ids: [{ namespace: 'imdb', value: id }] },
+    title,
+  });
+  // Raw backend response contains a duplicate card before Fatherland and Dune.
+  const cards = [
+    make('tt-alpha', 'Alpha', 0),
+    make('tt-alpha', 'Alpha', 0),
+    make('tt-fatherland', 'Fatherland', 1),
+    make('tt-dune', 'Dune', 2),
+  ];
+  await page.route('**/api/discover?**', route => route.fulfill({ json: { cards, complete: true } }));
+  await page.goto('/tv/?focusdebug=1');
+  await expect(state(page)).toHaveAttribute('data-tv-ready', 'true');
+  await openNavigation(page, 'movie');
+  await expect(state(page)).toHaveAttribute('data-tv-ready', 'true');
+  await press(page, 'ArrowDown');
+  await enterGridFromCollection(page);
+  // Deduplicated grid indices: 0=Alpha, 1=Fatherland, 2=Dune.
+  await press(page, 'ArrowRight', 'ArrowRight');
+  await expect(state(page)).toHaveAttribute('data-tv-focus', /^content:2:/);
+  await press(page, 'Enter');
+  await expect.poll(() => fixture.requests.filter(request => request.path.startsWith('/api/meta/')).at(-1)?.path).toBe('/api/meta/movie/tt-dune');
+});
+
+for (const route of ['movie', 'series'] as const) test(`${route}: hero navigation moves 1-down to grid, 1-up to filters, and clamps left/right to buttons (#445)`, async ({ page, baseURL }) => {
+  const fixture = await installRemoteBackend(page, baseURL!);
+  const cards = Array.from({ length: 14 }, (_, index) => ({
+    ...fixture.cards[index % fixture.cards.length],
+    identity: { kind: route, id: `${route}-${index}`, ids: [] },
+    title: `Hero ${index}`,
+  }));
+  await page.route('**/api/discover?**', handler => handler.fulfill({ json: { cards, complete: true } }));
+  await page.goto('/tv/?focusdebug=1');
+  await expect(state(page)).toHaveAttribute('data-tv-ready', 'true');
+  await openNavigation(page, route);
+  await expect(state(page)).toHaveAttribute('data-tv-ready', 'true');
+
+  // Entering collection from nav/filters lands on Play (collection:0:).
+  await press(page, 'ArrowDown');
+  await expect(state(page)).toHaveAttribute('data-tv-focus', /^collection:0:/);
+
+  // Left from Play clamps on Play (never cycles slides or moves elsewhere).
+  await press(page, 'ArrowLeft');
+  await expect(state(page)).toHaveAttribute('data-tv-focus', /^collection:0:/);
+
+  // ONE Down from Play goes straight to the grid (never sideways to My List).
+  await press(page, 'ArrowDown');
+  await expect(state(page)).toHaveAttribute('data-tv-focus', /^content:0:/);
+
+  // Up from top grid row returns to hero Play.
+  await press(page, 'ArrowUp');
+  await expect(state(page)).toHaveAttribute('data-tv-focus', /^collection:0:/);
+
+  // Right moves Play -> My List -> Details, clamping at Details (never enters hero list).
+  await press(page, 'ArrowRight');
+  await expect(state(page)).toHaveAttribute('data-tv-focus', /^collection:1:/);
+  await press(page, 'ArrowRight');
+  await expect(state(page)).toHaveAttribute('data-tv-focus', /^collection:2:/);
+  await press(page, 'ArrowRight');
+  await expect(state(page)).toHaveAttribute('data-tv-focus', /^collection:2:/);
+
+  // ONE Down from Details goes straight to the grid.
+  await press(page, 'ArrowDown');
+  await expect(state(page)).toHaveAttribute('data-tv-focus', /^content:0:/);
+
+  // Up -> Right to My List -> ONE Up goes straight to filters (never sideways to Play).
+  await press(page, 'ArrowUp', 'ArrowRight');
+  await expect(state(page)).toHaveAttribute('data-tv-focus', /^collection:1:/);
+  await press(page, 'ArrowUp');
+  await expect(state(page)).toHaveAttribute('data-tv-focus', /^filters:/);
+});

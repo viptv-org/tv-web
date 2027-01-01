@@ -132,7 +132,7 @@ export function createAppScenes(options: {
         if (region === "search-channels") return searchChannels().length;
         if (region === "settings-content") return options.settingsCount();
         if (region === "filters") return catalogControlCount();
-        if (region === "collection") return Math.min(5, page().cards.length);
+        if (region === "collection") return collection.available() ? 3 : 0;
         if (region === "content") return screen() === "live" ? channels().length : page().cards.length;
         return 0;
       },
@@ -687,7 +687,7 @@ export function createAppScenes(options: {
     const navigate = navigationScene.navigate;
     const openDetail = navigationScene.openDetail;
     const collection = createCatalogCollection({
-      screen, home, scope: deviceScope, cards: () => page().cards, zone, column, setZone, setColumn, saved: isSaved,
+      screen, home, scope: deviceScope, covered, cards: () => page().cards, zone, column, setZone, setColumn, saved: isSaved,
       fetchArt: (card, signal) => api.catalogArtwork(card, signal),
       activate: (card, action) => {
         const work = action === "play" ? playIntent(card)

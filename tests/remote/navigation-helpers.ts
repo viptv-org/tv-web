@@ -19,8 +19,6 @@ export async function enterGridFromCollection(page: Page, index = 0) {
   const state = page.locator('html');
   await expect(state).toHaveAttribute('data-tv-focus', /^collection:0:/);
   await page.keyboard.press('ArrowDown');
-  await expect(state).toHaveAttribute('data-tv-focus', /^collection:0:/);
-  await page.keyboard.press('ArrowDown');
   await expect(state).toHaveAttribute('data-tv-focus', new RegExp(`^content:${index}:`));
 }
 
