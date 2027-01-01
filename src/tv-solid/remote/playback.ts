@@ -1593,7 +1593,6 @@ export class RemotePlayback {
     const delivery = this.lease?.delivery;
     if (this.htmlPlayer() && delivery?.kind === "gateway" &&
         delivery.video_mode === "copy" && delivery.mode !== "direct" && isHlsDelivery(delivery) &&
-        !isLiveDelivery(delivery, this.card, this.source) &&
         this.conversionMode !== "video" && this.conversionMode !== "audio_video") return delivery.url;
   }
   private decoderFailed(failure: PlayerFailure) {
@@ -2242,7 +2241,7 @@ export class RemotePlayback {
       const stage = this.fallbackStage;
       const retry = this.fallbackRetry;
       const retrySelection = escalateCompatible ? this.withSelectedTracks(lease) : selection;
-      const retryPosition = this.playbackPosition();
+      const retryPosition = isLiveDelivery(lease.delivery, card, source) ? 0 : this.playbackPosition();
       const waitForRelease = escalateCompatible || canFallback || (encoded && !isAbortError(error));
       if (generation === this.generation && intent === this.intentGeneration) {
         if (waitForRelease) {

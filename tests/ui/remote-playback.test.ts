@@ -1669,17 +1669,61 @@ describe("1-shot safe-baseline automatic fallback", () => {
   });
 
   it.each([
-    ["live", { live: true }],
     ["proxied", { mode: "direct" }],
     ["sound-only", { video_mode: "none" }],
     ["file", { format: "mp4", url: "https://media.example/media/copy/token/video.mp4" }],
-  ] as const)("a %s delivery cannot trigger the copied VOD recovery path", async (_, delivery) => {
+  ] as const)("a %s delivery cannot trigger the copied HLS recovery path", async (_, delivery) => {
     const { controller, api, player } = setup();
     api.admit.mockResolvedValueOnce(copiedLease("other", delivery));
     const refused = new PlayerOperationError("unsupported-format", "Format unavailable", undefined, "container");
     player.open.mockRejectedValueOnce(refused);
     await expect(controller.start(card, { id: "original" }, false)).rejects.toThrow("Format unavailable");
     expect(api.admit).toHaveBeenCalledOnce();
+  });
+
+  it("escalates a live copied HLS refusal during playback to video encoding at position 0", async () => {
+    const { controller, api, player, emit, failure } = setup();
+    const liveCard = { ...card, identity: { ...card.identity, kind: "channel" } };
+    api.admit
+      .mockResolvedValueOnce(copiedLease("live-copy", { live: true }))
+      .mockResolvedValueOnce(copiedLease("live-encode", { live: true, video_mode: "encode" }));
+    await controller.start(liveCard, { id: "channel-1", live: true }, false);
+    player.snapshot = {
+      ...player.snapshot,
+      state: "playing",
+      time: { positionSeconds: 582, durationSeconds: 0 },
+      diagnostics: { engine: "hls.js", transport: "hls", presentedFrames: 300 },
+    };
+    emit();
+    player.snapshot = {
+      ...player.snapshot,
+      state: "error",
+      error: { code: "unsupported-format", reason: "container", message: "The selected HLS source could not be played." },
+    };
+    emit();
+    await vi.waitFor(() => expect(controller.leaseId).toBe("live-encode"));
+    expect(api.release.mock.calls).toEqual([["/api/playback/live-copy"]]);
+    expect(api.admit.mock.calls[1]).toEqual([
+      { id: "channel-1", live: true }, false, expect.any(AbortSignal), 0, {}, undefined, false,
+      { forceGateway: true, conversion: "video" },
+    ]);
+    expect(failure).not.toHaveBeenCalled();
+  });
+
+  it("escalates an opening live copied HLS refusal at position 0 even after clock movement", async () => {
+    const { controller, api, player } = setup();
+    const liveCard = { ...card, identity: { ...card.identity, kind: "channel" } };
+    api.admit
+      .mockResolvedValueOnce(copiedLease("live-copy", { live: true }))
+      .mockResolvedValueOnce(copiedLease("live-encode", { live: true, video_mode: "encode" }));
+    player.open.mockImplementationOnce(async () => {
+      player.snapshot = { ...player.snapshot, state: "playing", time: { positionSeconds: 12, durationSeconds: 0 } };
+      throw new PlayerOperationError("unsupported-format", "The selected HLS source could not be played.", undefined, "container");
+    });
+    await controller.start(liveCard, { id: "channel-1", live: true }, false);
+    expect(controller.leaseId).toBe("live-encode");
+    expect(api.admit.mock.calls[1][3]).toBe(0);
+    expect(api.admit.mock.calls[1][7]).toEqual({ forceGateway: true, conversion: "video" });
   });
 
   it.each([true, false])("keeps the outgoing episode parked while a pre-frame refusal converts the incoming episode (success=%s)", async success => {
